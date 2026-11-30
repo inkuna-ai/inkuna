@@ -222,3 +222,47 @@ func TestInstallRejectsUnknownArguments(t *testing.T) {
 		t.Fatalf("err = %v", got.err)
 	}
 }
+
+func TestInstallOffersACommandSharedByTwoItemsOnce(t *testing.T) {
+	fake := readyMac()
+	fake.programs["node"] = false
+	fake.programs["npm"] = false
+	got := runWizard(t, fake, "darwin", "y\ny\n", func(argv []string) {
+		if reflect.DeepEqual(argv, []string{"brew", "install", "node"}) {
+			fake.add("node")
+			fake.add("npm")
+		}
+	})
+	if !reflect.DeepEqual(got.ran, [][]string{{"brew", "install", "node"}}) {
+		t.Fatalf("ran %v, want brew install node once", got.ran)
+	}
+	if strings.Count(got.output, "with brew install node? [y/N]") != 1 ||
+		!strings.Contains(got.output, "It installs with brew install node, offered for Node.js above.") {
+		t.Fatalf("output:\n%s", got.output)
+	}
+	if got.err != nil || !strings.Contains(got.output, "Everything Inkuna needs is installed.") {
+		t.Fatalf("err %v\n%s", got.err, got.output)
+	}
+}
+
+func TestInstallUnderRosettaSaysWhyOnce(t *testing.T) {
+	fake := readyMac()
+	fake.programs["go"] = false
+	rig := newRig(t, "darwin").installed()
+	rig.translated = true
+	got := rig.wizard(fake, "y\n", func(argv []string) {
+		if reflect.DeepEqual(argv, []string{"brew", "install", "go"}) {
+			fake.add("go", "go version", "go version go1.25.5 darwin/arm64")
+		}
+	})
+	if got.err != nil {
+		t.Fatalf("err %v\n%s", got.err, got.output)
+	}
+	// The wizard checks twice, and warns only the first time.
+	if strings.Count(got.output, "inkunactl is running under Rosetta 2") != 1 || !strings.Contains(got.output, "Checking again.") {
+		t.Fatalf("output:\n%s", got.output)
+	}
+	if strings.Contains(runWizard(t, readyMac(), "darwin", "", nil, "--check").output, "Rosetta") {
+		t.Fatal("a native wizard mentions Rosetta")
+	}
+}

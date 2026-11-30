@@ -35,6 +35,8 @@ type installer struct {
 	// command is the wizard running, install or update, which a step that
 	// stops names as the one to run again.
 	command string
+	// warnedTranslated keeps the Rosetta 2 warning to the first check.
+	warnedTranslated bool
 }
 
 // runInstall checks the prerequisites, offering to install what is missing
@@ -132,9 +134,22 @@ func (wizard *installer) prerequisites() (prereq.Report, error) {
 
 func (wizard *installer) check() prereq.Report {
 	report := prereq.Check(context.Background(), wizard.probe, wizard.options)
+	if report.Translated && !wizard.warnedTranslated {
+		wizard.warnedTranslated = true
+		wizard.say("\n%s\n", rosettaWarning)
+	}
 	writeReport(wizard.out, report)
 	return report
 }
+
+// rosettaWarning explains a run under Rosetta 2. A universal inkunactl
+// restarts itself as arm64 (runNatively), so this is one built for Intel
+// only, which is what go run makes with an Intel Go.
+const rosettaWarning = `inkunactl is running under Rosetta 2: it is an Intel build on this Apple silicon Mac,
+usually because the Go that built it is the Intel one. Programs it starts run as Intel where
+they can, Homebrew's commands run with arch -arm64, and the app it builds will be Intel too.
+For a native build, install Go for Apple silicon (arch -arm64 brew install go, or the arm64
+package from https://go.dev/dl), put it ahead of the Intel Go in PATH, and run the install again.`
 
 func (wizard *installer) say(format string, args ...any) {
 	_, _ = fmt.Fprintf(wizard.out, format, args...)
@@ -147,20 +162,28 @@ func (wizard *installer) say(format string, args ...any) {
 // ran anything.
 func (wizard *installer) offerInstalls(report prereq.Report) bool {
 	ran := false
+	// offered is each command already offered, by the item it was offered
+	// for: npm installs with Node.js, and asking again would run the same
+	// install twice.
+	offered := map[string]string{}
 	for _, item := range report.Items {
 		if !needsInstall(report, item) {
 			continue
 		}
 		wizard.say("\n%s is %s.\n", item.Name, describeStatus(item))
 		for _, step := range item.Install {
-			ran = wizard.offerStep(item, step) || ran
+			ran = wizard.offerStep(item, step, offered) || ran
 		}
 	}
 	return ran
 }
 
-func (wizard *installer) offerStep(item prereq.Item, step prereq.Step) bool {
+func (wizard *installer) offerStep(item prereq.Item, step prereq.Step, offered map[string]string) bool {
 	line := prereq.CommandLine(step.Command)
+	if earlier, ok := offered[line]; ok && step.Runnable() {
+		wizard.say("  It installs with %s, offered for %s above.\n", line, earlier)
+		return false
+	}
 	switch {
 	case len(step.Command) == 0:
 		wizard.say("  %s\n", step.Note)
@@ -173,6 +196,7 @@ func (wizard *installer) offerStep(item prereq.Item, step prereq.Step) bool {
 		if step.Note != "" {
 			wizard.say("  %s\n", step.Note)
 		}
+		offered[line] = item.Name
 		if !wizard.confirm("  Install " + item.Name + " with " + line + "?") {
 			return false
 		}

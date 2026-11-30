@@ -23,6 +23,7 @@ import (
 )
 
 func main() {
+	runNatively()
 	if err := run(os.Args[1:], os.Stdin, os.Stdout); err != nil {
 		code := 1
 		var failure exitError
