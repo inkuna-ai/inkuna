@@ -1,6 +1,10 @@
 package prereq
 
-import "github.com/inkuna-ai/inkuna/internal/config"
+import (
+	"strings"
+
+	"github.com/inkuna-ai/inkuna/internal/config"
+)
 
 // Minimum versions. GoMinimum follows the go directive in go.mod, which a
 // test holds it to.
@@ -17,14 +21,27 @@ type platform struct {
 	os string
 	// packages is apt-get, dnf, pacman, or empty on Linux.
 	packages string
+	// armHomebrew is set on a Mac when the check runs under Rosetta 2 and
+	// the Homebrew on PATH is the Apple silicon one. That Homebrew refuses
+	// to install from an Intel process ("Cannot install under Rosetta 2 in
+	// ARM default prefix"), so its commands run with arch -arm64. The Intel
+	// Homebrew in /usr/local runs under Rosetta and is left as it is.
+	armHomebrew bool
 }
+
+// armHomebrewPrefix is where the Apple silicon Homebrew lives.
+const armHomebrewPrefix = "/opt/homebrew/"
 
 // linuxPackageManagers are tried in order. A machine with none gets notes
 // that name the packages instead of commands.
 var linuxPackageManagers = []string{"apt-get", "dnf", "pacman"}
 
-func detectPlatform(probe Probe, goos string) platform {
+func detectPlatform(probe Probe, goos string, translated bool) platform {
 	detected := platform{os: goos}
+	if goos == "darwin" && translated {
+		brew, err := probe.LookPath("brew")
+		detected.armHomebrew = err == nil && strings.HasPrefix(brew, armHomebrewPrefix)
+	}
 	if goos != "linux" {
 		return detected
 	}
@@ -123,7 +140,7 @@ func desktop(on platform) []requirement {
 func gitInstall(on platform) []Step {
 	switch on.os {
 	case "darwin":
-		return []Step{brew("git")}
+		return []Step{brew(on, "git")}
 	case "windows":
 		return []Step{winget("Git.Git")}
 	}
@@ -133,7 +150,7 @@ func gitInstall(on platform) []Step {
 func goInstall(on platform, minimum string) []Step {
 	switch on.os {
 	case "darwin":
-		return []Step{brew("go")}
+		return []Step{brew(on, "go")}
 	case "windows":
 		return []Step{winget("GoLang.Go")}
 	}
@@ -144,7 +161,7 @@ func goInstall(on platform, minimum string) []Step {
 func nodeInstall(on platform) []Step {
 	switch on.os {
 	case "darwin":
-		return []Step{brew("node")}
+		return []Step{brew(on, "node")}
 	case "windows":
 		return []Step{winget("OpenJS.NodeJS.LTS")}
 	}
@@ -154,7 +171,7 @@ func nodeInstall(on platform) []Step {
 func taskInstall(on platform, binaries config.Binaries) []Step {
 	switch on.os {
 	case "darwin":
-		return []Step{brew("go-task")}
+		return []Step{brew(on, "go-task")}
 	case "windows":
 		return []Step{winget("Task.Task")}
 	}
@@ -166,7 +183,7 @@ func taskInstall(on platform, binaries config.Binaries) []Step {
 func githubInstall(on platform) []Step {
 	switch on.os {
 	case "darwin":
-		return []Step{brew("gh")}
+		return []Step{brew(on, "gh")}
 	case "windows":
 		return []Step{winget("GitHub.cli")}
 	}
@@ -199,7 +216,12 @@ func linuxPackages(on platform, what string, apt, dnf, pacman []string) []Step {
 	return []Step{{Note: "Install " + what + " with your distribution's package manager."}}
 }
 
-func brew(formula string) Step { return user("brew", "brew", "install", formula) }
+func brew(on platform, formula string) Step {
+	if on.armHomebrew {
+		return user("brew", "arch", "-arm64", "brew", "install", formula)
+	}
+	return user("brew", "brew", "install", formula)
+}
 
 func winget(id string) Step {
 	return user("winget", "winget", "install", "--id", id, "--exact", "--source", "winget")

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/inkuna-ai/inkuna/internal/config"
 	"github.com/inkuna-ai/inkuna/internal/domain"
@@ -21,29 +22,44 @@ import (
 type fakeProbe struct {
 	mu       sync.Mutex
 	programs map[string]bool
+	// paths are where LookPath finds a program, when not in /bin.
+	paths    map[string]string
 	outputs  map[string]string
 	failures map[string]string
-	ran      []string
+	// hangs are how many more times a command line gives no answer until
+	// its context ends, as a program does while Rosetta 2 translates it.
+	hangs map[string]int
+	ran   []string
 }
 
 func newFake() *fakeProbe {
-	return &fakeProbe{programs: map[string]bool{}, outputs: map[string]string{}, failures: map[string]string{}}
+	return &fakeProbe{programs: map[string]bool{}, paths: map[string]string{}, outputs: map[string]string{}, failures: map[string]string{}, hangs: map[string]int{}}
 }
 
 func (fake *fakeProbe) LookPath(name string) (string, error) {
 	fake.mu.Lock()
 	defer fake.mu.Unlock()
-	if fake.programs[name] {
-		return "/bin/" + name, nil
+	if !fake.programs[name] {
+		return "", errors.New("not found")
 	}
-	return "", errors.New("not found")
+	if path, ok := fake.paths[name]; ok {
+		return path, nil
+	}
+	return "/bin/" + name, nil
 }
 
-func (fake *fakeProbe) Output(_ context.Context, path string, args ...string) ([]byte, error) {
+func (fake *fakeProbe) Output(ctx context.Context, path string, args ...string) ([]byte, error) {
 	fake.mu.Lock()
-	defer fake.mu.Unlock()
 	line := strings.Join(append([]string{strings.TrimPrefix(path, "/bin/")}, args...), " ")
 	fake.ran = append(fake.ran, line)
+	if fake.hangs[line] > 0 {
+		fake.hangs[line]--
+		fake.mu.Unlock()
+		<-ctx.Done()
+		// What a command ended by its context reports.
+		return nil, errors.New("signal: terminated")
+	}
+	defer fake.mu.Unlock()
 	if output, ok := fake.outputs[line]; ok {
 		return []byte(output), nil
 	}
@@ -496,5 +512,84 @@ func TestAWrapperRuntimeIsCheckedWithItsVersionCommand(t *testing.T) {
 	options.OS = "darwin"
 	if item := byID(t, Check(context.Background(), fake, options), "claude"); item.Status != Present || item.Version != "2.0.14" {
 		t.Fatalf("claude = %+v, want the wrapper's version command used", item)
+	}
+}
+
+func TestHomebrewRunsAsArm64UnderRosetta(t *testing.T) {
+	plain := []string{"brew", "install", "node"}
+	cases := []struct {
+		name       string
+		brew       string
+		translated bool
+		want       []string
+	}{
+		{"native, Apple silicon Homebrew", "/opt/homebrew/bin/brew", false, plain},
+		// The case in which Homebrew refuses: "Cannot install under Rosetta
+		// 2 in ARM default prefix (/opt/homebrew)!"
+		{"Rosetta, Apple silicon Homebrew", "/opt/homebrew/bin/brew", true, []string{"arch", "-arm64", "brew", "install", "node"}},
+		// The Intel Homebrew runs under Rosetta and refuses to run as arm64.
+		{"Rosetta, Intel Homebrew", "/usr/local/bin/brew", true, plain},
+	}
+	for _, test := range cases {
+		fake := nothing("darwin").install("arch", nil)
+		fake.paths["brew"] = test.brew
+		report := Check(context.Background(), fake, Options{OS: "darwin", Translated: test.translated})
+		steps := byID(t, report, "node").Install
+		if len(steps) != 1 || !reflect.DeepEqual(steps[0].Command, test.want) || !steps[0].Runnable() {
+			t.Errorf("%s: node installs with %+v, want runnable %v", test.name, steps, test.want)
+		}
+		if report.Translated != test.translated {
+			t.Errorf("%s: report.Translated = %v", test.name, report.Translated)
+		}
+	}
+	if report := Check(context.Background(), nothing("linux"), Options{OS: "linux", Translated: true}); report.Translated {
+		t.Error("a Linux report says it ran under Rosetta 2")
+	}
+}
+
+func TestACommandThatTimesOutIsTriedAgain(t *testing.T) {
+	fake := everything("darwin")
+	// node's first run waits on its translation; npm never answers.
+	fake.hangs["node --version"] = 1
+	fake.hangs["npm --version"] = 2
+	report := Check(context.Background(), fake, Options{OS: "darwin", Timeout: 20 * time.Millisecond})
+	if node := byID(t, report, "node"); node.Status != Present || node.Version != "22.11.0" {
+		t.Errorf("node = %+v, want present at 22.11.0 on the second try", node)
+	}
+	npm := byID(t, report, "npm")
+	if want := "npm --version failed: no answer within 20ms, tried 2 times"; npm.Status != Broken || npm.Detail != want {
+		t.Errorf("npm = %s %q, want error %q", npm.Status, npm.Detail, want)
+	}
+}
+
+func TestACanceledCheckIsNotTriedAgain(t *testing.T) {
+	fake := everything("darwin")
+	fake.hangs["node --version"] = 1
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		// Cancel once the node check is waiting.
+		for {
+			fake.mu.Lock()
+			waiting := fake.hangs["node --version"] == 0
+			fake.mu.Unlock()
+			if waiting {
+				cancel()
+				return
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}()
+	report := Check(ctx, fake, Options{OS: "darwin", Timeout: time.Minute})
+	if node := byID(t, report, "node"); node.Status != Broken || strings.Contains(node.Detail, "no answer") {
+		t.Errorf("node = %s %q, want an error that is not a timeout", node.Status, node.Detail)
+	}
+	count := 0
+	for _, line := range fake.ran {
+		if line == "node --version" {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Errorf("node --version ran %d times, want 1", count)
 	}
 }

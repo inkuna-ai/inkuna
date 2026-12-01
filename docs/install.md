@@ -1,6 +1,6 @@
 ---
 title: Installing Inkuna
-lastUpdated: 2026-11-27
+lastUpdated: 2026-11-30
 author: Brandon Manning
 tags: [install, update, release, inkunactl, config]
 status: current
@@ -94,6 +94,15 @@ The programs are the ones configuration chooses: `INKUNA_GIT_BINARY`, `INKUNA_GO
 Every winget command also passes `--exact --source winget`. On Linux the wizard uses the first package manager it finds, in this order: `apt-get` (Debian, Ubuntu), `dnf` (Fedora), `pacman` (Arch). Its commands need `sudo`, so the wizard shows them for you to run. With none of the three, it names the packages to install instead. `go install` puts `task` in `$(go env GOPATH)/bin`, which must be on `PATH`.
 
 Some commands wait on others. A provider CLI installs with npm, which comes with Node.js. Task on Linux installs with Go. A macOS command needs Homebrew ([brew.sh](https://brew.sh)), and a Windows one needs winget, which comes with App Installer from the Microsoft Store. Until that program is there, the wizard says what the command is waiting for and does not offer it.
+
+Node.js and npm install with the same command, so the wizard offers it once, for Node.js, and says so under npm.
+
+### Apple silicon and Rosetta 2
+
+A program an Intel process starts runs as Intel where it can, so an `inkunactl` running under Rosetta 2 on an Apple silicon Mac makes Homebrew refuse to install ("Cannot install under Rosetta 2 in ARM default prefix"), and runs every universal tool it checks translated. `inkunactl` deals with this two ways:
+
+- **A universal `inkunactl`**, the one in the release's archive, started from a terminal that opens using Rosetta, restarts itself as arm64 with `arch -arm64` before it does anything (`runNatively` in `cmd/inkunactl`). It reads `sysctl.proc_translated` to know it is translated (`prereq.Translated`) and checks its own file for an arm64 slice first, so an Intel-only build never tries.
+- **An Intel-only `inkunactl`**, which is what `go run` builds with an Intel Go, such as one carried over from an Intel Mac, cannot restart. The wizard says it is running under Rosetta 2, that the app it builds will be Intel too, and how to get a native build: install Go for Apple silicon, put it ahead of the Intel Go in `PATH`, and run the install again. While translated, a Homebrew command becomes `arch -arm64 brew install …` when the Homebrew on `PATH` is the Apple silicon one in `/opt/homebrew`. The Intel Homebrew in `/usr/local` runs under Rosetta, so its commands are left as they are.
 
 | Sign-in | Command |
 | --- | --- |
@@ -311,7 +320,7 @@ flowchart LR
     Doctor --> View["Projects: Dependency health"]
 ```
 
-Items are checked concurrently, each command with its own timeout: `timeouts.health` in `inkuna.yaml` or `INKUNA_HEALTH_TIMEOUT`, 3 seconds by default. Tests replace `prereq.System` with a fake `Probe` that answers lookups and command output from tables, so every platform's report is tested on any machine.
+Items are checked concurrently, each command with its own timeout: `timeouts.health` in `inkuna.yaml` or `INKUNA_HEALTH_TIMEOUT`, 3 seconds by default. A command that gives no answer in time is tried once more, since the first run of an Intel program on Apple silicon waits while Rosetta 2 translates it, which for one the size of `node` can take longer than the timeout, and macOS keeps the translation for the next run. A command that times out twice is reported as `no answer within 3s, tried 2 times`, not as the `signal: terminated` that ended it. Tests replace `prereq.System` with a fake `Probe` that answers lookups and command output from tables, so every platform's report is tested on any machine.
 
 ## How it is tested
 

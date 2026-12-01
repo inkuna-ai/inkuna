@@ -8,6 +8,7 @@ package prereq
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os/exec"
 	"regexp"
@@ -106,6 +107,8 @@ type Item struct {
 type Report struct {
 	OS    string `json:"os"`
 	Items []Item `json:"items"`
+	// Translated is set when the check ran under Rosetta 2 (Options.Translated).
+	Translated bool `json:"translated,omitempty"`
 }
 
 // Missing says what is still needed, one phrase per gap, in report order.
@@ -250,6 +253,11 @@ type Options struct {
 	// the commit it is about to build, which can need a newer Go than this
 	// build knew. The check asks for the newer of it and GoMinimum.
 	GoMinimum string
+	// Translated is whether the check runs under Rosetta 2 (Translated).
+	// Programs started from an Intel process run as Intel where they can,
+	// and the Apple silicon Homebrew refuses to install from one, so its
+	// commands are run with arch -arm64.
+	Translated bool
 }
 
 // goMinimum is the Go to ask for: GoMinimum, or the source's when newer.
@@ -277,7 +285,7 @@ func GoDirective(goMod []byte) string {
 // health timeout, and the version command of each built-in runtime that
 // declares one.
 func OptionsFor(configuration config.Config) Options {
-	options := Options{Binaries: configuration.Binaries, Timeout: configuration.HealthTimeout, VersionArgs: map[string][]string{}}
+	options := Options{Binaries: configuration.Binaries, Timeout: configuration.HealthTimeout, VersionArgs: map[string][]string{}, Translated: Translated()}
 	for _, spec := range configuration.Runtimes {
 		if len(spec.VersionArgs) > 0 && slices.Contains(config.BuiltInRuntimes(), spec.Name) {
 			options.VersionArgs[string(spec.Name)] = spec.VersionArgs
@@ -296,7 +304,7 @@ func Check(ctx context.Context, probe Probe, options Options) Report {
 		options.Timeout = DefaultTimeout
 	}
 	options.Binaries = withDefaults(options.Binaries)
-	platform := detectPlatform(probe, options.OS)
+	platform := detectPlatform(probe, options.OS, options.Translated)
 	requirements := catalog(platform, options.Binaries, options.VersionArgs, options.goMinimum())
 	items := make([]Item, len(requirements))
 	var wait sync.WaitGroup
@@ -308,7 +316,7 @@ func Check(ctx context.Context, probe Probe, options Options) Report {
 		}()
 	}
 	wait.Wait()
-	return Report{OS: options.OS, Items: items}
+	return Report{OS: options.OS, Items: items, Translated: options.Translated && options.OS == "darwin"}
 }
 
 func withDefaults(binaries config.Binaries) config.Binaries {
@@ -406,10 +414,45 @@ type limitedProbe struct {
 	timeout time.Duration
 }
 
+// timedOut is a command that gave no answer before its timeout, every time
+// it was tried. The command was ended by the timeout, which would otherwise
+// show as "signal: terminated".
+type timedOut struct {
+	timeout time.Duration
+	tries   int
+}
+
+func (failure timedOut) Error() string {
+	message := "no answer within " + failure.timeout.String()
+	if failure.tries > 1 {
+		message += ", tried " + strconv.Itoa(failure.tries) + " times"
+	}
+	return message
+}
+
+// Output runs the command, and once more when it times out. The first run
+// of an Intel program on Apple silicon waits while Rosetta 2 translates it,
+// which for a program the size of node can take longer than the timeout;
+// macOS keeps the translation, so the second run starts at once.
 func (probe limitedProbe) Output(ctx context.Context, path string, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, probe.timeout)
+	output, err := probe.once(ctx, path, args...)
+	if errors.As(err, new(timedOut)) && ctx.Err() == nil {
+		output, err = probe.once(ctx, path, args...)
+		if errors.As(err, new(timedOut)) {
+			err = timedOut{timeout: probe.timeout, tries: 2}
+		}
+	}
+	return output, err
+}
+
+func (probe limitedProbe) once(ctx context.Context, path string, args ...string) ([]byte, error) {
+	limited, cancel := context.WithTimeout(ctx, probe.timeout)
 	defer cancel()
-	return probe.Probe.Output(ctx, path, args...)
+	output, err := probe.Probe.Output(limited, path, args...)
+	if err != nil && ctx.Err() == nil && errors.Is(limited.Err(), context.DeadlineExceeded) {
+		return output, timedOut{timeout: probe.timeout, tries: 1}
+	}
+	return output, err
 }
 
 // waitPhrases say what a step's program is, for a step that waits on it.
@@ -574,7 +617,13 @@ func firstVersion(output string) string {
 	return versionPattern.FindString(output)
 }
 
+// firstLine is what a command printed first, or its error when it printed
+// nothing. A timeout is always the error, since whatever a command printed
+// before it was ended does not say why it failed.
 func firstLine(output []byte, err error) string {
+	if errors.As(err, new(timedOut)) {
+		return err.Error()
+	}
 	line, _, _ := strings.Cut(strings.TrimSpace(string(output)), "\n")
 	line = strings.TrimSpace(line)
 	if line == "" && err != nil {

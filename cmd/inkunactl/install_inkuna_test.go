@@ -69,6 +69,8 @@ type rig struct {
 	version     string
 	commit      string
 	branch      string
+	// translated is a wizard running under Rosetta 2.
+	translated bool
 	// failStep is the build step that fails, such as "task package".
 	failStep  string
 	setupRuns int
@@ -309,7 +311,7 @@ func (r *rig) run(fake *machine, input io.Reader, effect func([]string), args ..
 	}
 	wizard := installer{
 		probe:   fake,
-		options: prereq.Options{OS: r.goos},
+		options: prereq.Options{OS: r.goos, Translated: r.translated},
 		run: func(dir string, argv []string) error {
 			result.ran = append(result.ran, argv)
 			result.dirs = append(result.dirs, dir)
