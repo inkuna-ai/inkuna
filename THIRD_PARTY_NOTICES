@@ -1,7 +1,8 @@
 THIRD-PARTY NOTICES
 
 Inkuna is built from the third-party software below. Each entry gives the
-copyright and license text that the module or package ships, verbatim.
+copyright and license text that the module or package ships, verbatim,
+and, for an npm package, the repository its source is published in.
 
 This file is generated. After changing dependencies, run task notices.
 
@@ -1373,6 +1374,7 @@ npm packages, bundled into the app's page
 --------------------------------------------------------------------------------
 @antfu/install-pkg 2.1.0
 License: MIT
+Source: https://github.com/antfu-collective/install-pkg
 
 --- LICENSE
 
@@ -1401,6 +1403,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 @braintree/sanitize-url 7.1.2
 License: MIT
+Source: https://github.com/braintree/sanitize-url
 
 --- LICENSE
 
@@ -1427,8 +1430,849 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-@chevrotain/types 11.1.2
+@chevrotain/cst-dts-gen 13.2.0
 License: Apache-2.0
+Source: https://github.com/Chevrotain/chevrotain
+
+--- LICENSE.txt
+
+
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright [yyyy] [name of copyright owner]
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+--------------------------------------------------------------------------------
+@chevrotain/gast 13.2.0
+License: Apache-2.0
+Source: https://github.com/Chevrotain/chevrotain
+
+--- LICENSE.txt
+
+
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright [yyyy] [name of copyright owner]
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+--------------------------------------------------------------------------------
+@chevrotain/regexp-to-ast 13.2.0
+License: Apache-2.0
+Source: https://github.com/Chevrotain/chevrotain
+
+--- LICENSE.txt
+
+
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright [yyyy] [name of copyright owner]
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+--------------------------------------------------------------------------------
+@chevrotain/types 13.2.0
+License: Apache-2.0
+Source: https://github.com/Chevrotain/chevrotain
+
+--- LICENSE.txt
+
+
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright [yyyy] [name of copyright owner]
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+--------------------------------------------------------------------------------
+@chevrotain/utils 13.2.0
+License: Apache-2.0
+Source: https://github.com/Chevrotain/chevrotain
 
 --- LICENSE.txt
 
@@ -1638,6 +2482,7 @@ License: Apache-2.0
 --------------------------------------------------------------------------------
 @iconify/types 2.0.0
 License: MIT
+Source: https://github.com/iconify/iconify
 
 --- license.txt
 
@@ -1666,6 +2511,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 @iconify/utils 3.1.7
 License: MIT
+Source: https://github.com/iconify/iconify
 
 --- license.txt
 
@@ -1692,8 +2538,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-@mermaid-js/parser 1.2.1
+@mermaid-js/parser 2.0.1
 License: MIT
+Source: https://github.com/mermaid-js/mermaid
 
 --- LICENSE
 
@@ -1722,6 +2569,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 @types/d3 7.4.3
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -1750,6 +2598,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/d3-array 3.2.2
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -1778,6 +2627,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/d3-axis 3.0.6
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -1806,6 +2656,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/d3-brush 3.0.6
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -1834,6 +2685,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/d3-chord 3.0.6
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -1862,6 +2714,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/d3-color 3.1.3
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -1890,6 +2743,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/d3-contour 3.0.6
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -1918,6 +2772,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/d3-delaunay 6.0.4
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -1946,6 +2801,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/d3-dispatch 3.0.7
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -1974,6 +2830,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/d3-drag 3.0.7
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2002,6 +2859,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/d3-dsv 3.0.7
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2030,6 +2888,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/d3-ease 3.0.2
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2058,6 +2917,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/d3-fetch 3.0.7
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2086,6 +2946,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/d3-force 3.0.10
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2114,6 +2975,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/d3-format 3.0.4
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2142,6 +3004,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/d3-geo 3.1.1
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2170,6 +3033,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/d3-hierarchy 3.1.7
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2198,6 +3062,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/d3-interpolate 3.0.4
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2226,6 +3091,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/d3-path 3.1.1
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2254,6 +3120,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/d3-polygon 3.0.2
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2282,6 +3149,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/d3-quadtree 3.0.6
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2310,6 +3178,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/d3-random 3.0.4
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2338,6 +3207,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/d3-scale 4.0.9
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2366,6 +3236,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/d3-scale-chromatic 3.1.0
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2394,6 +3265,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/d3-selection 3.0.11
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2422,6 +3294,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/d3-shape 3.2.0
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2450,6 +3323,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/d3-time 3.0.4
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2478,6 +3352,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/d3-time-format 4.0.3
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2506,6 +3381,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/d3-timer 3.0.2
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2534,6 +3410,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/d3-transition 3.0.9
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2562,6 +3439,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/d3-zoom 3.0.8
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2590,6 +3468,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/debug 4.1.13
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2618,6 +3497,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/estree 1.0.9
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2646,6 +3526,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/estree-jsx 1.0.5
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2674,6 +3555,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/geojson 7946.0.16
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2702,6 +3584,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/hast 3.0.5
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2730,6 +3613,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/mdast 4.0.4
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2758,6 +3642,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/ms 2.1.0
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2786,6 +3671,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/react 19.1.10
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2814,6 +3700,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/trusted-types 2.0.7
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2842,6 +3729,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/unist 2.0.11
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2870,6 +3758,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @types/unist 3.0.3
 License: MIT
+Source: https://github.com/DefinitelyTyped/DefinitelyTyped
 
 --- LICENSE
 
@@ -2898,6 +3787,7 @@ License: MIT
 --------------------------------------------------------------------------------
 @ungap/structured-clone 1.4.0
 License: ISC
+Source: https://github.com/ungap/structured-clone
 
 --- LICENSE
 
@@ -2920,6 +3810,7 @@ PERFORMANCE OF THIS SOFTWARE.
 --------------------------------------------------------------------------------
 @upsetjs/venn.js 2.0.0
 License: MIT
+Source: https://github.com/upsetjs/venn.js
 
 --- LICENSE
 
@@ -2949,6 +3840,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 @xyflow/react 12.8.4
 License: MIT
+Source: https://github.com/xyflow/xyflow
 
 --- LICENSE
 
@@ -2977,6 +3869,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 @xyflow/system 0.0.68
 License: MIT
+Source: https://github.com/xyflow/xyflow
 
 --- LICENSE
 
@@ -3005,6 +3898,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 bail 2.0.2
 License: MIT
+Source: https://github.com/wooorm/bail
 
 --- license
 
@@ -3034,6 +3928,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 ccount 2.0.1
 License: MIT
+Source: https://github.com/wooorm/ccount
 
 --- license
 
@@ -3063,6 +3958,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 character-entities 2.0.2
 License: MIT
+Source: https://github.com/wooorm/character-entities
 
 --- license
 
@@ -3092,6 +3988,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 character-entities-html4 2.1.0
 License: MIT
+Source: https://github.com/wooorm/character-entities-html4
 
 --- license
 
@@ -3121,6 +4018,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 character-entities-legacy 3.0.0
 License: MIT
+Source: https://github.com/wooorm/character-entities-legacy
 
 --- license
 
@@ -3150,6 +4048,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 character-reference-invalid 2.0.1
 License: MIT
+Source: https://github.com/wooorm/character-reference-invalid
 
 --- license
 
@@ -3177,8 +4076,219 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 --------------------------------------------------------------------------------
+chevrotain 13.2.0
+License: Apache-2.0
+Source: https://github.com/Chevrotain/chevrotain
+
+--- LICENSE.txt
+
+
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright [yyyy] [name of copyright owner]
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+--------------------------------------------------------------------------------
 classcat 5.0.5
 License: MIT
+Source: https://github.com/jorgebucaran/classcat
 
 --- LICENSE.md
 
@@ -3193,6 +4303,7 @@ THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 --------------------------------------------------------------------------------
 comma-separated-tokens 2.0.3
 License: MIT
+Source: https://github.com/wooorm/comma-separated-tokens
 
 --- license
 
@@ -3220,8 +4331,9 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 --------------------------------------------------------------------------------
-commander 7.2.0
+commander 15.1.0
 License: MIT
+Source: https://github.com/tj/commander.js
 
 --- LICENSE
 
@@ -3249,8 +4361,9 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 --------------------------------------------------------------------------------
-commander 8.3.0
+commander 7.2.0
 License: MIT
+Source: https://github.com/tj/commander.js
 
 --- LICENSE
 
@@ -3280,6 +4393,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 cose-base 1.0.3
 License: MIT
+Source: https://github.com/iVis-at-Bilkent/cose-base
 
 --- LICENSE
 
@@ -3308,6 +4422,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 cose-base 2.2.0
 License: MIT
+Source: https://github.com/iVis-at-Bilkent/cose-base
 
 --- LICENSE
 
@@ -3336,6 +4451,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 csstype 3.2.3
 License: MIT
+Source: https://github.com/frenic/csstype
 
 --- LICENSE
 
@@ -3362,6 +4478,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 cytoscape 3.34.4
 License: MIT
+Source: https://github.com/cytoscape/cytoscape.js
 
 --- LICENSE
 
@@ -3388,6 +4505,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 cytoscape-cose-bilkent 4.1.0
 License: MIT
+Source: https://github.com/cytoscape/cytoscape.js-cose-bilkent
 
 --- LICENSE
 
@@ -3416,6 +4534,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 cytoscape-fcose 2.2.0
 License: MIT
+Source: https://github.com/iVis-at-Bilkent/cytoscape.js-fcose
 
 --- LICENSE
 
@@ -3442,6 +4561,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 d3 7.9.0
 License: ISC
+Source: https://github.com/d3/d3
 
 --- LICENSE
 
@@ -3462,6 +4582,7 @@ THIS SOFTWARE.
 --------------------------------------------------------------------------------
 d3-array 2.12.1
 License: BSD-3-Clause
+Source: https://github.com/d3/d3-array
 
 --- LICENSE
 
@@ -3496,6 +4617,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 --------------------------------------------------------------------------------
 d3-array 3.2.4
 License: ISC
+Source: https://github.com/d3/d3-array
 
 --- LICENSE
 
@@ -3516,6 +4638,7 @@ THIS SOFTWARE.
 --------------------------------------------------------------------------------
 d3-axis 3.0.0
 License: ISC
+Source: https://github.com/d3/d3-axis
 
 --- LICENSE
 
@@ -3536,6 +4659,7 @@ THIS SOFTWARE.
 --------------------------------------------------------------------------------
 d3-brush 3.0.0
 License: ISC
+Source: https://github.com/d3/d3-brush
 
 --- LICENSE
 
@@ -3556,6 +4680,7 @@ THIS SOFTWARE.
 --------------------------------------------------------------------------------
 d3-chord 3.0.1
 License: ISC
+Source: https://github.com/d3/d3-chord
 
 --- LICENSE
 
@@ -3576,6 +4701,7 @@ THIS SOFTWARE.
 --------------------------------------------------------------------------------
 d3-color 3.1.0
 License: ISC
+Source: https://github.com/d3/d3-color
 
 --- LICENSE
 
@@ -3596,6 +4722,7 @@ THIS SOFTWARE.
 --------------------------------------------------------------------------------
 d3-contour 4.0.2
 License: ISC
+Source: https://github.com/d3/d3-contour
 
 --- LICENSE
 
@@ -3616,6 +4743,7 @@ THIS SOFTWARE.
 --------------------------------------------------------------------------------
 d3-delaunay 6.0.4
 License: ISC
+Source: https://github.com/d3/d3-delaunay
 
 --- LICENSE
 
@@ -3637,6 +4765,7 @@ THIS SOFTWARE.
 --------------------------------------------------------------------------------
 d3-dispatch 3.0.1
 License: ISC
+Source: https://github.com/d3/d3-dispatch
 
 --- LICENSE
 
@@ -3657,6 +4786,7 @@ THIS SOFTWARE.
 --------------------------------------------------------------------------------
 d3-drag 3.0.0
 License: ISC
+Source: https://github.com/d3/d3-drag
 
 --- LICENSE
 
@@ -3677,6 +4807,7 @@ THIS SOFTWARE.
 --------------------------------------------------------------------------------
 d3-dsv 3.0.1
 License: ISC
+Source: https://github.com/d3/d3-dsv
 
 --- LICENSE
 
@@ -3697,6 +4828,7 @@ THIS SOFTWARE.
 --------------------------------------------------------------------------------
 d3-ease 3.0.1
 License: BSD-3-Clause
+Source: https://github.com/d3/d3-ease
 
 --- LICENSE
 
@@ -3732,6 +4864,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 --------------------------------------------------------------------------------
 d3-fetch 3.0.1
 License: ISC
+Source: https://github.com/d3/d3-fetch
 
 --- LICENSE
 
@@ -3752,6 +4885,7 @@ THIS SOFTWARE.
 --------------------------------------------------------------------------------
 d3-force 3.0.0
 License: ISC
+Source: https://github.com/d3/d3-force
 
 --- LICENSE
 
@@ -3772,6 +4906,7 @@ THIS SOFTWARE.
 --------------------------------------------------------------------------------
 d3-format 3.1.2
 License: ISC
+Source: https://github.com/d3/d3-format
 
 --- LICENSE
 
@@ -3792,6 +4927,7 @@ THIS SOFTWARE.
 --------------------------------------------------------------------------------
 d3-geo 3.1.1
 License: ISC
+Source: https://github.com/d3/d3-geo
 
 --- LICENSE
 
@@ -3833,6 +4969,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 d3-hierarchy 3.1.2
 License: ISC
+Source: https://github.com/d3/d3-hierarchy
 
 --- LICENSE
 
@@ -3853,6 +4990,7 @@ THIS SOFTWARE.
 --------------------------------------------------------------------------------
 d3-interpolate 3.0.1
 License: ISC
+Source: https://github.com/d3/d3-interpolate
 
 --- LICENSE
 
@@ -3873,6 +5011,7 @@ THIS SOFTWARE.
 --------------------------------------------------------------------------------
 d3-path 1.0.9
 License: BSD-3-Clause
+Source: https://github.com/d3/d3-path
 
 --- LICENSE
 
@@ -3907,6 +5046,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 --------------------------------------------------------------------------------
 d3-path 3.1.0
 License: ISC
+Source: https://github.com/d3/d3-path
 
 --- LICENSE
 
@@ -3927,6 +5067,7 @@ THIS SOFTWARE.
 --------------------------------------------------------------------------------
 d3-polygon 3.0.1
 License: ISC
+Source: https://github.com/d3/d3-polygon
 
 --- LICENSE
 
@@ -3947,6 +5088,7 @@ THIS SOFTWARE.
 --------------------------------------------------------------------------------
 d3-quadtree 3.0.1
 License: ISC
+Source: https://github.com/d3/d3-quadtree
 
 --- LICENSE
 
@@ -3967,6 +5109,7 @@ THIS SOFTWARE.
 --------------------------------------------------------------------------------
 d3-random 3.0.1
 License: ISC
+Source: https://github.com/d3/d3-random
 
 --- LICENSE
 
@@ -3987,6 +5130,7 @@ THIS SOFTWARE.
 --------------------------------------------------------------------------------
 d3-sankey 0.12.3
 License: BSD-3-Clause
+Source: https://github.com/d3/d3-sankey
 
 --- LICENSE
 
@@ -4021,6 +5165,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 --------------------------------------------------------------------------------
 d3-scale 4.0.2
 License: ISC
+Source: https://github.com/d3/d3-scale
 
 --- LICENSE
 
@@ -4041,6 +5186,7 @@ THIS SOFTWARE.
 --------------------------------------------------------------------------------
 d3-scale-chromatic 3.1.0
 License: ISC
+Source: https://github.com/d3/d3-scale-chromatic
 
 --- LICENSE
 
@@ -4076,6 +5222,7 @@ specific language governing permissions and limitations under the License.
 --------------------------------------------------------------------------------
 d3-selection 3.0.0
 License: ISC
+Source: https://github.com/d3/d3-selection
 
 --- LICENSE
 
@@ -4096,6 +5243,7 @@ THIS SOFTWARE.
 --------------------------------------------------------------------------------
 d3-shape 1.3.7
 License: BSD-3-Clause
+Source: https://github.com/d3/d3-shape
 
 --- LICENSE
 
@@ -4130,6 +5278,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 --------------------------------------------------------------------------------
 d3-shape 3.2.0
 License: ISC
+Source: https://github.com/d3/d3-shape
 
 --- LICENSE
 
@@ -4150,6 +5299,7 @@ THIS SOFTWARE.
 --------------------------------------------------------------------------------
 d3-time 3.1.0
 License: ISC
+Source: https://github.com/d3/d3-time
 
 --- LICENSE
 
@@ -4170,6 +5320,7 @@ THIS SOFTWARE.
 --------------------------------------------------------------------------------
 d3-time-format 4.1.0
 License: ISC
+Source: https://github.com/d3/d3-time-format
 
 --- LICENSE
 
@@ -4190,6 +5341,7 @@ THIS SOFTWARE.
 --------------------------------------------------------------------------------
 d3-timer 3.0.1
 License: ISC
+Source: https://github.com/d3/d3-timer
 
 --- LICENSE
 
@@ -4210,6 +5362,7 @@ THIS SOFTWARE.
 --------------------------------------------------------------------------------
 d3-transition 3.0.1
 License: ISC
+Source: https://github.com/d3/d3-transition
 
 --- LICENSE
 
@@ -4230,6 +5383,7 @@ THIS SOFTWARE.
 --------------------------------------------------------------------------------
 d3-zoom 3.0.0
 License: ISC
+Source: https://github.com/d3/d3-zoom
 
 --- LICENSE
 
@@ -4250,6 +5404,7 @@ THIS SOFTWARE.
 --------------------------------------------------------------------------------
 dagre-d3-es 7.0.14
 License: MIT
+Source: https://github.com/tbo47/dagre-es
 
 --- LICENSE.md
 
@@ -4280,6 +5435,7 @@ THE SOFTWARE.
 --------------------------------------------------------------------------------
 dayjs 1.11.23
 License: MIT
+Source: https://github.com/iamkun/dayjs
 
 --- LICENSE
 
@@ -4308,6 +5464,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 debug 4.4.3
 License: MIT
+Source: https://github.com/debug-js/debug
 
 --- LICENSE
 
@@ -4334,6 +5491,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 decode-named-character-reference 1.3.0
 License: MIT
+Source: https://github.com/wooorm/decode-named-character-reference
 
 --- license
 
@@ -4363,6 +5521,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 delaunator 5.1.0
 License: ISC
+Source: https://github.com/mapbox/delaunator
 
 --- LICENSE
 
@@ -4385,6 +5544,7 @@ THIS SOFTWARE.
 --------------------------------------------------------------------------------
 dequal 2.0.3
 License: MIT
+Source: https://github.com/lukeed/dequal
 
 --- license
 
@@ -4413,6 +5573,7 @@ THE SOFTWARE.
 --------------------------------------------------------------------------------
 devlop 1.1.0
 License: MIT
+Source: https://github.com/wooorm/devlop
 
 --- license
 
@@ -4442,6 +5603,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 dompurify 3.4.17
 License: (MPL-2.0 OR Apache-2.0)
+Source: https://github.com/cure53/DOMPurify
 
 --- LICENSE
 
@@ -5025,8 +6187,280 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 
 --------------------------------------------------------------------------------
+elkjs 0.12.2
+License: EPL-2.0 OR GPL-3.0-or-later
+Source: https://github.com/kieler/elkjs
+
+--- LICENSE.md
+
+# Eclipse Public License - v 2.0
+
+THE ACCOMPANYING PROGRAM IS PROVIDED UNDER THE TERMS OF THIS ECLIPSE
+PUBLIC LICENSE (“AGREEMENT”). ANY USE, REPRODUCTION OR DISTRIBUTION OF
+THE PROGRAM CONSTITUTES RECIPIENT'S ACCEPTANCE OF THIS AGREEMENT.
+
+## 1. DEFINITIONS
+
+“Contribution” means:
+
+-   a\) in the case of the initial Contributor, the initial content
+    Distributed under this Agreement, and
+-   b\) in the case of each subsequent Contributor:
+    -   i\) changes to the Program, and
+    -   ii\) additions to the Program;
+
+    where such changes and/or additions to the Program originate from
+    and are Distributed by that particular Contributor. A Contribution
+    “originates” from a Contributor if it was added to the Program by
+    such Contributor itself or anyone acting on such Contributor's
+    behalf. Contributions do not include changes or additions to the
+    Program that are not Modified Works.
+
+“Contributor” means any person or entity that Distributes the Program.
+
+“Licensed Patents” mean patent claims licensable by a Contributor which
+are necessarily infringed by the use or sale of its Contribution alone
+or when combined with the Program.
+
+“Program” means the Contributions Distributed in accordance with this
+Agreement.
+
+“Recipient” means anyone who receives the Program under this Agreement
+or any Secondary License (as applicable), including Contributors.
+
+“Derivative Works” shall mean any work, whether in Source Code or other
+form, that is based on (or derived from) the Program and for which the
+editorial revisions, annotations, elaborations, or other modifications
+represent, as a whole, an original work of authorship.
+
+“Modified Works” shall mean any work in Source Code or other form that
+results from an addition to, deletion from, or modification of the
+contents of the Program, including, for purposes of clarity any new file
+in Source Code form that contains any contents of the Program. Modified
+Works shall not include works that contain only declarations,
+interfaces, types, classes, structures, or files of the Program solely
+in each case in order to link to, bind by name, or subclass the Program
+or Modified Works thereof.
+
+“Distribute” means the acts of a) distributing or b) making available in
+any manner that enables the transfer of a copy.
+
+“Source Code” means the form of a Program preferred for making
+modifications, including but not limited to software source code,
+documentation source, and configuration files.
+
+“Secondary License” means either the GNU General Public License, Version
+2.0, or any later versions of that license, including any exceptions or
+additional permissions as identified by the initial Contributor.
+
+## 2. GRANT OF RIGHTS
+
+-   a\) Subject to the terms of this Agreement, each Contributor hereby
+    grants Recipient a non-exclusive, worldwide, royalty-free copyright
+    license to reproduce, prepare Derivative Works of, publicly display,
+    publicly perform, Distribute and sublicense the Contribution of such
+    Contributor, if any, and such Derivative Works.
+-   b\) Subject to the terms of this Agreement, each Contributor hereby
+    grants Recipient a non-exclusive, worldwide, royalty-free patent license
+    under Licensed Patents to make, use, sell, offer to sell, import and
+    otherwise transfer the Contribution of such Contributor, if any, in
+    Source Code or other form. This patent license shall apply to the
+    combination of the Contribution and the Program if, at the time the
+    Contribution is added by the Contributor, such addition of the
+    Contribution causes such combination to be covered by the
+    Licensed Patents. The patent license shall not apply to any other
+    combinations which include the Contribution. No hardware per se is
+    licensed hereunder.
+-   c\) Recipient understands that although each Contributor grants the
+    licenses to its Contributions set forth herein, no assurances are
+    provided by any Contributor that the Program does not infringe the
+    patent or other intellectual property rights of any other entity. Each
+    Contributor disclaims any liability to Recipient for claims brought by
+    any other entity based on infringement of intellectual property rights
+    or otherwise. As a condition to exercising the rights and licenses
+    granted hereunder, each Recipient hereby assumes sole responsibility to
+    secure any other intellectual property rights needed, if any. For
+    example, if a third party patent license is required to allow Recipient
+    to Distribute the Program, it is Recipient's responsibility to acquire
+    that license before distributing the Program.
+-   d\) Each Contributor represents that to its knowledge it has sufficient
+    copyright rights in its Contribution, if any, to grant the copyright
+    license set forth in this Agreement.
+-   e\) Notwithstanding the terms of any Secondary License, no Contributor
+    makes additional grants to any Recipient (other than those set forth in
+    this Agreement) as a result of such Recipient's receipt of the Program
+    under the terms of a Secondary License (if permitted under the terms of
+    Section 3).
+
+## 3. REQUIREMENTS
+
+3.1 If a Contributor Distributes the Program in any form, then:
+
+-   a\) the Program must also be made available as Source Code, in accordance
+    with section 3.2, and the Contributor must accompany the Program with a
+    statement that the Source Code for the Program is available under this
+    Agreement, and informs Recipients how to obtain it in a reasonable
+    manner on or through a medium customarily used for software exchange;
+    and
+-   b\) the Contributor may Distribute the Program under a license different
+    than this Agreement, provided that such license:
+    -   i\) effectively disclaims on behalf of all other Contributors all
+        warranties and conditions, express and implied, including warranties or
+        conditions of title and non-infringement, and implied warranties or
+        conditions of merchantability and fitness for a particular purpose;
+    -   ii\) effectively excludes on behalf of all other Contributors all
+        liability for damages, including direct, indirect, special, incidental
+        and consequential damages, such as lost profits;
+    -   iii\) does not attempt to limit or alter the recipients' rights in the
+        Source Code under section 3.2; and
+    -   iv\) requires any subsequent distribution of the Program by any party to
+        be under a license that satisfies the requirements of this section 3.
+
+3.2 When the Program is Distributed as Source Code:
+
+-   a\) it must be made available under this Agreement, or if the Program (i)
+    is combined with other material in a separate file or files made
+    available under a Secondary License, and (ii) the initial Contributor
+    attached to the Source Code the notice described in Exhibit A of this
+    Agreement, then the Program may be made available under the terms of
+    such Secondary Licenses, and
+-   b\) a copy of this Agreement must be included with each copy of
+    the Program.
+
+3.3 Contributors may not remove or alter any copyright, patent,
+trademark, attribution notices, disclaimers of warranty, or limitations
+of liability (‘notices’) contained within the Program from any copy of
+the Program which they Distribute, provided that Contributors may add
+their own appropriate notices.
+
+## 4. COMMERCIAL DISTRIBUTION
+
+Commercial distributors of software may accept certain responsibilities
+with respect to end users, business partners and the like. While this
+license is intended to facilitate the commercial use of the Program, the
+Contributor who includes the Program in a commercial product offering
+should do so in a manner which does not create potential liability for
+other Contributors. Therefore, if a Contributor includes the Program in
+a commercial product offering, such Contributor (“Commercial
+Contributor”) hereby agrees to defend and indemnify every other
+Contributor (“Indemnified Contributor”) against any losses, damages and
+costs (collectively “Losses”) arising from claims, lawsuits and other
+legal actions brought by a third party against the Indemnified
+Contributor to the extent caused by the acts or omissions of such
+Commercial Contributor in connection with its distribution of the
+Program in a commercial product offering. The obligations in this
+section do not apply to any claims or Losses relating to any actual or
+alleged intellectual property infringement. In order to qualify, an
+Indemnified Contributor must: a) promptly notify the Commercial
+Contributor in writing of such claim, and b) allow the Commercial
+Contributor to control, and cooperate with the Commercial Contributor
+in, the defense and any related settlement negotiations. The Indemnified
+Contributor may participate in any such claim at its own expense.
+
+For example, a Contributor might include the Program in a commercial
+product offering, Product X. That Contributor is then a Commercial
+Contributor. If that Commercial Contributor then makes performance
+claims, or offers warranties related to Product X, those performance
+claims and warranties are such Commercial Contributor's responsibility
+alone. Under this section, the Commercial Contributor would have to
+defend claims against the other Contributors related to those
+performance claims and warranties, and if a court requires any other
+Contributor to pay any damages as a result, the Commercial Contributor
+must pay those damages.
+
+## 5. NO WARRANTY {#warranty}
+
+EXCEPT AS EXPRESSLY SET FORTH IN THIS AGREEMENT, AND TO THE EXTENT
+PERMITTED BY APPLICABLE LAW, THE PROGRAM IS PROVIDED ON AN “AS IS”
+BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR
+IMPLIED INCLUDING, WITHOUT LIMITATION, ANY WARRANTIES OR CONDITIONS OF
+TITLE, NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR
+PURPOSE. Each Recipient is solely responsible for determining the
+appropriateness of using and distributing the Program and assumes all
+risks associated with its exercise of rights under this Agreement,
+including but not limited to the risks and costs of program errors,
+compliance with applicable laws, damage to or loss of data, programs or
+equipment, and unavailability or interruption of operations.
+
+## 6. DISCLAIMER OF LIABILITY {#disclaimer}
+
+EXCEPT AS EXPRESSLY SET FORTH IN THIS AGREEMENT, AND TO THE EXTENT
+PERMITTED BY APPLICABLE LAW, NEITHER RECIPIENT NOR ANY CONTRIBUTORS
+SHALL HAVE ANY LIABILITY FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING WITHOUT LIMITATION LOST
+PROFITS), HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OR DISTRIBUTION OF THE PROGRAM OR THE
+EXERCISE OF ANY RIGHTS GRANTED HEREUNDER, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGES.
+
+## 7. GENERAL
+
+If any provision of this Agreement is invalid or unenforceable under
+applicable law, it shall not affect the validity or enforceability of
+the remainder of the terms of this Agreement, and without further action
+by the parties hereto, such provision shall be reformed to the minimum
+extent necessary to make such provision valid and enforceable.
+
+If Recipient institutes patent litigation against any entity (including
+a cross-claim or counterclaim in a lawsuit) alleging that the Program
+itself (excluding combinations of the Program with other software or
+hardware) infringes such Recipient's patent(s), then such Recipient's
+rights granted under Section 2(b) shall terminate as of the date such
+litigation is filed.
+
+All Recipient's rights under this Agreement shall terminate if it fails
+to comply with any of the material terms or conditions of this Agreement
+and does not cure such failure in a reasonable period of time after
+becoming aware of such noncompliance. If all Recipient's rights under
+this Agreement terminate, Recipient agrees to cease use and distribution
+of the Program as soon as reasonably practicable. However, Recipient's
+obligations under this Agreement and any licenses granted by Recipient
+relating to the Program shall continue and survive.
+
+Everyone is permitted to copy and distribute copies of this Agreement,
+but in order to avoid inconsistency the Agreement is copyrighted and may
+only be modified in the following manner. The Agreement Steward reserves
+the right to publish new versions (including revisions) of this
+Agreement from time to time. No one other than the Agreement Steward has
+the right to modify this Agreement. The Eclipse Foundation is the
+initial Agreement Steward. The Eclipse Foundation may assign the
+responsibility to serve as the Agreement Steward to a suitable separate
+entity. Each new version of the Agreement will be given a distinguishing
+version number. The Program (including Contributions) may always be
+Distributed subject to the version of the Agreement under which it was
+received. In addition, after a new version of the Agreement is
+published, Contributor may elect to Distribute the Program (including
+its Contributions) under the new version.
+
+Except as expressly stated in Sections 2(a) and 2(b) above, Recipient
+receives no rights or licenses to the intellectual property of any
+Contributor under this Agreement, whether expressly, by implication,
+estoppel or otherwise. All rights in the Program not expressly granted
+under this Agreement are reserved. Nothing in this Agreement is intended
+to be enforceable by any entity that is not a Contributor or Recipient.
+No third-party beneficiary rights are created under this Agreement.
+
+## Exhibit A – Form of Secondary Licenses Notice {#exhibit-a}
+
+“This Source Code may also be made available under the following
+Secondary Licenses when the conditions for such availability set forth
+in the Eclipse Public License, v. 2.0 are satisfied: GNU General Public License v3.0 or later”
+
+> Simply including a copy of this Agreement, including this Exhibit A is
+> not sufficient to license the Source Code under Secondary Licenses.
+>
+> If it is not possible or desirable to put the notice in a particular
+> file, then You may include the notice in a location (such as a LICENSE
+> file in a relevant directory) where a recipient would be likely to
+> look for such a notice.
+>
+> You may add additional accurate notices of copyright ownership.
+
+--------------------------------------------------------------------------------
 es-toolkit 1.52.0
 License: MIT
+Source: https://github.com/toss/es-toolkit
 
 --- LICENSE
 
@@ -5097,6 +6531,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 escape-string-regexp 5.0.0
 License: MIT
+Source: https://github.com/sindresorhus/escape-string-regexp
 
 --- license
 
@@ -5113,6 +6548,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 --------------------------------------------------------------------------------
 estree-util-is-identifier-name 3.0.0
 License: MIT
+Source: https://github.com/syntax-tree/estree-util-is-identifier-name
 
 --- license
 
@@ -5142,6 +6578,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 extend 3.0.2
 License: MIT
+Source: https://github.com/justmoon/node-extend
 
 --- LICENSE
 
@@ -5169,24 +6606,9 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 --------------------------------------------------------------------------------
-fastdom 1.0.12
-License: MIT
-
---- README.md (License section)
-
-(The MIT License)
-
-Copyright (c) 2016 Wilson Page <wilsonpage@me.com>
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the 'Software'), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-
---------------------------------------------------------------------------------
 hachure-fill 0.5.2
 License: MIT
+Source: https://github.com/pshihn/hachure-fill
 
 --- LICENSE
 
@@ -5215,6 +6637,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 hast-util-to-jsx-runtime 2.3.6
 License: MIT
+Source: https://github.com/syntax-tree/hast-util-to-jsx-runtime
 
 --- license
 
@@ -5244,6 +6667,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 hast-util-whitespace 3.0.0
 License: MIT
+Source: https://github.com/syntax-tree/hast-util-whitespace
 
 --- license
 
@@ -5273,6 +6697,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 html-url-attributes 3.0.1
 License: MIT
+Source: https://github.com/rehypejs/rehype-minify/tree/main/packages/html-url-attributes
 
 --- license
 
@@ -5301,6 +6726,7 @@ THE SOFTWARE.
 --------------------------------------------------------------------------------
 iconv-lite 0.6.3
 License: MIT
+Source: https://github.com/ashtuchkin/iconv-lite
 
 --- LICENSE
 
@@ -5328,6 +6754,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 import-meta-resolve 4.2.0
 License: MIT
+Source: https://github.com/wooorm/import-meta-resolve
 
 --- license
 
@@ -5409,6 +6836,7 @@ IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 inline-style-parser 0.2.7
 License: MIT
+Source: https://github.com/remarkablemark/inline-style-parser
 
 --- LICENSE
 
@@ -5425,6 +6853,7 @@ THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 --------------------------------------------------------------------------------
 internmap 1.0.1
 License: ISC
+Source: https://github.com/mbostock/internmap
 
 --- LICENSE
 
@@ -5445,6 +6874,7 @@ THIS SOFTWARE.
 --------------------------------------------------------------------------------
 internmap 2.0.3
 License: ISC
+Source: https://github.com/mbostock/internmap
 
 --- LICENSE
 
@@ -5465,6 +6895,7 @@ THIS SOFTWARE.
 --------------------------------------------------------------------------------
 is-alphabetical 2.0.1
 License: MIT
+Source: https://github.com/wooorm/is-alphabetical
 
 --- license
 
@@ -5494,6 +6925,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 is-alphanumerical 2.0.1
 License: MIT
+Source: https://github.com/wooorm/is-alphanumerical
 
 --- license
 
@@ -5523,6 +6955,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 is-decimal 2.0.1
 License: MIT
+Source: https://github.com/wooorm/is-decimal
 
 --- license
 
@@ -5552,6 +6985,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 is-hexadecimal 2.0.1
 License: MIT
+Source: https://github.com/wooorm/is-hexadecimal
 
 --- license
 
@@ -5581,6 +7015,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 is-plain-obj 4.1.0
 License: MIT
+Source: https://github.com/sindresorhus/is-plain-obj
 
 --- license
 
@@ -5595,8 +7030,9 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 --------------------------------------------------------------------------------
-katex 0.16.47
+katex 0.18.10
 License: MIT
+Source: https://github.com/KaTeX/KaTeX
 
 --- LICENSE
 
@@ -5624,6 +7060,7 @@ SOFTWARE.
 
 --------------------------------------------------------------------------------
 khroma 2.1.0
+Source: https://github.com/fabiospampinato/khroma
 
 --- license
 
@@ -5652,6 +7089,7 @@ DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 layout-base 1.0.2
 License: MIT
+Source: https://github.com/iVis-at-Bilkent/layout-base
 
 --- LICENSE
 
@@ -5680,6 +7118,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 layout-base 2.0.1
 License: MIT
+Source: https://github.com/iVis-at-Bilkent/layout-base
 
 --- LICENSE
 
@@ -5708,6 +7147,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 lodash-es 4.18.1
 License: MIT
+Source: https://github.com/lodash/lodash
 
 --- LICENSE
 
@@ -5762,6 +7202,7 @@ terms above.
 --------------------------------------------------------------------------------
 longest-streak 3.1.0
 License: MIT
+Source: https://github.com/wooorm/longest-streak
 
 --- license
 
@@ -5791,6 +7232,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 markdown-table 3.0.4
 License: MIT
+Source: https://github.com/wooorm/markdown-table
 
 --- license
 
@@ -5820,6 +7262,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 marked 16.4.2
 License: MIT
+Source: https://github.com/markedjs/marked
 
 --- LICENSE.md
 
@@ -5871,6 +7314,7 @@ This software is provided by the copyright holders and contributors “as is” 
 --------------------------------------------------------------------------------
 mdast-util-find-and-replace 3.0.3
 License: MIT
+Source: https://github.com/syntax-tree/mdast-util-find-and-replace
 
 --- license
 
@@ -5900,6 +7344,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 mdast-util-from-markdown 2.1.0
 License: MIT
+Source: https://github.com/syntax-tree/mdast-util-from-markdown
 
 --- license
 
@@ -5929,6 +7374,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 mdast-util-gfm 3.1.0
 License: MIT
+Source: https://github.com/syntax-tree/mdast-util-gfm
 
 --- license
 
@@ -5958,6 +7404,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 mdast-util-gfm-autolink-literal 2.0.1
 License: MIT
+Source: https://github.com/syntax-tree/mdast-util-gfm-autolink-literal
 
 --- license
 
@@ -5987,6 +7434,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 mdast-util-gfm-footnote 2.1.0
 License: MIT
+Source: https://github.com/syntax-tree/mdast-util-gfm-footnote
 
 --- license
 
@@ -6016,6 +7464,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 mdast-util-gfm-strikethrough 2.0.1
 License: MIT
+Source: https://github.com/syntax-tree/mdast-util-gfm-strikethrough
 
 --- license
 
@@ -6045,6 +7494,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 mdast-util-gfm-table 2.0.0
 License: MIT
+Source: https://github.com/syntax-tree/mdast-util-gfm-table
 
 --- license
 
@@ -6074,6 +7524,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 mdast-util-gfm-task-list-item 2.0.0
 License: MIT
+Source: https://github.com/syntax-tree/mdast-util-gfm-task-list-item
 
 --- license
 
@@ -6103,6 +7554,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 mdast-util-mdx-expression 2.0.1
 License: MIT
+Source: https://github.com/syntax-tree/mdast-util-mdx-expression
 
 --- license
 
@@ -6132,6 +7584,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 mdast-util-mdx-jsx 3.2.0
 License: MIT
+Source: https://github.com/syntax-tree/mdast-util-mdx-jsx
 
 --- license
 
@@ -6161,6 +7614,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 mdast-util-mdxjs-esm 2.0.1
 License: MIT
+Source: https://github.com/syntax-tree/mdast-util-mdxjs-esm
 
 --- license
 
@@ -6190,6 +7644,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 mdast-util-phrasing 4.1.0
 License: MIT
+Source: https://github.com/syntax-tree/mdast-util-phrasing
 
 --- license
 
@@ -6220,6 +7675,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 mdast-util-to-hast 13.2.1
 License: MIT
+Source: https://github.com/syntax-tree/mdast-util-to-hast
 
 --- license
 
@@ -6249,6 +7705,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 mdast-util-to-markdown 2.2.0
 License: MIT
+Source: https://github.com/syntax-tree/mdast-util-to-markdown
 
 --- license
 
@@ -6278,6 +7735,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 mdast-util-to-string 4.0.0
 License: MIT
+Source: https://github.com/syntax-tree/mdast-util-to-string
 
 --- license
 
@@ -6305,8 +7763,9 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 --------------------------------------------------------------------------------
-mermaid 11.17.2
+mermaid 12.4.1
 License: MIT
+Source: https://github.com/mermaid-js/mermaid
 
 --- LICENSE
 
@@ -6335,6 +7794,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 micromark 4.0.3
 License: MIT
+Source: https://github.com/micromark/micromark/tree/main/packages/micromark
 
 --- license
 
@@ -6364,6 +7824,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 micromark-core-commonmark 2.0.4
 License: MIT
+Source: https://github.com/micromark/micromark/tree/main/packages/micromark-core-commonmark
 
 --- license
 
@@ -6393,6 +7854,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 micromark-extension-gfm 3.0.0
 License: MIT
+Source: https://github.com/micromark/micromark-extension-gfm
 
 --- license
 
@@ -6422,6 +7884,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 micromark-extension-gfm-autolink-literal 2.1.0
 License: MIT
+Source: https://github.com/micromark/micromark-extension-gfm-autolink-literal
 
 --- license
 
@@ -6451,6 +7914,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 micromark-extension-gfm-footnote 2.1.0
 License: MIT
+Source: https://github.com/micromark/micromark-extension-gfm-footnote
 
 --- license
 
@@ -6480,6 +7944,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 micromark-extension-gfm-strikethrough 2.1.0
 License: MIT
+Source: https://github.com/micromark/micromark-extension-gfm-strikethrough
 
 --- license
 
@@ -6509,6 +7974,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 micromark-extension-gfm-table 2.1.2
 License: MIT
+Source: https://github.com/micromark/micromark-extension-gfm-table
 
 --- license
 
@@ -6538,6 +8004,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 micromark-extension-gfm-tagfilter 2.0.0
 License: MIT
+Source: https://github.com/micromark/micromark-extension-gfm-tagfilter
 
 --- license
 
@@ -6567,6 +8034,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 micromark-extension-gfm-task-list-item 2.1.0
 License: MIT
+Source: https://github.com/micromark/micromark-extension-gfm-task-list-item
 
 --- license
 
@@ -6596,6 +8064,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 micromark-factory-destination 2.0.1
 License: MIT
+Source: https://github.com/micromark/micromark/tree/main/packages/micromark-factory-destination
 
 --- license
 
@@ -6625,6 +8094,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 micromark-factory-label 2.0.1
 License: MIT
+Source: https://github.com/micromark/micromark/tree/main/packages/micromark-factory-label
 
 --- license
 
@@ -6654,6 +8124,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 micromark-factory-space 2.1.0
 License: MIT
+Source: https://github.com/micromark/micromark/tree/main/packages/micromark-factory-space
 
 --- license
 
@@ -6683,6 +8154,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 micromark-factory-title 2.0.1
 License: MIT
+Source: https://github.com/micromark/micromark/tree/main/packages/micromark-factory-title
 
 --- license
 
@@ -6712,6 +8184,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 micromark-factory-whitespace 2.0.1
 License: MIT
+Source: https://github.com/micromark/micromark/tree/main/packages/micromark-factory-whitespace
 
 --- license
 
@@ -6741,6 +8214,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 micromark-util-character 2.1.1
 License: MIT
+Source: https://github.com/micromark/micromark/tree/main/packages/micromark-util-character
 
 --- license
 
@@ -6770,6 +8244,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 micromark-util-chunked 2.0.1
 License: MIT
+Source: https://github.com/micromark/micromark/tree/main/packages/micromark-util-chunked
 
 --- license
 
@@ -6799,6 +8274,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 micromark-util-classify-character 2.0.1
 License: MIT
+Source: https://github.com/micromark/micromark/tree/main/packages/micromark-util-classify-character
 
 --- license
 
@@ -6828,6 +8304,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 micromark-util-combine-extensions 2.0.1
 License: MIT
+Source: https://github.com/micromark/micromark/tree/main/packages/micromark-util-combine-extensions
 
 --- license
 
@@ -6857,6 +8334,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 micromark-util-decode-numeric-character-reference 2.0.2
 License: MIT
+Source: https://github.com/micromark/micromark/tree/main/packages/micromark-util-decode-numeric-character-reference
 
 --- license
 
@@ -6886,6 +8364,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 micromark-util-decode-string 2.0.1
 License: MIT
+Source: https://github.com/micromark/micromark/tree/main/packages/micromark-util-decode-string
 
 --- license
 
@@ -6915,6 +8394,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 micromark-util-edit-map 1.0.0
 License: MIT
+Source: https://github.com/micromark/micromark/tree/main/packages/micromark-util-edit-map
 
 --- license
 
@@ -6944,6 +8424,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 micromark-util-encode 2.0.1
 License: MIT
+Source: https://github.com/micromark/micromark/tree/main/packages/micromark-util-encode
 
 --- license
 
@@ -6973,6 +8454,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 micromark-util-html-tag-name 2.0.1
 License: MIT
+Source: https://github.com/micromark/micromark/tree/main/packages/micromark-util-html-tag-name
 
 --- license
 
@@ -7002,6 +8484,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 micromark-util-normalize-identifier 2.0.1
 License: MIT
+Source: https://github.com/micromark/micromark/tree/main/packages/micromark-util-normalize-identifier
 
 --- license
 
@@ -7031,6 +8514,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 micromark-util-resolve-all 2.0.1
 License: MIT
+Source: https://github.com/micromark/micromark/tree/main/packages/micromark-util-resolve-all
 
 --- license
 
@@ -7060,6 +8544,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 micromark-util-sanitize-uri 2.0.1
 License: MIT
+Source: https://github.com/micromark/micromark/tree/main/packages/micromark-util-sanitize-uri
 
 --- license
 
@@ -7089,6 +8574,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 micromark-util-subtokenize 2.1.0
 License: MIT
+Source: https://github.com/micromark/micromark/tree/main/packages/micromark-util-subtokenize
 
 --- license
 
@@ -7118,6 +8604,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 micromark-util-symbol 2.0.1
 License: MIT
+Source: https://github.com/micromark/micromark/tree/main/packages/micromark-util-symbol
 
 --- license
 
@@ -7147,6 +8634,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 micromark-util-types 2.0.3
 License: MIT
+Source: https://github.com/micromark/micromark/tree/main/packages/micromark-util-types
 
 --- license
 
@@ -7176,6 +8664,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 ms 2.1.3
 License: MIT
+Source: https://github.com/vercel/ms
 
 --- license.md
 
@@ -7204,6 +8693,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 package-manager-detector 1.9.0
 License: MIT
+Source: https://github.com/antfu-collective/package-manager-detector
 
 --- LICENSE
 
@@ -7232,6 +8722,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 parse-entities 4.0.2
 License: MIT
+Source: https://github.com/wooorm/parse-entities
 
 --- license
 
@@ -7261,6 +8752,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 path-data-parser 0.1.0
 License: MIT
+Source: https://github.com/pshihn/path-data-parser
 
 --- LICENSE
 
@@ -7289,6 +8781,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 points-on-curve 0.2.0
 License: MIT
+Source: https://github.com/pshihn/bezier-points
 
 --- LICENSE
 
@@ -7317,6 +8810,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 points-on-path 0.2.1
 License: MIT
+Source: https://github.com/pshihn/points-on-path
 
 --- LICENSE
 
@@ -7345,6 +8839,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 property-information 7.2.0
 License: MIT
+Source: https://github.com/wooorm/property-information
 
 --- license
 
@@ -7374,6 +8869,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 react 19.1.1
 License: MIT
+Source: https://github.com/facebook/react
 
 --- LICENSE
 
@@ -7402,6 +8898,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 react-dom 19.1.1
 License: MIT
+Source: https://github.com/facebook/react
 
 --- LICENSE
 
@@ -7430,6 +8927,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 react-markdown 10.1.0
 License: MIT
+Source: https://github.com/remarkjs/react-markdown
 
 --- license
 
@@ -7458,6 +8956,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 remark-gfm 4.0.1
 License: MIT
+Source: https://github.com/remarkjs/remark-gfm
 
 --- license
 
@@ -7487,6 +8986,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 remark-parse 11.0.0
 License: MIT
+Source: https://github.com/remarkjs/remark/tree/main/packages/remark-parse
 
 --- license
 
@@ -7515,6 +9015,7 @@ THE SOFTWARE.
 --------------------------------------------------------------------------------
 remark-rehype 11.1.2
 License: MIT
+Source: https://github.com/remarkjs/remark-rehype
 
 --- license
 
@@ -7544,6 +9045,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 remark-stringify 11.0.0
 License: MIT
+Source: https://github.com/remarkjs/remark/tree/main/packages/remark-stringify
 
 --- license
 
@@ -7572,6 +9074,7 @@ THE SOFTWARE.
 --------------------------------------------------------------------------------
 robust-predicates 3.0.3
 License: Unlicense
+Source: https://github.com/mourner/robust-predicates
 
 --- LICENSE
 
@@ -7603,6 +9106,7 @@ For more information, please refer to <http://unlicense.org>
 --------------------------------------------------------------------------------
 roughjs 4.6.6
 License: MIT
+Source: https://github.com/pshihn/rough
 
 --- LICENSE
 
@@ -7631,6 +9135,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 rw 1.3.3
 License: BSD-3-Clause
+Source: https://github.com/mbostock/rw
 
 --- LICENSE
 
@@ -7664,6 +9169,7 @@ EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 --------------------------------------------------------------------------------
 safer-buffer 2.1.2
 License: MIT
+Source: https://github.com/ChALkeR/safer-buffer
 
 --- LICENSE
 
@@ -7692,6 +9198,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 scheduler 0.26.0
 License: MIT
+Source: https://github.com/facebook/react
 
 --- LICENSE
 
@@ -7720,6 +9227,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 space-separated-tokens 2.0.2
 License: MIT
+Source: https://github.com/wooorm/space-separated-tokens
 
 --- license
 
@@ -7747,24 +9255,9 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 --------------------------------------------------------------------------------
-strictdom 1.0.1
-License: MIT
-
---- README.md (License section)
-
-(The MIT License)
-
-Copyright (c) 2013 Wilson Page <wilsonpage@me.com>
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the 'Software'), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-
---------------------------------------------------------------------------------
 stringify-entities 4.0.4
 License: MIT
+Source: https://github.com/wooorm/stringify-entities
 
 --- license
 
@@ -7794,6 +9287,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 style-to-js 1.1.21
 License: MIT
+Source: https://github.com/remarkablemark/style-to-js
 
 --- LICENSE
 
@@ -7823,6 +9317,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 style-to-object 1.0.14
 License: MIT
+Source: https://github.com/remarkablemark/style-to-object
 
 --- LICENSE
 
@@ -7852,6 +9347,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 stylis 4.4.0
 License: MIT
+Source: https://github.com/thysultan/stylis.js
 
 --- LICENSE
 
@@ -7880,6 +9376,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 tailwindcss 4.3.3
 License: MIT
+Source: https://github.com/tailwindlabs/tailwindcss
 
 --- LICENSE
 
@@ -7908,6 +9405,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 tinyexec 1.4.0
 License: MIT
+Source: https://github.com/tinylibs/tinyexec
 
 --- LICENSE
 
@@ -7936,6 +9434,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 trim-lines 3.0.1
 License: MIT
+Source: https://github.com/wooorm/trim-lines
 
 --- license
 
@@ -7965,6 +9464,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 trough 2.2.0
 License: MIT
+Source: https://github.com/wooorm/trough
 
 --- license
 
@@ -7993,6 +9493,7 @@ THE SOFTWARE.
 --------------------------------------------------------------------------------
 ts-dedent 2.3.0
 License: MIT
+Source: https://github.com/tamino-martinius/node-ts-dedent
 
 --- LICENSE
 
@@ -8021,6 +9522,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 unified 11.0.5
 License: MIT
+Source: https://github.com/unifiedjs/unified
 
 --- license
 
@@ -8049,6 +9551,7 @@ THE SOFTWARE.
 --------------------------------------------------------------------------------
 unist-util-is 6.0.1
 License: MIT
+Source: https://github.com/syntax-tree/unist-util-is
 
 --- license
 
@@ -8078,6 +9581,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 unist-util-position 5.0.0
 License: MIT
+Source: https://github.com/syntax-tree/unist-util-position
 
 --- license
 
@@ -8107,6 +9611,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 unist-util-stringify-position 4.0.0
 License: MIT
+Source: https://github.com/syntax-tree/unist-util-stringify-position
 
 --- license
 
@@ -8136,6 +9641,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 unist-util-visit 5.1.0
 License: MIT
+Source: https://github.com/syntax-tree/unist-util-visit
 
 --- license
 
@@ -8165,6 +9671,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 unist-util-visit-parents 6.0.2
 License: MIT
+Source: https://github.com/syntax-tree/unist-util-visit-parents
 
 --- license
 
@@ -8194,6 +9701,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 use-sync-external-store 1.6.0
 License: MIT
+Source: https://github.com/facebook/react
 
 --- LICENSE
 
@@ -8220,24 +9728,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-uuid 14.0.3
-License: MIT
-
---- LICENSE.md
-
-The MIT License (MIT)
-
-Copyright (c) 2010-2020 Robert Kieffer and other contributors
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-
---------------------------------------------------------------------------------
 vfile 6.0.3
 License: MIT
+Source: https://github.com/vfile/vfile
 
 --- license
 
@@ -8266,6 +9759,7 @@ THE SOFTWARE.
 --------------------------------------------------------------------------------
 vfile-message 4.0.3
 License: MIT
+Source: https://github.com/vfile/vfile-message
 
 --- license
 
@@ -8295,6 +9789,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 vite 7.3.8
 License: MIT
+Source: https://github.com/vitejs/vite
 
 --- LICENSE.md
 
@@ -10422,6 +11917,7 @@ Repository: https://github.com/websockets/ws
 --------------------------------------------------------------------------------
 zustand 4.5.7
 License: MIT
+Source: https://github.com/pmndrs/zustand
 
 --- LICENSE
 
@@ -10450,6 +11946,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 zwitch 2.0.4
 License: MIT
+Source: https://github.com/wooorm/zwitch
 
 --- license
 

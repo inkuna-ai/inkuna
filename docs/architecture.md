@@ -1,6 +1,6 @@
 ---
 title: Inkuna architecture
-lastUpdated: 2026-11-27
+lastUpdated: 2026-12-01
 author: Brandon Manning
 tags: [architecture]
 status: current
@@ -981,7 +981,7 @@ Removing a project takes it out of `inkuna.yaml` and marks it removed rather tha
 
 `StorageUsage` measures the artifact store (`artifact.Store.Usage`) and every worktree Inkuna made that is still on disk, once each: those a run records and has not removed, and those a delete kept. It lists the kept ones with their size, project, branch, the deleted run they came from, and why they were kept. A kept worktree whose directory is gone, or that a run records as its own again, is no longer one a delete kept, so its record is dropped as it is listed. Settings shows this under **Disk usage**, measured when the view opens and on **Measure again**, since measuring walks every worktree. **Remove…** on a kept worktree asks first, as **Remove worktree** does in the run view, and then `RemoveKeptWorktree(path)` removes it only when Inkuna recorded keeping it, no run records it, it is not the project checkout, and it has no uncommitted or untracked changes. Its branch and commits stay; the Branches view deletes a branch.
 
-Settings also shows **Third-party notices**: the copyright and license text of every Go module and npm package the app is built from, which their licenses require to go with every copy. `internal/notices` generates `THIRD_PARTY_NOTICES` at the repository root from what `go list -deps` finds in the main package for each platform `task package` builds, the Go standard library, the production packages in `frontend/package-lock.json`, and the two build tools whose code lands in the page (Vite's module preload polyfill and Tailwind's base styles). Each entry is the package's own license files verbatim, or the License section of its README when it ships no file. Its test fails when the committed file no longer matches, or when a shipped package has no license text, and `task notices` rewrites it. The page imports the file as `virtual:third-party-notices`, so every build carries it, in a chunk loaded only on **Show notices**.
+Settings also shows **Third-party notices**: the copyright and license text of every Go module and npm package the app is built from, which their licenses require to go with every copy. `internal/notices` generates `THIRD_PARTY_NOTICES` at the repository root from what `go list -deps` finds in the main package for each platform `task package` builds, the Go standard library, the production packages in `frontend/package-lock.json`, and the two build tools whose code lands in the page (Vite's module preload polyfill and Tailwind's base styles). Each entry is the package's own license files verbatim, or the License section of its README when it ships no file. An npm entry also names the repository the package was published from, as an https URL from its `package.json`: the EPL, under which the page bundles elkjs (Mermaid's ELK layout), asks that recipients be told where the source is. Its test fails when the committed file no longer matches, or when a shipped package has no license text, and `task notices` rewrites it. The page imports the file as `virtual:third-party-notices`, so every build carries it, in a chunk loaded only on **Show notices**.
 
 ### Pull requests
 

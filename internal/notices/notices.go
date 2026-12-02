@@ -2,7 +2,10 @@
 // text of the third-party code the desktop app is built from. MIT, BSD, ISC
 // and Apache licenses require that text to go with every copy, and the
 // bundled page drops the license comments the packages carried, so the app
-// ships this file instead and shows it from Settings.
+// ships this file instead and shows it from Settings. The EPL, which elkjs
+// (bundled by Mermaid) is used under, also asks that recipients be told
+// where the source is, so each npm entry names the repository it was
+// published from.
 package notices
 
 import (
@@ -32,7 +35,11 @@ type Component struct {
 	// License is the SPDX expression the package declares, when it declares
 	// one. Go modules declare none; their text says what they are.
 	License string
-	Texts   []Text
+	// Source is the https URL of the repository an npm package was
+	// published from, when its package.json names one. A Go module's path
+	// already says where go fetches its source.
+	Source string
+	Texts  []Text
 }
 
 // Text is one license file, verbatim.
@@ -226,7 +233,7 @@ func NPMPackages(frontend string) ([]Component, error) {
 		if err != nil {
 			return nil, fmt.Errorf("read the license of %s %s: %w", name, entry.Version, err)
 		}
-		components = append(components, Component{Name: name, Version: entry.Version, License: spdx(entry.License), Texts: texts})
+		components = append(components, Component{Name: name, Version: entry.Version, License: spdx(entry.License), Source: repository(dir), Texts: texts})
 	}
 	sort.Slice(components, func(i, j int) bool {
 		if components[i].Name != components[j].Name {
@@ -248,6 +255,60 @@ func spdx(license any) string {
 		}
 	}
 	return ""
+}
+
+// repository reads the repository a package's package.json names, as an
+// https URL. npm accepts a URL in any git form, an object with one, or a
+// "user/repo" or "github:user/repo" shorthand; a form it cannot place gives
+// "", and the entry goes without a Source line.
+func repository(dir string) string {
+	data, err := os.ReadFile(filepath.Join(dir, "package.json"))
+	if err != nil {
+		return ""
+	}
+	var manifest struct {
+		Repository any `json:"repository"`
+	}
+	if json.Unmarshal(data, &manifest) != nil {
+		return ""
+	}
+	var url string
+	switch value := manifest.Repository.(type) {
+	case string:
+		url = value
+	case map[string]any:
+		url, _ = value["url"].(string)
+	}
+	return sourceURL(url)
+}
+
+// shorthandHosts are the hosts npm's "host:user/repo" shorthand names.
+var shorthandHosts = map[string]string{"github": "github.com", "gitlab": "gitlab.com", "bitbucket": "bitbucket.org"}
+
+var shorthand = regexp.MustCompile(`^[\w.-]+/[\w.-]+$`)
+
+// sourceURL turns a repository URL in any form npm accepts into https.
+func sourceURL(url string) string {
+	url = strings.TrimSpace(url)
+	url = strings.TrimPrefix(url, "git+")
+	if host, rest, ok := strings.Cut(url, ":"); ok && shorthandHosts[host] != "" && shorthand.MatchString(rest) {
+		url = "https://" + shorthandHosts[host] + "/" + rest
+	} else if shorthand.MatchString(url) {
+		url = "https://github.com/" + url
+	} else if rest, ok := strings.CutPrefix(url, "git@"); ok {
+		url = "https://" + strings.Replace(rest, ":", "/", 1)
+	} else if rest, ok := strings.CutPrefix(url, "ssh://git@"); ok {
+		url = "https://" + rest
+	} else if rest, ok := strings.CutPrefix(url, "git://"); ok {
+		url = "https://" + rest
+	} else if rest, ok := strings.CutPrefix(url, "http://"); ok {
+		url = "https://" + rest
+	}
+	url = strings.TrimSuffix(strings.TrimSuffix(url, "/"), ".git")
+	if !strings.HasPrefix(url, "https://") || strings.ContainsAny(url, " \t\n") {
+		return ""
+	}
+	return url
 }
 
 // errNoLicense is returned for a directory without a license file.
@@ -367,7 +428,8 @@ func Render(goComponents, npmComponents []Component) []byte {
 	var out strings.Builder
 	out.WriteString("THIRD-PARTY NOTICES\n\n")
 	out.WriteString("Inkuna is built from the third-party software below. Each entry gives the\n")
-	out.WriteString("copyright and license text that the module or package ships, verbatim.\n\n")
+	out.WriteString("copyright and license text that the module or package ships, verbatim,\n")
+	out.WriteString("and, for an npm package, the repository its source is published in.\n\n")
 	out.WriteString("This file is generated. After changing dependencies, run task notices.\n")
 	section := func(title string, components []Component) {
 		out.WriteString("\n" + rule + "\n" + title + "\n" + rule + "\n")
@@ -379,6 +441,9 @@ func Render(goComponents, npmComponents []Component) []byte {
 			out.WriteString("\n" + strings.Repeat("-", len(rule)) + "\n" + name + "\n")
 			if component.License != "" {
 				out.WriteString("License: " + component.License + "\n")
+			}
+			if component.Source != "" {
+				out.WriteString("Source: " + component.Source + "\n")
 			}
 			for _, text := range component.Texts {
 				out.WriteString("\n--- " + text.File + "\n\n" + text.Body)

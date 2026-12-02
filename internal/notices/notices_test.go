@@ -80,6 +80,8 @@ func TestNPMPackagesAreTheProductionOnesAndTheBundledTools(t *testing.T) {
 		"node_modules/x/node_modules/vite": {"version":"6.0.0","license":"MIT","dev":true}
 	}}`, map[string]string{
 		"node_modules/react/LICENSE":                  "MIT react\r\n",
+		"node_modules/react/package.json":             `{"repository":{"type":"git","url":"git+https://github.com/facebook/react.git","directory":"packages/react"}}`,
+		"node_modules/a/package.json":                 `{"repository":"someone/a"}`,
 		"node_modules/a/node_modules/react/LICENSE":   "MIT react\r\n",
 		"node_modules/a/LICENSE.md":                   "ISC a",
 		"node_modules/a/NOTICE":                       "a notice\n\n",
@@ -99,13 +101,13 @@ func TestNPMPackagesAreTheProductionOnesAndTheBundledTools(t *testing.T) {
 		for _, text := range component.Texts {
 			files = append(files, text.File+"="+text.Body)
 		}
-		got = append(got, component.Name+" "+component.Version+" "+component.License+" "+strings.Join(files, ","))
+		got = append(got, component.Name+" "+component.Version+" "+component.License+" "+component.Source+" "+strings.Join(files, ","))
 	}
 	want := []string{
-		"a 1.0.0 ISC LICENSE.md=ISC a\n,NOTICE=a notice\n",
-		"b 2.0.0 BSD-3-Clause LICENSE-BSD=BSD b\n",
-		"react 19.1.1 MIT LICENSE=MIT react\n",
-		"vite 7.3.6 MIT LICENSE.md=MIT vite\n",
+		"a 1.0.0 ISC https://github.com/someone/a LICENSE.md=ISC a\n,NOTICE=a notice\n",
+		"b 2.0.0 BSD-3-Clause  LICENSE-BSD=BSD b\n",
+		"react 19.1.1 MIT https://github.com/facebook/react LICENSE=MIT react\n",
+		"vite 7.3.6 MIT  LICENSE.md=MIT vite\n",
 	}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("packages =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -147,15 +149,40 @@ func TestAPackageWithNoLicenseTextIsAnError(t *testing.T) {
 func TestRenderNamesEachComponentAndItsFiles(t *testing.T) {
 	out := string(Render(
 		[]Component{{Name: "Go standard library", Texts: []Text{{File: "LICENSE", Body: "BSD go\n"}}}},
-		[]Component{{Name: "react", Version: "19.1.1", License: "MIT", Texts: []Text{{File: "LICENSE", Body: "MIT react\n"}}}},
+		[]Component{{Name: "react", Version: "19.1.1", License: "MIT", Source: "https://github.com/facebook/react", Texts: []Text{{File: "LICENSE", Body: "MIT react\n"}}}},
 	))
-	for _, want := range []string{"\nGo standard library\n\n--- LICENSE\n\nBSD go\n", "\nreact 19.1.1\nLicense: MIT\n\n--- LICENSE\n\nMIT react\n"} {
+	for _, want := range []string{"\nGo standard library\n\n--- LICENSE\n\nBSD go\n", "\nreact 19.1.1\nLicense: MIT\nSource: https://github.com/facebook/react\n\n--- LICENSE\n\nMIT react\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the notices lack %q:\n%s", want, out)
 		}
 	}
 	if strings.Index(out, "Go modules") > strings.Index(out, "npm packages") {
 		t.Error("the Go modules come first")
+	}
+}
+
+// The EPL asks that recipients be told where the source is, so each npm
+// entry gives its repository as an https URL, whichever form npm accepted.
+func TestSourceURLTakesEveryFormNpmAccepts(t *testing.T) {
+	for url, want := range map[string]string{
+		"https://github.com/kieler/elkjs.git":                                               "https://github.com/kieler/elkjs",
+		"git+https://github.com/SuperchupuDev/tinyglobby.git":                               "https://github.com/SuperchupuDev/tinyglobby",
+		"git://github.com/Chevrotain/chevrotain.git":                                        "https://github.com/Chevrotain/chevrotain",
+		"http://github.com/webpack/tapable.git":                                             "https://github.com/webpack/tapable",
+		"git@github.com:kaelzhang/node-ignore.git":                                          "https://github.com/kaelzhang/node-ignore",
+		"git+ssh://git@github.com/remusao/tldts.git":                                        "https://github.com/remusao/tldts",
+		"github:ArnaudBarre/eslint-plugin-react-refresh":                                    "https://github.com/ArnaudBarre/eslint-plugin-react-refresh",
+		"gitlab:someone/thing":                                                              "https://gitlab.com/someone/thing",
+		"sindresorhus/is-plain-obj":                                                         "https://github.com/sindresorhus/is-plain-obj",
+		"https://github.com/micromark/micromark/tree/main/packages/micromark-util-edit-map": "https://github.com/micromark/micromark/tree/main/packages/micromark-util-edit-map",
+		"":                    "",
+		"not a url":           "",
+		"file:../local":       "",
+		"ftp://example.com/x": "",
+	} {
+		if got := sourceURL(url); got != want {
+			t.Errorf("sourceURL(%q) = %q, want %q", url, got, want)
+		}
 	}
 }
 
