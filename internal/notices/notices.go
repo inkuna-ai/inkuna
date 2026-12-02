@@ -206,7 +206,22 @@ func NPMPackages(frontend string) ([]Component, error) {
 	}
 	seen := map[string]bool{}
 	var components []Component
-	for location, entry := range lock.Packages {
+	// The first copy of a name and version stands for all of them, so the
+	// walk goes shallowest first, the copy installed at the top, and the
+	// notices do not depend on map order.
+	locations := make([]string, 0, len(lock.Packages))
+	for location := range lock.Packages {
+		locations = append(locations, location)
+	}
+	sort.Slice(locations, func(i, j int) bool {
+		di, dj := strings.Count(locations[i], "node_modules/"), strings.Count(locations[j], "node_modules/")
+		if di != dj {
+			return di < dj
+		}
+		return locations[i] < locations[j]
+	})
+	for _, location := range locations {
+		entry := lock.Packages[location]
 		// "" is the frontend itself.
 		if location == "" || entry.Link {
 			continue
