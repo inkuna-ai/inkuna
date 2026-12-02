@@ -14,8 +14,8 @@ func TestPrerequisitesBecomeHealthRows(t *testing.T) {
 		want HealthCheck
 	}{
 		{
-			prereq.Item{ID: "go", Name: "Go", Status: prereq.Present, Detail: "1.25.5", Required: true, Install: brew},
-			HealthCheck{Name: "Go", Status: "ready", Detail: "1.25.5", Required: true},
+			prereq.Item{ID: "go", Name: "Go", Status: prereq.Present, Detail: "1.26.5", Required: true, Install: brew},
+			HealthCheck{Name: "Go", Status: "ready", Detail: "1.26.5", Required: true},
 		},
 		{
 			prereq.Item{ID: "go", Name: "Go", Status: prereq.Missing, Detail: "go was not found in PATH", Required: true, Install: brew},
@@ -23,8 +23,8 @@ func TestPrerequisitesBecomeHealthRows(t *testing.T) {
 				Detail: "go was not found in PATH; install with brew install go; or set its path with the INKUNA_GO_BINARY environment variable"},
 		},
 		{
-			prereq.Item{ID: "go", Name: "Go", Status: prereq.TooOld, Detail: "1.22.1 is older than 1.25", Required: true, Install: brew},
-			HealthCheck{Name: "Go", Status: "error", Required: true, Detail: "1.22.1 is older than 1.25; install with brew install go"},
+			prereq.Item{ID: "go", Name: "Go", Status: prereq.TooOld, Detail: "1.22.1 is older than 1.26", Required: true, Install: brew},
+			HealthCheck{Name: "Go", Status: "error", Required: true, Detail: "1.22.1 is older than 1.26; install with brew install go"},
 		},
 		{
 			prereq.Item{ID: "claude", Name: "Claude Code", Status: prereq.SignedOut, Detail: "not signed in", SignIn: []string{"claude", "auth", "login"}},

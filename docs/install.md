@@ -1,6 +1,6 @@
 ---
 title: Installing Inkuna
-lastUpdated: 2026-11-30
+lastUpdated: 2026-12-01
 author: Brandon Manning
 tags: [install, update, release, inkunactl, config]
 status: current
@@ -55,7 +55,7 @@ The wizard is safe to run again. Each step checks what is already done and skips
 | Item | Platforms | Minimum | How it is checked |
 | --- | --- | --- | --- |
 | Git | all | | `git --version` |
-| Go | all | 1.25, the `go` directive in `go.mod` | `go version` |
+| Go | all | 1.26, the `go` directive in `go.mod` | `go version` |
 | Node.js | all | 22 | `node --version` |
 | npm | all | | `npm --version` |
 | Task | all | 3 | `task --version` |
@@ -78,7 +78,7 @@ The programs are the ones configuration chooses: `INKUNA_GIT_BINARY`, `INKUNA_GO
 | Item | macOS | Windows | Linux |
 | --- | --- | --- | --- |
 | Git | `brew install git` | `winget install --id Git.Git` | the package manager's `git` |
-| Go | `brew install go` | `winget install --id GoLang.Go` | [go.dev/doc/install](https://go.dev/doc/install). Distribution packages are often older than 1.25. |
+| Go | `brew install go` | `winget install --id GoLang.Go` | [go.dev/doc/install](https://go.dev/doc/install). Distribution packages are often older than 1.26. |
 | Node.js and npm | `brew install node` | `winget install --id OpenJS.NodeJS.LTS` | [nodejs.org/en/download](https://nodejs.org/en/download), with nvm or fnm |
 | Task | `brew install go-task` | `winget install --id Task.Task` | `go install github.com/go-task/task/v3/cmd/task@latest` |
 | Xcode Command Line Tools | `xcode-select --install` | | |

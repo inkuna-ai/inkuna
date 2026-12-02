@@ -1,3 +1,3 @@
 module github.com/inkuna-ai/inkuna/frontend-placeholder
 
-go 1.25.0
+go 1.26.0

@@ -49,9 +49,8 @@ In short:
 3. Run `task ci` before you push. It is the gate CI runs on macOS, Ubuntu,
    and Windows. A change that touches only `docs/`, the Markdown files in
    the repository root, or `NOTICE` skips that run, and CI checks only the
-   docs' frontmatter, links, and diagrams. Inkuna builds and tests with
-   Go 1.25 or later; its lint tools need Go 1.26, which `task lint` has
-   `go` download for them when yours is older (`GOTOOLCHAIN=auto`).
+   docs' frontmatter, links, and diagrams. Inkuna builds, tests, and
+   lints with Go 1.26 or later.
 4. If you add, remove, or upgrade a Go module or an npm package, run
    `task notices`. It rewrites `THIRD_PARTY_NOTICES`, the license text of
    everything the app ships, which `task ci` fails on until it matches.

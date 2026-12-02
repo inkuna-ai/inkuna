@@ -51,7 +51,7 @@ func readyMac() *machine {
 	fake.add("brew")
 	fake.add("xcode-select", "xcode-select -p", "/Library/Developer/CommandLineTools")
 	fake.add("git", "git --version", "git version 2.50.1")
-	fake.add("go", "go version", "go version go1.25.5 darwin/arm64")
+	fake.add("go", "go version", "go version go1.26.5 darwin/arm64")
 	fake.add("node", "node --version", "v22.11.0")
 	fake.add("npm", "npm --version", "10.9.0")
 	fake.add("task", "task --version", "3.40.0")
@@ -94,7 +94,7 @@ func TestInstallCheckReportsWithoutAskingOrRunning(t *testing.T) {
 	if exitCode(got.err) != 1 || len(got.ran) != 0 {
 		t.Fatalf("exit %d, ran %v; want 1 and nothing run", exitCode(got.err), got.ran)
 	}
-	for _, want := range []string{"missing     Go: needs 1.25 or later", "install with brew install go", "Still missing:\n  - Go 1.25 or later"} {
+	for _, want := range []string{"missing     Go: needs 1.26 or later", "install with brew install go", "Still missing:\n  - Go 1.26 or later"} {
 		if !strings.Contains(got.output, want) {
 			t.Errorf("output lacks %q:\n%s", want, got.output)
 		}
@@ -102,7 +102,7 @@ func TestInstallCheckReportsWithoutAskingOrRunning(t *testing.T) {
 	if strings.Contains(got.output, "[y/N]") {
 		t.Errorf("--check asked a question:\n%s", got.output)
 	}
-	if got := runWizard(t, readyMac(), "darwin", "", nil, "--check"); got.err != nil || !strings.Contains(got.output, "present     Go: 1.25.5") {
+	if got := runWizard(t, readyMac(), "darwin", "", nil, "--check"); got.err != nil || !strings.Contains(got.output, "present     Go: 1.26.5") {
 		t.Fatalf("a ready machine: err %v\n%s", got.err, got.output)
 	}
 }
@@ -152,7 +152,7 @@ func TestInstallNeverRunsSudo(t *testing.T) {
 	}
 	for _, want := range []string{
 		"This needs administrator rights, so run it yourself:\n    sudo apt-get install -y libwebkit2gtk-4.1-dev",
-		"Install Go 1.25 or later from https://go.dev/doc/install",
+		"Install Go 1.26 or later from https://go.dev/doc/install",
 		// Task installs with Go, which is not there yet.
 		"It installs with go install github.com/go-task/task/v3/cmd/task@latest, once Go is installed.",
 		"It installs with npm install -g @openai/codex, once npm (it comes with Node.js) is installed.",
@@ -252,7 +252,7 @@ func TestInstallUnderRosettaSaysWhyOnce(t *testing.T) {
 	rig.translated = true
 	got := rig.wizard(fake, "y\n", func(argv []string) {
 		if reflect.DeepEqual(argv, []string{"brew", "install", "go"}) {
-			fake.add("go", "go version", "go version go1.25.5 darwin/arm64")
+			fake.add("go", "go version", "go version go1.26.5 darwin/arm64")
 		}
 	})
 	if got.err != nil {

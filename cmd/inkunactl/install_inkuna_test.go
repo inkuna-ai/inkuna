@@ -139,7 +139,7 @@ func (r *rig) read(path string) string {
 
 func (r *rig) makeCheckout(dir string) {
 	r.write(filepath.Join(dir, ".git", "HEAD"), "ref: refs/heads/main\n")
-	r.write(filepath.Join(dir, "go.mod"), "module "+inkunaModule+"\n\ngo 1.25.0\n")
+	r.write(filepath.Join(dir, "go.mod"), "module "+inkunaModule+"\n\ngo 1.26.0\n")
 	r.write(filepath.Join(dir, "build", "appicon.png"), "png")
 }
 
