@@ -343,8 +343,17 @@ describe("DocsView", () => {
     expect(
       await within(article).findByTestId("drawn-diagram"),
     ).toHaveTextContent("flowchart LR");
+    // Mermaid 12 would otherwise lay diagrams out with ELK in its neo look
+    // and wrap labels narrower than the docs were written against.
     expect(mermaid.initialize).toHaveBeenCalledWith(
-      expect.objectContaining({ securityLevel: "strict", startOnLoad: false }),
+      expect.objectContaining({
+        securityLevel: "strict",
+        startOnLoad: false,
+        layout: "dagre",
+        look: "classic",
+        flowchart: { wrappingWidth: 200, minNodeWidth: 0 },
+        state: { wrappingWidth: 200, minNodeWidth: 0 },
+      }),
     );
     expect(mermaid.render).toHaveBeenCalledWith(
       expect.stringMatching(/^doc-diagram-/),

@@ -7,7 +7,10 @@ let loading: Promise<MermaidAPI> | null = null;
 /**
  * Mermaid is large, so it loads the first time a doc has a diagram. Strict
  * security makes it sanitize labels and refuse click handlers and scripts,
- * since a doc's diagram is repository content, not app code.
+ * since a doc's diagram is repository content, not app code. Mermaid 12
+ * lays diagrams out with ELK in its neo look, and wraps node labels at 120px
+ * into nodes at least that wide. Dagre, the classic look, and Mermaid 11's
+ * 200px wrapping keep diagrams drawn as their docs were written against.
  */
 function loadMermaid(): Promise<MermaidAPI> {
   loading ??= import("mermaid").then(({ default: mermaid }) => {
@@ -15,6 +18,10 @@ function loadMermaid(): Promise<MermaidAPI> {
       startOnLoad: false,
       securityLevel: "strict",
       theme: "dark",
+      layout: "dagre",
+      look: "classic",
+      flowchart: { wrappingWidth: 200, minNodeWidth: 0 },
+      state: { wrappingWidth: 200, minNodeWidth: 0 },
       fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
     });
     return mermaid;
