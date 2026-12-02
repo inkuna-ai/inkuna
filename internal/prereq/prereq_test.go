@@ -82,7 +82,7 @@ const signedInClaude = `{"loggedIn": true, "authMethod": "claude.ai"}`
 func everything(goos string) *fakeProbe {
 	fake := newFake().
 		install("git", map[string]string{"git --version": "git version 2.50.1"}).
-		install("go", map[string]string{"go version": "go version go1.25.5 " + goos + "/amd64"}).
+		install("go", map[string]string{"go version": "go version go1.26.5 " + goos + "/amd64"}).
 		install("node", map[string]string{"node --version": "v22.11.0"}).
 		install("npm", map[string]string{"npm --version": "10.9.0"}).
 		install("task", map[string]string{"task --version": "Task version: v3.40.0"}).
@@ -170,7 +170,7 @@ func TestAMachineWithEverythingIsReady(t *testing.T) {
 		}
 	}
 	report := check(everything("windows"), "windows")
-	for id, version := range map[string]string{"go": "1.25.5", "node": "22.11.0", "task": "3.40.0", "gh": "2.62.0", "claude": "2.0.14", "copilot": "1.0.105", "webview2": "131.0.2903.70"} {
+	for id, version := range map[string]string{"go": "1.26.5", "node": "22.11.0", "task": "3.40.0", "gh": "2.62.0", "claude": "2.0.14", "copilot": "1.0.105", "webview2": "131.0.2903.70"} {
 		if got := byID(t, report, id).Version; got != version {
 			t.Errorf("%s version = %q, want %q", id, got, version)
 		}
@@ -198,7 +198,7 @@ func TestMissingItemsShowThePlatformsInstallCommand(t *testing.T) {
 		{"linux", "cc", Step{Command: []string{"sudo", "apt-get", "install", "-y", "build-essential"}, Admin: true}},
 		// Go is not installed yet, so installing Task with it waits.
 		{"linux", "task", Step{Command: []string{"go", "install", "github.com/go-task/task/v3/cmd/task@latest"}, Note: "This puts task in $(go env GOPATH)/bin, which must be on PATH.", Waits: "Go"}},
-		{"linux", "go", Step{Note: "Install Go 1.25 or later from https://go.dev/doc/install; distribution packages are often older."}},
+		{"linux", "go", Step{Note: "Install Go 1.26 or later from https://go.dev/doc/install; distribution packages are often older."}},
 		// npm comes with Node.js, which is not installed yet either.
 		{"darwin", "copilot", Step{Command: []string{"npm", "install", "-g", "@github/copilot"}, Waits: "npm (it comes with Node.js)"}},
 		{"windows", "codex", Step{Command: []string{"npm", "install", "-g", "@openai/codex"}, Waits: "npm (it comes with Node.js)"}},
@@ -301,7 +301,7 @@ func TestOldVersionsAreTooOld(t *testing.T) {
 			}
 		}
 		missing := report.Missing()
-		want := []string{"Go 1.25 or later (found 1.22.1)", "Node.js 22 or later (found 20.11.0)", "Task 3 or later (found 2.8.1)"}
+		want := []string{"Go 1.26 or later (found 1.22.1)", "Node.js 22 or later (found 20.11.0)", "Task 3 or later (found 2.8.1)"}
 		if !reflect.DeepEqual(missing, want) {
 			t.Errorf("%s missing = %v, want %v", goos, missing, want)
 		}
@@ -463,8 +463,8 @@ func TestTheSourcesGoMinimumRaisesTheCheck(t *testing.T) {
 	check := func(minimum string) Item {
 		return byID(t, Check(context.Background(), everything("linux"), Options{OS: "linux", GoMinimum: minimum}), "go")
 	}
-	if item := check("1.26"); item.Status != TooOld || item.Minimum != "1.26" || !strings.Contains(item.Remedy(), "Install Go 1.26 or later") {
-		t.Fatalf("Go 1.25.5 for a source that needs 1.26: %+v, remedy %q", item, item.Remedy())
+	if item := check("1.27"); item.Status != TooOld || item.Minimum != "1.27" || !strings.Contains(item.Remedy(), "Install Go 1.27 or later") {
+		t.Fatalf("Go 1.26.5 for a source that needs 1.27: %+v, remedy %q", item, item.Remedy())
 	}
 	if item := check("1.21"); item.Status != Present || item.Minimum != GoMinimum {
 		t.Fatalf("an older source minimum lowered the check: %+v", item)

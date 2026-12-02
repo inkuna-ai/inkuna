@@ -329,13 +329,13 @@ func TestUpdateRefusesWhileTheAppRuns(t *testing.T) {
 // inkunactl knows. Its go.mod says, and the update stops before changing
 // anything.
 func TestUpdateChecksTheGoTheNewCommitNeeds(t *testing.T) {
-	r := newRig(t, "linux").installed().behind("Move to Go 1.26 (#30)")
-	r.originState.goMod = "module " + inkunaModule + "\n\ngo 1.26.0\n"
+	r := newRig(t, "linux").installed().behind("Move to Go 1.27 (#30)")
+	r.originState.goMod = "module " + inkunaModule + "\n\ngo 1.27.0\n"
 	got := r.wizard(readyMachine("linux"), "y\n", nil, "update")
 	if exitCode(got.err) != 1 || !reflect.DeepEqual(got.ran, [][]string{fetch}) {
 		t.Fatalf("exit %d, ran %v\n%s", exitCode(got.err), got.ran, got.output)
 	}
-	if !strings.Contains(got.output, "Go 1.26.0 or later (found 1.25.5)") || !strings.Contains(got.output, "then run inkunactl update again") {
+	if !strings.Contains(got.output, "Go 1.27.0 or later (found 1.26.5)") || !strings.Contains(got.output, "then run inkunactl update again") {
 		t.Fatalf("output:\n%s", got.output)
 	}
 }

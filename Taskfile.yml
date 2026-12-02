@@ -19,7 +19,7 @@ tasks:
       - go mod download
       - npm ci --prefix frontend
       - go install tool
-      # The tools need a newer Go than Inkuna (tools/go.mod), which go
+      # The tools can need a newer Go than Inkuna (tools/go.mod), which go
       # fetches for this build alone, even where GOTOOLCHAIN=local is set,
       # as actions/setup-go does.
       - GOTOOLCHAIN=auto GOBIN={{.BIN_DIR}} go -C tools install tool
@@ -62,7 +62,7 @@ tasks:
     desc: Run static analysis and frontend lint/type checks
     cmds:
       - go vet ./...
-      # The tools need a newer Go than Inkuna (tools/go.mod), which go
+      # The tools can need a newer Go than Inkuna (tools/go.mod), which go
       # fetches for this build alone, even where GOTOOLCHAIN=local is set,
       # as actions/setup-go does.
       - GOTOOLCHAIN=auto GOBIN={{.BIN_DIR}} go -C tools install tool

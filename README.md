@@ -23,7 +23,7 @@ Documentation:
 
 Continuous integration runs every check, and installs the app, on macOS, Ubuntu, and Windows.
 
-Each [release](https://github.com/inkuna-ai/inkuna/releases) has a macOS disk image, a Windows installer, and a Linux archive, which need nothing else installed ([Downloading a release](docs/install.md#downloading-a-release)). To build it yourself instead, with Git and Go 1.25+ installed, one line installs Inkuna:
+Each [release](https://github.com/inkuna-ai/inkuna/releases) has a macOS disk image, a Windows installer, and a Linux archive, which need nothing else installed ([Downloading a release](docs/install.md#downloading-a-release)). To build it yourself instead, with Git and Go 1.26+ installed, one line installs Inkuna:
 
 ```sh
 git clone https://github.com/inkuna-ai/inkuna.git && cd inkuna && go run ./cmd/inkunactl install
@@ -31,7 +31,7 @@ git clone https://github.com/inkuna-ai/inkuna.git && cd inkuna && go run ./cmd/i
 
 The wizard says what each step does and asks first:
 
-1. **Prerequisites.** It checks Git, Go 1.25+, Node 22+ with npm, Task, the platform's desktop libraries (GTK 3 and WebKitGTK 4.1 on Linux, the WebView2 runtime on Windows), a signed-in GitHub CLI, and at least one signed-in provider CLI: Codex CLI, Claude Code, or GitHub Copilot CLI. It gives your platform's install command for anything missing, runs a user-level install such as `brew`, `winget`, or `npm -g` only when you agree, and shows `sudo` commands for you to run.
+1. **Prerequisites.** It checks Git, Go 1.26+, Node 22+ with npm, Task, the platform's desktop libraries (GTK 3 and WebKitGTK 4.1 on Linux, the WebView2 runtime on Windows), a signed-in GitHub CLI, and at least one signed-in provider CLI: Codex CLI, Claude Code, or GitHub Copilot CLI. It gives your platform's install command for anything missing, runs a user-level install such as `brew`, `winget`, or `npm -g` only when you agree, and shows `sudo` commands for you to run.
 2. **Configuration.** When there is no `inkuna.yaml`, it runs the setup wizard (below). An existing one is left as it is.
 3. **Build.** It builds the app and `inkunactl` from the clone you ran it in, or from a checkout it keeps in the data directory, with `task deps`, `task package`, and `task build`.
 4. **Put in place.** The app goes in `/Applications` on macOS, `~/.local/bin` with a desktop entry on Linux, and `%LOCALAPPDATA%\Programs\Inkuna` with a Start menu shortcut on Windows. `inkunactl` goes in `~/.local/bin`, or beside the app on Windows, and that folder is added to `PATH`. The build it replaces is kept as `*.previous`.

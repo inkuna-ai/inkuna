@@ -9,7 +9,7 @@ import (
 // Minimum versions. GoMinimum follows the go directive in go.mod, which a
 // test holds it to.
 const (
-	GoMinimum   = "1.25"
+	GoMinimum   = "1.26"
 	NodeMinimum = "22"
 	// TaskMinimum is the Taskfile schema version Inkuna's Taskfile uses.
 	TaskMinimum = "3"
