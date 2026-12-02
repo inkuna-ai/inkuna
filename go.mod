@@ -6,7 +6,7 @@ require (
 	github.com/alecthomas/chroma/v2 v2.24.1
 	github.com/gen2brain/beeep v0.11.2
 	github.com/wailsapp/wails/v2 v2.13.0
-	github.com/yuin/goldmark v1.7.4
+	github.com/yuin/goldmark v1.7.17
 	github.com/zalando/go-keyring v0.2.8
 	golang.org/x/sys v0.48.0
 	golang.org/x/term v0.46.0
