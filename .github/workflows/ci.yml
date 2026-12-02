@@ -127,7 +127,11 @@ jobs:
           git push --quiet "$root/origin.git" "$next:refs/heads/main"
           git remote set-url origin "$root/origin.git"
           git switch --quiet -C main
-          if "$cli" update --check < /dev/null > "$root/check.log"; then
+          # The stable channel, the default, follows the newest release and
+          # keeps a build of main, which is newer, as it is. The edge channel
+          # follows origin/main; --channel records it for the update, check,
+          # and rollback below.
+          if "$cli" update --check --channel edge < /dev/null > "$root/check.log"; then
             cat "$root/check.log"; echo "update --check found nothing to update"; exit 1
           fi
           cat "$root/check.log"
