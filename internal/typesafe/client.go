@@ -124,7 +124,17 @@ type Model struct {
 
 // Evaluate asks Jev every question of the request in one call.
 func (client *Client) Evaluate(ctx context.Context, request Request) (Response, error) {
-	body, err := encode(request)
+	response, err := client.evaluate(ctx, request)
+	if err != nil {
+		// Answers are the server's text too, so every error is redacted, not
+		// only the transport's.
+		return Response{}, client.redact(err)
+	}
+	return response, nil
+}
+
+func (client *Client) evaluate(ctx context.Context, request Request) (Response, error) {
+	body, questions, err := encode(request)
 	if err != nil {
 		return Response{}, err
 	}
@@ -139,8 +149,8 @@ func (client *Client) Evaluate(ctx context.Context, request Request) (Response, 
 	if strings.TrimSpace(wire.Model) == "" {
 		return Response{}, errors.New("TypeSafe answered without naming its model")
 	}
-	response := Response{Model: wire.Model, Usage: wire.Usage, Answers: make(map[string]Answer, len(request.Questions))}
-	for name, question := range request.Questions {
+	response := Response{Model: wire.Model, Usage: wire.Usage, Answers: make(map[string]Answer, len(questions))}
+	for name, question := range questions {
 		answered, ok := wire.Answers[name]
 		if !ok {
 			return Response{}, fmt.Errorf("TypeSafe did not answer question %q", name)
@@ -167,48 +177,58 @@ func (client *Client) Models(ctx context.Context) ([]Model, error) {
 }
 
 // encode checks a request against the API's limits and the byte budgets and
-// returns its body.
-func encode(request Request) ([]byte, error) {
+// returns its body, with its questions as values, which is how answers are
+// checked against them.
+func encode(request Request) ([]byte, map[string]Question, error) {
 	if strings.TrimSpace(request.Model) == "" {
-		return nil, errors.New("a TypeSafe request needs a model")
+		return nil, nil, errors.New("a TypeSafe request needs a model")
 	}
 	if len(request.Questions) == 0 {
-		return nil, errors.New("a TypeSafe request needs a question")
+		return nil, nil, errors.New("a TypeSafe request needs a question")
 	}
 	if request.State == nil {
-		return nil, errors.New("a TypeSafe request needs a state")
+		return nil, nil, errors.New("a TypeSafe request needs a state")
 	}
 	state, err := json.Marshal(request.State)
 	if err != nil {
-		return nil, fmt.Errorf("encode state: %w", err)
+		return nil, nil, fmt.Errorf("encode state: %w", err)
 	}
-	questions := make(map[string]json.RawMessage, len(request.Questions))
+	encodedQuestions := make(map[string]json.RawMessage, len(request.Questions))
+	questions := make(map[string]Question, len(request.Questions))
 	total := len(state)
-	for name, question := range request.Questions {
-		if strings.TrimSpace(name) == "" || question == nil {
-			return nil, errors.New("every TypeSafe question needs a name and a question")
+	for name, given := range request.Questions {
+		if strings.TrimSpace(name) == "" {
+			return nil, nil, errors.New("every TypeSafe question needs a name")
+		}
+		question, err := concrete(given)
+		if err != nil {
+			return nil, nil, fmt.Errorf("question %q: %w", name, err)
 		}
 		if err := question.check(); err != nil {
-			return nil, fmt.Errorf("question %q: %w", name, err)
+			return nil, nil, fmt.Errorf("question %q: %w", name, err)
 		}
 		encoded, err := json.Marshal(question)
 		if err != nil {
-			return nil, fmt.Errorf("encode question %q: %w", name, err)
+			return nil, nil, fmt.Errorf("encode question %q: %w", name, err)
 		}
 		if size := len(state) + len(encoded); size > MaxQuestionBytes {
-			return nil, fmt.Errorf("question %q with the state is %d bytes, over the %d-byte budget for one question", name, size, MaxQuestionBytes)
+			return nil, nil, fmt.Errorf("question %q with the state is %d bytes, over the %d-byte budget for one question", name, size, MaxQuestionBytes)
 		}
-		questions[name] = encoded
+		encodedQuestions[name], questions[name] = encoded, question
 		total += len(encoded)
 	}
 	if total > MaxRequestBytes {
-		return nil, fmt.Errorf("the request is %d bytes, over the %d-byte budget for one request", total, MaxRequestBytes)
+		return nil, nil, fmt.Errorf("the request is %d bytes, over the %d-byte budget for one request", total, MaxRequestBytes)
 	}
-	return json.Marshal(struct {
+	encodedBody, err := json.Marshal(struct {
 		Model     string                     `json:"model"`
 		State     json.RawMessage            `json:"state"`
 		Questions map[string]json.RawMessage `json:"questions"`
-	}{request.Model, state, questions})
+	}{request.Model, state, encodedQuestions})
+	if err != nil {
+		return nil, nil, fmt.Errorf("encode request: %w", err)
+	}
+	return encodedBody, questions, nil
 }
 
 // ErrUnauthorized matches an APIError for a key TypeSafe rejected.

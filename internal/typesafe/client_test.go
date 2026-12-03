@@ -118,6 +118,7 @@ func TestEvaluateRejectsAnswersThatDoNotFitTheQuestion(t *testing.T) {
 		"unknown option":     `{"agent":{"type":"choice","choice":"orchestrator","confidence":0.9}}`,
 		"missing confidence": `{"agent":{"type":"choice","choice":"implementer"}}`,
 		"bad confidence":     `{"agent":{"type":"choice","choice":"implementer","confidence":1.5}}`,
+		"bad probability":    `{"agent":{"type":"choice","choice":"implementer","confidence":0.9,"probabilities":{"implementer":1.2,"reviewer":-0.2}}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			client := fakeAPI(t, func(writer http.ResponseWriter, _ *http.Request) {
@@ -169,6 +170,9 @@ func TestEvaluateChecksLimitsBeforeSending(t *testing.T) {
 		"no model":         {Request{State: "s", Questions: map[string]Question{"q": Noul{}}}, "needs a model"},
 		"no question":      {Request{Model: DefaultModel, State: "s"}, "needs a question"},
 		"no state":         {Request{Model: DefaultModel, Questions: map[string]Question{"q": Noul{}}}, "needs a state"},
+		"nil question":     {Request{Model: DefaultModel, State: "s", Questions: map[string]Question{"q": nil}}, "no question was given"},
+		"nil pointer":      {Request{Model: DefaultModel, State: "s", Questions: map[string]Question{"q": (*Choice)(nil)}}, "no question was given"},
+		"pointer limits":   {Request{Model: DefaultModel, State: "s", Questions: map[string]Question{"q": &Score{Levels: []any{"only"}}}}, "2 to 10 levels"},
 		"no options":       {Request{Model: DefaultModel, State: "s", Questions: map[string]Question{"q": Choice{}}}, "1 to 255 options"},
 		"256 options":      {Request{Model: DefaultModel, State: "s", Questions: map[string]Question{"q": Choice{Options: options(256)}}}, "not 256"},
 		"duplicate option": {Request{Model: DefaultModel, State: "s", Questions: map[string]Question{"q": Choice{Options: []Option{{Name: "a"}, {Name: "a"}}}}}, "offered twice"},
@@ -360,5 +364,42 @@ func TestRetryAfterReadsSecondsAndDates(t *testing.T) {
 		if got := retryAfter(value, now); got != want {
 			t.Errorf("retryAfter(%q) = %v, want %v", value, got, want)
 		}
+	}
+}
+
+// A pointer to a question is a Question too; its answer is checked like the
+// value's, never passed through unchecked.
+func TestPointerQuestionsAreAskedAndCheckedLikeValues(t *testing.T) {
+	answers := `{"choice":{"type":"choice","choice":"implementer","confidence":0.9},"score":{"type":"score","score":1,"confidence":0.8},"noul":{"type":"noul","noul":0.4}}`
+	client := fakeAPI(t, func(writer http.ResponseWriter, request *http.Request) {
+		contents, _ := io.ReadAll(request.Body)
+		if !strings.Contains(string(contents), `"choice":{"type":"choice"`) {
+			t.Errorf("pointer question sent as %s", contents)
+		}
+		_, _ = io.WriteString(writer, `{"model":"jev-1.14.0","usage":{"input_tokens":1,"output_tokens":0},"answers":`+answers+`}`)
+	})
+	request := Request{Model: DefaultModel, State: "s", Questions: map[string]Question{
+		"choice": &Choice{Options: []Option{{Name: "implementer"}}},
+		"score":  &Score{Levels: []any{"low", "high"}},
+		"noul":   &Noul{},
+	}}
+	response, err := client.Evaluate(context.Background(), request)
+	if err != nil || response.Answers["choice"].Choice != "implementer" || response.Answers["score"].Score != 1 || response.Answers["noul"].Noul != 0.4 {
+		t.Fatalf("response %+v, %v", response, err)
+	}
+	answers = `{"choice":{"type":"choice","choice":"someone else","confidence":0.9},"score":{"type":"score","score":1,"confidence":0.8},"noul":{"type":"noul","noul":0.4}}`
+	if _, err := client.Evaluate(context.Background(), request); err == nil || !strings.Contains(err.Error(), "not one of the options") {
+		t.Errorf("an unknown option for a pointer question: %v", err)
+	}
+}
+
+// An invalid answer that echoes the key is an error without the key.
+func TestAnswerErrorsAreRedacted(t *testing.T) {
+	client := fakeAPI(t, func(writer http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(writer, `{"model":"jev-1.14.0","usage":{"input_tokens":1,"output_tokens":0},"answers":{"q":{"type":"choice","choice":"`+testKey+`","confidence":0.9}}}`)
+	})
+	_, err := client.Evaluate(context.Background(), Request{Model: DefaultModel, State: "s", Questions: map[string]Question{"q": Choice{Options: []Option{{Name: "a"}}}}})
+	if err == nil || strings.Contains(err.Error(), testKey) || !strings.Contains(err.Error(), "[redacted]") {
+		t.Errorf("error %v", err)
 	}
 }

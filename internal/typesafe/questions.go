@@ -95,6 +95,29 @@ func (question Score) check() error {
 
 func (Noul) check() error { return nil }
 
+// concrete is a question as a value. A pointer to one is a Question too,
+// since the methods take values, so it is accepted here and dereferenced;
+// answers are then checked against the value, whichever form was passed.
+func concrete(question Question) (Question, error) {
+	switch asked := question.(type) {
+	case Choice, Score, Noul:
+		return asked, nil
+	case *Choice:
+		if asked != nil {
+			return *asked, nil
+		}
+	case *Score:
+		if asked != nil {
+			return *asked, nil
+		}
+	case *Noul:
+		if asked != nil {
+			return *asked, nil
+		}
+	}
+	return nil, errors.New("no question was given")
+}
+
 // MarshalJSON writes the options as an object in the caller's order. A Go
 // map would sort them, and the order is the caller's to choose: it puts the
 // likelier candidates first.
@@ -181,6 +204,11 @@ func (wire wireAnswer) answer(question Question) (Answer, error) {
 	if wire.Type != question.Type() {
 		return Answer{}, fmt.Errorf("asked a %s question, got a %s answer", question.Type(), wire.Type)
 	}
+	for name, probability := range wire.Probabilities {
+		if probability < 0 || probability > 1 {
+			return Answer{}, fmt.Errorf("probability %g for %q is not between 0 and 1", probability, name)
+		}
+	}
 	answer := Answer{Type: wire.Type, Probabilities: wire.Probabilities}
 	switch asked := question.(type) {
 	case Choice:
@@ -207,6 +235,8 @@ func (wire wireAnswer) answer(question Question) (Answer, error) {
 			return Answer{}, fmt.Errorf("noul answer %g is not a probability", *wire.Noul)
 		}
 		answer.Noul = *wire.Noul
+	default:
+		return Answer{}, fmt.Errorf("cannot check an answer to a %T", question)
 	}
 	if wire.Confidence != nil && (*wire.Confidence < 0 || *wire.Confidence > 1) {
 		return Answer{}, fmt.Errorf("confidence %g is not between 0 and 1", *wire.Confidence)
