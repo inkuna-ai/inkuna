@@ -34,6 +34,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/secrets"
 	"github.com/inkuna-ai/inkuna/internal/skill"
 	"github.com/inkuna-ai/inkuna/internal/storage"
+	"github.com/inkuna-ai/inkuna/internal/typesafe"
 	"github.com/inkuna-ai/inkuna/internal/version"
 	"github.com/inkuna-ai/inkuna/pkg/extension"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -100,6 +101,9 @@ type Service struct {
 	http        *http.Client
 	secretStore secrets.Store
 	secrets     secrets.Resolver
+	// newTypeSafe builds TypeSafe's client for a key; nil is the real API.
+	// Tests point it at a fake server, since the endpoint is not configurable.
+	newTypeSafe func(key string) (*typesafe.Client, error)
 	notifier    notify.Notifier
 	bus         *a2a.Bus
 	authMu      sync.RWMutex
@@ -513,6 +517,7 @@ func (service *Service) Doctor() []HealthCheck {
 		orchestratorStatus, orchestratorDetail = "error", string(service.config.Orchestrator.Runtime)+" binary is not installed; planning falls back to deterministic staffing"
 	}
 	result = append(result, HealthCheck{Name: "Orchestrator", Status: orchestratorStatus, Detail: orchestratorDetail, Required: false})
+	result = append(result, service.jevHealth())
 	linear := HealthCheck{Name: "Linear", Status: "ready", Detail: "Linear credential is available; access is verified when an issue is imported", Required: false}
 	if service.linearCredential() == "" {
 		linear.Status, linear.Action = "missing", HealthConnections

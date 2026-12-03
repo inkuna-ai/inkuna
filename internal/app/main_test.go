@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/inkuna-ai/inkuna/internal/typesafe"
 )
 
 // failSSH and hangSSH are the arguments that make the test binary stand in
@@ -60,6 +62,12 @@ func TestMain(m *testing.M) {
 			fmt.Fprintln(os.Stderr, "set", name+":", err)
 			os.Exit(1)
 		}
+	}
+	// Doctor checks a TypeSafe key against the real API; a developer's own
+	// key must not turn these tests into network calls.
+	if err := os.Unsetenv(typesafe.EnvAPIKey); err != nil {
+		fmt.Fprintln(os.Stderr, "unset", typesafe.EnvAPIKey+":", err)
+		os.Exit(1)
 	}
 	os.Exit(m.Run())
 }

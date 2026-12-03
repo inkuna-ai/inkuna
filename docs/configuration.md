@@ -1,6 +1,6 @@
 ---
 title: Configuration
-lastUpdated: 2026-11-25
+lastUpdated: 2026-12-02
 author: Brandon Manning
 tags: [config]
 status: current
@@ -298,6 +298,7 @@ Every variable is optional and wins over the file.
 | `INKUNA_CONFIG` | Path to `inkuna.yaml` |
 | `INKUNA_DATA_DIR` | Data directory (SQLite, artifacts, worktrees, global agents) |
 | `LINEAR_API_KEY` | Linear credential for this launch (also resolvable from the keychain) |
+| `TYPESAFE_API_KEY` | TypeSafe credential for Jev for this launch (also resolvable from the keychain) |
 | `INKUNA_LINEAR_ENDPOINT` | `linear.endpoint` |
 | `INKUNA_LINEAR_TIMEOUT` | `timeouts.linear` |
 | `INKUNA_HEALTH_TIMEOUT` | `timeouts.health` |
@@ -338,6 +339,7 @@ Rules that follow from this:
 - Values are never written to `inkuna.yaml` or SQLite. The file, the `Configuration()` binding, and `inkunactl config` only expose name, source (`environment`, `keychain`, or an embedding extension's name, and `missing`), and availability.
 - A worker process receives extra environment variables only for names listed under `runtimes.<runtime>.secrets` or in the agent's `secrets` frontmatter, and only if those names are declared in the `secrets` block. Anything else is ignored.
 - The Linear credential is looked up as `LINEAR_API_KEY`: a session key entered in the Connections screen wins, then the environment, then the keychain. It imports issues and makes the writes a repository's `.inkuna/tracker.yaml` allows; Connections says which writes it may make, and a key that can only read keeps importing.
+- The TypeSafe credential for Jev, TypeSafe's judgment model, is looked up as `TYPESAFE_API_KEY`: the environment, then the keychain. It needs no entry in the `secrets` block. Go sends it only to `https://api.typesafe.ai`, which is fixed rather than configured, over https, and never logs it or puts it in an error. Like any secret, it reaches a worker only when it is declared and a runtime or agent lists it. Doctor's `Jev (TypeSafe)` check says where the key came from and whether TypeSafe accepts it, by listing the models the key may use, which costs nothing.
 - Runtime event streams are redacted before storage (patterns like `api_key`, `token`, `secret`, `password`, `authorization`).
 - The values of the secrets a worker is given, its exported variables and its MCP servers' secrets, are replaced with `[REDACTED]` wherever the worker repeats them in what Inkuna keeps: its events, its failure, and its handoff. A value shorter than 8 bytes could not be told from ordinary text, so a step whose secret is that short does not start, and says which secret to replace with a full credential.
 
