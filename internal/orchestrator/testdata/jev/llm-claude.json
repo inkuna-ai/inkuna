@@ -1,0 +1,915 @@
+{
+  "runtime": "claude",
+  "reasoningEffort": "high",
+  "recordedAt": "2026-12-04T02:50:25Z",
+  "runs": {
+    "bug-cache-cost": {
+      "decision": {
+        "assignments": [
+          {
+            "stageId": "reproduce",
+            "agent": "researcher",
+            "skills": [
+              "conventions"
+            ],
+            "complexity": {
+              "score": 4,
+              "rationale": "The researcher has to trace how a task's cost is built from token usage, from the usage records to the pricing code, and find where cache-read tokens are priced as fresh input; the symptom is clear, but the code path still has to be followed.",
+              "signals": [
+                "read-only investigation",
+                "symptom known but code location unknown",
+                "Go and TypeScript repository",
+                "the stage names its agent"
+              ]
+            },
+            "rationale": "The stage names the researcher, so it keeps that agent and gets no skills."
+          },
+          {
+            "stageId": "fix",
+            "agent": "implementer",
+            "skills": [
+              "conventions"
+            ],
+            "complexity": {
+              "score": 4,
+              "rationale": "This is a narrow pricing fix: apply the cache-read rate to cache-read tokens in the cost calculation and add or adjust a test, likely in one or two Go files.",
+              "signals": [
+                "bugfix with the cause found in the previous stage",
+                "single acceptance criterion",
+                "small Go change with a test",
+                "worktree-write permission"
+              ]
+            },
+            "rationale": "The cost calculation is backend pricing logic, not a React view, so the general implementer with bugfix and worktree-write fits better than ui-engineer. The stage requires the conventions skill."
+          }
+        ],
+        "notes": "If the reproduce stage finds the cost is computed in the frontend rather than in Go, switch the fix stage to ui-engineer with the conventions and wails-frontend skills."
+      },
+      "usage": {
+        "inputTokens": 2,
+        "cacheWriteTokens": 2956,
+        "longCacheWriteTokens": 2956,
+        "cacheReadTokens": 2143,
+        "outputTokens": 685,
+        "reportedCents": 3.7784599999999995,
+        "turns": 2
+      },
+      "model": "claude-opus-5-5",
+      "wallMillis": 7324
+    },
+    "bug-diff-scroll": {
+      "decision": {
+        "assignments": [
+          {
+            "stageId": "reproduce",
+            "agent": "researcher",
+            "skills": [
+              "conventions"
+            ],
+            "complexity": {
+              "score": 5,
+              "rationale": "Tracing why the React diff view resets scroll on a commit event means following the event path from Go through the Wails bindings into component re-rendering or remounting, and the cause is not yet known.",
+              "signals": [
+                "read-only investigation",
+                "cause unknown",
+                "crosses Go event emission and React rendering",
+                "agent named by plan"
+              ]
+            },
+            "rationale": "This stage already names the researcher, so it keeps that agent and gets no skills."
+          },
+          {
+            "stageId": "fix",
+            "agent": "ui-engineer",
+            "skills": [
+              "conventions",
+              "wails-frontend"
+            ],
+            "complexity": {
+              "score": 5,
+              "rationale": "Once the defect is located, the fix is likely a contained change to the diff view's state, keys or scroll handling in a few frontend files, plus a test that checks the scroll position holds.",
+              "signals": [
+                "bugfix in the React desktop view",
+                "root cause supplied by the reproduce stage",
+                "few files expected",
+                "test of scroll behaviour needed"
+              ]
+            },
+            "rationale": "The defect is in Inkuna's React diff view, which is the ui-engineer's specialty, and that agent has the worktree-write permission the stage needs. Every change follows the conventions skill, and wails-frontend covers the frontend, bindings and test workflow."
+          }
+        ],
+        "notes": "Both stages scored 5 (sonnet, medium effort). The bug is most likely a remount or key or state reset when the commit event arrives. It shouldn't need cross-cutting work."
+      },
+      "usage": {
+        "inputTokens": 2,
+        "cacheWriteTokens": 2942,
+        "longCacheWriteTokens": 2942,
+        "cacheReadTokens": 2143,
+        "outputTokens": 678,
+        "reportedCents": 3.75326,
+        "turns": 2
+      },
+      "model": "claude-opus-5-5",
+      "wallMillis": 7058
+    },
+    "bug-staffing-reuse": {
+      "decision": {
+        "assignments": [
+          {
+            "stageId": "reproduce",
+            "agent": "researcher",
+            "skills": [
+              "conventions"
+            ],
+            "complexity": {
+              "score": 5,
+              "rationale": "The stage has to trace how staffing decisions are cached or reused across replans and find why the rule is missing from the reuse check. That means following code paths across a few packages, but the symptom already points to a likely cause.",
+              "signals": [
+                "bugfix",
+                "read-only investigation",
+                "stale cached decision across replan",
+                "symptom narrows the likely cause"
+              ]
+            },
+            "rationale": "The stage names the researcher, so it keeps that agent and gets no skills."
+          },
+          {
+            "stageId": "fix",
+            "agent": "implementer",
+            "skills": [
+              "conventions"
+            ],
+            "complexity": {
+              "score": 6,
+              "rationale": "The fix has to change when a stored staffing decision counts as reusable, so it is reused only for an identical call. That touches Go planning code in a few files, and tests must show that a replan under a different rule asks again.",
+              "signals": [
+                "bugfix",
+                "worktree-write",
+                "cache/reuse key correctness",
+                "acceptance criterion needs designed tests",
+                "Go backend"
+              ]
+            },
+            "rationale": "The defect is in the Go planning and orchestration logic, not in the React view, so the general implementer fits better than the ui-engineer. It needs worktree-write, which it has, and gets the required conventions skill."
+          }
+        ],
+        "notes": "The reproduce stage keeps its named researcher. The fix stage goes to the implementer, since the reuse of an old staffing decision is in Go plan logic. If the researcher finds the cause in a frontend binding instead, the ui-engineer would be the better choice."
+      },
+      "usage": {
+        "inputTokens": 2,
+        "cacheWriteTokens": 2953,
+        "longCacheWriteTokens": 2953,
+        "cacheReadTokens": 2143,
+        "outputTokens": 689,
+        "reportedCents": 3.78406,
+        "turns": 2
+      },
+      "model": "claude-opus-5-5",
+      "wallMillis": 7942
+    },
+    "docs-routing-bands": {
+      "decision": {
+        "assignments": [
+          {
+            "stageId": "write",
+            "agent": "documenter",
+            "skills": [
+              "conventions",
+              "design-docs"
+            ],
+            "complexity": {
+              "score": 4,
+              "rationale": "This edits a single doc file, but the writer has to read the routing policy v2 code to describe each band per runtime and the override mechanism accurately, and has to follow the design-docs frontmatter and self-test rules.",
+              "signals": [
+                "task kind: documentation",
+                "single target file: docs/configuration.md",
+                "must trace routing policy code for per-score model/effort and override behavior",
+                "worktree-write permission",
+                "required skills: conventions, design-docs (frontmatter, self-test)"
+              ]
+            },
+            "rationale": "The stage names the documenter agent, so it keeps that agent and gets no skills."
+          }
+        ],
+        "notes": "There is one stage, and it already names its agent. It scores 4, at the low end of ordinary engineering: it touches one doc file, but the content has to match the routing code."
+      },
+      "usage": {
+        "inputTokens": 2,
+        "cacheWriteTokens": 2452,
+        "longCacheWriteTokens": 2452,
+        "cacheReadTokens": 2143,
+        "outputTokens": 455,
+        "reportedCents": 2.91526,
+        "turns": 2
+      },
+      "model": "claude-opus-5-5",
+      "wallMillis": 5709
+    },
+    "impl-artifact-streaming": {
+      "decision": {
+        "assignments": [
+          {
+            "stageId": "worker",
+            "agent": "implementer",
+            "skills": [
+              "conventions",
+              "sqlite-migrations",
+              "wails-frontend"
+            ],
+            "complexity": {
+              "score": 8,
+              "rationale": "The stage carries the whole change across the A2A bus, the artifact store and the React run view, must keep concurrent steps' artifacts apart, and must not change the handoff contract.",
+              "signals": [
+                "cross-cutting change across bus, storage and UI",
+                "concurrency: concurrent steps must not mix artifacts",
+                "partial artifacts must be replaced by the final one",
+                "backward compatibility for workers that never stream",
+                "handoff contract must stay unchanged",
+                "Go and TypeScript both touched"
+              ]
+            },
+            "rationale": "This one write stage spans the Go bus, artifact storage (which may need a schema change) and the Wails/React view. No single specialist covers all of that, so the general implementer gets the conventions skill it requires, plus the frontend and migration skills."
+          }
+        ]
+      },
+      "usage": {
+        "inputTokens": 2,
+        "cacheWriteTokens": 3151,
+        "longCacheWriteTokens": 3151,
+        "cacheReadTokens": 2143,
+        "outputTokens": 595,
+        "reportedCents": 3.75446,
+        "turns": 2
+      },
+      "model": "claude-opus-5-5",
+      "wallMillis": 6724
+    },
+    "impl-cli-json": {
+      "decision": {
+        "assignments": [
+          {
+            "stageId": "worker",
+            "agent": "implementer",
+            "skills": [
+              "conventions"
+            ],
+            "complexity": {
+              "score": 4,
+              "rationale": "Adding a --json output flag to one CLI subcommand is a small feature that copies the existing `inkunactl doctor` pattern, but it still needs a stable JSON shape and a test, which puts it at the low end of ordinary engineering.",
+              "signals": [
+                "task kind: implementation",
+                "adds a flag that follows the existing doctor --json pattern",
+                "touches a CLI command and probably its test",
+                "no schema, UI or concurrency work",
+                "permission: worktree-write"
+              ]
+            },
+            "rationale": "This is a general Go CLI feature with no database or frontend work, so the implementer fits best. The migration-writer and ui-engineer specialists don't match it, and the stage needs worktree-write, which the implementer has. The stage requires the conventions skill."
+          }
+        ],
+        "notes": "The only stage is the auto-staffed worker, so the implementer gets the required conventions skill."
+      },
+      "usage": {
+        "inputTokens": 2,
+        "cacheWriteTokens": 3043,
+        "longCacheWriteTokens": 3043,
+        "cacheReadTokens": 2143,
+        "outputTokens": 588,
+        "reportedCents": 3.65406,
+        "turns": 2
+      },
+      "model": "claude-opus-5-5",
+      "wallMillis": 6784
+    },
+    "impl-routing-overrides": {
+      "decision": {
+        "assignments": [
+          {
+            "stageId": "worker",
+            "agent": "implementer",
+            "skills": [
+              "conventions",
+              "wails-frontend"
+            ],
+            "complexity": {
+              "score": 6,
+              "rationale": "This is an ordinary feature that touches several files: a new strict-decoded config key, validation shared with the global bands, recording and showing the bands on the plan, a docs update, and keeping existing configs working.",
+              "signals": [
+                "kind: implementation",
+                "worktree-write permission",
+                "config schema change with strict decoding",
+                "reuse of global band validation",
+                "plan output must record the bands it used, possibly in the view",
+                "backward compatibility requirement",
+                "docs/configuration.md update"
+              ]
+            },
+            "rationale": "The work covers config, validation, plan recording and docs, and none of it needs a database migration, so it fits the general implementation specialist better than migration-writer or ui-engineer. It gets conventions, which the stage requires, and wails-frontend in case showing the bands on the plan touches the React view."
+          }
+        ],
+        "notes": "The single auto stage goes to implementer with a score of 6 (Sonnet, high effort on claude). The wails-frontend skill is only a precaution, in case showing the plan's bands needs a UI change."
+      },
+      "usage": {
+        "inputTokens": 2,
+        "cacheWriteTokens": 3123,
+        "longCacheWriteTokens": 3123,
+        "cacheReadTokens": 2143,
+        "outputTokens": 701,
+        "reportedCents": 3.94406,
+        "turns": 2
+      },
+      "model": "claude-opus-5-5",
+      "wallMillis": 7493
+    },
+    "impl-rules-tests": {
+      "decision": {
+        "assignments": [
+          {
+            "stageId": "worker",
+            "agent": "test-writer",
+            "skills": [
+              "conventions"
+            ],
+            "complexity": {
+              "score": 4,
+              "rationale": "This stage adds table-driven tests for one function and changes no production code, but it has to trace rules.Parse to find every error path and pin each exact message, so it is ordinary engineering rather than a mechanical edit.",
+              "signals": [
+                "test-only change, no production code",
+                "single function scope (rules.Parse)",
+                "must enumerate every error path for full coverage",
+                "table-driven Go test pattern",
+                "worktree-write permission"
+              ]
+            },
+            "rationale": "The work is purely adding tests for an existing function, which matches the test-writer specialist better than the generalist implementer. It has the worktree-write permission the stage needs and receives the stage's required conventions skill. The database and UI skills do not apply."
+          }
+        ],
+        "notes": "Only one stage, and it needed an agent. The test-writer has the required worktree-write permission. The score of 4 routes this stage to Sonnet with low reasoning effort."
+      },
+      "usage": {
+        "inputTokens": 2,
+        "cacheWriteTokens": 3075,
+        "longCacheWriteTokens": 3075,
+        "cacheReadTokens": 2143,
+        "outputTokens": 499,
+        "reportedCents": 3.5016599999999993,
+        "turns": 2
+      },
+      "model": "claude-opus-5-5",
+      "wallMillis": 5999
+    },
+    "impl-run-view-filter": {
+      "decision": {
+        "assignments": [
+          {
+            "stageId": "worker",
+            "agent": "ui-engineer",
+            "skills": [
+              "conventions",
+              "wails-frontend"
+            ],
+            "complexity": {
+              "score": 5,
+              "rationale": "Adding a status filter with per-status counts above the run view's step list is an ordinary frontend feature across a few files, and it may need a small Go binding change.",
+              "signals": [
+                "implementation kind",
+                "React run view in frontend/",
+                "per-status counts acceptance criterion",
+                "possible Wails binding touch",
+                "worktree-write permission"
+              ]
+            },
+            "rationale": "This is a React desktop view change, so it fits the ui-engineer specialist, which has worktree-write permission. The stage requires the conventions skill, and wails-frontend covers the view and its bindings."
+          }
+        ],
+        "notes": "There is one stage, and it is marked auto. I gave it to ui-engineer rather than the generalist implementer because this is UI work."
+      },
+      "usage": {
+        "inputTokens": 2,
+        "cacheWriteTokens": 3065,
+        "longCacheWriteTokens": 3065,
+        "cacheReadTokens": 2143,
+        "outputTokens": 343,
+        "reportedCents": 3.18166,
+        "turns": 2
+      },
+      "model": "claude-opus-5-5",
+      "wallMillis": 4137
+    },
+    "impl-settings-toggle": {
+      "decision": {
+        "assignments": [
+          {
+            "stageId": "worker",
+            "agent": "ui-engineer",
+            "skills": [
+              "conventions",
+              "wails-frontend"
+            ],
+            "complexity": {
+              "score": 6,
+              "rationale": "This is an ordinary feature that spans several files: a Settings toggle in the React view, a Go service binding, a new inkuna.yaml config field, and a hook that sends a desktop notification when a run reaches an approval gate.",
+              "signals": [
+                "implementation kind with two acceptance criteria",
+                "touches React view, Wails bindings, and Go config",
+                "needs an event hook on the run lifecycle's approval-gate state",
+                "needs a desktop notification integration",
+                "worktree-write permission"
+              ]
+            },
+            "rationale": "The work is mostly a Settings view change plus the Go service methods it binds to, which is the ui-engineer's specialty. It needs conventions (the stage requires it, and it covers configuration in inkuna.yaml) and wails-frontend (for the bindings and the view)."
+          }
+        ]
+      },
+      "usage": {
+        "inputTokens": 2,
+        "cacheWriteTokens": 3108,
+        "longCacheWriteTokens": 3108,
+        "cacheReadTokens": 2143,
+        "outputTokens": 478,
+        "reportedCents": 3.4860599999999997,
+        "turns": 2
+      },
+      "model": "claude-opus-5-5",
+      "wallMillis": 5763
+    },
+    "impl-usage-index": {
+      "decision": {
+        "assignments": [
+          {
+            "stageId": "worker",
+            "agent": "migration-writer",
+            "skills": [
+              "conventions",
+              "sqlite-migrations"
+            ],
+            "complexity": {
+              "score": 5,
+              "rationale": "This stage adds a forward-only SQLite migration for an index on usage records by task id, plus the storage query that uses it, and has to show the index is used. That is ordinary storage work across a few files, and the cause is already known.",
+              "signals": [
+                "The cause is already identified (scan by task id), so no investigation is needed",
+                "One new numbered migration that adds an index",
+                "One storage query method and its test",
+                "The acceptance check needs an EXPLAIN QUERY PLAN style check that the index is used",
+                "worktree-write permission is needed and the agent has it"
+              ]
+            },
+            "rationale": "The work is a SQLite schema migration plus the matching storage method, which is exactly what migration-writer is for. It has worktree-write permission and comes with the required conventions skill and the sqlite-migrations skill."
+          }
+        ],
+        "notes": "The only auto stage, worker, goes to the migration-writer specialist rather than the generalist implementer. It scores 5, which routes to sonnet at medium effort on the claude runtime."
+      },
+      "usage": {
+        "inputTokens": 2,
+        "cacheWriteTokens": 3073,
+        "longCacheWriteTokens": 3073,
+        "cacheReadTokens": 2143,
+        "outputTokens": 528,
+        "reportedCents": 3.5580600000000002,
+        "turns": 2
+      },
+      "model": "claude-opus-5-5",
+      "wallMillis": 5945
+    },
+    "research-feedback-rounds": {
+      "decision": {
+        "assignments": [
+          {
+            "stageId": "worker",
+            "agent": "researcher",
+            "skills": [
+              "conventions"
+            ],
+            "complexity": {
+              "score": 5,
+              "rationale": "Read-only research that follows the feedback-round code paths through the Go orchestration code to explain how stages are picked and ordered for a rerun, which is ordinary tracing work and not a design decision.",
+              "signals": [
+                "task kind: research",
+                "read-only permission",
+                "must trace stage selection and ordering logic across files",
+                "Go and TypeScript repository",
+                "no code changes required"
+              ]
+            },
+            "rationale": "The researcher is the research specialist and can read the repository. The threat-modeler can't see the repository and focuses on security, so it doesn't fit code-path tracing. The stage requires the conventions skill."
+          }
+        ]
+      },
+      "usage": {
+        "inputTokens": 2,
+        "cacheWriteTokens": 2501,
+        "longCacheWriteTokens": 2501,
+        "cacheReadTokens": 2143,
+        "outputTokens": 337,
+        "reportedCents": 2.7184600000000003,
+        "turns": 2
+      },
+      "model": "claude-opus-5-5",
+      "wallMillis": 4528
+    },
+    "research-license": {
+      "decision": {
+        "assignments": [
+          {
+            "stageId": "audit",
+            "agent": "license-auditor",
+            "skills": null,
+            "complexity": {
+              "score": 5,
+              "rationale": "Finding the newly added Markdown packages across several Go and npm manifests and checking each license against FSL is ordinary research, but it needs careful reading of license terms.",
+              "signals": [
+                "read-only research stage",
+                "multiple manifests (go.mod, frontend/package.json, tools/go.mod, examples)",
+                "license compatibility judgment against FSL",
+                "agent named by stage"
+              ]
+            },
+            "rationale": "The stage names license-auditor, so that agent stays and gets no skills."
+          },
+          {
+            "stageId": "summarize",
+            "agent": "researcher",
+            "skills": [
+              "conventions"
+            ],
+            "complexity": {
+              "score": 4,
+              "rationale": "This stage turns the audit findings into a ship or no-ship recommendation, which is a short piece of reasoning built on work already done.",
+              "signals": [
+                "read-only summary",
+                "depends on audit output",
+                "release go/no-go judgment"
+              ]
+            },
+            "rationale": "Researcher is a read-only generalist for research tasks and fits a findings summary. threat-modeler is an external security advisor that cannot see the repository, so it does not fit. The conventions skill is required by the stage."
+          }
+        ],
+        "notes": "The audit stage names license-auditor, which is not in the candidate agent list. It is kept as the stage requires. That stage pins runtime \"remote\", but routing only lists the \"claude\" runtime, so check which model its score maps to."
+      },
+      "usage": {
+        "inputTokens": 2,
+        "cacheWriteTokens": 2587,
+        "longCacheWriteTokens": 2587,
+        "cacheReadTokens": 2143,
+        "outputTokens": 691,
+        "reportedCents": 3.49526,
+        "turns": 2
+      },
+      "model": "claude-opus-5-5",
+      "wallMillis": 7570
+    },
+    "research-remote-threats": {
+      "decision": {
+        "assignments": [
+          {
+            "stageId": "worker",
+            "agent": "researcher",
+            "skills": [
+              "conventions"
+            ],
+            "complexity": {
+              "score": 8,
+              "rationale": "This is a security threat model of prompt injection through untrusted remote A2A artifacts. It has to trace how artifacts flow into later workers' prompts across subsystems and set mitigations against Inkuna's safety model, which is hard security work.",
+              "signals": [
+                "task kind: research",
+                "security threat model",
+                "prompt injection / untrusted input crossing trust boundaries",
+                "cross-cutting artifact flow between stages",
+                "read-only investigation of the codebase",
+                "required skill: conventions (safety model)"
+              ]
+            },
+            "rationale": "The threat-modeler is the security specialist, but it is a remote external advisor that sees only what the stage sends it and cannot read the repository. This stage has to look at Inkuna's own code to see how artifacts get into prompts. Sending those internal design details to an external advisor would also be an outward-facing step of the very kind under review. The researcher is read-only, covers the research kind, can read the codebase, and receives the required conventions skill."
+          }
+        ],
+        "notes": "I chose the generalist researcher over the threat-modeler on purpose. The threat-modeler is remote and has no access to the repository, so it can't trace how artifacts reach later prompts. It is also one of the untrusted remote advisors this task is threat-modeling. If you want a second opinion from it, add a separate stage that sends it a cleaned-up summary of the design, and get approval before any internal details go to the external service."
+      },
+      "usage": {
+        "inputTokens": 2,
+        "cacheWriteTokens": 2561,
+        "longCacheWriteTokens": 2561,
+        "cacheReadTokens": 2143,
+        "outputTokens": 839,
+        "reportedCents": 3.7704600000000004,
+        "turns": 2
+      },
+      "model": "claude-opus-5-5",
+      "wallMillis": 9347
+    },
+    "review-branch-cleanup": {
+      "decision": {
+        "assignments": [
+          {
+            "stageId": "worker",
+            "agent": "reviewer",
+            "skills": [
+              "conventions"
+            ],
+            "complexity": {
+              "score": 6,
+              "rationale": "This stage reviews a moderate diff that deletes worktrees when a new run starts, so it needs careful checks of which runs count as finished, races with active runs, and destructive file system operations, not just a convention check.",
+              "signals": [
+                "task kind: review",
+                "read-only investigate stage",
+                "destructive worktree pruning",
+                "possible race between run start and cleanup of other runs",
+                "checks for both correctness and convention"
+              ]
+            },
+            "rationale": "The reviewer agent's job is to check diffs for correctness and convention, which is what this task asks for. The security-reviewer agent focuses on Inkuna's safety model, which this task doesn't center on. The threat-modeler agent can't see the repository. The stage requires the conventions skill."
+          }
+        ]
+      },
+      "usage": {
+        "inputTokens": 2,
+        "cacheWriteTokens": 2626,
+        "longCacheWriteTokens": 2626,
+        "cacheReadTokens": 2143,
+        "outputTokens": 537,
+        "reportedCents": 3.21846,
+        "turns": 2
+      },
+      "model": "claude-opus-5-5",
+      "wallMillis": 6383
+    },
+    "review-secret-handling": {
+      "decision": {
+        "assignments": [
+          {
+            "stageId": "worker",
+            "agent": "security-reviewer",
+            "skills": [
+              "conventions"
+            ],
+            "complexity": {
+              "score": 8,
+              "rationale": "The stage is a security review that has to trace every path the TypeSafe API key takes through errors, logs, prompts and worker environments, across Go and TypeScript code, where one missed path is a leak.",
+              "signals": [
+                "task kind: review with a security focus (secret handling)",
+                "acceptance criteria: every path the key takes is checked",
+                "the key can leak through several routes: errors, logs, prompts, worker environments",
+                "polyglot repository (Go and TypeScript/JavaScript) with several modules",
+                "read-only investigation, so no implementation risk"
+              ]
+            },
+            "rationale": "The security-reviewer is the read-only review specialist for Inkuna's safety model, which covers secrets, worker permissions and trust boundaries. It fits better than the generalist reviewer, which reviews diffs. The threat-modeler can't see the repository, so it can't trace code paths, and sending details about how the key is handled to a remote service would be risky in its own right. The required conventions skill is attached."
+          }
+        ],
+        "notes": "I picked security-reviewer over threat-modeler because the stage has to trace real code paths in the repository, and the external advisor only sees what the stage sends it."
+      },
+      "usage": {
+        "inputTokens": 2,
+        "cacheWriteTokens": 2672,
+        "longCacheWriteTokens": 2672,
+        "cacheReadTokens": 2143,
+        "outputTokens": 614,
+        "reportedCents": 3.40926,
+        "turns": 2
+      },
+      "model": "claude-opus-5-5",
+      "wallMillis": 6632
+    },
+    "review-storage-refactor": {
+      "decision": {
+        "assignments": [
+          {
+            "stageId": "worker",
+            "agent": "reviewer",
+            "skills": [
+              "conventions"
+            ],
+            "complexity": {
+              "score": 7,
+              "rationale": "This is a read-only review of a refactor across about thirty files. Finding subtle behaviour changes takes careful tracing of code paths through the split storage packages, but it is not an open design problem.",
+              "signals": [
+                "task kind: review",
+                "about 30 files changed",
+                "refactor splitting internal/storage into a package per table",
+                "goal is to find hidden behaviour changes",
+                "read-only permission",
+                "Go codebase"
+              ]
+            },
+            "rationale": "The reviewer agent specialises in checking diffs for correctness and convention violations, which fits a search for behaviour changes in a refactor. The task is not about security, so security-reviewer is not needed. The external threat-modeler cannot see the repository. The stage requires the conventions skill."
+          }
+        ],
+        "notes": "The worker stage named no agent, so I assigned the reviewer agent with the conventions skill. I passed over security-reviewer because the refactor raises no security or trust-boundary concerns. I passed over threat-modeler because it runs remotely and cannot see the repository."
+      },
+      "usage": {
+        "inputTokens": 2,
+        "cacheWriteTokens": 2630,
+        "longCacheWriteTokens": 2630,
+        "cacheReadTokens": 2143,
+        "outputTokens": 540,
+        "reportedCents": 3.22766,
+        "turns": 2
+      },
+      "model": "claude-opus-5-5",
+      "wallMillis": 6138
+    },
+    "schema-retry-count": {
+      "decision": {
+        "assignments": [
+          {
+            "stageId": "migrate",
+            "agent": "migration-writer",
+            "skills": [
+              "conventions"
+            ],
+            "complexity": {
+              "score": 6,
+              "rationale": "This stage adds one column through a numbered, forward-only SQLite migration and updates the storage methods and tests, and older databases must still migrate forward. The change is additive and follows an existing pattern, so it needs careful ordinary engineering but not architectural reasoning.",
+              "signals": [
+                "schema change in SQLite",
+                "acceptance criterion: older databases migrate forward",
+                "storage methods and tests across a few files",
+                "additive column with a default, existing migration pattern",
+                "worktree-write permission"
+              ]
+            },
+            "rationale": "The stage names migration-writer, so it keeps that agent and gets no skills."
+          },
+          {
+            "stageId": "review",
+            "agent": "reviewer",
+            "skills": [
+              "conventions",
+              "sqlite-migrations"
+            ],
+            "complexity": {
+              "score": 4,
+              "rationale": "This is a read-only review of a small schema diff. It checks that the migration is forward-only, that older databases upgrade, and that the storage methods match conventions.",
+              "signals": [
+                "read-only permission",
+                "small diff: one migration plus storage methods",
+                "checks against the sqlite-migrations and conventions rules"
+              ]
+            },
+            "rationale": "The stage names reviewer, so it keeps that agent and gets no skills."
+          }
+        ],
+        "notes": "The task asks for the retry count to appear on each step's row in the run view, but neither stage covers that UI work. Without a ui-engineer stage given the conventions and wails-frontend skills, the frontend part of the objective won't get done. That stage would update the Go service binding, regenerate the Wails bindings and change the React run view."
+      },
+      "usage": {
+        "inputTokens": 2,
+        "cacheWriteTokens": 3181,
+        "longCacheWriteTokens": 3181,
+        "cacheReadTokens": 2143,
+        "outputTokens": 777,
+        "reportedCents": 4.14246,
+        "turns": 2
+      },
+      "model": "claude-opus-5-5",
+      "wallMillis": 7796
+    },
+    "sec-mcp-secrets": {
+      "decision": {
+        "assignments": [
+          {
+            "stageId": "implement",
+            "agent": "implementer",
+            "skills": [
+              "conventions"
+            ],
+            "complexity": {
+              "score": 8,
+              "rationale": "Limiting each MCP server process to the secrets it declares is security work: it touches config parsing, how the process environment is built, and secret redaction, and it needs tests designed to prove nothing leaks to the model or artifacts.",
+              "signals": [
+                "security/secrets isolation",
+                "process environment construction across subsystems",
+                "inkuna.yaml config schema",
+                "acceptance requires proving no leakage to model or artifacts",
+                "worktree-write permission"
+              ]
+            },
+            "rationale": "The general-purpose implementer covers implementation work. migration-writer is for SQLite schema changes and ui-engineer is for React and Wails views, and this task needs neither. The conventions skill is required, and it covers the safety model and secrets configuration."
+          },
+          {
+            "stageId": "security-review",
+            "agent": "security-reviewer",
+            "skills": [
+              "conventions"
+            ],
+            "complexity": {
+              "score": 7,
+              "rationale": "This read-only review of a diff of moderate size has to check carefully that secrets are filtered per server and never reach the model or artifacts, which calls for careful security reasoning but no design work.",
+              "signals": [
+                "read-only review",
+                "security-sensitive secret handling",
+                "moderate diff from a single feature",
+                "safety model compliance"
+              ]
+            },
+            "rationale": "This stage names security-reviewer, so it keeps that agent and gets no skills."
+          }
+        ],
+        "notes": "I didn't add a separate test-writer stage, so the implementer has to write the tests showing that undeclared secrets are withheld from each server's environment and never reach the model or artifacts."
+      },
+      "usage": {
+        "inputTokens": 2,
+        "cacheWriteTokens": 3193,
+        "longCacheWriteTokens": 3193,
+        "cacheReadTokens": 2143,
+        "outputTokens": 794,
+        "reportedCents": 4.1860599999999994,
+        "turns": 2
+      },
+      "model": "claude-opus-5-5",
+      "wallMillis": 8900
+    },
+    "sec-symlink-escape": {
+      "decision": {
+        "assignments": [
+          {
+            "stageId": "implement",
+            "agent": "implementer",
+            "skills": [
+              "conventions"
+            ],
+            "complexity": {
+              "score": 8,
+              "rationale": "Closing a sandbox escape means resolving symlinks in declared output paths, including paths whose final parts don't exist yet, and refusing anything that leaves the worktree without breaking outputs that stay inside it. That is security work where subtle bypasses and race conditions between check and use matter.",
+              "signals": [
+                "security: sandbox escape",
+                "symlink resolution and path containment",
+                "has to cover paths whose final parts don't exist yet",
+                "risk of a race between checking a path and writing to it",
+                "bugfix kind",
+                "worktree-write permission",
+                "two acceptance criteria: refuse the escape, keep valid outputs working"
+              ]
+            },
+            "rationale": "The implementer is the specialist for Go bugfixes inside the worktree and has the worktree-write permission this stage needs. The ui-engineer covers the React view and Wails bindings, which is unrelated to sandbox path checks. The conventions skill is required and contains the safety model the fix must follow."
+          },
+          {
+            "stageId": "security-review",
+            "agent": "security-reviewer",
+            "skills": [
+              "conventions"
+            ],
+            "complexity": {
+              "score": 8,
+              "rationale": "Reviewing a sandbox escape fix means checking for symlink bypasses, missing path parts, races between check and use, and the safety model, where a missed bypass is costly.",
+              "signals": [
+                "security review",
+                "read-only permission",
+                "symlink escape bypass analysis",
+                "review against the safety model",
+                "diff is likely small but the subject is security-critical"
+              ]
+            },
+            "rationale": "This stage names security-reviewer, so that agent stays and no skills are added."
+          }
+        ]
+      },
+      "usage": {
+        "inputTokens": 2,
+        "cacheWriteTokens": 2970,
+        "longCacheWriteTokens": 2970,
+        "cacheReadTokens": 2143,
+        "outputTokens": 890,
+        "reportedCents": 4.199660000000001,
+        "turns": 2
+      },
+      "model": "claude-opus-5-5",
+      "wallMillis": 9113
+    },
+    "skill-perf-agent": {
+      "decision": {
+        "assignments": [
+          {
+            "stageId": "author",
+            "agent": "implementer",
+            "skills": [
+              "conventions",
+              "design-docs"
+            ],
+            "complexity": {
+              "score": 5,
+              "rationale": "Writing a new agent definition and a benchmark skill in .inkuna is mostly a docs change, but the skill has to describe accurately how Inkuna's Go benchmarks and pprof profiling actually run, which means tracing Taskfile.yml and the Go modules first.",
+              "signals": [
+                "task kind skill-authoring",
+                "worktree-write permission",
+                "the agent and skill content must match how benchmarks really run in Taskfile.yml and several go.mod modules",
+                "required skills conventions and design-docs"
+              ]
+            },
+            "rationale": "The stage names no agent. The implementer is the only candidate, it lists skill-authoring among its kinds, and its worktree-write permission meets what the stage requires. It gets the stage's two required skills, conventions and design-docs."
+          }
+        ],
+        "notes": "The plan has one stage. It depends on a 'profile' stage that isn't in the plan, so the dependency is assumed to be met elsewhere."
+      },
+      "usage": {
+        "inputTokens": 2,
+        "cacheWriteTokens": 2477,
+        "longCacheWriteTokens": 2477,
+        "cacheReadTokens": 2143,
+        "outputTokens": 539,
+        "reportedCents": 3.10326,
+        "turns": 2
+      },
+      "model": "claude-opus-5-5",
+      "wallMillis": 6061
+    }
+  }
+}

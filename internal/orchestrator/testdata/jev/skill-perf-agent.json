@@ -1,0 +1,139 @@
+{
+  "name": "skill-perf-agent",
+  "covers": "skill authoring: one candidate, no choice to make",
+  "rule": "inkuna-directory",
+  "request": {
+    "task": {
+      "kind": "skill-authoring",
+      "title": "Add a Go profiling agent",
+      "objective": "Add a repository agent that profiles Go hot paths with pprof and reports what to change, with a skill describing how Inkuna's benchmarks run."
+    },
+    "repository": {
+      "languages": [
+        "Go",
+        "TypeScript/JavaScript"
+      ],
+      "manifests": [
+        "Taskfile.yml",
+        "go.mod",
+        "frontend/go.mod",
+        "frontend/package.json",
+        "tools/go.mod",
+        "examples/embed/go.mod",
+        "frontend/wailsjs/runtime/package.json"
+      ]
+    },
+    "runtime": "claude",
+    "stages": [
+      {
+        "id": "author",
+        "title": "Update the .inkuna directory",
+        "permission": "worktree-write",
+        "dependsOn": [
+          "profile"
+        ],
+        "requiredSkills": [
+          "conventions",
+          "design-docs"
+        ]
+      }
+    ],
+    "agents": [
+      {
+        "name": "implementer",
+        "description": "General-purpose engineer that implements features and fixes inside the approved worktree.",
+        "permission": "worktree-write",
+        "kinds": [
+          "implementation",
+          "bugfix",
+          "skill-authoring"
+        ]
+      }
+    ],
+    "skills": [
+      {
+        "id": "conventions",
+        "description": "Inkuna's repository conventions (architecture boundaries, safety model, configuration and secrets, code and test gates, docs, and the change workflow). Every change to Inkuna follows them, whichever agent or person makes it."
+      },
+      {
+        "id": "design-docs",
+        "description": "Writing and updating Inkuna's design docs in docs/, covering the frontmatter contract, Mermaid diagrams, README links, and the self-test that enforces them."
+      }
+    ],
+    "routing": {
+      "claude": [
+        {
+          "minimum": 1,
+          "maximum": 1,
+          "model": "haiku",
+          "reasoningEffort": "medium"
+        },
+        {
+          "minimum": 2,
+          "maximum": 2,
+          "model": "haiku",
+          "reasoningEffort": "high"
+        },
+        {
+          "minimum": 3,
+          "maximum": 3,
+          "model": "haiku",
+          "reasoningEffort": "xhigh"
+        },
+        {
+          "minimum": 4,
+          "maximum": 4,
+          "model": "sonnet",
+          "reasoningEffort": "low"
+        },
+        {
+          "minimum": 5,
+          "maximum": 5,
+          "model": "sonnet",
+          "reasoningEffort": "medium"
+        },
+        {
+          "minimum": 6,
+          "maximum": 6,
+          "model": "sonnet",
+          "reasoningEffort": "high"
+        },
+        {
+          "minimum": 7,
+          "maximum": 7,
+          "model": "sonnet",
+          "reasoningEffort": "xhigh"
+        },
+        {
+          "minimum": 8,
+          "maximum": 8,
+          "model": "opus",
+          "reasoningEffort": "medium"
+        },
+        {
+          "minimum": 9,
+          "maximum": 9,
+          "model": "opus",
+          "reasoningEffort": "high"
+        },
+        {
+          "minimum": 10,
+          "maximum": 10,
+          "model": "opus",
+          "reasoningEffort": "xhigh"
+        }
+      ]
+    }
+  },
+  "labels": {
+    "author": {
+      "agent": "implementer",
+      "score": 4,
+      "skills": [
+        "conventions",
+        "design-docs"
+      ],
+      "why": "The only candidate; an agent and a skill file following existing ones."
+    }
+  }
+}

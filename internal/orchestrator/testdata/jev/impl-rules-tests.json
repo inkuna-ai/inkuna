@@ -1,0 +1,194 @@
+{
+  "name": "impl-rules-tests",
+  "covers": "a tests-only task: the test writer",
+  "rule": "default",
+  "request": {
+    "task": {
+      "kind": "implementation",
+      "title": "Table tests for rule parsing errors",
+      "objective": "Add table-driven tests that pin every error message rules.Parse returns for a malformed rules file. Change no production code.",
+      "acceptanceCriteria": [
+        "Every error path in rules.Parse has a case"
+      ]
+    },
+    "repository": {
+      "languages": [
+        "Go",
+        "TypeScript/JavaScript"
+      ],
+      "manifests": [
+        "Taskfile.yml",
+        "go.mod",
+        "frontend/go.mod",
+        "frontend/package.json",
+        "tools/go.mod",
+        "examples/embed/go.mod",
+        "frontend/wailsjs/runtime/package.json"
+      ]
+    },
+    "runtime": "claude",
+    "stages": [
+      {
+        "id": "worker",
+        "title": "Complete task",
+        "permission": "worktree-write",
+        "dependsOn": [
+          "profile"
+        ],
+        "requiredSkills": [
+          "conventions"
+        ]
+      }
+    ],
+    "agents": [
+      {
+        "name": "implementer",
+        "description": "General-purpose engineer that implements features and fixes inside the approved worktree.",
+        "permission": "worktree-write",
+        "kinds": [
+          "implementation",
+          "bugfix",
+          "skill-authoring"
+        ]
+      },
+      {
+        "name": "migration-writer",
+        "description": "Writes SQLite migrations and the matching storage methods and tests for changes to Inkuna's schema.",
+        "permission": "worktree-write",
+        "kinds": [
+          "implementation"
+        ],
+        "skills": [
+          "conventions",
+          "sqlite-migrations"
+        ],
+        "tags": [
+          "database",
+          "storage"
+        ]
+      },
+      {
+        "name": "planner",
+        "description": "Plans an implementation before it is written: the steps, the files each changes, the tests that prove it, and the decisions the user must make.",
+        "permission": "read-only",
+        "kinds": [
+          "implementation"
+        ]
+      },
+      {
+        "name": "test-writer",
+        "description": "Adds or improves tests for the objective, or for the changes made before it, following the repository's test conventions.",
+        "permission": "worktree-write",
+        "kinds": [
+          "implementation",
+          "bugfix"
+        ]
+      },
+      {
+        "name": "ui-engineer",
+        "description": "Builds and fixes Inkuna's React desktop views and the Go service methods they bind to, keeping Go the only validator.",
+        "permission": "worktree-write",
+        "kinds": [
+          "implementation",
+          "bugfix"
+        ],
+        "skills": [
+          "conventions",
+          "wails-frontend"
+        ],
+        "tags": [
+          "ui",
+          "frontend"
+        ]
+      }
+    ],
+    "skills": [
+      {
+        "id": "conventions",
+        "description": "Inkuna's repository conventions (architecture boundaries, safety model, configuration and secrets, code and test gates, docs, and the change workflow). Every change to Inkuna follows them, whichever agent or person makes it."
+      },
+      {
+        "id": "sqlite-migrations",
+        "description": "Changing Inkuna's SQLite schema, covering numbered forward-only migrations in internal/storage/migrations, the storage methods that use them, and what may never be stored."
+      },
+      {
+        "id": "wails-frontend",
+        "description": "Changing Inkuna's React view (frontend/) and its Wails bindings, including where Go ends and the view begins, regenerating bindings, Tailwind, tests, and the built ui/dist bundle."
+      }
+    ],
+    "routing": {
+      "claude": [
+        {
+          "minimum": 1,
+          "maximum": 1,
+          "model": "haiku",
+          "reasoningEffort": "medium"
+        },
+        {
+          "minimum": 2,
+          "maximum": 2,
+          "model": "haiku",
+          "reasoningEffort": "high"
+        },
+        {
+          "minimum": 3,
+          "maximum": 3,
+          "model": "haiku",
+          "reasoningEffort": "xhigh"
+        },
+        {
+          "minimum": 4,
+          "maximum": 4,
+          "model": "sonnet",
+          "reasoningEffort": "low"
+        },
+        {
+          "minimum": 5,
+          "maximum": 5,
+          "model": "sonnet",
+          "reasoningEffort": "medium"
+        },
+        {
+          "minimum": 6,
+          "maximum": 6,
+          "model": "sonnet",
+          "reasoningEffort": "high"
+        },
+        {
+          "minimum": 7,
+          "maximum": 7,
+          "model": "sonnet",
+          "reasoningEffort": "xhigh"
+        },
+        {
+          "minimum": 8,
+          "maximum": 8,
+          "model": "opus",
+          "reasoningEffort": "medium"
+        },
+        {
+          "minimum": 9,
+          "maximum": 9,
+          "model": "opus",
+          "reasoningEffort": "high"
+        },
+        {
+          "minimum": 10,
+          "maximum": 10,
+          "model": "opus",
+          "reasoningEffort": "xhigh"
+        }
+      ]
+    }
+  },
+  "labels": {
+    "worker": {
+      "agent": "test-writer",
+      "score": 3,
+      "skills": [
+        "conventions"
+      ],
+      "why": "Tests only, no production change: the test writer, narrow work."
+    }
+  }
+}
