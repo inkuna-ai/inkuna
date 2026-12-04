@@ -1,0 +1,138 @@
+{
+  "name": "docs-routing-bands",
+  "covers": "documentation: the named documenter, score only",
+  "rule": "docs",
+  "request": {
+    "task": {
+      "kind": "documentation",
+      "title": "Document routing policy v2",
+      "objective": "Describe routing policy v2's bands in docs/configuration.md: what each score gets on each runtime and how to override it."
+    },
+    "repository": {
+      "languages": [
+        "Go",
+        "TypeScript/JavaScript"
+      ],
+      "manifests": [
+        "Taskfile.yml",
+        "go.mod",
+        "frontend/go.mod",
+        "frontend/package.json",
+        "tools/go.mod",
+        "examples/embed/go.mod",
+        "frontend/wailsjs/runtime/package.json"
+      ]
+    },
+    "runtime": "claude",
+    "stages": [
+      {
+        "id": "write",
+        "title": "Update the documentation",
+        "permission": "worktree-write",
+        "dependsOn": [
+          "profile"
+        ],
+        "requiredSkills": [
+          "conventions",
+          "design-docs"
+        ],
+        "agent": "documenter"
+      }
+    ],
+    "agents": [
+      {
+        "name": "documenter",
+        "description": "Writes and updates documentation, including Mermaid diagrams, to match the code.",
+        "permission": "worktree-write",
+        "kinds": [
+          "documentation"
+        ]
+      }
+    ],
+    "skills": [
+      {
+        "id": "conventions",
+        "description": "Inkuna's repository conventions (architecture boundaries, safety model, configuration and secrets, code and test gates, docs, and the change workflow). Every change to Inkuna follows them, whichever agent or person makes it."
+      },
+      {
+        "id": "design-docs",
+        "description": "Writing and updating Inkuna's design docs in docs/, covering the frontmatter contract, Mermaid diagrams, README links, and the self-test that enforces them."
+      }
+    ],
+    "routing": {
+      "claude": [
+        {
+          "minimum": 1,
+          "maximum": 1,
+          "model": "haiku",
+          "reasoningEffort": "medium"
+        },
+        {
+          "minimum": 2,
+          "maximum": 2,
+          "model": "haiku",
+          "reasoningEffort": "high"
+        },
+        {
+          "minimum": 3,
+          "maximum": 3,
+          "model": "haiku",
+          "reasoningEffort": "xhigh"
+        },
+        {
+          "minimum": 4,
+          "maximum": 4,
+          "model": "sonnet",
+          "reasoningEffort": "low"
+        },
+        {
+          "minimum": 5,
+          "maximum": 5,
+          "model": "sonnet",
+          "reasoningEffort": "medium"
+        },
+        {
+          "minimum": 6,
+          "maximum": 6,
+          "model": "sonnet",
+          "reasoningEffort": "high"
+        },
+        {
+          "minimum": 7,
+          "maximum": 7,
+          "model": "sonnet",
+          "reasoningEffort": "xhigh"
+        },
+        {
+          "minimum": 8,
+          "maximum": 8,
+          "model": "opus",
+          "reasoningEffort": "medium"
+        },
+        {
+          "minimum": 9,
+          "maximum": 9,
+          "model": "opus",
+          "reasoningEffort": "high"
+        },
+        {
+          "minimum": 10,
+          "maximum": 10,
+          "model": "opus",
+          "reasoningEffort": "xhigh"
+        }
+      ]
+    }
+  },
+  "labels": {
+    "write": {
+      "agent": "documenter",
+      "score": 3,
+      "skills": [
+        "conventions",
+        "design-docs"
+      ],
+      "why": "One section of one doc."
+    }
+  }
+}
