@@ -1,6 +1,6 @@
 ---
 title: Inkuna architecture
-lastUpdated: 2026-12-01
+lastUpdated: 2026-12-04
 author: Brandon Manning
 tags: [architecture]
 status: current
@@ -51,6 +51,7 @@ flowchart LR
         Git["git"]
         GH["gh"]
         Linear["Linear API"]
+        TypeSafe["TypeSafe API (Jev)"]
         Keychain["OS keychain"]
         NC["Notification center"]
         DB[("inkuna.db")]
@@ -64,6 +65,7 @@ flowchart LR
     Planner --> Orchestrator
     Planner --> Routing
     Orchestrator --> Runtimes
+    Orchestrator -- "with a key" --> TypeSafe
     Service --> Scheduler
     Service --> Tracker
     Service --> Branching
@@ -99,7 +101,7 @@ flowchart LR
 | Planner | `internal/planner` | Turns a task into a workflow: rules choose the flow, the registry supplies candidates, the orchestrator staffs `auto` stages and scores every agent stage for its own work, routing picks models. |
 | Rules engine | `internal/rules` | Declarative YAML `when`/`then` document per repository (`.inkuna/rules.yaml`) with built-in defaults. |
 | Agent registry | `internal/agent` | Markdown + frontmatter definitions layered builtin < global < repository. Renders A2A Agent Cards. |
-| Orchestrator | `internal/orchestrator` | Runs the configured headless runtime read-only, with no tools and a strict JSON schema, on a compact brief of the task, stages, agents, and skills, then validates the decision. A plan with the same inputs reuses a kept decision. Deterministic fallback when unavailable. |
+| Orchestrator | `internal/orchestrator` | With a TypeSafe key, asks Jev, TypeSafe's judgment model, to staff every stage first ([agents.md](agents.md#jev-staffs-first)). Runs the configured headless runtime read-only, with no tools and a strict JSON schema, on a compact brief of the task, the stages Jev is unsure about (or all of them), agents, and skills, then validates the decision. A plan with the same inputs reuses a kept decision. Deterministic fallback when unavailable. |
 | Routing policy | `internal/routing` | Versioned mapping from a complexity score to a model and reasoning effort inside the selected runtime; `inkuna.yaml` may replace a runtime's bands. |
 | A2A bus | `internal/a2a` | In-process broker implementing the A2A 0.3 data model: cards, tasks, messages, parts, artifacts, streaming events. |
 | Runtime adapters | `internal/runtime` | One contract for every declared CLI: built-in adapters for `codex exec`, `claude -p`, and `copilot -p`, which start each CLI without the user's personal setup, and argument templates for runtimes added in `inkuna.yaml`. Normalizes events, extracts structured output, redacts secrets, and refuses permission-bypass flags. |
@@ -126,6 +128,7 @@ sequenceDiagram
     participant S as Service
     participant R as Rules engine
     participant Reg as Agent registry
+    participant J as Jev (TypeSafe API)
     participant O as Orchestrator (headless CLI)
     participant Bus as A2A bus
     participant W as Worker (headless CLI)
@@ -146,9 +149,15 @@ sequenceDiagram
     alt a decision is kept for the same inputs
         S->>S: Reuse the kept decision
     else
-        S->>O: Decide(task, agent stages, agent briefs, skills, routing bands), no tools
-        O-->>S: Assignments (agent for auto stages, skills, complexity for every stage)
-        S->>S: Keep the decision once it validates
+        opt a TypeSafe key resolves and Jev is on
+            S->>J: Evaluate(task, agent stages, typed questions)
+            J-->>S: Probabilities: each stage's agent, score, and skills
+        end
+        opt no Jev, Jev failed, or a stage Jev is unsure about
+            S->>O: Decide(task, those agent stages, agent briefs, skills, routing bands), no tools
+            O-->>S: Assignments (agent for auto stages, skills, complexity for every stage)
+        end
+        S->>S: Merge and validate, and keep the decision when the models made all of it
     end
     S->>S: Validate decision, apply routing policy
     opt .inkuna/branching.yaml is missing or incomplete
@@ -262,7 +271,7 @@ Peers always run read-only with a 600 second budget, and a peer cannot itself as
 
 ## Usage accounting
 
-Every model call Inkuna makes is recorded as one row of the `usage` table, whether it completed, failed, timed out, or was cancelled: each worker turn, each peer's answer, and each orchestrator call made while planning (proposing a title when none was written, staffing, and proposing branching configuration when it was missing). A plan that reuses a kept staffing decision makes no staffing call, so it has no staffing row. This is the yardstick for reducing prompt size, so it records what was spent rather than what a run produced.
+Every model call Inkuna makes is recorded as one row of the `usage` table, whether it completed, failed, timed out, or was cancelled: each worker turn, each peer's answer, and each orchestrator call made while planning (proposing a title when none was written, staffing, and proposing branching configuration when it was missing), and the Jev call that staffs first, as runtime `typesafe` and step `jev`, with the sizes of its state and questions as its sections. A plan that reuses a kept staffing decision makes no staffing call, so it has no staffing row. This is the yardstick for reducing prompt size, so it records what was spent rather than what a run produced.
 
 ```mermaid
 flowchart LR
@@ -997,9 +1006,11 @@ Inkuna treats every model output as untrusted input and enforces policy in Go.
 
 Two of the boundaries below reach outside the worktree. Workers start only the MCP servers a step is granted ([MCP servers a step is granted](#mcp-servers-a-step-is-granted)). Inkuna writes to a run's tracker with the project's credential, only as far as `.inkuna/tracker.yaml` and the machine's `inkuna.yaml` allow and, for changes an agent asks for, only after a person approves the run. Every write goes through `tracker.Guard`, which refuses a write those settings do not allow before it reaches the adapter and puts every write, made or not, on the run's timeline. A run makes Inkuna's own updates to its story, In Progress, its result, and Done on request, within the settings it was approved under, which a later change can lower but never raise ([Inkuna's own updates](mcp-and-trackers.md#inkunas-own-updates)); none of them ever fails a run. An agent asks for tracker changes in its handoff; Go checks each when the step ends and makes it only once a person approves the run at a review gate after the step ([Changes an agent asks for](mcp-and-trackers.md#changes-an-agent-asks-for)). [mcp-and-trackers.md](mcp-and-trackers.md) is the design.
 
+Planning reaches one more service when a `TYPESAFE_API_KEY` resolves and Jev is on: TypeSafe ([agents.md](agents.md#jev-staffs-first)). It receives the staffing brief the orchestrator gets, less the routing table and the instructions: the task's text, the repository's languages and manifest paths, the stages, and the candidate agents' and offered skills' descriptions. It never receives a file's contents. The key goes only to `https://api.typesafe.ai`, which is fixed rather than configured, and neither the key nor the state is stored or logged. Jev answers with numbers that Go turns into assignments and validates like any model's decision, and a stage Jev is unsure about goes to the orchestrator.
+
 **What Go validates**
 
-- Orchestrator decisions: every agent stage must be assigned exactly once, a stage a rule staffed must keep the rule's agent and takes only its own skills, the agent must exist and must not be the orchestrator, a read-only agent can never be assigned to a `worktree-write` stage, complexity must be 1 to 10 with a rationale, and every selected skill must exist in the repository. A rejected decision falls back to deterministic staffing and the plan records why. A kept decision a later plan reuses is validated again.
+- Orchestrator decisions: every agent stage must be assigned exactly once, a stage a rule staffed must keep the rule's agent and takes only its own skills, the agent must exist and must not be the orchestrator, a read-only agent can never be assigned to a `worktree-write` stage, complexity must be 1 to 10 with a rationale, and every selected skill must exist in the repository. A rejected decision falls back to deterministic staffing and the plan records why. Jev's answers pass the same checks stage by stage, and a stage whose answer fails goes to the orchestrator; the merged decision is validated again as a whole. A kept decision a later plan reuses is validated again.
 - Rules: unknown fields are rejected, the flow must end with an `approval` stage, dependencies must be declared earlier, a rule can narrow but never widen an agent's permission, and every command is an argv array that runs no shell and carries no permission-bypass flag, with an agent stage's commands plain words, since each is allowed as one exact command line ([rules.md](rules.md#stages)). A shared stage from a global or built-in library passes the same checks once expanded, and a plan records a digest of each one its rule used, so approval refuses the plan once one has changed and a library's commands run only as the approval screen showed them ([rules.md](rules.md#changes-between-planning-and-approval)).
 - Agent definitions: names are lower-case slugs matching the file name, `auto`, `orchestrator`, and `human` are reserved, permission must be `read-only` or `worktree-write`, and frontmatter keys Inkuna does not know are ignored and kept (`Definition.Extra`), so saving an agent preserves them.
 - Approval: on each agent step the user may change the agent, the runtime, the complexity score, and the step's access (its permission, the commands its worker may run without asking, and its allowed paths), and on each evaluation step its commands; every other step and every other field must match the persisted plan (`validateApprovalChanges`). `ReviseWorkflow` (called on every edit) and `StartWorkflow` both rebuild each step from the persisted plan and those inputs with the planner's own `Restaff` and `EditCommands`: the previous agent's skills, turn budget, and pinned model leave with it, the new agent's are applied, a read-only agent is refused on a `worktree-write` step, a remote agent stays read-only, forces the remote runtime, and a local one cannot claim it, an agent's pinned runtime beats the edit, commands pass the rules' argv checks, allowed paths stay inside the repository, a step feedback goes to stays writable, and routing runs again ([rules.md](rules.md#changing-a-steps-access-at-approval)). Each access change is recorded on the step (`WorkflowStep.AccessEdits`) against the plan, marked when it widens the step, and the approval screen warns about those. Planning also records where each step came from when its rule used a shared stage or group (`WorkflowStep.From`: the shared stage, the groups it came through, the definition's scope and file, which for the repository's own is its rules file, and the fields the flow overrode), kept with the plan so a later edit to a library cannot change what an approved plan shows; an approval that sends another one back is refused like any other change outside staffing and access, and the approval screen and the run's step list show it as a badge, "shared: verify-and-approve (global)", that opens on the definition's file and the overridden fields ([rules.md](rules.md#expansion)). Planning notes each of the repository's own definitions the rule used that replaces a global or built-in one. Planning also records what each agent and evaluation step's stage gave it (`WorkflowStep.RuleAccess`), which an approval must leave as it is; a rerun carries a change into the rule only where the rule still gives what it recorded ([rules.md](rules.md#saving-a-reruns-changes-to-the-rule)). `StartWorkflow` then refuses the approval if its agent, runtime, model, score, skills, permission, commands, or allowed paths differ from that derivation (the view is stale: an agent, skill, or routing band changed after the plan was shown, or the view was not revised for an edit Go settles itself, such as the paths a step made read-only gives up), and runs Go's derivation, never the view's copy. The app keeps what Go last accepted on the approval screen, the steps, a rerun's resume, and a saved title, while another screen is open, so coming back shows and approves the plan as edited, not as first planned; a refused edit is not kept, nor one Go answers after the screen closed (the screen that opened since never showed it), while a title Go saved then is still kept, and a new plan or rerun drops them. A step must be staffed with a defined agent before a run starts.

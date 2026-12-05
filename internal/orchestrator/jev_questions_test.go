@@ -1,13 +1,14 @@
 package orchestrator_test
 
-// How the spike asks Jev to staff a plan (docs/jev.md). This is spike code:
-// #26 builds the production version from what the note decides.
+// How the spike asks Jev to staff a plan (docs/jev.md). The per-plan shape
+// asks with the production request, orchestrator.JevRequest, so the eval
+// measures what planning sends; the per-stage shape, which the note set
+// aside, stays here.
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
 	"slices"
 	"strconv"
 	"time"
@@ -38,7 +39,6 @@ type jevEvaluator interface {
 
 // jevStageState is what Jev reads about a stage.
 type jevStageState struct {
-	ID             string            `json:"id,omitempty"`
 	Title          string            `json:"title"`
 	Permission     domain.Permission `json:"permission"`
 	Agent          string            `json:"agent,omitempty"`
@@ -46,11 +46,8 @@ type jevStageState struct {
 	After          []string          `json:"after,omitempty"`
 }
 
-func stageState(fixture jevFixture, stage orchestrator.StageBrief, withID bool) jevStageState {
+func stageState(fixture jevFixture, stage orchestrator.StageBrief) jevStageState {
 	state := jevStageState{Title: stage.Title, Permission: stage.Permission, Agent: stage.Agent, RequiredSkills: stage.Skills}
-	if withID {
-		state.ID = stage.ID
-	}
 	// A dependency is named by its title, which says what came before;
 	// its id says nothing.
 	for _, id := range stage.DependsOn {
@@ -63,25 +60,14 @@ func stageState(fixture jevFixture, stage orchestrator.StageBrief, withID bool) 
 	return state
 }
 
-// jevLevels is the complexity rubric. Level i is step score i+1, and the
-// bands match the orchestrator's instructions: 1 to 3, 4 to 7, 8 to 10.
-var jevLevels = []any{
-	"Mechanical: a lookup, a rename, or a one-line change.",
-	"Narrow: a short doc change, or a one-file edit that follows an existing pattern.",
-	"Small: a few related edits in one place, or a short summary of work already done.",
-	"Ordinary and small: a feature or fix in a few files with an obvious approach, or a review of a small diff.",
-	"Ordinary: a feature or fix across a few files, a review of a moderate diff, or research that traces one code path.",
-	"Ordinary but harder: the cause is unknown, or the tests must be designed.",
-	"Demanding: changes across packages with compatibility to keep, or a large review.",
-	"Hard: cross-cutting or architectural, security-sensitive, concurrent, or a data migration.",
-	"Very hard: a defect or a design that spans subsystems, where mistakes are costly.",
-	"Open design where a wrong answer is costly.",
-}
-
-// stepScore maps Jev's fractional mean level to a 1 to 10 step score.
-func stepScore(level float64) int {
-	return min(max(int(math.Round(level))+1, 1), 10)
-}
+// jevLevels is the production rubric, as a Score question's levels.
+var jevLevels = func() []any {
+	levels := make([]any, len(orchestrator.JevLevels))
+	for index, level := range orchestrator.JevLevels {
+		levels[index] = level
+	}
+	return levels
+}()
 
 // modeScore is the most probable level instead of the mean, as a step score.
 func modeScore(probabilities map[string]float64) int {
@@ -129,46 +115,42 @@ func extras(fixture jevFixture, stage orchestrator.StageBrief) []orchestrator.Sk
 	return out
 }
 
-// stageQuestions are one stage's questions, named "<stage>/agent",
-// "<stage>/score", and "<stage>/skill/<id>". Go answers the agent itself
-// when only one agent is eligible, so no choice is asked then.
-func stageQuestions(fixture jevFixture, stage orchestrator.StageBrief, named bool) map[string]typesafe.Question {
+// stageQuestions are one stage's questions in the per-stage shape, named
+// "<stage>/agent", "<stage>/score", and "<stage>/skill/<id>" as in
+// production, but without naming their stage in the instructions: the state
+// holds only that stage. Go answers the agent itself when only one agent is
+// eligible, so no choice is asked then.
+func stageQuestions(fixture jevFixture, stage orchestrator.StageBrief) map[string]typesafe.Question {
 	questions := make(map[string]typesafe.Question)
-	with := func(instructions map[string]any) map[string]any {
-		if named {
-			instructions["stage"] = stage.ID
-		}
-		return instructions
-	}
 	if eligible := fixture.eligible(stage); len(eligible) > 1 {
 		options := make([]typesafe.Option, 0, len(eligible))
 		for _, brief := range eligible {
 			options = append(options, agentOption(brief))
 		}
 		questions[stage.ID+"/agent"] = typesafe.Choice{
-			Instructions: with(map[string]any{
+			Instructions: map[string]any{
 				"question": "Which agent should do this stage of the task?",
 				"consider": []string{
 					"the stage's own work, from its title and what the task asks of it",
 					"an agent that specializes in this kind of work over a general-purpose one",
 				},
-			}),
+			},
 			Options: options,
 		}
 	}
 	questions[stage.ID+"/score"] = typesafe.Score{
-		Instructions: with(map[string]any{
+		Instructions: map[string]any{
 			"question": "How hard is this stage's own work?",
 			"note":     "Score the stage's work, not the whole task: a stage that only profiles, summarizes, or writes a short note is easy even in a large task, while a stage that plans or implements the task is as hard as the task.",
-		}),
+		},
 		Levels: jevLevels,
 	}
 	for _, brief := range extras(fixture, stage) {
 		questions[stage.ID+"/skill/"+brief.ID] = typesafe.Noul{
-			Instructions: with(map[string]any{
+			Instructions: map[string]any{
 				"statement": "The agent doing this stage needs this skill: its instructions cover what the stage's work touches.",
 				"skill":     map[string]string{"id": brief.ID, "description": brief.Description},
-			}),
+			},
 			True:  "The stage's work touches what the skill covers.",
 			False: "The stage's work does not touch what the skill covers.",
 		}
@@ -178,28 +160,18 @@ func stageQuestions(fixture jevFixture, stage orchestrator.StageBrief, named boo
 
 // jevRequests are a plan's requests in a shape.
 func jevRequests(fixture jevFixture, shape jevShape, model string) []typesafe.Request {
-	task, repo := fixture.Request.Task, fixture.Request.Repository
-	switch shape {
-	case jevPerPlan:
-		stages := make([]jevStageState, 0, len(fixture.Request.Stages))
-		questions := make(map[string]typesafe.Question)
-		for _, stage := range fixture.Request.Stages {
-			stages = append(stages, stageState(fixture, stage, true))
-			for name, question := range stageQuestions(fixture, stage, true) {
-				questions[name] = question
-			}
-		}
-		return []typesafe.Request{{Model: model, State: map[string]any{"task": task, "repository": repo, "stages": stages}, Questions: questions}}
-	default:
-		requests := make([]typesafe.Request, 0, len(fixture.Request.Stages))
-		for _, stage := range fixture.Request.Stages {
-			requests = append(requests, typesafe.Request{
-				Model: model, State: map[string]any{"task": task, "repository": repo, "stage": stageState(fixture, stage, false)},
-				Questions: stageQuestions(fixture, stage, false),
-			})
-		}
-		return requests
+	if shape == jevPerPlan {
+		return []typesafe.Request{orchestrator.JevRequest(fixture.Request, fixture.registry(), model)}
 	}
+	task, repo := fixture.Request.Task, fixture.Request.Repository
+	requests := make([]typesafe.Request, 0, len(fixture.Request.Stages))
+	for _, stage := range fixture.Request.Stages {
+		requests = append(requests, typesafe.Request{
+			Model: model, State: map[string]any{"task": task, "repository": repo, "stage": stageState(fixture, stage)},
+			Questions: stageQuestions(fixture, stage),
+		})
+	}
+	return requests
 }
 
 // jevStageAnswer is what Jev said about one stage. Asked is false when Go
@@ -265,7 +237,7 @@ func askJev(ctx context.Context, client jevEvaluator, fixture jevFixture, shape 
 		if !ok {
 			return jevPlanAnswer{}, fmt.Errorf("%s: no score for stage %q", fixture.Name, stage.ID)
 		}
-		answer.Level, answer.Score, answer.ModeScore, answer.ScoreConfidence = score.Score, stepScore(score.Score), modeScore(score.Probabilities), score.Confidence
+		answer.Level, answer.Score, answer.ModeScore, answer.ScoreConfidence = score.Score, orchestrator.JevStepScore(score.Score), modeScore(score.Probabilities), score.Confidence
 		for _, brief := range extras(fixture, stage) {
 			if noul, ok := answers[stage.ID+"/skill/"+brief.ID]; ok {
 				answer.Skills[brief.ID] = noul.Noul

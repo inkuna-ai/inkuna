@@ -18,7 +18,7 @@ Documentation:
 - [Branching and worktrees](docs/branching.md): `.inkuna/branching.yaml`, branch naming per tracker, worktree location and cleanup, `inkunactl branch`
 - [Docs index](docs/docs-index.md): the frontmatter contract for project documentation and how Inkuna discovers it
 - [Extension API](docs/extensions.md): how another Go module embeds Inkuna and plugs in sinks, policies, identity, and definition sources through `pkg/inkuna` and `pkg/extension`
-- [Staffing with Jev](docs/jev.md) (draft): whether TypeSafe's Jev can staff `auto` stages, the questions it is asked, and what was measured against the LLM orchestrator
+- [Staffing with Jev](docs/jev.md): how TypeSafe's Jev staffs `auto` stages first, the questions it is asked, and what was measured against the LLM orchestrator
 
 ## Install
 

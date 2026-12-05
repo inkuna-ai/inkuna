@@ -423,6 +423,7 @@ func (service *Service) PlanWorkflow(request WorkflowRequestView) (WorkflowPlanV
 	}
 	var planningEvents []domain.RunEvent
 	var planningMu sync.Mutex
+	var jevNote string
 	input := planner.Input{
 		Task: task, Repository: profile, Skills: packages, Rules: document, Registry: registry, DefaultRuntime: project.DefaultRuntime,
 		Disabled: service.config.Orchestrator.Disabled, Routing: service.routingPolicy(), Runtimes: service.declaredRuntimes(),
@@ -448,6 +449,7 @@ func (service *Service) PlanWorkflow(request WorkflowRequestView) (WorkflowPlanV
 			input.Orchestrator = orchestrator.RuntimeRemote{Runtime: runtime}
 		}
 	}
+	input.Jev, jevNote = service.jevStaffer()
 	// A story outside its team's current cycle is refused before anything is
 	// spent, with the title the person wrote; a title planning writes is
 	// checked too, in case it names another story.
@@ -475,6 +477,7 @@ func (service *Service) PlanWorkflow(request WorkflowRequestView) (WorkflowPlanV
 	// for however planning ends, and planning can still fail after it, the
 	// task unsaved, when the call used up the planning deadline.
 	result, err := planner.Build(ctx, input)
+	usageNotes = append(usageNotes, service.recordJevCall(ctx, origin, task.ID, input.Options.RunID, result.Jev)...)
 	usageNotes = append(usageNotes, service.recordPlanningCall(ctx, origin, task.ID, input.Options, "staffing", result.Staffing)...)
 	if err != nil {
 		return WorkflowPlanView{}, err
@@ -487,6 +490,9 @@ func (service *Service) PlanWorkflow(request WorkflowRequestView) (WorkflowPlanV
 		return WorkflowPlanView{}, err
 	}
 	result.Notes = append(titleNotes, result.Notes...)
+	if jevNote != "" {
+		result.Notes = append(result.Notes, jevNote)
+	}
 	result.Notes = append(result.Notes, shared.Notes(time.Now())...)
 	result.Workflow.Sources = shared.Snapshots()
 	for _, name := range shadowed {

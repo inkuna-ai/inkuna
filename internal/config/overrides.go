@@ -20,6 +20,7 @@ var fieldVariables = []struct{ field, variable string }{
 	{"dataDir", EnvDataDir},
 	{"orchestrator.runtime", EnvOrchestratorRuntime},
 	{"orchestrator.model", EnvOrchestratorModel},
+	{"orchestrator.jev.disabled", EnvOrchestratorJevOff},
 	{"runtimes.codex.binary", EnvCodexBinary},
 	{"runtimes.claude.binary", EnvClaudeBinary},
 	{"runtimes.copilot.binary", EnvCopilotBinary},

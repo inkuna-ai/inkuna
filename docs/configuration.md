@@ -1,6 +1,6 @@
 ---
 title: Configuration
-lastUpdated: 2026-12-02
+lastUpdated: 2026-12-04
 author: Brandon Manning
 tags: [config]
 status: current
@@ -34,7 +34,11 @@ orchestrator:
   reasoningEffort: ""            # low | medium | high | xhigh (runtime-specific)
   maxTurns: 0                    # 0 or absent = unlimited within the planning timeout
   readTools: false               # true = staffing may read the repository with read-only tools
-  disabled: false                # true = deterministic staffing only
+  disabled: false                # true = deterministic staffing only, without Jev too
+  jev:                           # Jev staffs first when TYPESAFE_API_KEY resolves
+    disabled: false              # true = never ask Jev
+    model: ""                    # blank = jev-1.14.0
+    minConfidence: 0.7           # 0 to 1; a stage Jev is less sure of goes to the orchestrator
 runtimes:
   codex:
     binary: codex
@@ -161,7 +165,10 @@ extensions:                      # optional; one section per extension an embedd
 | `orchestrator.reasoningEffort` | empty | Passed to the runtime when set. |
 | `orchestrator.maxTurns` | unlimited | Model turn budget for the planning call; `0` or absent leaves it to the planning timeout. |
 | `orchestrator.readTools` | `false` | Lets the staffing call read the repository: it runs in the repository with read-only tools, and every plan calls it, since its decision depends on files and is never reused. Without it the call has no tools and runs in an empty directory under the data directory ([agents.md](agents.md#how-the-orchestrator-chooses)). |
-| `orchestrator.disabled` | `false` | Skip the model and staff stages deterministically. |
+| `orchestrator.disabled` | `false` | Skip the model and staff stages deterministically. Turns Jev off too. |
+| `orchestrator.jev.disabled` | `false` | Never ask Jev, TypeSafe's judgment model, even with a key. Without a key Jev never runs anyway. Settings → Orchestrator's **Use Jev when a TypeSafe key is available** checkbox sets it ([agents.md](agents.md#jev-staffs-first)). |
+| `orchestrator.jev.model` | `jev-1.14.0` | The Jev model asked. The default is a pinned version, not the moving `jev-latest`, so staffing doesn't change when TypeSafe releases a model. |
+| `orchestrator.jev.minConfidence` | `0.7` | Between 0 and 1. A stage whose agent answer is less sure than this goes to the orchestrator; `0` sends none. [jev.md](jev.md#confidence-floor) explains the default. |
 | `runtimes.<name>.binary` | `codex`, `claude`, `copilot` | Executable name or absolute path. Required for a template. |
 | `runtimes.<name>.secrets` | empty | Secret names exported into that runtime's worker processes. Each name must appear in `secrets`. |
 | `runtimes.<name>.label` | the name | Shown in the app. |
@@ -312,6 +319,7 @@ Every variable is optional and wins over the file.
 | `INKUNA_APPROVAL_TIMEOUT` | `timeouts.approval` (also used for human-input stages) |
 | `INKUNA_ORCHESTRATOR_RUNTIME` | `orchestrator.runtime` |
 | `INKUNA_ORCHESTRATOR_MODEL` | `orchestrator.model` |
+| `INKUNA_ORCHESTRATOR_JEV_DISABLED` | `orchestrator.jev.disabled` (boolean) |
 | `INKUNA_DESKTOP_NOTIFICATIONS` | `notifications.desktop` (boolean) |
 | `INKUNA_STAGE_DIRECTORIES` | `stages.directories`, replaced whole by a list separated like `PATH` (`:` on macOS and Linux) |
 | `INKUNA_CODEX_BINARY` | `runtimes.codex.binary` |
