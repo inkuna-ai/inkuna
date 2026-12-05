@@ -37,6 +37,10 @@ type Input struct {
 	Orchestrator orchestrator.Remote
 	Options      orchestrator.Options
 	Disabled     bool
+	// Jev, when set, staffs every stage first, and only the stages it is
+	// unsure about reach Orchestrator. It is nil without a TypeSafe key or
+	// when Jev is turned off; Disabled turns it off too.
+	Jev *orchestrator.Jev
 	// Routing is the complexity-to-model policy; the zero value uses the
 	// built-in policy.
 	Routing routing.Policy
@@ -87,6 +91,9 @@ type Result struct {
 	// whatever became of its decision, and returned even when Build fails
 	// after it, because the call was paid for; nil when no model was called.
 	Staffing *orchestrator.Call `json:"-"`
+	// Jev is the Jev call that staffed first, returned like Staffing; nil
+	// when Jev was not asked.
+	Jev *orchestrator.JevCall `json:"-"`
 	// Reused is when the stored decision this plan reused was made; it is
 	// zero when the orchestrator was asked, or not used.
 	Reused time.Time `json:"-"`
@@ -185,10 +192,10 @@ func Build(ctx context.Context, input Input) (Result, error) {
 	}
 
 	// Past staffing, a failure still reports the orchestrator's call.
-	fail := func(err error) (Result, error) { return Result{Staffing: result.Staffing}, err }
+	fail := func(err error) (Result, error) { return Result{Staffing: result.Staffing, Jev: result.Jev}, err }
 	if len(stages) > 0 {
 		staffed := staff(ctx, input, stages, available, policy(input))
-		result.Decision, result.Staffing, result.Reused = staffed.decision, staffed.call, staffed.reused
+		result.Decision, result.Staffing, result.Jev, result.Reused = staffed.decision, staffed.call, staffed.jev, staffed.reused
 		result.Orchestrated = staffed.orchestrated
 		result.Notes = append(result.Notes, staffed.notes...)
 		byStage := make(map[string]orchestrator.Assignment, len(staffed.decision.Assignments))
@@ -520,14 +527,15 @@ func takesServers(mcpRuntimes map[domain.Runtime]bool, runtime domain.Runtime) b
 	return mcpRuntimes[runtime]
 }
 
-// staffing is how the auto stages were staffed: the decision, whether it was
-// the orchestrator's, the notes for the plan, the call made, if any, and when
-// a reused decision was made.
+// staffing is how the auto stages were staffed: the decision, whether a
+// model made any of it, the notes for the plan, the calls made, if any, and
+// when a reused decision was made.
 type staffing struct {
 	decision     orchestrator.Decision
 	orchestrated bool
 	notes        []string
 	call         *orchestrator.Call
+	jev          *orchestrator.JevCall
 	reused       time.Time
 }
 
@@ -539,6 +547,11 @@ func policy(input Input) routing.Policy {
 	return input.Routing
 }
 
+// staff staffs and scores the agent stages. With Jev it cascades: Jev
+// answers for every stage, the LLM orchestrator for only those Jev is
+// unsure about, and the deterministic fallback for anything still
+// unstaffed. Without Jev the orchestrator answers for every stage, as does
+// it when Jev fails. Go validates whatever comes back.
 func staff(ctx context.Context, input Input, stages []orchestrator.StageBrief, available map[string]bool, policy routing.Policy) staffing {
 	staffed := staffing{notes: make([]string, 0)}
 	fallback := func(reason string) staffing {
@@ -553,7 +566,11 @@ func staff(ctx context.Context, input Input, stages []orchestrator.StageBrief, a
 		}
 		return staffed
 	}
-	if input.Disabled || input.Orchestrator == nil {
+	jev := input.Jev
+	if input.Disabled {
+		jev = nil
+	}
+	if input.Disabled || (input.Orchestrator == nil && jev == nil) {
 		// With every agent named by the rule nothing was staffed, and each
 		// step's score says it is deterministic.
 		if !slices.ContainsFunc(stages, func(stage orchestrator.StageBrief) bool { return stage.Agent == "" }) {
@@ -562,14 +579,22 @@ func staff(ctx context.Context, input Input, stages []orchestrator.StageBrief, a
 		return fallback("orchestrator disabled; deterministic staffing used")
 	}
 	candidates := input.Registry.ForKind(input.Task.Kind)
-	request := orchestrator.Request{
-		Task: orchestrator.NewTaskBrief(input.Task), Repository: orchestrator.NewRepositoryBrief(input.Repository), Runtime: input.DefaultRuntime, Stages: stages,
-		Agents: make([]orchestrator.AgentBrief, 0, len(candidates)), Skills: offeredSkills(input.Task.Kind, stages, candidates, input.Skills),
-	}
+	agents := make([]orchestrator.AgentBrief, 0, len(candidates))
 	for _, definition := range candidates {
-		request.Agents = append(request.Agents, orchestrator.NewAgentBrief(definition))
+		agents = append(agents, orchestrator.NewAgentBrief(definition))
 	}
-	request.Routing = routingBrief(policy, request)
+	// requestFor is the staffing request for some of the stages: the
+	// skills offered and the routing shown are those of the stages asked
+	// about.
+	requestFor := func(stages []orchestrator.StageBrief) orchestrator.Request {
+		request := orchestrator.Request{
+			Task: orchestrator.NewTaskBrief(input.Task), Repository: orchestrator.NewRepositoryBrief(input.Repository), Runtime: input.DefaultRuntime, Stages: stages,
+			Agents: agents, Skills: offeredSkills(input.Task.Kind, stages, candidates, input.Skills),
+		}
+		request.Routing = routingBrief(policy, request)
+		return request
+	}
+	request := requestFor(stages)
 	options := input.Options
 	if options.Instructions == "" {
 		if definition, ok := input.Registry.Get(agent.Orchestrator); ok {
@@ -581,6 +606,8 @@ func staff(ctx context.Context, input Input, stages []orchestrator.StageBrief, a
 		var err error
 		if key, err = orchestrator.Key(request, options); err != nil {
 			staffed.notes = append(staffed.notes, "earlier staffing decisions could not be looked up: "+err.Error())
+		} else if jev != nil {
+			key = jev.Key(key)
 		}
 	}
 	if key != "" && !input.BypassCache {
@@ -597,23 +624,148 @@ func staff(ctx context.Context, input Input, stages []orchestrator.StageBrief, a
 			}
 		}
 	}
-	raw, call, err := input.Orchestrator.Decide(ctx, request, options, input.Sink)
-	if call.Outcome != "" {
-		staffed.call = &call
-	}
-	if err != nil {
-		return fallback("orchestrator failed: " + err.Error())
-	}
-	decision, err := orchestrator.Validate(raw, stages, input.Registry, available)
-	if err != nil {
-		return fallback("orchestrator decision rejected: " + err.Error())
-	}
-	if key != "" {
+	remember := func(decision orchestrator.Decision) {
+		if key == "" {
+			return
+		}
 		if err := input.Cache.Remember(ctx, key, decision); err != nil {
 			staffed.notes = append(staffed.notes, "the staffing decision could not be kept for an identical plan: "+err.Error())
 		}
 	}
-	return staffed.orchestratedBy(decision)
+	// ask is the plan's one call to the LLM orchestrator, about some of the
+	// stages, validated against them.
+	ask := func(asked []orchestrator.StageBrief) (orchestrator.Decision, error) {
+		if input.Orchestrator == nil {
+			return orchestrator.Decision{}, errors.New("orchestrator unavailable")
+		}
+		raw, call, err := input.Orchestrator.Decide(ctx, requestFor(asked), options, input.Sink)
+		if call.Outcome != "" {
+			staffed.call = &call
+		}
+		if err != nil {
+			return orchestrator.Decision{}, fmt.Errorf("orchestrator failed: %w", err)
+		}
+		decision, err := orchestrator.Validate(raw, asked, input.Registry, available)
+		if err != nil {
+			return orchestrator.Decision{}, fmt.Errorf("orchestrator decision rejected: %w", err)
+		}
+		return decision, nil
+	}
+	if jev == nil {
+		decision, err := ask(stages)
+		if err != nil {
+			return fallback(err.Error())
+		}
+		remember(decision)
+		return staffed.orchestratedBy(decision)
+	}
+
+	answered, call, err := jev.Staff(ctx, request, input.Registry, available)
+	if call.Outcome != "" {
+		staffed.jev = &call
+		jevEvents(input.Sink, options.RunID, call, err)
+	}
+	if err != nil {
+		staffed.notes = append(staffed.notes, "Jev failed, so the orchestrator staffs every stage: "+err.Error())
+		decision, err := ask(stages)
+		if err != nil {
+			return fallback(err.Error())
+		}
+		remember(decision)
+		return staffed.orchestratedBy(decision)
+	}
+	merged := append([]orchestrator.Assignment(nil), answered.Sure...)
+	byLLM, byPick, byFallback := 0, 0, 0
+	if len(answered.Unsure) > 0 {
+		unsure := make([]orchestrator.StageBrief, 0, len(answered.Unsure))
+		for _, escalation := range answered.Unsure {
+			unsure = append(unsure, escalation.Stage)
+			staffed.notes = append(staffed.notes, fmt.Sprintf("Stage %q went to the orchestrator: %s.", escalation.Stage.ID, escalation.Reason))
+		}
+		decision, err := ask(unsure)
+		if err == nil {
+			merged, byLLM = append(merged, decision.Assignments...), len(decision.Assignments)
+			if decision.Notes != "" {
+				staffed.notes = append(staffed.notes, "orchestrator: "+decision.Notes)
+			}
+		} else {
+			// Jev's pick stands where it has one: on escalated stages it was
+			// right every time, and the fallback rarely (docs/jev.md).
+			staffed.notes = append(staffed.notes, err.Error())
+			rest := make([]orchestrator.StageBrief, 0)
+			for _, escalation := range answered.Unsure {
+				if escalation.Pick != nil {
+					merged, byPick = append(merged, *escalation.Pick), byPick+1
+				} else {
+					rest = append(rest, escalation.Stage)
+				}
+			}
+			if len(rest) > 0 {
+				decision, err := orchestrator.Fallback(input.Task, rest, input.Registry, available)
+				if err != nil {
+					staffed.notes = append(staffed.notes, "fallback failed: "+err.Error())
+					return staffed
+				}
+				merged, byFallback = append(merged, decision.Assignments...), len(rest)
+			}
+		}
+	}
+	decision, err := orchestrator.Validate(orchestrator.Decision{Assignments: merged}, stages, input.Registry, available)
+	if err != nil {
+		return fallback("staffing decision rejected: " + err.Error())
+	}
+	staffed.notes = append(staffed.notes, cascadeNote(len(answered.Sure), byLLM, byPick, byFallback))
+	// Only a decision the models made in full is kept: one that fell back
+	// on anything is asked for again next time.
+	if byPick == 0 && byFallback == 0 {
+		remember(decision)
+	}
+	staffed.decision, staffed.orchestrated = decision, byFallback < len(stages)
+	return staffed
+}
+
+// cascadeNote says who staffed how many stages.
+func cascadeNote(byJev, byLLM, byPick, byFallback int) string {
+	parts := []string{fmt.Sprintf("Jev %d", byJev)}
+	if byLLM > 0 {
+		parts = append(parts, fmt.Sprintf("the orchestrator %d", byLLM))
+	}
+	if byPick > 0 {
+		parts = append(parts, fmt.Sprintf("Jev's unsure pick %d", byPick))
+	}
+	if byFallback > 0 {
+		parts = append(parts, fmt.Sprintf("the deterministic fallback %d", byFallback))
+	}
+	total := byJev + byLLM + byPick + byFallback
+	return fmt.Sprintf("Staffed %d agent %s: %s.", total, plural(total, "stage", "stages"), strings.Join(parts, ", "))
+}
+
+func plural(count int, one, many string) string {
+	if count == 1 {
+		return one
+	}
+	return many
+}
+
+// jevEvents adds the Jev call to the planning events, as the LLM's run adds
+// its own: the model, how long it took, and the tokens it was billed for.
+// Neither the state nor the key is in them.
+func jevEvents(sink agentruntime.EventSink, runID string, call orchestrator.JevCall, err error) {
+	if sink == nil {
+		return
+	}
+	runID += "-jev"
+	usage := call.Usage
+	_ = sink(domain.RunEvent{Version: domain.ContractVersion, RunID: runID, Sequence: 1, Timestamp: call.StartedAt, Kind: domain.EventLifecycle, Summary: "Jev staffing started with " + call.Model})
+	elapsed := call.FinishedAt.Sub(call.StartedAt).Round(time.Millisecond)
+	if err != nil {
+		_ = sink(domain.RunEvent{Version: domain.ContractVersion, RunID: runID, Sequence: 2, Timestamp: call.FinishedAt, Kind: domain.EventError, Summary: fmt.Sprintf("Jev staffing %s after %s: %v", call.Outcome, elapsed, err)})
+		return
+	}
+	_ = sink(domain.RunEvent{
+		Version: domain.ContractVersion, RunID: runID, Sequence: 2, Timestamp: call.FinishedAt, Kind: domain.EventComplete, Usage: &usage,
+		Summary: fmt.Sprintf("Jev staffing completed in %s with %s: %d input tokens", elapsed, call.Model, usage.InputTokens),
+	})
 }
 
 // routingBrief is the policy's bands for each runtime a stage may run on:

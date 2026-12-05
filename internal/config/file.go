@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -96,8 +97,24 @@ type OrchestratorConfig struct {
 	// repository with read-only tools instead of in an empty directory with
 	// none.
 	ReadTools bool `yaml:"readTools,omitempty" json:"readTools,omitempty"`
-	// Disabled falls back to deterministic rule-only assignment.
+	// Disabled falls back to deterministic rule-only assignment, and turns
+	// Jev off too.
 	Disabled bool `yaml:"disabled,omitempty" json:"disabled,omitempty"`
+	// Jev configures staffing with Jev, TypeSafe's judgment model, which
+	// staffs first whenever TYPESAFE_API_KEY resolves.
+	Jev JevConfig `yaml:"jev,omitempty" json:"jev,omitzero"`
+}
+
+// JevConfig configures Jev. Every field may be left out.
+type JevConfig struct {
+	// Disabled keeps Jev out of planning even with a key.
+	Disabled bool `yaml:"disabled,omitempty" json:"disabled,omitempty"`
+	// Model is the Jev model asked; empty is the pinned default.
+	Model string `yaml:"model,omitempty" json:"model,omitempty"`
+	// MinConfidence is the agent floor, between 0 and 1: a stage whose agent
+	// answer is less sure goes to the LLM orchestrator. Unset is the
+	// default docs/jev.md chose.
+	MinConfidence *float64 `yaml:"minConfidence,omitempty" json:"minConfidence,omitempty"`
 }
 
 // RuntimesConfig declares headless CLIs by name. codex, claude, and copilot
@@ -396,6 +413,9 @@ func (file File) Problems() []FieldError {
 	}
 	if file.Orchestrator.Runtime != "" && !file.DeclaresRuntime(file.Orchestrator.Runtime) {
 		report("orchestrator.runtime", "orchestrator runtime %q is not a declared runtime", file.Orchestrator.Runtime)
+	}
+	if floor := file.Orchestrator.Jev.MinConfidence; floor != nil && (*floor < 0 || *floor > 1 || math.IsNaN(*floor)) {
+		report("orchestrator.jev.minConfidence", "orchestrator.jev.minConfidence must be between 0 and 1")
 	}
 	if bytes := file.Checks.LogBytes; bytes != 0 && (bytes < MinCheckLogBytes || bytes > MaxCheckLogBytes) {
 		report("checks.logBytes", "checks.logBytes must be 0 for the default or between %d and %d bytes", MinCheckLogBytes, MaxCheckLogBytes)

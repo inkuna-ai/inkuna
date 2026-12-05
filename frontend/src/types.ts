@@ -1542,6 +1542,8 @@ export interface ConfigFile {
     maxTurns?: number;
     readTools?: boolean;
     disabled?: boolean;
+    /** Jev, TypeSafe's judgment model, which staffs first when a key resolves. */
+    jev?: { disabled?: boolean; model?: string; minConfidence?: number };
   };
   runtimes: Record<Runtime, RuntimeConfig>;
   concurrency: { maxTasks?: number; maxWorkers?: number };

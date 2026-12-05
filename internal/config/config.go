@@ -32,6 +32,7 @@ const (
 	EnvApprovalTimeout       = "INKUNA_APPROVAL_TIMEOUT"
 	EnvOrchestratorRuntime   = "INKUNA_ORCHESTRATOR_RUNTIME"
 	EnvOrchestratorModel     = "INKUNA_ORCHESTRATOR_MODEL"
+	EnvOrchestratorJevOff    = "INKUNA_ORCHESTRATOR_JEV_DISABLED"
 	EnvDesktopNotifications  = "INKUNA_DESKTOP_NOTIFICATIONS"
 	EnvCodexBinary           = "INKUNA_CODEX_BINARY"
 	EnvClaudeBinary          = "INKUNA_CLAUDE_BINARY"
@@ -217,6 +218,13 @@ func FromFile(dataDir, path string, exists bool, file File) (Config, error) {
 	}
 	if value := strings.TrimSpace(os.Getenv(EnvOrchestratorModel)); value != "" {
 		configuration.Orchestrator.Model = value
+	}
+	if value := strings.TrimSpace(os.Getenv(EnvOrchestratorJevOff)); value != "" {
+		disabled, err := strconv.ParseBool(value)
+		if err != nil {
+			return Config{}, fmt.Errorf("%s must be a boolean", EnvOrchestratorJevOff)
+		}
+		configuration.Orchestrator.Jev.Disabled = disabled
 	}
 	if value := strings.TrimSpace(os.Getenv(EnvDesktopNotifications)); value != "" {
 		enabled, err := strconv.ParseBool(value)

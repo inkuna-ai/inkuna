@@ -156,6 +156,8 @@ func TestFileValidation(t *testing.T) {
 	cases := map[string]func(*File){
 		"bad version":       func(f *File) { f.Version = 2 },
 		"bad orchestrator":  func(f *File) { f.Orchestrator.Runtime = "gemini" },
+		"Jev floor above 1": func(f *File) { f.Orchestrator.Jev.MinConfidence = floor(1.2) },
+		"Jev floor below 0": func(f *File) { f.Orchestrator.Jev.MinConfidence = floor(-0.1) },
 		"lower-case secret": func(f *File) { f.Secrets = append(f.Secrets, SecretRef{Name: "token"}) },
 		"undeclared runtime key": func(f *File) {
 			f.Runtimes[domain.RuntimeCodex] = RuntimeConfig{Secrets: []string{"OPENAI_API_KEY"}}
@@ -368,7 +370,10 @@ func encodeNode(t *testing.T, node yaml.Node) string {
 func TestEveryFileFieldRoundTrips(t *testing.T) {
 	file := File{
 		Version: FileVersion, DataDir: "/data/inkuna",
-		Orchestrator: OrchestratorConfig{Runtime: domain.RuntimeCodex, Model: "gpt-5.6-sol", ReasoningEffort: "high", MaxTurns: 4, Disabled: true},
+		Orchestrator: OrchestratorConfig{
+			Runtime: domain.RuntimeCodex, Model: "gpt-5.6-sol", ReasoningEffort: "high", MaxTurns: 4, Disabled: true,
+			Jev: JevConfig{Disabled: true, Model: "jev-1.15.0", MinConfidence: floor(0.8)},
+		},
 		Runtimes: RuntimesConfig{
 			domain.RuntimeCodex:   {Binary: "/opt/codex", Secrets: []string{"NPM_TOKEN"}, UserConfig: true},
 			domain.RuntimeClaude:  {Binary: "/opt/claude", UserMCP: []string{"linear-server", "claude.ai Gmail"}},
@@ -631,5 +636,46 @@ func TestRepositoryMatchesCleanPathsAndKeepsTheFirstEntry(t *testing.T) {
 	}
 	if _, ok := file.Repository("/src/bakery-worktrees/topic"); ok {
 		t.Fatal("an undeclared path must not match")
+	}
+}
+
+func floor(value float64) *float64 { return &value }
+
+func TestJevSettingsValidateAndTheEnvironmentTurnsJevOff(t *testing.T) {
+	file := DefaultFile()
+	for _, valid := range []float64{0, 0.7, 1} {
+		file.Orchestrator.Jev.MinConfidence = floor(valid)
+		if problems := file.Problems(); len(problems) != 0 {
+			t.Fatalf("floor %g: %v", valid, problems)
+		}
+	}
+	file.Orchestrator.Jev.MinConfidence = floor(1.5)
+	if problems := file.Problems(); len(problems) != 1 || problems[0].Field != "orchestrator.jev.minConfidence" {
+		t.Fatalf("problems = %v", problems)
+	}
+	file.Orchestrator.Jev.MinConfidence = nil
+
+	t.Setenv(EnvOrchestratorJevOff, "")
+	configuration, err := FromFile(t.TempDir(), "", false, file)
+	if err != nil || configuration.Orchestrator.Jev.Disabled {
+		t.Fatalf("Jev is on by default: %v %+v", err, configuration.Orchestrator.Jev)
+	}
+	t.Setenv(EnvOrchestratorJevOff, "true")
+	if configuration, err = FromFile(t.TempDir(), "", false, file); err != nil || !configuration.Orchestrator.Jev.Disabled {
+		t.Fatalf("%s must turn Jev off: %v", EnvOrchestratorJevOff, err)
+	}
+	if !slices.ContainsFunc(Overrides(), func(override Override) bool {
+		return override.Field == "orchestrator.jev.disabled" && override.Variable == EnvOrchestratorJevOff
+	}) {
+		t.Fatalf("overrides = %+v", Overrides())
+	}
+	file.Orchestrator.Jev.Disabled = true
+	t.Setenv(EnvOrchestratorJevOff, "false")
+	if configuration, err = FromFile(t.TempDir(), "", false, file); err != nil || configuration.Orchestrator.Jev.Disabled {
+		t.Fatalf("the environment overrides the file both ways: %v", err)
+	}
+	t.Setenv(EnvOrchestratorJevOff, "sometimes")
+	if _, err := FromFile(t.TempDir(), "", false, file); err == nil {
+		t.Fatal("a value that is not a boolean must be refused")
 	}
 }

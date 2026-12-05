@@ -1,5 +1,5 @@
 import type { ConfigFile, Runtime } from "../../types";
-import { inputClass } from "../common";
+import { Chip, inputClass } from "../common";
 import { RuntimeOptions } from "../runtimes/RuntimeOptions";
 import { useRuntimes } from "../runtimes/useRuntimes";
 import { useOverride } from "./overrides";
@@ -20,6 +20,7 @@ export function OrchestratorPanel({
   update: UpdateConfig;
 }) {
   const runtimeOverride = useOverride("orchestrator.runtime");
+  const jevOverride = useOverride("orchestrator.jev.disabled");
   const runtimes = useRuntimes();
   return (
     <SetupPanel
@@ -27,9 +28,8 @@ export function OrchestratorPanel({
       description={
         <>
           The orchestrator reads each task, chooses an agent for every
-          &quot;auto&quot; stage, and scores every agent stage for its own
-          work, knowing the model each score routes to. Go validates every
-          decision.
+          &quot;auto&quot; stage, and scores every agent stage for its own work,
+          knowing the model each score routes to. Go validates every decision.
         </>
       }
     >
@@ -101,6 +101,35 @@ export function OrchestratorPanel({
       >
         Let staffing read the repository with read-only tools (otherwise it has
         no tools and works from the request alone)
+      </CheckRow>
+      <CheckRow
+        aria-label="Use Jev when a TypeSafe key is available"
+        checked={!orchestrator.jev?.disabled}
+        disabled={Boolean(jevOverride)}
+        onChange={(event) =>
+          update((draft) => {
+            // On is the default, so turning Jev back on leaves no key behind.
+            const jev: NonNullable<ConfigFile["orchestrator"]["jev"]> = {
+              ...draft.orchestrator.jev,
+              disabled: true,
+            };
+            if (event.target.checked) delete jev.disabled;
+            draft.orchestrator.jev =
+              Object.keys(jev).length > 0 ? jev : undefined;
+          })
+        }
+      >
+        Use Jev, TypeSafe&apos;s judgment model, when a TypeSafe key is
+        available: it staffs the stages it is sure about, and only the rest go
+        to the orchestrator
+        {jevOverride && (
+          <>
+            {" "}
+            <Chip tone="warn">
+              overridden by ${jevOverride.variable}={jevOverride.value}
+            </Chip>
+          </>
+        )}
       </CheckRow>
       <CheckRow
         aria-label="Disable orchestrator"

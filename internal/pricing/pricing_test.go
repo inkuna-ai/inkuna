@@ -29,7 +29,13 @@ func TestBuiltInPricesCiteTheirSourceAndDate(t *testing.T) {
 		if _, err := time.Parse(time.DateOnly, price.AsOf); err != nil {
 			t.Errorf("%s: asOf %q is not a date", model, price.AsOf)
 		}
-		if price.Provider == "" || price.Input <= 0 || price.Output <= 0 || price.CacheRead <= 0 || price.CacheWrite < price.Input || price.LongCacheWrite < price.CacheWrite {
+		// A model billed for input alone, such as Jev, has no output or
+		// cache prices, and its note says so.
+		inputOnly := price.Output == 0 && price.CacheRead == 0 && price.CacheWrite == 0 && price.LongCacheWrite == 0 && price.Note != ""
+		if price.Provider == "" || price.Input <= 0 {
+			t.Errorf("%s: implausible rates %+v", model, price)
+		}
+		if !inputOnly && (price.Output <= 0 || price.CacheRead <= 0 || price.CacheWrite < price.Input || price.LongCacheWrite < price.CacheWrite) {
 			t.Errorf("%s: implausible rates %+v", model, price)
 		}
 	}
@@ -190,5 +196,13 @@ func TestProblems(t *testing.T) {
 	}
 	if problems := (Overrides{PremiumRequest: amount(0)}).Problems(); len(problems) != 0 {
 		t.Errorf("a zero premium price is valid: %v", problems)
+	}
+}
+
+func TestJevIsPricedByItsInputTokensAlone(t *testing.T) {
+	// The spike's mean plan: 1,362 input tokens.
+	cost := Default().Cost("", "jev-1.14.0", domain.Usage{InputTokens: 1362})
+	if cost.Source != domain.CostEstimated || !near(cost.Cents, 1362*0.042/10_000) {
+		t.Fatalf("cost = %+v", cost)
 	}
 }
