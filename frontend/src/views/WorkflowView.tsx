@@ -38,6 +38,7 @@ import {
 import { branchPanelVisible } from "./branching";
 import { RuntimeOptions } from "./runtimes/RuntimeOptions";
 import { useRuntimes } from "./runtimes/useRuntimes";
+import { staffingBreakdown, staffingChip } from "./staffing";
 import { grantedServers } from "./servers";
 import { systemCodesSummary } from "./rules/model";
 import { ruleNames, useRules } from "./rules/useRules";
@@ -279,6 +280,25 @@ function StepEditor({
         </p>
       ) : null}
     </div>
+  );
+}
+
+/** Who chose the step's agent, before the rationale it explains. */
+function StaffedBy({
+  step,
+  runtimes,
+}: {
+  step: WorkflowNode;
+  runtimes: RuntimeInfo[];
+}) {
+  const chip = staffingChip(step, runtimes);
+  if (!chip) return null;
+  return (
+    <>
+      <span title={chip.detail}>
+        <Chip tone={chip.tone}>{chip.label}</Chip>
+      </span>{" "}
+    </>
   );
 }
 
@@ -595,6 +615,12 @@ export function WorkflowView({
   const candidates = plan.candidates ?? [];
   const ruleName = plan.ruleName ?? plan.workflow.ruleName ?? "default";
   const orchestrated = plan.orchestrated ?? plan.workflow.orchestrated ?? false;
+  // A plan from before steps said who staffed them shows only whether a
+  // model did.
+  const staffing = staffingBreakdown(steps, runtimes) ?? {
+    label: orchestrated ? "orchestrated" : "deterministic staffing",
+    tone: orchestrated ? ("green" as const) : ("neutral" as const),
+  };
   const ruleOptions = ruleNames(rules);
   if (!ruleOptions.includes(ruleName)) ruleOptions.unshift(ruleName);
   const busy = starting || revising || replanning || saving;
@@ -702,9 +728,9 @@ export function WorkflowView({
             Re-staff
           </Button>
         )}
-        <Chip tone={orchestrated ? "green" : "neutral"}>
-          {orchestrated ? "orchestrated" : "deterministic staffing"}
-        </Chip>
+        <span className="inline-flex" title="Who chose the agents">
+          <Chip tone={staffing.tone}>{staffing.label}</Chip>
+        </span>
         {plan.notes?.map((note) => (
           <span
             className="min-w-0 text-[11px] wrap-anywhere text-muted"
@@ -880,6 +906,7 @@ export function WorkflowView({
                   ].join(", ") || "—"}
                 </td>
                 <td className={`${wideCell} text-muted`}>
+                  <StaffedBy step={step} runtimes={runtimes} />
                   {step.metadata?.assignment ?? "—"}
                 </td>
               </tr>

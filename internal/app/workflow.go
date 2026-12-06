@@ -104,6 +104,10 @@ type StepRunView struct {
 	// From is the shared stage or group the step was planned from, as the
 	// approved plan recorded it.
 	From *domain.StepOrigin `json:"from,omitempty"`
+	// StaffedBy is what chose the step's agent, and StaffedRuntime the
+	// runtime of the orchestrator when it did, as the approved plan says.
+	StaffedBy      domain.StaffedBy `json:"staffedBy,omitempty"`
+	StaffedRuntime domain.Runtime   `json:"staffedRuntime,omitempty"`
 }
 
 type CommitView struct {
@@ -1731,7 +1735,7 @@ func (service *Service) cancelAllRuns() {
 func stepViews(spec domain.WorkflowSpec, round int) []StepRunView {
 	views := make([]StepRunView, 0, len(spec.Steps))
 	for _, step := range spec.Steps {
-		view := StepRunView{ID: step.ID, Title: step.Title, Kind: step.Kind, Agent: step.Agent, Runtime: step.Runtime, State: "pending", Round: round, From: step.From.Clone()}
+		view := StepRunView{ID: step.ID, Title: step.Title, Kind: step.Kind, Agent: step.Agent, Runtime: step.Runtime, State: "pending", Round: round, From: step.From.Clone(), StaffedBy: step.StaffedBy, StaffedRuntime: step.StaffedRuntime}
 		if step.ModelSelection != nil {
 			view.Model = step.ModelSelection.Model
 		}
@@ -1845,6 +1849,7 @@ func approvalStepStructure(step domain.WorkflowStep) domain.WorkflowStep {
 	step.Commands = nil
 	step.AllowedPaths = nil
 	step.AccessEdits = nil
+	step.StaffedBy, step.StaffedRuntime, step.Jev = "", "", nil
 	// The user's own servers follow the runtime (applyUserServers), and the
 	// tracker kinds the agent.
 	step.UserMCP = nil

@@ -2796,6 +2796,8 @@ export namespace app {
 	    finishedAt?: string;
 	    round?: number;
 	    from?: domain.StepOrigin;
+	    staffedBy?: string;
+	    staffedRuntime?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new StepRunView(source);
@@ -2816,6 +2818,8 @@ export namespace app {
 	        this.finishedAt = source["finishedAt"];
 	        this.round = source["round"];
 	        this.from = this.convertValues(source["from"], domain.StepOrigin);
+	        this.staffedBy = source["staffedBy"];
+	        this.staffedRuntime = source["staffedRuntime"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -5809,6 +5813,32 @@ export namespace domain {
 	}
 	
 	
+	export class JevPick {
+	    agent: string;
+	    probability?: number;
+	    confidence?: number;
+	    runnerUp?: string;
+	    runnerUpProbability?: number;
+	    complexityConfidence?: number;
+	    model: string;
+	    unsure?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new JevPick(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.agent = source["agent"];
+	        this.probability = source["probability"];
+	        this.confidence = source["confidence"];
+	        this.runnerUp = source["runnerUp"];
+	        this.runnerUpProbability = source["runnerUpProbability"];
+	        this.complexityConfidence = source["complexityConfidence"];
+	        this.model = source["model"];
+	        this.unsure = source["unsure"];
+	    }
+	}
 	
 	
 	
@@ -6377,6 +6407,9 @@ export namespace domain {
 	    accessEdits?: AccessEdit[];
 	    ruleAccess?: StepAccess;
 	    from?: StepOrigin;
+	    staffedBy?: string;
+	    staffedRuntime?: string;
+	    jev?: JevPick;
 	
 	    static createFrom(source: any = {}) {
 	        return new WorkflowStep(source);
@@ -6412,6 +6445,9 @@ export namespace domain {
 	        this.accessEdits = this.convertValues(source["accessEdits"], AccessEdit);
 	        this.ruleAccess = this.convertValues(source["ruleAccess"], StepAccess);
 	        this.from = this.convertValues(source["from"], StepOrigin);
+	        this.staffedBy = source["staffedBy"];
+	        this.staffedRuntime = source["staffedRuntime"];
+	        this.jev = this.convertValues(source["jev"], JevPick);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -6533,6 +6569,9 @@ export namespace orchestrator {
 	    skills: string[];
 	    complexity: domain.ComplexityAssessment;
 	    rationale: string;
+	    staffedBy?: string;
+	    staffedRuntime?: string;
+	    jev?: domain.JevPick;
 	
 	    static createFrom(source: any = {}) {
 	        return new Assignment(source);
@@ -6545,6 +6584,9 @@ export namespace orchestrator {
 	        this.skills = source["skills"];
 	        this.complexity = this.convertValues(source["complexity"], domain.ComplexityAssessment);
 	        this.rationale = source["rationale"];
+	        this.staffedBy = source["staffedBy"];
+	        this.staffedRuntime = source["staffedRuntime"];
+	        this.jev = this.convertValues(source["jev"], domain.JevPick);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
