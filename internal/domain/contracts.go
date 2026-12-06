@@ -180,6 +180,65 @@ type WorkflowStep struct {
 	// an approval cannot change it. Nil for a stage written inline in the
 	// flow.
 	From *StepOrigin `json:"from,omitempty"`
+	// StaffedBy is what chose an agent step's agent. Go derives it; an
+	// approval cannot set it. Empty on a plan from before it was kept.
+	StaffedBy StaffedBy `json:"staffedBy,omitempty"`
+	// StaffedRuntime is the runtime the orchestrator ran on when it chose
+	// the agent, kept because the setting may change after the plan.
+	StaffedRuntime Runtime `json:"staffedRuntime,omitempty"`
+	// Jev is how sure Jev was: of its own pick, or, on a step the
+	// orchestrator staffed, of the pick it was too unsure of.
+	Jev *JevPick `json:"jev,omitempty"`
+}
+
+// StaffedBy is what chose an agent step's agent.
+type StaffedBy string
+
+const (
+	// StaffedByRule: the rule names the agent, whoever scored the step.
+	StaffedByRule StaffedBy = "rule"
+	// StaffedByJev: Jev, TypeSafe's judgment model.
+	StaffedByJev StaffedBy = "jev"
+	// StaffedByOrchestrator: the LLM orchestrator.
+	StaffedByOrchestrator StaffedBy = "orchestrator"
+	// StaffedByFallback: the deterministic fallback.
+	StaffedByFallback StaffedBy = "fallback"
+	// StaffedByUser: a person, at approval.
+	StaffedByUser StaffedBy = "user"
+)
+
+// Model reports whether a model chose the agent.
+func (by StaffedBy) Model() bool { return by == StaffedByJev || by == StaffedByOrchestrator }
+
+// JevPick is the agent Jev picked for a step and how sure it was.
+type JevPick struct {
+	Agent string `json:"agent"`
+	// Probability is the agent's share among the candidates, and Confidence
+	// how sure Jev was of the answer, which the floor is held against. Both
+	// are zero when only one agent could serve the step, so Jev was not
+	// asked to choose.
+	Probability float64 `json:"probability,omitempty"`
+	Confidence  float64 `json:"confidence,omitempty"`
+	// RunnerUp is the next most likely agent, if there was one.
+	RunnerUp            string  `json:"runnerUp,omitempty"`
+	RunnerUpProbability float64 `json:"runnerUpProbability,omitempty"`
+	// ComplexityConfidence is how sure Jev was of the step's score; zero
+	// when the score is not Jev's.
+	ComplexityConfidence float64 `json:"complexityConfidence,omitempty"`
+	// Model is the versioned model that answered.
+	Model string `json:"model"`
+	// Unsure says the confidence was under the floor, so the step went on
+	// to the orchestrator.
+	Unsure bool `json:"unsure,omitempty"`
+}
+
+// Clone copies the pick so changing the copy never changes it.
+func (pick *JevPick) Clone() *JevPick {
+	if pick == nil {
+		return nil
+	}
+	copied := *pick
+	return &copied
 }
 
 // StepOrigin is the shared stage or group a planned step was expanded from.

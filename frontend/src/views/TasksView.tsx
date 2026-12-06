@@ -13,12 +13,15 @@ import {
   type PlanSuggestion,
   type Project,
   type PullRequestCheck,
+  type RuntimeInfo,
   type WorkflowRun,
 } from "../types";
 import { formatTime } from "../format";
 import { Alert, Button, Chip, Empty, Header, StateChip } from "./common";
 import { bestCostLabel, costBreakdown } from "./cost";
+import { useRuntimes } from "./runtimes/useRuntimes";
 import { LinkButton } from "./setup/shared";
+import { staffingBreakdown } from "./staffing";
 import { DeleteDialog, type DeleteTarget } from "./tasks/DeleteDialog";
 import {
   ageFilters,
@@ -40,6 +43,22 @@ const pullTones = { MERGED: "green", OPEN: "accent", CLOSED: "muted" } as const;
 const filterClass =
   "w-full min-w-0 rounded border border-line-strong bg-field px-1.5 py-1.5 text-[11px] text-ink-strong";
 
+/**
+ * Who staffed the run's steps, as the approval screen's header says it; for
+ * a plan from before steps said so, only that a model did.
+ */
+function RunStaffing({
+  run,
+  runtimes,
+}: {
+  run: WorkflowRun;
+  runtimes: RuntimeInfo[];
+}) {
+  const staffing = staffingBreakdown(run.steps ?? [], runtimes);
+  if (staffing) return <Chip tone={staffing.tone}>{staffing.label}</Chip>;
+  return run.orchestrated ? <Chip tone="green">orchestrated</Chip> : null;
+}
+
 export function TasksView({
   selectedRunID,
   onSelectRun,
@@ -55,6 +74,7 @@ export function TasksView({
   /** The projects the list can be filtered by. */
   projects?: Project[];
 }) {
+  const runtimes = useRuntimes();
   const [runs, setRuns] = useState<WorkflowRun[]>([]);
   const [selected, setSelected] = useState<WorkflowRun | null>(null);
   const [error, setError] = useState("");
@@ -396,9 +416,7 @@ export function TasksView({
                           {run.checks.passed}/{run.checks.total} checks
                         </Chip>
                       )}
-                      {run.orchestrated && (
-                        <Chip tone="green">orchestrated</Chip>
-                      )}
+                      <RunStaffing run={run} runtimes={runtimes} />
                       {run.pullRequest && (
                         <Chip
                           tone={

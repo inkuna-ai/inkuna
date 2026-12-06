@@ -146,6 +146,12 @@ type Assignment struct {
 	Skills     []string                    `json:"skills"`
 	Complexity domain.ComplexityAssessment `json:"complexity"`
 	Rationale  string                      `json:"rationale"`
+	// StaffedBy, StaffedRuntime, and Jev are the step's provenance
+	// (domain.WorkflowStep). Go sets them, over anything a model sent, and
+	// they are kept with the decision so a plan that reuses it can show them.
+	StaffedBy      domain.StaffedBy `json:"staffedBy,omitempty"`
+	StaffedRuntime domain.Runtime   `json:"staffedRuntime,omitempty"`
+	Jev            *domain.JevPick  `json:"jev,omitempty"`
 }
 
 // Decision is the orchestrator's validated output.
@@ -368,6 +374,7 @@ func Validate(decision Decision, stages []StageBrief, registry agent.Registry, a
 			assignment.Skills = append([]string(nil), stage.Skills...)
 			sort.Strings(assignment.Skills)
 			assignment.Rationale = strings.TrimSpace(assignment.Rationale)
+			assignment.StaffedBy, assignment.StaffedRuntime, assignment.Jev = domain.StaffedByRule, "", nil
 			normalized.Assignments = append(normalized.Assignments, assignment)
 			continue
 		}
@@ -453,6 +460,7 @@ func Fallback(task domain.TaskSpec, stages []StageBrief, registry agent.Registry
 		decision.Assignments = append(decision.Assignments, Assignment{
 			StageID: stage.ID, Agent: chosen.Name, Skills: skills, Complexity: AssessStage(task, stage),
 			Rationale: fmt.Sprintf("%s is the first %s agent able to run with %s permission", chosen.Name, task.Kind, stage.Permission),
+			StaffedBy: domain.StaffedByFallback,
 		})
 	}
 	return Validate(decision, stages, registry, availableSkills)

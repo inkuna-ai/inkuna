@@ -381,6 +381,30 @@ export interface WorkflowNode {
   /** The shared stage or group the step was planned from, as the plan
    * recorded it; absent for a stage written inline in the flow. */
   from?: StepOrigin;
+  /** What chose an agent step's agent; absent on a plan from before it was kept. */
+  staffedBy?: StaffedBy;
+  /** The runtime the orchestrator ran on when it chose the agent. */
+  staffedRuntime?: Runtime;
+  /** How sure Jev was: of its own pick, or of the one it passed on. */
+  jev?: JevPick;
+}
+/** What chose a step's agent. */
+export type StaffedBy = "rule" | "jev" | "orchestrator" | "fallback" | "user";
+/** The agent Jev picked for a step and how sure it was. */
+export interface JevPick {
+  agent: string;
+  /** Absent, as is confidence, when only one agent could serve the step. */
+  probability?: number;
+  /** What Go holds against the confidence floor. */
+  confidence?: number;
+  runnerUp?: string;
+  runnerUpProbability?: number;
+  /** Absent when the step's score is not Jev's. */
+  complexityConfidence?: number;
+  /** The versioned model that answered. */
+  model: string;
+  /** The confidence was under the floor, so the step went to the orchestrator. */
+  unsure?: boolean;
 }
 /** Where a planned step came from: the shared stage or group its rule used. */
 export interface StepOrigin {
@@ -542,6 +566,10 @@ export interface StepRun {
   round?: number;
   /** The shared stage or group the step was planned from. */
   from?: StepOrigin;
+  /** What chose the step's agent, as the approved plan says. */
+  staffedBy?: StaffedBy;
+  /** The runtime the orchestrator ran on when it chose the agent. */
+  staffedRuntime?: Runtime;
 }
 export interface CommitInfo {
   hash: string;

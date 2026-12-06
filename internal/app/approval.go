@@ -389,6 +389,7 @@ func cloneStep(step domain.WorkflowStep) domain.WorkflowStep {
 	}
 	step.AccessEdits = append([]domain.AccessEdit(nil), step.AccessEdits...)
 	step.From = step.From.Clone()
+	step.Jev = step.Jev.Clone()
 	if step.Metadata != nil {
 		metadata := make(map[string]string, len(step.Metadata))
 		for key, value := range step.Metadata {

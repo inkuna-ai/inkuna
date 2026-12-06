@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"sort"
 	"strconv"
 	"time"
 
@@ -327,7 +326,11 @@ func (jev Jev) Staff(ctx context.Context, request Request, registry agent.Regist
 			continue
 		}
 		pick := valid.Assignments[0]
+		if pick.Jev != nil {
+			pick.Jev.Model = call.Model
+		}
 		if asked && confidence < jev.MinConfidence {
+			pick.Jev.Unsure = true
 			staffing.Unsure = append(staffing.Unsure, Escalation{
 				Stage: stage, Pick: &pick,
 				Reason: fmt.Sprintf("Jev's confidence in %s was %.2f, under %.2f", pick.Agent, confidence, jev.MinConfidence),
@@ -369,8 +372,10 @@ func jevAssignment(stage StageBrief, request Request, registry agent.Registry, a
 		assignment.Agent, assignment.Rationale = stage.Agent, "the rule names "+stage.Agent
 		return assignment, false, 1, nil
 	}
+	assignment.StaffedBy, assignment.Jev = domain.StaffedByJev, &domain.JevPick{}
 	if choice, ok := answers[stage.ID+"/agent"]; ok {
-		assignment.Agent, assignment.Rationale = choice.Choice, jevChoiceRationale(choice)
+		*assignment.Jev = jevPick(choice)
+		assignment.Agent, assignment.Rationale = choice.Choice, jevChoiceRationale(*assignment.Jev)
 		asked, confidence = true, choice.Confidence
 	} else {
 		candidates := JevCandidates(stage, request.Agents, registry)
@@ -380,6 +385,7 @@ func jevAssignment(stage StageBrief, request Request, registry agent.Registry, a
 		assignment.Agent, confidence = candidates[0].Name, 1
 		assignment.Rationale = candidates[0].Name + " is the only agent that can serve the stage"
 	}
+	assignment.Jev.Agent, assignment.Jev.ComplexityConfidence = assignment.Agent, score.Confidence
 	for _, skill := range jevExtras(stage, request.Skills) {
 		if answer, ok := answers[stage.ID+"/skill/"+skill.ID]; ok && answer.Noul >= JevSkillThreshold {
 			assignment.Skills = append(assignment.Skills, skill.ID)
@@ -388,31 +394,31 @@ func jevAssignment(stage StageBrief, request Request, registry agent.Registry, a
 	return assignment, asked, confidence, nil
 }
 
+// jevPick is Jev's choice of an agent: how likely and how sure it was, and
+// the next most likely agent.
+func jevPick(choice typesafe.Answer) domain.JevPick {
+	pick := domain.JevPick{Agent: choice.Choice, Probability: choice.Confidence, Confidence: choice.Confidence}
+	if probability, ok := choice.Probabilities[choice.Choice]; ok {
+		pick.Probability = probability
+	}
+	for name, probability := range choice.Probabilities {
+		if name == choice.Choice {
+			continue
+		}
+		// Equally likely agents go by name, so the same answer always reads
+		// the same.
+		if pick.RunnerUp == "" || probability > pick.RunnerUpProbability || (probability == pick.RunnerUpProbability && name < pick.RunnerUp) {
+			pick.RunnerUp, pick.RunnerUpProbability = name, probability
+		}
+	}
+	return pick
+}
+
 // jevChoiceRationale says what Jev chose and how sure it was, for example
 // "Jev chose implementer (p 0.91; next: reviewer, 0.05)".
-func jevChoiceRationale(choice typesafe.Answer) string {
-	p := choice.Confidence
-	if probability, ok := choice.Probabilities[choice.Choice]; ok {
-		p = probability
+func jevChoiceRationale(pick domain.JevPick) string {
+	if pick.RunnerUp == "" {
+		return fmt.Sprintf("Jev chose %s (p %.2f)", pick.Agent, pick.Probability)
 	}
-	type option struct {
-		name string
-		p    float64
-	}
-	others := make([]option, 0, len(choice.Probabilities))
-	for name, probability := range choice.Probabilities {
-		if name != choice.Choice {
-			others = append(others, option{name, probability})
-		}
-	}
-	sort.Slice(others, func(i, j int) bool {
-		if others[i].p != others[j].p {
-			return others[i].p > others[j].p
-		}
-		return others[i].name < others[j].name
-	})
-	if len(others) == 0 {
-		return fmt.Sprintf("Jev chose %s (p %.2f)", choice.Choice, p)
-	}
-	return fmt.Sprintf("Jev chose %s (p %.2f; next: %s, %.2f)", choice.Choice, p, others[0].name, others[0].p)
+	return fmt.Sprintf("Jev chose %s (p %.2f; next: %s, %.2f)", pick.Agent, pick.Probability, pick.RunnerUp, pick.RunnerUpProbability)
 }

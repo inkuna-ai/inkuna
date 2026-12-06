@@ -376,7 +376,7 @@ func (service *Service) loopRound(ctx context.Context, runID string, next int, i
 		run.view.Events = make([]domain.RunEvent, 0)
 		for index, step := range run.view.Steps {
 			if scope.Restart[step.ID] {
-				run.view.Steps[index] = StepRunView{ID: step.ID, Title: step.Title, Kind: step.Kind, Agent: step.Agent, Runtime: step.Runtime, Model: step.Model, State: "pending", Round: next, From: step.From}
+				run.view.Steps[index] = StepRunView{ID: step.ID, Title: step.Title, Kind: step.Kind, Agent: step.Agent, Runtime: step.Runtime, Model: step.Model, State: "pending", Round: next, From: step.From, StaffedBy: step.StaffedBy, StaffedRuntime: step.StaffedRuntime}
 				delete(run.contexts, step.ID)
 				delete(run.outbound, step.ID)
 			} else if from := kept[step.ID]; from > 0 {

@@ -1,6 +1,6 @@
 ---
 title: Rules engine
-lastUpdated: 2026-11-23
+lastUpdated: 2026-12-06
 author: Brandon Manning
 tags: [rules, planning]
 status: current
@@ -447,4 +447,4 @@ flowchart LR
     verify --> approval["approval<br/>review changes"]
 ```
 
-At plan time the orchestrator staffs `fix` (for example with `implementer`, complexity 7) and scores every agent stage for its own work, `triage` with `researcher` as the rule names (for example 4: it reads and traces one path), routing assigns each a model from the policy band inside the project runtime, and the approval screen shows the rule name `security-hotfix`, whether staffing was orchestrated or fell back, and the assignment rationale per step. Before approving, the user may give any agent step another agent, runtime, or score; Go rebuilds the step for that edit (see [architecture.md](architecture.md#trust-boundaries)), so choosing `documenter` for `fix` swaps in that agent's skills and pinned model while the stage's own skills and its `worktree-write` permission stay exactly as the rule wrote them. The step's permission, commands, and allowed paths change only when the user changes them too ([Changing a step's access at approval](#changing-a-steps-access-at-approval)). At run time the `confirm` stage raises an inbox item attributed to `rule:security-hotfix`; the worker in `fix` sees `Human input (Confirm the proposed remediation before code changes.): <answer>` among its decisions.
+At plan time the orchestrator staffs `fix` (for example with `implementer`, complexity 7) and scores every agent stage for its own work, `triage` with `researcher` as the rule names (for example 4: it reads and traces one path), routing assigns each a model from the policy band inside the project runtime, and the approval screen shows the rule name `security-hotfix`, and, per step, [who staffed it](agents.md#who-staffed-each-step) and the assignment rationale. Before approving, the user may give any agent step another agent, runtime, or score; Go rebuilds the step for that edit (see [architecture.md](architecture.md#trust-boundaries)), so choosing `documenter` for `fix` swaps in that agent's skills and pinned model while the stage's own skills and its `worktree-write` permission stay exactly as the rule wrote them. The step's permission, commands, and allowed paths change only when the user changes them too ([Changing a step's access at approval](#changing-a-steps-access-at-approval)). At run time the `confirm` stage raises an inbox item attributed to `rule:security-hotfix`; the worker in `fix` sees `Human input (Confirm the proposed remediation before code changes.): <answer>` among its decisions.

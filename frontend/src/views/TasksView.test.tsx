@@ -8,6 +8,7 @@ import {
 import type {
   DeleteReport,
   Project,
+  StepRun,
   TaskDeletePreview,
   WorkflowRun,
 } from "../types";
@@ -30,6 +31,7 @@ vi.mock("../bridge", () => ({
   deleteRun,
   cancelWorkflowRun: vi.fn(),
   removeRunWorktree: vi.fn(),
+  listRuntimes: async () => [],
 }));
 
 const projects: Project[] = [
@@ -413,5 +415,50 @@ describe("TasksView history", () => {
     ]);
     fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("TasksView staffing", () => {
+  const staffed = (
+    over: Partial<WorkflowRun>,
+    ...by: Partial<StepRun>[]
+  ): WorkflowRun => ({
+    ...runs[0],
+    ...over,
+    steps: by.map((step, index) => ({
+      id: `step-${index}`,
+      title: "Step",
+      kind: "agent",
+      state: "completed",
+      ...step,
+    })),
+  });
+
+  it("says who staffed a run's steps, as the approval screen does", async () => {
+    listWorkflowRuns.mockResolvedValue([
+      staffed(
+        { id: "run-new", title: "New run", orchestrated: true },
+        { staffedBy: "orchestrator", staffedRuntime: "claude" },
+        { staffedBy: "jev" },
+        { kind: "approval" },
+      ),
+      staffed({ id: "run-old", title: "Old run", orchestrated: true }, {}),
+      staffed({ id: "run-rules", title: "Plain run", orchestrated: false }, {}),
+    ]);
+    renderTasks();
+    await waitFor(() => expect(listed()).toHaveLength(3));
+    expect(
+      within(row("New run")).getByText("Jev 1 · Claude Code 1"),
+    ).toBeInTheDocument();
+    expect(
+      within(row("New run")).queryByText("orchestrated"),
+    ).not.toBeInTheDocument();
+    // A run planned before steps said who staffed them is unchanged.
+    expect(
+      within(row("Old run")).getByText("orchestrated"),
+    ).toBeInTheDocument();
+    expect(
+      within(row("Plain run")).queryByText("orchestrated"),
+    ).not.toBeInTheDocument();
   });
 });

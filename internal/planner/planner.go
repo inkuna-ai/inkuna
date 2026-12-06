@@ -82,11 +82,13 @@ type DecisionCache interface {
 
 // Result is the planned workflow plus provenance for the approval screen.
 type Result struct {
-	Workflow     domain.WorkflowSpec   `json:"workflow"`
-	RuleName     string                `json:"ruleName"`
-	Decision     orchestrator.Decision `json:"decision"`
-	Orchestrated bool                  `json:"orchestrated"`
-	Notes        []string              `json:"notes,omitempty"`
+	Workflow domain.WorkflowSpec   `json:"workflow"`
+	RuleName string                `json:"ruleName"`
+	Decision orchestrator.Decision `json:"decision"`
+	// Orchestrated says a model, Jev or the orchestrator, staffed a stage,
+	// or scored them all where the rule names every agent.
+	Orchestrated bool     `json:"orchestrated"`
+	Notes        []string `json:"notes,omitempty"`
 	// Staffing is the orchestrator call that staffed the auto stages, kept
 	// whatever became of its decision, and returned even when Build fails
 	// after it, because the call was paid for; nil when no model was called.
@@ -215,6 +217,7 @@ func Build(ctx context.Context, input Input) (Result, error) {
 				return fail(fmt.Errorf("stage %q was not staffed", step.ID))
 			}
 			step.Complexity = &domain.ComplexityAssessment{Score: assignment.Complexity.Score, Rationale: assignment.Complexity.Rationale, Signals: assignment.Complexity.Signals}
+			step.StaffedBy, step.StaffedRuntime, step.Jev = assignment.StaffedBy, assignment.StaffedRuntime, assignment.Jev.Clone()
 			if step.Agent != agent.Auto {
 				continue
 			}
@@ -339,11 +342,17 @@ func Restaff(step *domain.WorkflowStep, edit Edit, registry agent.Registry, avai
 		}
 		step.Budget.MaxTurns = 0
 		rationale = fmt.Sprintf("chosen at approval; the plan assigned %s", step.Agent)
+		step.StaffedBy, step.StaffedRuntime, step.Jev = domain.StaffedByUser, "", nil
 	}
 	complexity := *step.Complexity
 	if complexity.Score != edit.Score {
 		complexity.Rationale = fmt.Sprintf("set to %d at approval; the plan scored %d: %s", edit.Score, complexity.Score, complexity.Rationale)
 		complexity.Score = edit.Score
+		if step.Jev != nil {
+			// Jev was sure of its own score, not the user's.
+			step.Jev = step.Jev.Clone()
+			step.Jev.ComplexityConfidence = 0
+		}
 	}
 	step.Complexity = &complexity
 	step.Runtime = edit.Runtime
@@ -527,9 +536,9 @@ func takesServers(mcpRuntimes map[domain.Runtime]bool, runtime domain.Runtime) b
 	return mcpRuntimes[runtime]
 }
 
-// staffing is how the auto stages were staffed: the decision, whether a
-// model made any of it, the notes for the plan, the calls made, if any, and
-// when a reused decision was made.
+// staffing is how the agent stages were staffed: the decision, which says
+// who chose each agent, Result.Orchestrated, the notes for the plan, the
+// calls made, if any, and when a reused decision was made.
 type staffing struct {
 	decision     orchestrator.Decision
 	orchestrated bool
@@ -619,8 +628,17 @@ func staff(ctx context.Context, input Input, stages []orchestrator.StageBrief, a
 			// A stored decision is checked again, as every decision is; one Go
 			// no longer accepts is asked for again instead.
 			if decision, err := orchestrator.Validate(stored, stages, input.Registry, available); err == nil {
-				staffed.reused = decidedAt
-				return staffed.orchestratedBy(decision)
+				// One kept before decisions said who staffed each stage was
+				// the orchestrator's when Jev was not asked. With Jev it
+				// could be either's, so it is asked for again.
+				unsaid := slices.ContainsFunc(decision.Assignments, func(assignment orchestrator.Assignment) bool { return assignment.StaffedBy == "" })
+				if unsaid && jev == nil {
+					stampOrchestrator(decision, options.Runtime)
+				}
+				if !unsaid || jev == nil {
+					staffed.reused = decidedAt
+					return staffed.decidedBy(decision)
+				}
 			}
 		}
 	}
@@ -645,10 +663,18 @@ func staff(ctx context.Context, input Input, stages []orchestrator.StageBrief, a
 		if err != nil {
 			return orchestrator.Decision{}, fmt.Errorf("orchestrator failed: %w", err)
 		}
+		// Who staffed a stage is Go's to say, so anything the model said of it
+		// goes before Validate marks the stages whose agent the rule names.
+		raw.Assignments = slices.Clone(raw.Assignments)
+		for index := range raw.Assignments {
+			assignment := &raw.Assignments[index]
+			assignment.StaffedBy, assignment.StaffedRuntime, assignment.Jev = "", "", nil
+		}
 		decision, err := orchestrator.Validate(raw, asked, input.Registry, available)
 		if err != nil {
 			return orchestrator.Decision{}, fmt.Errorf("orchestrator decision rejected: %w", err)
 		}
+		stampOrchestrator(decision, options.Runtime)
 		return decision, nil
 	}
 	if jev == nil {
@@ -657,7 +683,7 @@ func staff(ctx context.Context, input Input, stages []orchestrator.StageBrief, a
 			return fallback(err.Error())
 		}
 		remember(decision)
-		return staffed.orchestratedBy(decision)
+		return staffed.decidedBy(decision)
 	}
 
 	answered, call, err := jev.Staff(ctx, request, input.Registry, available)
@@ -672,10 +698,12 @@ func staff(ctx context.Context, input Input, stages []orchestrator.StageBrief, a
 			return fallback(err.Error())
 		}
 		remember(decision)
-		return staffed.orchestratedBy(decision)
+		return staffed.decidedBy(decision)
 	}
 	merged := append([]orchestrator.Assignment(nil), answered.Sure...)
-	byLLM, byPick, byFallback := 0, 0, 0
+	// complete says the models made all of the decision, each as sure as it
+	// must be.
+	complete := true
 	if len(answered.Unsure) > 0 {
 		unsure := make([]orchestrator.StageBrief, 0, len(answered.Unsure))
 		for _, escalation := range answered.Unsure {
@@ -684,18 +712,29 @@ func staff(ctx context.Context, input Input, stages []orchestrator.StageBrief, a
 		}
 		decision, err := ask(unsure)
 		if err == nil {
-			merged, byLLM = append(merged, decision.Assignments...), len(decision.Assignments)
+			// The steps say what Jev leaned to, but the score is now the
+			// orchestrator's.
+			for _, escalation := range answered.Unsure {
+				index := slices.IndexFunc(decision.Assignments, func(assignment orchestrator.Assignment) bool { return assignment.StageID == escalation.Stage.ID })
+				if escalation.Pick != nil && index >= 0 {
+					pick := escalation.Pick.Jev.Clone()
+					pick.ComplexityConfidence = 0
+					decision.Assignments[index].Jev = pick
+				}
+			}
+			merged = append(merged, decision.Assignments...)
 			if decision.Notes != "" {
 				staffed.notes = append(staffed.notes, "orchestrator: "+decision.Notes)
 			}
 		} else {
 			// Jev's pick stands where it has one: on escalated stages it was
 			// right every time, and the fallback rarely (docs/jev.md).
+			complete = false
 			staffed.notes = append(staffed.notes, err.Error())
 			rest := make([]orchestrator.StageBrief, 0)
 			for _, escalation := range answered.Unsure {
 				if escalation.Pick != nil {
-					merged, byPick = append(merged, *escalation.Pick), byPick+1
+					merged = append(merged, *escalation.Pick)
 				} else {
 					rest = append(rest, escalation.Stage)
 				}
@@ -706,7 +745,7 @@ func staff(ctx context.Context, input Input, stages []orchestrator.StageBrief, a
 					staffed.notes = append(staffed.notes, "fallback failed: "+err.Error())
 					return staffed
 				}
-				merged, byFallback = append(merged, decision.Assignments...), len(rest)
+				merged = append(merged, decision.Assignments...)
 			}
 		}
 	}
@@ -714,18 +753,50 @@ func staff(ctx context.Context, input Input, stages []orchestrator.StageBrief, a
 	if err != nil {
 		return fallback("staffing decision rejected: " + err.Error())
 	}
-	staffed.notes = append(staffed.notes, cascadeNote(len(answered.Sure), byLLM, byPick, byFallback))
+	if note := cascadeNote(decision); note != "" {
+		staffed.notes = append(staffed.notes, note)
+	}
 	// Only a decision the models made in full is kept: one that fell back
 	// on anything is asked for again next time.
-	if byPick == 0 && byFallback == 0 {
+	if complete {
 		remember(decision)
 	}
-	staffed.decision, staffed.orchestrated = decision, byFallback < len(stages)
+	staffed.decision = decision
+	staffed.orchestrated = complete || slices.ContainsFunc(decision.Assignments, func(assignment orchestrator.Assignment) bool { return assignment.StaffedBy.Model() })
 	return staffed
 }
 
-// cascadeNote says who staffed how many stages.
-func cascadeNote(byJev, byLLM, byPick, byFallback int) string {
+// stampOrchestrator records that the orchestrator, on runtime, chose the
+// agent of every stage of a validated decision that the rule left open.
+func stampOrchestrator(decision orchestrator.Decision, runtime domain.Runtime) {
+	for index := range decision.Assignments {
+		if assignment := &decision.Assignments[index]; assignment.StaffedBy != domain.StaffedByRule {
+			assignment.StaffedBy, assignment.StaffedRuntime = domain.StaffedByOrchestrator, runtime
+		}
+	}
+}
+
+// cascadeNote says who staffed how many stages, as the steps do. Stages
+// whose agent the rule names were only scored, so they are not counted, and
+// with no others there is nothing to say.
+func cascadeNote(decision orchestrator.Decision) string {
+	byJev, byLLM, byPick, byFallback := 0, 0, 0, 0
+	for _, assignment := range decision.Assignments {
+		switch {
+		case assignment.StaffedBy == domain.StaffedByJev && assignment.Jev != nil && assignment.Jev.Unsure:
+			byPick++
+		case assignment.StaffedBy == domain.StaffedByJev:
+			byJev++
+		case assignment.StaffedBy == domain.StaffedByOrchestrator:
+			byLLM++
+		case assignment.StaffedBy == domain.StaffedByFallback:
+			byFallback++
+		}
+	}
+	total := byJev + byLLM + byPick + byFallback
+	if total == 0 {
+		return ""
+	}
 	parts := []string{fmt.Sprintf("Jev %d", byJev)}
 	if byLLM > 0 {
 		parts = append(parts, fmt.Sprintf("the orchestrator %d", byLLM))
@@ -736,7 +807,6 @@ func cascadeNote(byJev, byLLM, byPick, byFallback int) string {
 	if byFallback > 0 {
 		parts = append(parts, fmt.Sprintf("the deterministic fallback %d", byFallback))
 	}
-	total := byJev + byLLM + byPick + byFallback
 	return fmt.Sprintf("Staffed %d agent %s: %s.", total, plural(total, "stage", "stages"), strings.Join(parts, ", "))
 }
 
@@ -790,8 +860,8 @@ func routingBrief(policy routing.Policy, request orchestrator.Request) map[domai
 	return brief
 }
 
-// orchestratedBy records a validated decision of the orchestrator's.
-func (staffed staffing) orchestratedBy(decision orchestrator.Decision) staffing {
+// decidedBy records a validated decision the models made.
+func (staffed staffing) decidedBy(decision orchestrator.Decision) staffing {
 	staffed.decision, staffed.orchestrated = decision, true
 	if decision.Notes != "" {
 		staffed.notes = append(staffed.notes, "orchestrator: "+decision.Notes)

@@ -220,7 +220,7 @@ func (history runHistory) steps(round int) []StepRunView {
 	planned := make(map[string]bool, len(plan))
 	for _, step := range plan {
 		planned[step.ID] = true
-		view := StepRunView{ID: step.ID, Title: step.Title, Kind: step.Kind, Agent: step.Agent, Runtime: step.Runtime, State: "pending", Round: round, From: step.From.Clone()}
+		view := StepRunView{ID: step.ID, Title: step.Title, Kind: step.Kind, Agent: step.Agent, Runtime: step.Runtime, State: "pending", Round: round, From: step.From.Clone(), StaffedBy: step.StaffedBy, StaffedRuntime: step.StaffedRuntime}
 		if step.ModelSelection != nil {
 			view.Model = step.ModelSelection.Model
 		}

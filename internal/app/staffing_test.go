@@ -2,8 +2,10 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -95,5 +97,69 @@ func TestStaffingRunsWithNoToolsOutsideTheRepositoryAndIsReused(t *testing.T) {
 		if last := calls[len(calls)-1]; len(calls) != want || last.NoTools || last.WorkingDir != root || plan.StaffingReused != "" {
 			t.Fatalf("read tools must give staffing the repository, every time: %d calls, no tools %v in %s, reused %q", len(calls), last.NoTools, last.WorkingDir, plan.StaffingReused)
 		}
+	}
+}
+
+// A step's provenance is Go's: an approval cannot set it, another agent makes
+// it the user's, and the run keeps what the approved plan said. A plan from
+// before it was kept has none, and still runs.
+func TestAnApprovalKeepsWhoStaffedEachStepUnlessItsAgentChanges(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		planned domain.StaffedBy
+		agent   string
+		want    domain.StaffedBy
+	}{
+		{"kept", domain.StaffedByJev, "researcher", domain.StaffedByJev},
+		{"changed", domain.StaffedByJev, "reviewer", domain.StaffedByUser},
+		{"older plan", "", "researcher", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := context.Background()
+			service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+			planned := workflowTestSpec(t, service)
+			planned.Steps[0].StaffedBy = test.planned
+			if test.planned == domain.StaffedByJev {
+				planned.Steps[0].Jev = &domain.JevPick{Agent: "researcher", Probability: 0.91, Confidence: 0.88, Model: "jev-1.14.0"}
+			}
+			if err := service.store.SaveWorkflow(ctx, "planned", planned); err != nil {
+				t.Fatal(err)
+			}
+			stored, err := service.store.Workflow(ctx, planned.ID)
+			if err != nil || !reflect.DeepEqual(stored.Steps[0].Jev, planned.Steps[0].Jev) || stored.Steps[0].StaffedBy != test.planned {
+				t.Fatalf("the plan must keep its provenance: %+v %v", stored.Steps[0], err)
+			}
+
+			edited := planned
+			edited.Steps = []domain.WorkflowStep{cloneStep(planned.Steps[0])}
+			edited.Steps[0].Agent = test.agent
+			// What the view claims is not believed.
+			edited.Steps[0].StaffedBy, edited.Steps[0].Jev = domain.StaffedByRule, &domain.JevPick{Probability: 1}
+			encoded, _ := json.Marshal(edited)
+			revised, err := service.ReviseWorkflow(string(encoded))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if step := revised.Steps[0]; step.StaffedBy != test.want || (step.Jev != nil) != (test.want == domain.StaffedByJev) || (step.Jev != nil && step.Jev.Probability != 0.91) {
+				t.Fatalf("revised step: %s %+v", step.StaffedBy, step.Jev)
+			}
+
+			encoded, _ = json.Marshal(revised)
+			run, err := service.StartWorkflow(string(encoded))
+			if err != nil {
+				t.Fatal(err)
+			}
+			run = waitForWorkflowRun(t, service, run.ID, "completed")
+			if run.Steps[0].StaffedBy != test.want {
+				t.Errorf("the run says %q staffed the step, want %q", run.Steps[0].StaffedBy, test.want)
+			}
+			// So does the run once only the store has it.
+			service.runsMu.Lock()
+			delete(service.runs, run.ID)
+			service.runsMu.Unlock()
+			if past, err := service.WorkflowRun(run.ID); err != nil || len(past.Steps) != 1 || past.Steps[0].StaffedBy != test.want {
+				t.Errorf("past run: %+v %v", past.Steps, err)
+			}
+		})
 	}
 }
