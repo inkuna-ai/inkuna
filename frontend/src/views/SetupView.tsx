@@ -6,6 +6,7 @@ import {
   removeSecretDeclaration,
   saveConfiguration,
   saveSecret,
+  saveTypeSafeKey,
   validateConfiguration,
 } from "../bridge";
 import { useInkunaEvent } from "../events";
@@ -175,6 +176,24 @@ export function SetupView({
     }
   }
 
+  // Jev's key goes to the keychain without a declaration in inkuna.yaml, so
+  // no check or worker is given it.
+  async function storeTypeSafeKey(value: string): Promise<boolean> {
+    setSaving(true);
+    try {
+      applySecrets(
+        await saveTypeSafeKey(value),
+        "Stored TYPESAFE_API_KEY in the keychain",
+      );
+      return true;
+    } catch (reason) {
+      setError(String(reason));
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function removeSecret(name: string) {
     setSaving(true);
     try {
@@ -282,6 +301,10 @@ export function SetupView({
             <OrchestratorPanel
               orchestrator={file.orchestrator}
               update={update}
+              jev={info?.jev}
+              saving={saving}
+              onStoreKey={storeTypeSafeKey}
+              onRemoveKey={() => void removeSecret("TYPESAFE_API_KEY")}
             />
             <ConcurrencyPanel
               concurrency={file.concurrency}

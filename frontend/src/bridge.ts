@@ -187,6 +187,7 @@ import {
   SaveRules,
   SaveRuntime,
   SaveSecret,
+  SaveTypeSafeKey,
   SetFileViewed,
   SetPlanTitle,
   SetRemoteAgentEnabled,
@@ -461,6 +462,7 @@ declare global {
           ): Promise<RemoteAgent[]>;
           DeleteRemoteAgent?(name: string): Promise<RemoteAgent[]>;
           SaveSecret?(name: string, value: string): Promise<ConfigurationInfo>;
+          SaveTypeSafeKey?(value: string): Promise<ConfigurationInfo>;
           DeleteSecret?(name: string): Promise<ConfigurationInfo>;
         };
       };
@@ -1778,6 +1780,18 @@ export async function saveSecret(
   if (!service()?.SaveSecret)
     throw new Error("Secrets are stored by the Inkuna desktop app");
   return SaveSecret(name, value) as unknown as Promise<ConfigurationInfo>;
+}
+
+/**
+ * Stores TYPESAFE_API_KEY in the keychain for Jev without declaring it, and
+ * returns the configuration with what TypeSafe said about the key.
+ */
+export async function saveTypeSafeKey(
+  value: string,
+): Promise<ConfigurationInfo> {
+  if (!service()?.SaveTypeSafeKey)
+    throw new Error("Secrets are stored by the Inkuna desktop app");
+  return SaveTypeSafeKey(value) as unknown as Promise<ConfigurationInfo>;
 }
 
 /** Forgets a secret's value, its declaration, and its runtime exports. */

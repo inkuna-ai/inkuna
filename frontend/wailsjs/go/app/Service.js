@@ -402,6 +402,10 @@ export function SaveSecret(arg1, arg2) {
   return window['go']['app']['Service']['SaveSecret'](arg1, arg2);
 }
 
+export function SaveTypeSafeKey(arg1) {
+  return window['go']['app']['Service']['SaveTypeSafeKey'](arg1);
+}
+
 export function SetFileViewed(arg1, arg2, arg3, arg4) {
   return window['go']['app']['Service']['SetFileViewed'](arg1, arg2, arg3, arg4);
 }

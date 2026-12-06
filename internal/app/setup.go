@@ -60,6 +60,8 @@ type ConfigurationView struct {
 	LibraryProblems  []rules.LibraryProblem `json:"libraryProblems"`
 	// Build is the version and commit this app was built from.
 	Build version.Info `json:"build"`
+	// Jev is whether Jev staffs plans, for Settings → Orchestrator.
+	Jev JevStatusView `json:"jev"`
 }
 
 type AgentView struct {
@@ -153,6 +155,7 @@ func (service *Service) configurationView() ConfigurationView {
 		StageDirectories: slices.Clone(service.config.StageDirectories),
 		LibraryProblems:  libraryProblems(service.stageLibrary()),
 		Build:            version.Current(),
+		Jev:              service.jevStatus(),
 	}
 }
 

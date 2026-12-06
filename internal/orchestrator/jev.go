@@ -86,6 +86,10 @@ type JevCall struct {
 	Outcome    string
 	StartedAt  time.Time
 	FinishedAt time.Time
+	// Err is why the call failed, nil when Jev answered. Settings shows a
+	// rejected key or an unreachable TypeSafe from it; TypeSafe's client
+	// keeps the key out of it.
+	Err error
 }
 
 // JevStaffing is Jev's staffing of a plan.
@@ -303,6 +307,7 @@ func (jev Jev) Staff(ctx context.Context, request Request, registry agent.Regist
 		} else if errors.Is(err, context.Canceled) {
 			call.Outcome = domain.OutcomeCancelled
 		}
+		call.Err = err
 		return JevStaffing{}, call, err
 	}
 	call.Outcome, call.Usage = domain.OutcomeCompleted, domain.Usage{InputTokens: response.Usage.InputTokens, OutputTokens: response.Usage.OutputTokens}

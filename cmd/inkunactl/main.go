@@ -99,7 +99,7 @@ func run(args []string, stdin io.Reader, stdout io.Writer) error {
 		if len(args) > 1 && args[1] == "example" {
 			return renderExampleConfig(stdout)
 		}
-		return runConfig(stdout)
+		return runConfig(stdout, keychain)
 	case "secret":
 		return runSecret(args[1:], stdin, stdout, keychain)
 	case "agents":

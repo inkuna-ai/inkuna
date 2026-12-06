@@ -1,6 +1,6 @@
 ---
 title: Configuration
-lastUpdated: 2026-12-04
+lastUpdated: 2026-12-05
 author: Brandon Manning
 tags: [config]
 status: current
@@ -282,6 +282,16 @@ Settings covers every field above except `runtimes`, which has its own view (see
 
 A field that an environment variable currently overrides carries an `overridden by $VARIABLE=value` badge and is read-only, because an edit would not take effect in this process; the file value is kept as it is.
 
+The Orchestrator panel's **Jev** section is the one place to see whether Jev staffs plans and to set it up. Its status comes from Go with the configuration:
+
+- **Active**: "Jev staffs first; unsure stages go to" the orchestrator runtime, and whether the key comes from the environment or the keychain.
+- **Off**: `orchestrator.jev.disabled` (the **Use Jev when a TypeSafe key is available** checkbox) or `orchestrator.disabled` is set.
+- **Not set up**: no `TYPESAFE_API_KEY` resolves. Its link goes to the key field.
+- **Key rejected**, **Unreachable**, or **Request refused**: what TypeSafe answered the last time the doctor check or a plan asked it with the key in use, and when. A later answer clears it, and so does a different key. A request is refused when TypeSafe turns it down for something other than the key, such as a model it does not have.
+- **Key unreadable**: the keychain would not give the key.
+
+The key field stores `TYPESAFE_API_KEY` in the keychain through `SaveTypeSafeKey`, which then asks TypeSafe whether it accepts the key, the way the doctor check does, so the status changes at once. The value is cleared from the form before it is sent and never shown back. It is not declared in the `secrets` block: every check a repository runs gets the declared secrets, and this key is for planning alone. **Remove key** deletes it from the keychain. A key in the environment wins over the keychain for that launch, and the panel says so. The **Jev model** and **Jev confidence floor** fields edit `orchestrator.jev.model` and `orchestrator.jev.minConfidence`, with their defaults as placeholders.
+
 Repository and agent directory paths can be chosen with the native folder picker. A secret's row offers two removals: **Remove value** deletes only the keychain entry, and **Forget** (after a confirmation) also removes the declaration from `inkuna.yaml` and every runtime export of it. Storing or removing a value never discards unsaved edits elsewhere on the page, and the view reloads when the configuration is saved from somewhere else unless it holds unsaved edits.
 
 ## Locating binaries
@@ -347,7 +357,7 @@ Rules that follow from this:
 - Values are never written to `inkuna.yaml` or SQLite. The file, the `Configuration()` binding, and `inkunactl config` only expose name, source (`environment`, `keychain`, or an embedding extension's name, and `missing`), and availability.
 - A worker process receives extra environment variables only for names listed under `runtimes.<runtime>.secrets` or in the agent's `secrets` frontmatter, and only if those names are declared in the `secrets` block. Anything else is ignored.
 - The Linear credential is looked up as `LINEAR_API_KEY`: a session key entered in the Connections screen wins, then the environment, then the keychain. It imports issues and makes the writes a repository's `.inkuna/tracker.yaml` allows; Connections says which writes it may make, and a key that can only read keeps importing.
-- The TypeSafe credential for Jev, TypeSafe's judgment model, is looked up as `TYPESAFE_API_KEY`: the environment, then the keychain. It needs no entry in the `secrets` block. Go sends it only to `https://api.typesafe.ai`, which is fixed rather than configured, over https, and never logs it or puts it in an error. Like any secret, it reaches a worker only when it is declared and a runtime or agent lists it. Doctor's `Jev (TypeSafe)` check says where the key came from and whether TypeSafe accepts it, by listing the models the key may use, which costs nothing.
+- The TypeSafe credential for Jev, TypeSafe's judgment model, is looked up as `TYPESAFE_API_KEY`: the environment, then the keychain. It needs no entry in the `secrets` block, and Settings and the setup wizard store it in the keychain without one. Go sends it only to `https://api.typesafe.ai`, which is fixed rather than configured, over https, and never logs it or puts it in an error. Like any secret, it reaches a worker only when it is declared and a runtime or agent lists it. Doctor's `Jev (TypeSafe)` check says where the key came from and whether TypeSafe accepts it, by listing the models the key may use, which costs nothing.
 - Runtime event streams are redacted before storage (patterns like `api_key`, `token`, `secret`, `password`, `authorization`).
 - The values of the secrets a worker is given, its exported variables and its MCP servers' secrets, are replaced with `[REDACTED]` wherever the worker repeats them in what Inkuna keeps: its events, its failure, and its handoff. A value shorter than 8 bytes could not be told from ordinary text, so a step whose secret is that short does not start, and says which secret to replace with a full credential.
 
@@ -357,12 +367,12 @@ Rules that follow from this:
 go run ./cmd/inkunactl setup
 ```
 
-The wizard asks for the data directory, orchestrator runtime and model, maximum concurrent tasks, desktop notifications, repositories to register, and secrets to store. Secret values are read with terminal echo disabled where a TTY is available and go straight to the keychain; the wizard then writes `inkuna.yaml`.
+The wizard asks for the data directory, orchestrator runtime and model, an optional TypeSafe API key for Jev, maximum concurrent tasks, desktop notifications, repositories to register, and secrets to store. Secret values are read with terminal echo disabled where a TTY is available and go straight to the keychain; the wizard then writes `inkuna.yaml`. The TypeSafe question defaults to no, and offers to replace a key already in the keychain; the key it stores is not declared in `inkuna.yaml`, as in Settings.
 
 Other commands:
 
 ```sh
-inkunactl config show            # effective configuration plus secret statuses (no values)
+inkunactl config show            # effective configuration, secret statuses, and Jev's status (no values)
 inkunactl config example         # starter inkuna.yaml on stdout
 inkunactl init [REPOSITORY]      # add .inkuna/out/ to the repository's .gitignore
 printf '%s' "$VALUE" | inkunactl secret set NAME   # value read from stdin, never argv
@@ -380,6 +390,8 @@ inkunactl version [--json]                     # the version and commit this bui
 ```
 
 `secret set` also declares the name in `inkuna.yaml` when it is new.
+
+`config` adds a `jev` object: its `state` (`active`, `off`, `missing`, or `unreadable`), the key's `keySource`, the `model` and `minConfidence` a plan asks with, and the `escalation` runtime. It never prints the key, and it doesn't ask TypeSafe; `inkunactl doctor` does.
 
 ## Finding the version
 
@@ -413,4 +425,4 @@ Either way the repository on disk, its branches, its runs' worktrees, GitHub, an
 
 ## Desktop Settings screen
 
-The Settings screen in the app edits the same file through the `Configuration`, `SaveConfiguration`, `SaveSecret`, and `DeleteSecret` bindings. Saving validates the file, writes it, reloads the effective configuration, and brings the projects in line with its repositories ([Projects](#projects)). Secret fields show only whether a value is available and where it came from. Changes apply to new runs; runs already in flight keep the runtimes they started with.
+The Settings screen in the app edits the same file through the `Configuration`, `SaveConfiguration`, `SaveSecret`, `SaveTypeSafeKey`, and `DeleteSecret` bindings. Saving validates the file, writes it, reloads the effective configuration, and brings the projects in line with its repositories ([Projects](#projects)). Secret fields show only whether a value is available and where it came from. Changes apply to new runs; runs already in flight keep the runtimes they started with.

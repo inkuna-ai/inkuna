@@ -1679,6 +1679,34 @@ export interface ConfigurationInfo {
   libraryProblems?: LibraryProblem[] | null;
   /** The version and commit this app was built from; "dev" when unstamped. */
   build?: BuildInfo;
+  /** Whether Jev staffs plans, for Settings → Orchestrator. */
+  jev?: JevStatus;
+}
+/**
+ * Whether Jev, TypeSafe's judgment model, staffs plans, from Go. Rejected,
+ * unreachable, and refused come from the doctor check or the last plan.
+ */
+export interface JevStatus {
+  state:
+    | "active"
+    | "off"
+    | "missing"
+    | "unreadable"
+    | "rejected"
+    | "unreachable"
+    | "refused";
+  /** Why Jev is off, or what TypeSafe answered and where. */
+  detail?: string;
+  /** Where TYPESAFE_API_KEY resolves from; never the key. */
+  keySource?: "environment" | "keychain" | string;
+  model: string;
+  minConfidence: number;
+  defaultModel: string;
+  defaultMinConfidence: number;
+  /** The orchestrator runtime that staffs the stages Jev is unsure about. */
+  escalation: Runtime;
+  /** When TypeSafe gave the answer behind a rejected, unreachable, or refused state. */
+  checkedAt?: string;
 }
 /** What this build is and what its extensions add, from Go's Capabilities. */
 export interface CapabilitiesInfo {

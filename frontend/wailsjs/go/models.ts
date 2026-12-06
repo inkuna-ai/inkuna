@@ -1178,6 +1178,53 @@ export namespace app {
 	        this.stepId = source["stepId"];
 	    }
 	}
+	export class JevStatusView {
+	    state: string;
+	    detail?: string;
+	    keySource?: string;
+	    model: string;
+	    minConfidence: number;
+	    defaultModel: string;
+	    defaultMinConfidence: number;
+	    escalation: string;
+	    // Go type: time
+	    checkedAt?: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new JevStatusView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.state = source["state"];
+	        this.detail = source["detail"];
+	        this.keySource = source["keySource"];
+	        this.model = source["model"];
+	        this.minConfidence = source["minConfidence"];
+	        this.defaultModel = source["defaultModel"];
+	        this.defaultMinConfidence = source["defaultMinConfidence"];
+	        this.escalation = source["escalation"];
+	        this.checkedAt = this.convertValues(source["checkedAt"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class RepositoryTrackerView {
 	    path: string;
 	    name: string;
@@ -1241,6 +1288,7 @@ export namespace app {
 	    stageDirectories: string[];
 	    libraryProblems: rules.LibraryProblem[];
 	    build: version.Info;
+	    jev: JevStatusView;
 	
 	    static createFrom(source: any = {}) {
 	        return new ConfigurationView(source);
@@ -1262,6 +1310,7 @@ export namespace app {
 	        this.stageDirectories = source["stageDirectories"];
 	        this.libraryProblems = this.convertValues(source["libraryProblems"], rules.LibraryProblem);
 	        this.build = this.convertValues(source["build"], version.Info);
+	        this.jev = this.convertValues(source["jev"], JevStatusView);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -2003,6 +2052,7 @@ export namespace app {
 		    return a;
 		}
 	}
+	
 	export class KeptWorktreeView {
 	    path: string;
 	    projectId: string;
