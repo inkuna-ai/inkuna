@@ -104,12 +104,16 @@ type Service struct {
 	// newTypeSafe builds TypeSafe's client for a key; nil is the real API.
 	// Tests point it at a fake server, since the endpoint is not configurable.
 	newTypeSafe func(key string) (*typesafe.Client, error)
-	notifier    notify.Notifier
-	bus         *a2a.Bus
-	authMu      sync.RWMutex
-	linearKey   string
-	linearID    string
-	linearGen   uint64
+	// jevMu guards jevTrouble: the last problem TypeSafe had with a key,
+	// from the doctor check or a plan, which Settings shows as Jev's status.
+	jevMu      sync.Mutex
+	jevTrouble *jevTrouble
+	notifier   notify.Notifier
+	bus        *a2a.Bus
+	authMu     sync.RWMutex
+	linearKey  string
+	linearID   string
+	linearGen  uint64
 	// linearAccess is what Linear said the key of linearAccessGen may
 	// write, kept so Connections asks once per key.
 	linearAccess    *WriteAccessView

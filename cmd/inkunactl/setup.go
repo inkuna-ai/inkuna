@@ -10,10 +10,12 @@ import (
 	"strings"
 
 	"github.com/inkuna-ai/inkuna/internal/agent"
+	inkuna "github.com/inkuna-ai/inkuna/internal/app"
 	"github.com/inkuna-ai/inkuna/internal/config"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/rules"
 	"github.com/inkuna-ai/inkuna/internal/secrets"
+	"github.com/inkuna-ai/inkuna/internal/typesafe"
 	"golang.org/x/term"
 	"gopkg.in/yaml.v3"
 )
@@ -66,6 +68,9 @@ func runSetup(stdin io.Reader, stdout io.Writer, store secrets.Store) error {
 	if model, err := ask("Orchestrator model override (blank keeps policy routing)", file.Orchestrator.Model); err == nil {
 		file.Orchestrator.Model = model
 	}
+	if err := askTypeSafeKey(ask, reader, stdin, stdout, store); err != nil {
+		return err
+	}
 	if answer, err := ask("Maximum concurrent tasks", fmt.Sprint(file.Concurrency.MaxTasks)); err == nil {
 		if _, scanErr := fmt.Sscanf(answer, "%d", &file.Concurrency.MaxTasks); scanErr != nil {
 			return fmt.Errorf("maximum tasks must be a number")
@@ -117,7 +122,7 @@ func runSetup(stdin io.Reader, stdout io.Writer, store secrets.Store) error {
 			_, _ = fmt.Fprintln(stdout, err.Error())
 			continue
 		}
-		value, err := readSecretValue(reader, stdout, name)
+		value, err := readSecretValue(reader, stdin, stdout, name)
 		if err != nil {
 			return err
 		}
@@ -156,12 +161,40 @@ func runSetup(stdin io.Reader, stdout io.Writer, store secrets.Store) error {
 	return nil
 }
 
-// readSecretValue reads a secret without echo when a terminal is attached.
+// askTypeSafeKey offers to store a TypeSafe API key, so Jev, TypeSafe's
+// judgment model, staffs plans first. It is optional, and the key goes to
+// the keychain without a declaration in inkuna.yaml: every check a
+// repository runs gets the declared secrets, and this key is for planning
+// alone.
+func askTypeSafeKey(ask func(prompt, fallback string) (string, error), reader *bufio.Reader, stdin io.Reader, stdout io.Writer, store secrets.Store) error {
+	prompt := "Add a TypeSafe API key so Jev, TypeSafe's judgment model, staffs plans first? Get one at console.typesafe.ai (yes/no)"
+	if stored, err := store.Get(typesafe.EnvAPIKey); err == nil && stored != "" {
+		prompt = "A TypeSafe API key for Jev is in the keychain. Replace it? (yes/no)"
+	}
+	answer, err := ask(prompt, "no")
+	if err != nil {
+		return err
+	}
+	if !strings.HasPrefix(strings.ToLower(answer), "y") {
+		return nil
+	}
+	value, err := readSecretValue(reader, stdin, stdout, typesafe.EnvAPIKey)
+	if err != nil {
+		return err
+	}
+	if err := store.Set(typesafe.EnvAPIKey, value); err != nil {
+		return fmt.Errorf("store %s: %w", typesafe.EnvAPIKey, err)
+	}
+	_, _ = fmt.Fprintf(stdout, "Stored %s in the keychain. Jev staffs plans first; doctor checks that TypeSafe accepts the key.\n", typesafe.EnvAPIKey)
+	return nil
+}
+
+// readSecretValue reads a secret without echo when stdin is a terminal.
 // Visible input is only used when stdin is a pipe or file, never for an
 // interactive terminal, so a value cannot end up in scrollback.
-func readSecretValue(reader *bufio.Reader, stdout io.Writer, name string) (string, error) {
-	fd := int(os.Stdin.Fd())
-	if term.IsTerminal(fd) {
+func readSecretValue(reader *bufio.Reader, stdin io.Reader, stdout io.Writer, name string) (string, error) {
+	if terminal, ok := stdin.(*os.File); ok && term.IsTerminal(int(terminal.Fd())) {
+		fd := int(terminal.Fd())
 		_, _ = fmt.Fprintf(stdout, "Value for %s (not echoed): ", name)
 		raw, err := term.ReadPassword(fd)
 		_, _ = fmt.Fprintln(stdout)
@@ -200,16 +233,19 @@ func boolWord(value bool) string {
 	return "no"
 }
 
-// runConfig prints the effective configuration without secret values.
-func runConfig(stdout io.Writer) error {
+// runConfig prints the effective configuration without secret values, and
+// whether Jev staffs plans, with where its key comes from but not the key.
+// It does not ask TypeSafe; doctor does.
+func runConfig(stdout io.Writer, store secrets.Store) error {
 	configuration, err := config.Load()
 	if err != nil {
 		return err
 	}
-	resolver := secrets.NewResolver(secrets.Keyring{})
+	resolver := secrets.NewResolver(store)
 	return writeJSON(stdout, map[string]any{
 		"path": configuration.ConfigPath, "exists": configuration.ConfigExists, "dataDir": configuration.DataDir,
 		"file": configuration.File, "secrets": resolver.Statuses(configuration.SecretNames()),
+		"jev": inkuna.JevStatus(configuration, resolver),
 	})
 }
 

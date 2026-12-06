@@ -1,6 +1,6 @@
 ---
 title: Specialized agents
-lastUpdated: 2026-12-04
+lastUpdated: 2026-12-05
 author: Brandon Manning
 tags: [agents, authoring]
 status: current
@@ -132,7 +132,7 @@ With a TypeSafe key, `TYPESAFE_API_KEY` from the keychain or the environment, Je
 
 Go validates the merged decision as a whole. The plan notes say how many stages each step staffed, such as "Staffed 3 agent stages: Jev 2, the orchestrator 1.", and why each escalated stage went on. The Jev call is listed with the planning calls and events, with its model, time, input tokens, and cost at TypeSafe's rate. Neither the state sent nor the key is stored. A decision is kept for an identical plan only when the models made all of it, under a hash that also covers that Jev ran, its model, the floor, and the question design, so changing any of them asks again.
 
-`orchestrator.disabled` turns Jev off too. `orchestrator.jev.disabled`, `INKUNA_ORCHESTRATOR_JEV_DISABLED`, or the **Use Jev when a TypeSafe key is available** checkbox in Settings → Orchestrator turns off only Jev. TypeSafe receives what the orchestrator would, less the routing table and the instructions: the task's kind, title, objective, criteria, constraints, and labels; the repository's languages and manifest paths; the stages; and the candidate agents' and offered skills' descriptions. It never receives a file's contents.
+`orchestrator.disabled` turns Jev off too. `orchestrator.jev.disabled`, `INKUNA_ORCHESTRATOR_JEV_DISABLED`, or the **Use Jev when a TypeSafe key is available** checkbox in Settings → Orchestrator turns off only Jev. The same panel shows whether Jev is active, off, not set up, or failing, and takes the key ([configuration.md](configuration.md#editing-in-the-app)). TypeSafe receives what the orchestrator would, less the routing table and the instructions: the task's kind, title, objective, criteria, constraints, and labels; the repository's languages and manifest paths; the stages; and the candidate agents' and offered skills' descriptions. It never receives a file's contents.
 
 ## What a worker receives
 

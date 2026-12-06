@@ -211,6 +211,8 @@ export function SaveRuntime(arg1:string,arg2:string):Promise<Array<app.RuntimeVi
 
 export function SaveSecret(arg1:string,arg2:string):Promise<app.ConfigurationView>;
 
+export function SaveTypeSafeKey(arg1:string):Promise<app.ConfigurationView>;
+
 export function SetFileViewed(arg1:string,arg2:string,arg3:string,arg4:boolean):Promise<void>;
 
 export function SetPlanTitle(arg1:string,arg2:string):Promise<app.PlanTitleView>;
