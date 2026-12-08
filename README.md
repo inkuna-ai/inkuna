@@ -2,9 +2,9 @@
 
 # Inkuna
 
-Inkuna is a local, cross-platform desktop harness for running several coding agents on one repository. A request becomes a workflow shaped by declarative rules, an orchestrator staffs each stage with a specialized agent, and Codex CLI, Claude Code, or GitHub Copilot CLI run headlessly inside isolated git worktrees. Agents talk to each other and to you through an in-process bus modelled on the Agent2Agent (A2A) protocol. SQLite stores structured state; large traces, handoffs, diffs, and agent outputs live in a content-addressed artifact store shared by every agent.
+Inkuna is a local-first AI agent harness: a cross-platform desktop app for running several coding agents on one repository. A request becomes a workflow shaped by declarative rules, an orchestrator staffs each stage with a specialized agent, and Codex CLI, Claude Code, or GitHub Copilot CLI run headlessly inside isolated git worktrees. Agents talk to each other and to you through an in-process bus modelled on the Agent2Agent (A2A) protocol. SQLite stores structured state; large traces, handoffs, diffs, and agent outputs live in a content-addressed artifact store shared by every agent.
 
-Documentation:
+[inkuna.ai](https://inkuna.ai/) has an overview and the downloads, and [docs.inkuna.ai](https://docs.inkuna.ai/) has the documentation:
 
 - [Architecture](docs/architecture.md) with component, sequence, state, and data-model diagrams
 - [The A2A protocol](docs/a2a.md) and how Inkuna implements it
