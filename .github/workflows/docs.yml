@@ -3,6 +3,7 @@ name: Docs
 # The checks that read the documentation, for the changes ci.yml skips. A
 # change that also touches anything else runs ci.yml, whose task ci includes
 # both of these. Keep the paths the same as the paths-ignore lists in ci.yml.
+# On main, docs.inkuna.ai is then rebuilt from the docs that passed.
 on:
   push:
     branches: [main]
@@ -49,3 +50,22 @@ jobs:
       # Every Mermaid diagram in docs/ parses.
       - name: Check the diagrams
         run: npm test --prefix frontend -- --run src/views/docs/diagrams.test.ts
+
+  # docs.inkuna.ai is built in inkuna-ai/docs from this repository's docs/ and
+  # README.md, so it only follows them when its workflow runs.
+  publish:
+    # A fork has no token and no site to rebuild.
+    if: github.event_name == 'push' && github.repository == 'inkuna-ai/inkuna'
+    needs: docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      # The token may only run workflows in inkuna-ai/docs. Starting the
+      # workflow needs no write access to its code, which a
+      # repository_dispatch would. When the token is missing or expired this
+      # fails, rather than leaving the site behind unnoticed.
+      - name: Rebuild docs.inkuna.ai
+        env:
+          GH_TOKEN: ${{ secrets.DOCS_DEPLOY_TOKEN }}
+        run: gh workflow run pages.yml --repo inkuna-ai/docs --ref main
