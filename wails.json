@@ -10,7 +10,7 @@
   "info": {
     "companyName": "Madcha LLC",
     "productName": "Inkuna",
-    "productVersion": "0.2.0",
+    "productVersion": "0.2.1",
     "copyright": "Copyright 2026 Madcha LLC",
     "comments": "A local desktop harness for running coding agents on a repository"
   }
