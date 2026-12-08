@@ -121,6 +121,16 @@ func LatestMigration() string {
 	return names[len(names)-1]
 }
 
+// retiredMigrations are migrations that were removed from the migrations
+// directory after databases had applied them. Those databases still record
+// them, and without this list would be taken for a newer build's. A name
+// stays here for good, and is never given to another migration: a database
+// that recorded it would skip the new one.
+var retiredMigrations = []string{
+	// Only rewrote links in stored messages; it changed no schema.
+	"022_inkuna_artifact_links.sql",
+}
+
 // NewerDatabaseError is a database a newer build migrated: it has
 // migrations this build does not know, so this build's code may misread or
 // damage what that build wrote.
@@ -139,8 +149,11 @@ func (store *Store) Migrate(ctx context.Context) error {
 		return err
 	}
 	names := Migrations()
-	known := make(map[string]bool, len(names))
+	known := make(map[string]bool, len(names)+len(retiredMigrations))
 	for _, name := range names {
+		known[name] = true
+	}
+	for _, name := range retiredMigrations {
 		known[name] = true
 	}
 	applied, err := appliedMigrations(ctx, store.db)
