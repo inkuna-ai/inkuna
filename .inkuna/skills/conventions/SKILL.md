@@ -48,6 +48,7 @@ These rules apply to every change in this repository. They are the single source
 
 - Design docs with Mermaid diagrams live in `docs/`. Every doc carries the frontmatter contract in `docs/docs-index.md`, and `internal/docs/self_test.go` fails the build when one does not.
 - A change in behaviour updates the doc that describes it in the same change.
+- docs.inkuna.ai is built from `docs/` and `README.md` by `inkuna-ai/docs`. `.github/workflows/docs.yml` rebuilds it when a change to them reaches `main` and passes the docs checks.
 
 ## The `.inkuna` directory
 
