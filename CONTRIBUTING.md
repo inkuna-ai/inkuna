@@ -46,11 +46,13 @@ In short:
 1. Fork the repository and branch from `main`.
 2. Keep the pull request to one change, with tests beside the code they
    cover and the doc in `docs/` that describes the behaviour updated with it.
-3. Run `task ci` before you push. It is the gate CI runs on macOS, Ubuntu,
-   and Windows. A change that touches only `docs/`, the Markdown files in
-   the repository root, or `NOTICE` skips that run, and CI checks only the
-   docs' frontmatter, links, and diagrams. Inkuna builds, tests, and
-   lints with Go 1.26 or later.
+3. Run `task ci` before you push. It is the gate CI runs. Every push to a
+   pull request runs it on Ubuntu. macOS and Windows take longer, so they
+   run once a maintainer adds the `ci: all platforms` label, before the
+   pull request merges, and on every push to `main`. A change that touches
+   only `docs/`, the Markdown files in the repository root, or `NOTICE`
+   skips that run, and CI checks only the docs' frontmatter, links, and
+   diagrams. Inkuna builds, tests, and lints with Go 1.26 or later.
 4. If you add, remove, or upgrade a Go module or an npm package, run
    `task notices`. It rewrites `THIRD_PARTY_NOTICES`, the license text of
    everything the app ships, which `task ci` fails on until it matches.

@@ -62,6 +62,12 @@ tasks:
     desc: Run static analysis and frontend lint/type checks
     cmds:
       - go vet ./...
+      # Pull requests run CI on Windows only when asked (.github/workflows/ci.yml),
+      # so the other platforms also type-check the Windows build, its
+      # *_windows.go files and tests included. The macOS build needs cgo,
+      # so it cannot be checked this way.
+      - cmd: GOOS=windows go vet ./...
+        platforms: [darwin, linux]
       # The tools can need a newer Go than Inkuna (tools/go.mod), which go
       # fetches for this build alone, even where GOTOOLCHAIN=local is set,
       # as actions/setup-go does.
