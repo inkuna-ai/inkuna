@@ -368,13 +368,6 @@ func (service *Service) launchRound(execution storage.Execution, resumed resumpt
 			}
 		}
 	}
-	// An approval carries on the round it paused in, whose timeline so far
-	// is kept; a new round starts an empty one.
-	if round == execution.Round {
-		if events, _, err := service.store.RoundEvents(ctx, execution.ID, round, liveRunEventLimit); err == nil {
-			view.Events = events
-		}
-	}
 	if commits, err := service.store.Commits(ctx, execution.ID); err == nil && len(commits) > 0 {
 		view.LastCommit = commitView(commits[len(commits)-1])
 	}
@@ -390,6 +383,20 @@ func (service *Service) launchRound(execution storage.Execution, resumed resumpt
 	results := make(map[string]domain.HandoffResult, len(scope.Prior))
 	for step, result := range scope.Prior {
 		results[step] = result
+	}
+	// An approval carries on the round it paused in, whose timeline so far
+	// is kept; a new round starts an empty one. The timeline is loaded and
+	// the run registered under timelineMu, so an event stored meanwhile,
+	// such as one of the tracker writes the approval made, is in one or
+	// added to the other.
+	service.timelineMu.Lock()
+	if round == execution.Round {
+		if events, _, err := service.store.RoundEvents(ctx, execution.ID, round, liveRunEventLimit); err == nil {
+			view.Events = events
+		}
+	}
+	if service.timelineLoaded != nil {
+		service.timelineLoaded(execution.ID)
 	}
 	runContext, cancel := context.WithCancel(service.context())
 	run := &liveExecution{
@@ -407,6 +414,7 @@ func (service *Service) launchRound(execution storage.Execution, resumed resumpt
 	slots := service.taskSlots
 	shown := copyRunView(run.view)
 	service.runsMu.Unlock()
+	service.timelineMu.Unlock()
 	service.persistRun(execution.ID)
 	service.runsWG.Add(1)
 	go func() {

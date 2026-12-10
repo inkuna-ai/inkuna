@@ -2,9 +2,11 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -419,5 +421,82 @@ func TestApprovalWithoutItsRoundsFeedbackChangesNothing(t *testing.T) {
 	}
 	if gate := review(t, service, run.ID); gate.State != storage.InputPending {
 		t.Fatalf("its review is still open: %+v", gate)
+	}
+}
+
+// An approval replaces the paused run in memory with one that shows its
+// round's timeline so far, loaded from SQLite, while the approval's own
+// tracker writes add events to that timeline. One stored between the load
+// and the replacement was once lost: the load missed it, and it was added
+// to the view being replaced.
+func TestAnEventStoredWhileAnApprovalLoadsTheTimelineIsShown(t *testing.T) {
+	service, _, run := pausedRun(t, domain.TaskImplementation)
+	stepRunID := run.ID + "-implement"
+	const summary = "Wrote to GitHub issue 12: comment: stored while the timeline loaded"
+	stored := make(chan error, 1)
+	service.timelineLoaded = func(executionID string) {
+		go func() {
+			stored <- service.appendRunEvent(executionID, syntheticEvent(stepRunID, 0, domain.EventLifecycle, summary))
+		}()
+		// The event is stored here when nothing holds it back. With the
+		// window closed it waits for the run to be registered, so this
+		// only gives it the chance.
+		select {
+		case err := <-stored:
+			stored <- err
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+	if _, err := service.ApproveReview(run.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-stored; err != nil {
+		t.Fatal(err)
+	}
+	done := waitForWorkflowRun(t, service, run.ID, "completed")
+	if !eventSaid(done, summary) {
+		t.Fatalf("the run's timeline lacks the event stored as it loaded: %+v", done.Events)
+	}
+}
+
+// A run no longer in memory, such as one paused before a restart, numbers
+// its events from the last one stored. Events stored at once, such as an
+// approval's tracker writes and a retry's, each still take the next number.
+func TestEventsStoredAtOnceForARunNotInMemoryTakeDistinctNumbers(t *testing.T) {
+	service, _, run := pausedRun(t, domain.TaskImplementation)
+	stepRunID := run.ID + "-implement"
+	service.runsMu.Lock()
+	delete(service.runs, run.ID)
+	service.runsMu.Unlock()
+	const count = 20
+	var group sync.WaitGroup
+	errs := make(chan error, count)
+	for index := range count {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			errs <- service.appendRunEvent(run.ID, syntheticEvent(stepRunID, 0, domain.EventLifecycle, fmt.Sprintf("event %d", index)))
+		}()
+	}
+	group.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	events, _, err := service.store.RoundEvents(context.Background(), run.ID, run.Round, liveRunEventLimit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[int64]bool{}
+	for _, event := range events {
+		if event.RunID != stepRunID {
+			continue
+		}
+		if seen[event.Sequence] {
+			t.Fatalf("two events of %s are numbered %d: %+v", stepRunID, event.Sequence, events)
+		}
+		seen[event.Sequence] = true
 	}
 }

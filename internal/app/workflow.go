@@ -1503,6 +1503,8 @@ func (service *Service) recordSyntheticStep(executionID, stepRunID, summary stri
 // step run, so the sequence is assigned here to keep the primary key unique
 // and the timeline ordered.
 func (service *Service) appendRunEvent(executionID string, event domain.RunEvent) error {
+	service.timelineMu.Lock()
+	defer service.timelineMu.Unlock()
 	service.runsMu.RLock()
 	run := service.runs[executionID]
 	counted := run != nil && run.sequences[event.RunID] > 0

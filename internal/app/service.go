@@ -124,6 +124,18 @@ type Service struct {
 	trackerMu         sync.Mutex
 	lastTrackerWrites map[string]domain.TrackerWrite
 	runsMu            sync.RWMutex
+	// timelineMu makes numbering, storing, and showing a run's event one
+	// step. Events of a run not in memory are numbered from what is stored,
+	// so two at once would take the same number. And an event stored while
+	// a round put back in memory loads its timeline and registers its run is
+	// then in the timeline loaded or added to the view once the run is
+	// there, never in neither, as it was when an approval's tracker writes
+	// landed between the two.
+	timelineMu sync.Mutex
+	// timelineLoaded, when set, runs while launchRound holds timelineMu,
+	// between loading the round's timeline and registering the run. Tests
+	// use it to store an event in that window.
+	timelineLoaded func(executionID string)
 	// reportMu lets one result comment be written at a time, so the ends of
 	// two rounds of a run never both make its one comment.
 	reportMu sync.Mutex
