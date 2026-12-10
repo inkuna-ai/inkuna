@@ -53,6 +53,7 @@ func branchNamed(t *testing.T, view BranchSyncView, name string) worktree.Branch
 }
 
 func TestBranchSyncFetchesAndFastForwardsOutsideActiveRuns(t *testing.T) {
+	t.Parallel()
 	clone, _ := syncedClone(t)
 	// The project points inside the repository, as projects may.
 	inside := filepath.Join(clone, "app")
@@ -104,6 +105,7 @@ func TestBranchSyncFetchesAndFastForwardsOutsideActiveRuns(t *testing.T) {
 }
 
 func TestFetchFailureKeepsTheLocalBranches(t *testing.T) {
+	t.Parallel()
 	clone, _ := syncedClone(t)
 	if err := runGit(clone, "remote", "set-url", "origin", filepath.Join(t.TempDir(), "missing.git")); err != nil {
 		t.Fatal(err)
@@ -119,6 +121,7 @@ func TestFetchFailureKeepsTheLocalBranches(t *testing.T) {
 }
 
 func TestUnreadableSettingsKeepTheBranchesAndSayWhy(t *testing.T) {
+	t.Parallel()
 	// Windows has no search permission to take away: Chmod only sets a
 	// directory read-only.
 	if runtime.GOOS == "windows" {
@@ -153,6 +156,7 @@ func TestUnreadableSettingsKeepTheBranchesAndSayWhy(t *testing.T) {
 }
 
 func TestFetchFailureSaysHowToSignIn(t *testing.T) {
+	t.Parallel()
 	signIn := errors.Join(worktree.ErrNotSignedIn, errors.New("terminal prompts disabled"))
 	if message := fetchFailure(signIn, "github.com/inkuna-ai/inkuna"); !strings.Contains(message, "gh auth setup-git") {
 		t.Fatalf("GitHub sign-in failure = %q", message)
@@ -163,6 +167,7 @@ func TestFetchFailureSaysHowToSignIn(t *testing.T) {
 }
 
 func TestDeleteBranchRemovesAFinishedRunsWorktreeThroughTheRun(t *testing.T) {
+	t.Parallel()
 	repository := branchingRepository(t, "version: 1\ntracker: github\nbranch:\n  base: main\n  pattern: \"{type}/{story}-{slug}\"\nworktrees:\n  enabled: true\n  location: ../{repo}-worktrees\n  cleanup: manual\n")
 	service := workflowTestService(t, repository, writingRuntime())
 	_, run, err := planAndStart(t, service, WorkflowRequestView{Objective: "Fix the login crash #42", Kind: domain.TaskBugfix})
@@ -216,6 +221,7 @@ func TestDeleteBranchRemovesAFinishedRunsWorktreeThroughTheRun(t *testing.T) {
 }
 
 func TestProjectSyncFetchesOnlyWhenStale(t *testing.T) {
+	t.Parallel()
 	clone, teammate := syncedClone(t)
 	service := workflowTestService(t, clone, writingRuntime())
 	fetchHead := filepath.Join(clone, ".git", "FETCH_HEAD")

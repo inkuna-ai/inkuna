@@ -138,6 +138,7 @@ func overrideOf(bits int) *config.TrackerOverride {
 // allow the purpose it serves; every other write is refused without being
 // sent, and every write is recorded.
 func TestNoWriteGoesBeyondWhatBothFilesAllow(t *testing.T) {
+	t.Parallel()
 	for ceilingBits := 0; ceilingBits < 1<<7; ceilingBits++ {
 		ceiling := allowanceOf(ceilingBits)
 		for overrideBits := -1; overrideBits < 1<<7; overrideBits++ {
@@ -177,6 +178,7 @@ func TestNoWriteGoesBeyondWhatBothFilesAllow(t *testing.T) {
 // Inkuna's own updates act on the run's story only, and Start and Finish
 // move it only to the statuses tracker.yaml names for them.
 func TestInkunasOwnUpdatesTouchOnlyTheRunsStory(t *testing.T) {
+	t.Parallel()
 	everything := Allowance{Writes: domain.TrackerKinds(), Updates: Updates{Start: true, Result: true, Done: true}}
 	settings := settingsAllowing(everything, nil)
 	settings.Config.GitHub = GitHubConfig{InProgress: "In progress", Done: "Shipped"}
@@ -217,6 +219,7 @@ func TestInkunasOwnUpdatesTouchOnlyTheRunsStory(t *testing.T) {
 }
 
 func TestGuardRecordsWhatEachWriteChanged(t *testing.T) {
+	t.Parallel()
 	fake := &fakeTracker{}
 	var records []domain.TrackerWrite
 	ceiling := Allowance{Writes: domain.TrackerKinds(), Updates: Updates{Start: true, Result: true, Done: true}}
@@ -261,6 +264,7 @@ func TestGuardRecordsWhatEachWriteChanged(t *testing.T) {
 // An update the story already had is recorded as unchanged, with how it
 // was, and a status the tracker chose for a stage is recorded as chosen.
 func TestGuardRecordsAnUpdateTheStoryHadAlready(t *testing.T) {
+	t.Parallel()
 	everything := Allowance{Writes: domain.TrackerKinds(), Updates: Updates{Start: true, Result: true, Done: true}}
 	settings := settingsAllowing(everything, nil)
 	settings.Tracker = branching.TrackerLinear
@@ -295,6 +299,7 @@ func TestGuardRecordsAnUpdateTheStoryHadAlready(t *testing.T) {
 }
 
 func TestGuardNamesTheFileThatRefusedAWrite(t *testing.T) {
+	t.Parallel()
 	ceiling := Allowance{Writes: []domain.TrackerKind{domain.TrackerComment}, Updates: Updates{Result: true}}
 	off := false
 	override := &config.TrackerOverride{Updates: config.TrackerUpdatesOverride{Result: &off}}
@@ -318,6 +323,7 @@ func TestGuardNamesTheFileThatRefusedAWrite(t *testing.T) {
 }
 
 func TestGuardRecordsTheTrackersAnswer(t *testing.T) {
+	t.Parallel()
 	ceiling := Allowance{Writes: domain.TrackerKinds()}
 	for _, test := range []struct {
 		err     error
@@ -341,6 +347,7 @@ func TestGuardRecordsTheTrackersAnswer(t *testing.T) {
 }
 
 func TestAGuardWithoutATrackerRefusesWithTheReason(t *testing.T) {
+	t.Parallel()
 	var record domain.TrackerWrite
 	settings := Settings{Tracker: branching.TrackerJira, Note: "Inkuna cannot write to Jira yet, so nothing is written"}
 	guard, err := OpenGuard(settings, Sources{}, "PROJ-1", func(write domain.TrackerWrite) { record = write })
@@ -359,6 +366,7 @@ func TestAGuardWithoutATrackerRefusesWithTheReason(t *testing.T) {
 }
 
 func TestOpenPicksTheRepositorysAdapter(t *testing.T) {
+	t.Parallel()
 	github := Settings{Tracker: branching.TrackerGitHub, Exists: true, Config: Config{Version: 1, GitHub: GitHubConfig{Project: &Project{Owner: "acme", Number: 3}}}}
 	login := func() (string, error) { return "octocat", nil }
 	if _, err := open(github, Sources{GitHub: noRunner{}, Repository: "github.com/acme/app", GitHubLogin: login}); err != nil {
@@ -391,6 +399,7 @@ func (noRunner) Run(context.Context, ...string) ([]byte, error) {
 // A policy is asked only about a write the settings allow, after they allow
 // it, and a refusal is recorded as one the settings make is.
 func TestAPolicyIsAskedOnlyAboutWritesTheSettingsAllow(t *testing.T) {
+	t.Parallel()
 	ceiling := Allowance{Writes: []domain.TrackerKind{domain.TrackerComment}, Updates: Updates{Result: true}}
 	fake := &fakeTracker{}
 	var records []domain.TrackerWrite
@@ -440,6 +449,7 @@ func TestAPolicyIsAskedOnlyAboutWritesTheSettingsAllow(t *testing.T) {
 // A write Go refuses on its own checks, such as an empty edit, is refused
 // with Go's reason, and the policy is never asked.
 func TestAWriteThatFailsItsOwnChecksNeverReachesThePolicy(t *testing.T) {
+	t.Parallel()
 	var records []domain.TrackerWrite
 	guard, _ := NewGuard(&fakeTracker{}, settingsAllowing(Allowance{Writes: domain.TrackerKinds()}, nil), "12", func(write domain.TrackerWrite) { records = append(records, write) })
 	asked := 0

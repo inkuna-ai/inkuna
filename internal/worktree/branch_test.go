@@ -51,6 +51,7 @@ func commitFile(t *testing.T, repository, name, content string) {
 }
 
 func TestAddBranchStartsFromOriginAndRemoveKeepsBranch(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	clone := cloneWithOrigin(t)
 	if !HasOrigin(ctx, clone) {
@@ -134,6 +135,7 @@ func TestAddBranchStartsFromOriginAndRemoveKeepsBranch(t *testing.T) {
 }
 
 func TestSwitchAndShowCommit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	clone := cloneWithOrigin(t)
 	if err := Switch(ctx, clone, "chore/tidy", "main"); err != nil {
@@ -162,6 +164,7 @@ func TestSwitchAndShowCommit(t *testing.T) {
 }
 
 func TestRemoteRepositoryNamesHostOwnerAndRepo(t *testing.T) {
+	t.Parallel()
 	for remote, want := range map[string]string{
 		"https://github.com/inkuna-ai/inkuna.git":             "github.com/inkuna-ai/inkuna",
 		"https://github.com/Inkuna-AI/Inkuna":                 "github.com/inkuna-ai/inkuna",
@@ -180,6 +183,7 @@ func TestRemoteRepositoryNamesHostOwnerAndRepo(t *testing.T) {
 }
 
 func TestOriginURLLeavesOutAnHTTPSToken(t *testing.T) {
+	t.Parallel()
 	repository := t.TempDir()
 	runGit(t, repository, "init", "-q")
 	if got := OriginURL(context.Background(), repository); got != "" {

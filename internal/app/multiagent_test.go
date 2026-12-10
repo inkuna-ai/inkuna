@@ -60,6 +60,7 @@ func waitForInbox(t *testing.T, service *Service, count int) []InputView {
 }
 
 func TestWorkerHumanInputPausesRunAndResumesWithAnswer(t *testing.T) {
+	t.Parallel()
 	runtime := &workflowRuntime{}
 	runtime.handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		if !strings.Contains(string(request.Prompt), "# Human responses") {
@@ -116,6 +117,7 @@ func TestWorkerHumanInputPausesRunAndResumesWithAnswer(t *testing.T) {
 }
 
 func TestWorkerPeerMessagesAreRelayedOverTheBus(t *testing.T) {
+	t.Parallel()
 	runtime := &workflowRuntime{}
 	runtime.handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		prompt := string(request.Prompt)
@@ -191,6 +193,7 @@ func TestWorkerPeerMessagesAreRelayedOverTheBus(t *testing.T) {
 }
 
 func TestRuleHumanInputStepFeedsLaterSteps(t *testing.T) {
+	t.Parallel()
 	runtime := &workflowRuntime{}
 	runtime.handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		if !strings.Contains(string(request.Prompt), "Human input (Ship to staging first?): yes") {
@@ -226,6 +229,7 @@ func TestRuleHumanInputStepFeedsLaterSteps(t *testing.T) {
 }
 
 func TestWritableStepIsCommittedAndDiffIsViewable(t *testing.T) {
+	t.Parallel()
 	repositoryPath := filepath.Join(t.TempDir(), "repository")
 	if err := runGit(repositoryPath, "init"); err != nil {
 		t.Fatal(err)
@@ -307,6 +311,7 @@ func TestWritableStepIsCommittedAndDiffIsViewable(t *testing.T) {
 }
 
 func TestTaskLimitQueuesAdditionalRuns(t *testing.T) {
+	t.Parallel()
 	runtime := &workflowRuntime{}
 	release := make(chan struct{})
 	firstStarted := make(chan struct{})
@@ -369,6 +374,7 @@ func namedSpec(t *testing.T, service *Service, id, objective string) domain.Work
 }
 
 func TestStartWorkflowRejectsUnstaffedOrUnknownAgents(t *testing.T) {
+	t.Parallel()
 	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
 	spec := workflowTestSpec(t, service)
 	spec.Steps[0].Agent = "auto"
@@ -390,6 +396,7 @@ func TestStartWorkflowRejectsUnstaffedOrUnknownAgents(t *testing.T) {
 }
 
 func TestSetupSavesConfigurationAndSecretsWithoutLeakingValues(t *testing.T) {
+	t.Parallel()
 	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
 	service.config.ConfigPath = filepath.Join(service.dataDir, "inkuna.yaml")
 	repo := t.TempDir()
@@ -441,6 +448,7 @@ func TestSetupSavesConfigurationAndSecretsWithoutLeakingValues(t *testing.T) {
 }
 
 func TestAgentsAndRulesBindings(t *testing.T) {
+	t.Parallel()
 	repo := t.TempDir()
 	if err := runGit(repo, "init"); err != nil {
 		t.Fatal(err)
@@ -474,6 +482,7 @@ func TestAgentsAndRulesBindings(t *testing.T) {
 }
 
 func TestSecretEnvironmentOnlyExportsDeclaredNames(t *testing.T) {
+	t.Parallel()
 	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
 	_ = service.secretStore.Set("ANTHROPIC_API_KEY", "anthropic-value")
 	_ = service.secretStore.Set("SNEAKY_TOKEN", "value-b")
@@ -491,6 +500,7 @@ func TestSecretEnvironmentOnlyExportsDeclaredNames(t *testing.T) {
 }
 
 func TestASecretTooShortToHideIsNotExported(t *testing.T) {
+	t.Parallel()
 	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
 	_ = service.secretStore.Set("GITHUB_TOKEN", "tiny123")
 	service.config.File.Secrets = []config.SecretRef{{Name: "GITHUB_TOKEN"}}
@@ -502,6 +512,7 @@ func TestASecretTooShortToHideIsNotExported(t *testing.T) {
 }
 
 func TestParseHandoffNormalizesStatuses(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		`{"status":"success","summary":"ok"}`:        domain.HandoffCompleted,
 		`{"status":"error","summary":"bad"}`:         domain.HandoffFailed,
@@ -521,6 +532,7 @@ func TestParseHandoffNormalizesStatuses(t *testing.T) {
 }
 
 func TestAReadOnlyStepWithoutAUsableHandoffFails(t *testing.T) {
+	t.Parallel()
 	for _, output := range []string{``, `not json`} {
 		handoff := parseStepHandoff(json.RawMessage(output), true)
 		if handoff.Status != domain.HandoffFailed || !strings.Contains(handoff.Summary, "read-only step's handoff is its whole result") {
@@ -536,6 +548,7 @@ func TestAReadOnlyStepWithoutAUsableHandoffFails(t *testing.T) {
 }
 
 func TestRepositoryRulesOverrideFromConfiguration(t *testing.T) {
+	t.Parallel()
 	repo := t.TempDir()
 	if err := runGit(repo, "init"); err != nil {
 		t.Fatal(err)
@@ -560,6 +573,7 @@ func TestRepositoryRulesOverrideFromConfiguration(t *testing.T) {
 }
 
 func TestWorkerMayPauseAsOftenAsItNeeds(t *testing.T) {
+	t.Parallel()
 	// Six question rounds before finishing: more than any fixed cap the
 	// harness used to apply per step.
 	const rounds = 6

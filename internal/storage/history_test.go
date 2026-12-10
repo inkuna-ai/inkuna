@@ -10,6 +10,7 @@ import (
 )
 
 func TestStepRunsListEveryRoundsOwnRunsInOrder(t *testing.T) {
+	t.Parallel()
 	store, spec := roundsStore(t)
 	ctx := context.Background()
 	start := func(id, step string, round int) {
@@ -51,6 +52,7 @@ func TestStepRunsListEveryRoundsOwnRunsInOrder(t *testing.T) {
 }
 
 func TestRoundEventsKeepEachRoundsLatestInStoredOrder(t *testing.T) {
+	t.Parallel()
 	store, spec := roundsStore(t)
 	ctx := context.Background()
 	for _, run := range []struct {
@@ -101,6 +103,7 @@ func TestRoundEventsKeepEachRoundsLatestInStoredOrder(t *testing.T) {
 }
 
 func TestPreviousAnswerIsTheLastAnswerToTheSameStepsQuestion(t *testing.T) {
+	t.Parallel()
 	store, _ := roundsStore(t)
 	ctx := context.Background()
 	save := func(input InputRequest) {
@@ -131,6 +134,7 @@ func TestPreviousAnswerIsTheLastAnswerToTheSameStepsQuestion(t *testing.T) {
 }
 
 func TestACallIsInTheRoundOfTheStepRunThatMadeIt(t *testing.T) {
+	t.Parallel()
 	store, spec := roundsStore(t)
 	ctx := context.Background()
 	for _, run := range []struct {
@@ -175,6 +179,7 @@ func TestACallIsInTheRoundOfTheStepRunThatMadeIt(t *testing.T) {
 }
 
 func TestRunDirectoriesListsWhereARunsStepsWorkedOnce(t *testing.T) {
+	t.Parallel()
 	store, spec := roundsStore(t)
 	ctx := context.Background()
 	for _, run := range []struct {

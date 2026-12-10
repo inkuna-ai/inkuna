@@ -80,6 +80,7 @@ func (runtime *workflowRuntime) Capabilities() agentruntime.Capabilities {
 }
 
 func TestPlanWorkflowPersistsExecutablePlan(t *testing.T) {
+	t.Parallel()
 	repositoryPath := filepath.Join(t.TempDir(), "repository")
 	if err := runGit(repositoryPath, "init"); err != nil {
 		t.Fatal(err)
@@ -112,6 +113,7 @@ func TestPlanWorkflowPersistsExecutablePlan(t *testing.T) {
 }
 
 func TestStartWorkflowRunsAgentAndPublishesEvents(t *testing.T) {
+	t.Parallel()
 	runtime := &workflowRuntime{}
 	service := workflowTestService(t, t.TempDir(), runtime)
 	spec := workflowTestSpec(t, service)
@@ -178,6 +180,7 @@ func writeDocs(t *testing.T, repositoryPath string, files map[string]string) {
 }
 
 func TestEveryAgentStepReceivesTheDocIndex(t *testing.T) {
+	t.Parallel()
 	repositoryPath := t.TempDir()
 	writeDocs(t, repositoryPath, map[string]string{
 		"docs/guide.md":      "---\ntitle: Guide\nlastUpdated: 2026-10-01\nauthor: A. Author\ntags: [guide]\nstatus: current\n---\nGuide body stays in the file.\n",
@@ -221,6 +224,7 @@ func TestEveryAgentStepReceivesTheDocIndex(t *testing.T) {
 }
 
 func TestStepsInTheWorktreeGetTheWorktreesDocIndex(t *testing.T) {
+	t.Parallel()
 	repositoryPath := filepath.Join(t.TempDir(), "repository")
 	if err := runGit(repositoryPath, "init"); err != nil {
 		t.Fatal(err)
@@ -259,6 +263,7 @@ func TestStepsInTheWorktreeGetTheWorktreesDocIndex(t *testing.T) {
 }
 
 func TestWorkerPromptSaysWhenTheDocIndexWasCut(t *testing.T) {
+	t.Parallel()
 	definition := agent.Definition{Name: "researcher", Instructions: "Investigate."}
 	for name, tc := range map[string]struct {
 		envelope        domain.ContextEnvelope
@@ -280,6 +285,7 @@ func TestWorkerPromptSaysWhenTheDocIndexWasCut(t *testing.T) {
 }
 
 func TestWorkerPromptTellsAReadOnlyStepItCannotWriteFiles(t *testing.T) {
+	t.Parallel()
 	definition := agent.Definition{Name: "researcher", Instructions: "Investigate."}
 	for permission, readOnly := range map[string]bool{string(domain.PermissionReadOnly): true, string(domain.PermissionWorktree): false, "": false} {
 		envelope := domain.ContextEnvelope{}
@@ -298,6 +304,7 @@ func TestWorkerPromptTellsAReadOnlyStepItCannotWriteFiles(t *testing.T) {
 }
 
 func TestRunWithAnUnreadableDocsRootGoesAheadAndSaysWhy(t *testing.T) {
+	t.Parallel()
 	repositoryPath := t.TempDir()
 	writeDocs(t, repositoryPath, map[string]string{"docs": "a file where the docs directory should be"})
 	runtime := &workflowRuntime{}
@@ -318,6 +325,7 @@ func TestRunWithAnUnreadableDocsRootGoesAheadAndSaysWhy(t *testing.T) {
 }
 
 func TestCancelWorkflowRunStopsActiveRuntime(t *testing.T) {
+	t.Parallel()
 	runtime := &workflowRuntime{wait: true}
 	service := workflowTestService(t, t.TempDir(), runtime)
 	spec := workflowTestSpec(t, service)
@@ -349,6 +357,7 @@ func TestCancelWorkflowRunStopsActiveRuntime(t *testing.T) {
 }
 
 func TestStartWorkflowRejectsApprovalThatExpandsPermissions(t *testing.T) {
+	t.Parallel()
 	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
 	spec := workflowTestSpec(t, service)
 	spec.Steps[0].Permission = domain.PermissionWorktree
@@ -363,6 +372,7 @@ func TestStartWorkflowRejectsApprovalThatExpandsPermissions(t *testing.T) {
 }
 
 func TestApprovalAllowsEquivalentEmptyCollections(t *testing.T) {
+	t.Parallel()
 	created := time.Now().UTC()
 	planned := domain.WorkflowSpec{
 		Version: domain.ContractVersion, ID: "workflow", TaskID: "task", DefaultRuntime: domain.RuntimeClaude,
@@ -386,6 +396,7 @@ func TestApprovalAllowsEquivalentEmptyCollections(t *testing.T) {
 }
 
 func TestCopyRunViewOmitsHeavyPayloadWithoutMutatingStoredEvent(t *testing.T) {
+	t.Parallel()
 	original := WorkflowRunView{Events: []domain.RunEvent{{
 		RunID: "run", Sequence: 1, Payload: map[string]any{"message": "large provider event"},
 	}}}
@@ -399,6 +410,7 @@ func TestCopyRunViewOmitsHeavyPayloadWithoutMutatingStoredEvent(t *testing.T) {
 }
 
 func TestLatestWorkflowRunUsesStartInstant(t *testing.T) {
+	t.Parallel()
 	service := &Service{runs: map[string]*liveExecution{
 		"older": {view: WorkflowRunView{ID: "older", StartedAt: "9999-12-31T23:59:59Z"}, started: time.Unix(1, 0)},
 		"newer": {view: WorkflowRunView{ID: "newer", StartedAt: "0001-01-01T00:00:00Z"}, started: time.Unix(2, 0)},
@@ -410,6 +422,7 @@ func TestLatestWorkflowRunUsesStartInstant(t *testing.T) {
 }
 
 func TestEvictTerminalRunsPreservesActiveRuns(t *testing.T) {
+	t.Parallel()
 	service := &Service{runs: make(map[string]*liveExecution)}
 	for index := 0; index <= retainedTerminalRunLimit; index++ {
 		id := fmt.Sprintf("terminal-%d", index)
@@ -423,6 +436,7 @@ func TestEvictTerminalRunsPreservesActiveRuns(t *testing.T) {
 }
 
 func TestVerificationCommandsSupportNestedManifests(t *testing.T) {
+	t.Parallel()
 	commands := verificationCommands(repository.Profile{Manifests: []string{"services/api/go.mod", "web/package.json"}})
 	want := [][]string{{"go", "-C", "services/api", "test", "./..."}, {"npm", "--prefix", "web", "test", "--", "--run"}}
 	if !reflect.DeepEqual(commands, want) {
@@ -431,6 +445,7 @@ func TestVerificationCommandsSupportNestedManifests(t *testing.T) {
 }
 
 func TestConcurrentWritableStepsReuseOneWorktree(t *testing.T) {
+	t.Parallel()
 	repositoryPath := filepath.Join(t.TempDir(), "repository")
 	if err := runGit(repositoryPath, "init"); err != nil {
 		t.Fatal(err)
@@ -469,6 +484,7 @@ func TestConcurrentWritableStepsReuseOneWorktree(t *testing.T) {
 }
 
 func TestAppendRunEventBoundsMemoryAndPersistsFullHistory(t *testing.T) {
+	t.Parallel()
 	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
 	spec := workflowTestSpec(t, service)
 	if err := service.store.StartRun(context.Background(), "step-run", "", spec.ID, spec.Steps[0].ID, 1, domain.RuntimeCodex, ""); err != nil {
@@ -495,6 +511,7 @@ func TestAppendRunEventBoundsMemoryAndPersistsFullHistory(t *testing.T) {
 }
 
 func TestEvaluationFailurePublishesCombinedOutput(t *testing.T) {
+	t.Parallel()
 	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
 	step := evaluationRun(t, service)
 	step.Commands = [][]string{{os.Args[0], "-test.run=TestVerificationCommandHelper", "--", "--verification-helper"}}
@@ -629,6 +646,7 @@ func runGit(directory string, args ...string) error {
 }
 
 func TestReviseWorkflowRestaffsAndReroutesAgentSteps(t *testing.T) {
+	t.Parallel()
 	runtime := &workflowRuntime{}
 	service := workflowTestService(t, t.TempDir(), runtime)
 	planned := workflowTestSpec(t, service)
@@ -693,6 +711,7 @@ func TestReviseWorkflowRestaffsAndReroutesAgentSteps(t *testing.T) {
 }
 
 func TestPlanWorkflowHonoursChosenRuleLabelsAndListsCandidates(t *testing.T) {
+	t.Parallel()
 	repositoryPath := filepath.Join(t.TempDir(), "repository")
 	if err := runGit(repositoryPath, "init"); err != nil {
 		t.Fatal(err)

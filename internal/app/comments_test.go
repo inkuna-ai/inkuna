@@ -66,6 +66,7 @@ func commentedRun(t *testing.T, reply func(request agentruntime.RunRequest) agen
 }
 
 func TestLineCommentsGoBackAsFeedbackAndTheirRepliesComeBackToThem(t *testing.T) {
+	t.Parallel()
 	service, runtime, run := commentedRun(t, func(request agentruntime.RunRequest) agentruntime.RunResult {
 		switch {
 		case strings.HasSuffix(request.RunID, ".r2.implement"):
@@ -207,6 +208,7 @@ func TestLineCommentsGoBackAsFeedbackAndTheirRepliesComeBackToThem(t *testing.T)
 }
 
 func TestDraftCommentsAreKeptUntilSentAndCanBeEditedOrDeleted(t *testing.T) {
+	t.Parallel()
 	service, _, run := commentedRun(t, func(request agentruntime.RunRequest) agentruntime.RunResult {
 		return agentruntime.RunResult{Output: handoffOutput(t, domain.HandoffResult{Summary: "Done " + request.RunID})}
 	})

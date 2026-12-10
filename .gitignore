@@ -14,6 +14,8 @@
 *.tsbuildinfo
 .DS_Store
 .inkuna/out/
+# The test and coverage reports task test writes.
+/reports/
 .env
 .env.*
 !.env.example

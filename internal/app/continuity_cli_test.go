@@ -40,6 +40,7 @@ esac
 }
 
 func TestAResumeThatFailsAtStartupStartsOverThroughTheRealParser(t *testing.T) {
+	t.Parallel()
 	// Claude Code's init event is a message on the timeline but not the
 	// model at work, so the resume falls back to a fresh turn.
 	service := workflowTestService(t, t.TempDir(), agentruntime.NewClaude(fakeClaude(t, false)))
@@ -59,6 +60,7 @@ func TestAResumeThatFailsAtStartupStartsOverThroughTheRealParser(t *testing.T) {
 }
 
 func TestAResumeThatFailsAtWorkIsNotStartedOverThroughTheRealParser(t *testing.T) {
+	t.Parallel()
 	service := workflowTestService(t, t.TempDir(), agentruntime.NewClaude(fakeClaude(t, true)))
 	run := startSpec(t, service, workflowTestSpec(t, service))
 	question := waitForInbox(t, service, 1)[0]

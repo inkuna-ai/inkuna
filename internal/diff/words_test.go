@@ -7,6 +7,7 @@ import (
 )
 
 func TestWordChangesMarkOnlyTheWordsThatDiffer(t *testing.T) {
+	t.Parallel()
 	budget := maxPatchWordCells
 	old, updated := "total := price * quantity", "total := price * count"
 	oldChanged, newChanged, ok := wordChanges(old, updated, &budget)
@@ -22,6 +23,7 @@ func TestWordChangesMarkOnlyTheWordsThatDiffer(t *testing.T) {
 }
 
 func TestPairChangesPairsDeletedAndAddedLinesInOrder(t *testing.T) {
+	t.Parallel()
 	lines := []Line{
 		{Kind: LineContext, Text: "keep"},
 		{Kind: LineDeleted, Text: "keep the first apple here"},
@@ -43,6 +45,7 @@ func TestPairChangesPairsDeletedAndAddedLinesInOrder(t *testing.T) {
 }
 
 func TestAPatchStopsMarkingWordsOnceItsBudgetIsSpent(t *testing.T) {
+	t.Parallel()
 	hunk := []Line{
 		{Kind: LineDeleted, Text: "keep the first apple here"},
 		{Kind: LineAdded, Text: "keep the first pear here"},
@@ -64,6 +67,7 @@ func TestAPatchStopsMarkingWordsOnceItsBudgetIsSpent(t *testing.T) {
 }
 
 func TestWordsKeepMultibyteCharactersWhole(t *testing.T) {
+	t.Parallel()
 	var parts []string
 	for _, word := range words("café → naïve") {
 		parts = append(parts, word.text("café → naïve"))

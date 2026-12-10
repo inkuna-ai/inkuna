@@ -47,6 +47,7 @@ func newCommentRepo(t *testing.T) commentRepo {
 }
 
 func TestACommentFollowsItsLinesUntilTheyChange(t *testing.T) {
+	t.Parallel()
 	repo := newCommentRepo(t)
 	ctx := context.Background()
 	at := func(line, end int) Anchor {
@@ -99,6 +100,7 @@ func TestACommentFollowsItsLinesUntilTheyChange(t *testing.T) {
 }
 
 func TestACommentsExcerptMarksItsLinesInTheirHunk(t *testing.T) {
+	t.Parallel()
 	repo := newCommentRepo(t)
 	patch, err := Patch(context.Background(), repo.path, Range{From: repo.base, To: repo.first}, Review{}, "n.go", false)
 	if err != nil {
@@ -137,6 +139,7 @@ func TestACommentsExcerptMarksItsLinesInTheirHunk(t *testing.T) {
 }
 
 func TestALongCommentRangeKeepsItsEndsAndCutsLongLines(t *testing.T) {
+	t.Parallel()
 	hunk := Hunk{}
 	for number := 1; number <= 40; number++ {
 		text := fmt.Sprintf("added %d", number)
@@ -164,6 +167,7 @@ func TestALongCommentRangeKeepsItsEndsAndCutsLongLines(t *testing.T) {
 }
 
 func TestLastChangeNamesTheCommitThatWroteALine(t *testing.T) {
+	t.Parallel()
 	repo := newCommentRepo(t)
 	ctx := context.Background()
 	between := Range{From: repo.base, To: repo.third}

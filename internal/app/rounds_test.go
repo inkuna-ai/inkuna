@@ -55,6 +55,7 @@ func restarted(t *testing.T, before *Service) *Service {
 }
 
 func TestRequestChangesRunsTheTargetAndWhatFollowsOnTheSameBranch(t *testing.T) {
+	t.Parallel()
 	service, runtime, run := finishedBugfix(t)
 	before := len(startedRuns(runtime))
 	// A commit made by hand on top of the run's is kept; the round builds on it.
@@ -117,6 +118,7 @@ func TestRequestChangesRunsTheTargetAndWhatFollowsOnTheSameBranch(t *testing.T) 
 }
 
 func TestAnEndedRunReopensAfterARestart(t *testing.T) {
+	t.Parallel()
 	service, runtime, run := finishedBugfix(t)
 	after := restarted(t, service)
 	before := len(startedRuns(runtime))
@@ -134,6 +136,7 @@ func TestAnEndedRunReopensAfterARestart(t *testing.T) {
 }
 
 func TestRequestChangesRefusesWhatItCannotBuildOn(t *testing.T) {
+	t.Parallel()
 	service, _, run := finishedBugfix(t)
 	send := func(target string) error {
 		_, err := service.RequestChanges(run.ID, FeedbackRequest{Round: 1, Items: []FeedbackRequestItem{{Target: target, Text: "Change it."}}})
@@ -195,6 +198,7 @@ func TestRequestChangesRefusesWhatItCannotBuildOn(t *testing.T) {
 }
 
 func TestAWorktreeIsNotRemovedOnceItsRunIsSentBack(t *testing.T) {
+	t.Parallel()
 	service, runtime, run := finishedBugfix(t)
 	ctx := context.Background()
 	// What a removal read while the run still looked finished.
@@ -232,6 +236,7 @@ func TestAWorktreeIsNotRemovedOnceItsRunIsSentBack(t *testing.T) {
 }
 
 func TestCancellingAQueuedRoundReleasesTheCheckout(t *testing.T) {
+	t.Parallel()
 	repository := branchingRepository(t, "version: 1\ntracker: none\nbranch:\n  base: main\n  pattern: \"{type}/{slug}\"\nworktrees:\n  enabled: false\n")
 	if err := runGit(repository, "switch", "-q", "-c", "work"); err != nil {
 		t.Fatal(err)

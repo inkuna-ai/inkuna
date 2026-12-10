@@ -13,6 +13,7 @@ var update = flag.Bool("update", false, "rewrite frontend/src/diff.css from Styl
 // The app imports its copy of the stylesheet; run
 // go test ./internal/diff -run Stylesheet -update after changing it.
 func TestTheAppsStylesheetIsCurrent(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join("..", "..", filepath.FromSlash(StylesheetPath))
 	if *update {
 		if err := os.WriteFile(path, []byte(Stylesheet()), 0o644); err != nil {
@@ -31,6 +32,7 @@ func TestTheAppsStylesheetIsCurrent(t *testing.T) {
 // Each color's fallback is the value its token has in the app, so the
 // HTML page, which has no tokens, looks like the app.
 func TestStylesheetColorsAreTheAppsTokens(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile(filepath.Join("..", "..", "frontend", "src", "index.css"))
 	if err != nil {
 		t.Fatal(err)

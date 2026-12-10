@@ -49,6 +49,7 @@ func countEvents(events []domain.RunEvent, match func(domain.RunEvent) bool) int
 // reading both, so the worker finishes and its result counts, while the
 // timeline keeps only the events inside the budget and one warning.
 func TestAWorkerPastItsOutputBudgetStillFinishes(t *testing.T) {
+	t.Parallel()
 	script := "yes '{\"type\":\"tool_call\",\"name\":\"read\"}' | head -n 20000\n" +
 		"yes 'a warning the worker repeats on stderr' | head -n 30000 >&2\n" +
 		"printf '%s\\n' '" + codexResult + "'\n"
@@ -78,6 +79,7 @@ func TestAWorkerPastItsOutputBudgetStillFinishes(t *testing.T) {
 // reads and a stderr line longer than it reads there. Each is skipped, and
 // the lines after them are still read.
 func TestALineTooLongToReadIsSkipped(t *testing.T) {
+	t.Parallel()
 	script := "head -c 5000000 /dev/zero | tr '\\0' a\necho\n" +
 		"head -c 100000 /dev/zero | tr '\\0' w >&2\necho >&2\necho 'after the long line' >&2\n" +
 		"printf '%s\\n' '" + codexResult + "'\n"
@@ -104,6 +106,7 @@ func TestALineTooLongToReadIsSkipped(t *testing.T) {
 // read, as a worker whose only diagnostic is one long line does. Nothing
 // follows it, and it is still reported.
 func TestALongLastLineIsStillReported(t *testing.T) {
+	t.Parallel()
 	script := "printf '%s\\n' '" + codexResult + "'\n" +
 		"head -c 5000000 /dev/zero | tr '\\0' a\n" +
 		"head -c 100000 /dev/zero | tr '\\0' w >&2\n"
@@ -123,6 +126,7 @@ func TestALongLastLineIsStillReported(t *testing.T) {
 // TestATextWorkerPastItsOutputBudgetStillAnswers is the same for a runtime
 // declared with plain-text output, whose answer is its last JSON object.
 func TestATextWorkerPastItsOutputBudgetStillAnswers(t *testing.T) {
+	t.Parallel()
 	newText := func(binary string) AgentRuntime {
 		agent, err := New(Spec{Name: "fake", Binary: binary, Stdin: StdinPrompt, Output: OutputText, ReadOnlyArgs: []string{"--read-only"}})
 		if err != nil {
@@ -147,6 +151,7 @@ func TestATextWorkerPastItsOutputBudgetStillAnswers(t *testing.T) {
 // exactly, in 32-byte lines, and then writes its last word. The budget is
 // spent, so that line is dropped, and a warning says so.
 func TestALineStartingAtTheStderrBudgetIsDropped(t *testing.T) {
+	t.Parallel()
 	script := "yes 'a line of exactly 32 bytes.....' | head -n 8192 >&2\necho 'the last word' >&2\n" +
 		"printf '%s\\n' '" + codexResult + "'\n"
 	_, events := runFake(t, NewCodex, script, 16<<20)
@@ -167,6 +172,7 @@ func TestALineStartingAtTheStderrBudgetIsDropped(t *testing.T) {
 // to keep. The events after them are dropped, as they would be after lines
 // that were kept.
 func TestSkippedLinesCountTowardTheBudget(t *testing.T) {
+	t.Parallel()
 	script := "head -c 5000000 /dev/zero | tr '\\0' a\necho\n" +
 		"yes '{\"type\":\"tool_call\",\"name\":\"read\"}' | head -n 10\n" +
 		"for i in 1 2 3; do head -c 100000 /dev/zero | tr '\\0' w >&2; echo >&2; done\necho 'after the long lines' >&2\n" +

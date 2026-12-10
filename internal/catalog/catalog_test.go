@@ -71,6 +71,7 @@ rules:
 }
 
 func TestLoadReadsEveryItemWithWhatItNeeds(t *testing.T) {
+	t.Parallel()
 	catalog, err := Load(fixture())
 	if err != nil {
 		t.Fatal(err)
@@ -106,12 +107,14 @@ func TestLoadReadsEveryItemWithWhatItNeeds(t *testing.T) {
 }
 
 func TestEmbeddedCatalogLoads(t *testing.T) {
+	t.Parallel()
 	if _, err := Builtin(); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestLoadRefusesWhatIsNotAWellFormedItem(t *testing.T) {
+	t.Parallel()
 	agentFile := func(name, extra string) []byte {
 		return []byte("---\nname: " + name + "\ndescription: An agent.\n" + extra + "---\n\nDo it.\n")
 	}

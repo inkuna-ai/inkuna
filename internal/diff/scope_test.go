@@ -31,6 +31,7 @@ func (repo branchRepo) run() Run {
 }
 
 func TestTheBranchScopeEndsAtTheBranchTipAsItIsNow(t *testing.T) {
+	t.Parallel()
 	repo := newBranchRepo(t)
 	ctx := context.Background()
 	got, err := Resolve(ctx, repo.path, repo.run(), Scope{Kind: ScopeBranch})
@@ -45,6 +46,7 @@ func TestTheBranchScopeEndsAtTheBranchTipAsItIsNow(t *testing.T) {
 }
 
 func TestTheCommitScopeRefusesACommitThatIsNotOnTheBranch(t *testing.T) {
+	t.Parallel()
 	repo := newBranchRepo(t)
 	ctx := context.Background()
 	got, err := Resolve(ctx, repo.path, repo.run(), Scope{Kind: ScopeCommit, Commit: repo.first[:10]})
@@ -66,6 +68,7 @@ func TestTheCommitScopeRefusesACommitThatIsNotOnTheBranch(t *testing.T) {
 }
 
 func TestTheRangeScopeTakesTwoCommitsInOrderOnTheBranch(t *testing.T) {
+	t.Parallel()
 	repo := newBranchRepo(t)
 	ctx := context.Background()
 	if got, err := Resolve(ctx, repo.path, repo.run(), Scope{Kind: ScopeRange, From: repo.first, To: repo.second}); err != nil || got != (Range{From: repo.first, To: repo.second}) {
@@ -86,6 +89,7 @@ func TestTheRangeScopeTakesTwoCommitsInOrderOnTheBranch(t *testing.T) {
 }
 
 func TestARebasedBranchsScopesAllMeasureFromWhereItLeavesItsBase(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	root := repo.commit("root", map[string]string{"a.txt": "a\n"})
 	base := repo.commit("base", map[string]string{"b.txt": "b\n"})
@@ -126,6 +130,7 @@ func TestARebasedBranchsScopesAllMeasureFromWhereItLeavesItsBase(t *testing.T) {
 }
 
 func TestADeletedBranchStillOpensTheRunsOwnCommits(t *testing.T) {
+	t.Parallel()
 	repo := newBranchRepo(t)
 	repo.git("branch", "-q", "-D", "feature")
 	ctx := context.Background()
@@ -142,6 +147,7 @@ func TestADeletedBranchStillOpensTheRunsOwnCommits(t *testing.T) {
 }
 
 func TestARunWithoutARecordedBaseStartsFromItsFirstCommitsParent(t *testing.T) {
+	t.Parallel()
 	repo := newBranchRepo(t)
 	run := repo.run()
 	run.Base = ""
@@ -155,6 +161,7 @@ func TestARunWithoutARecordedBaseStartsFromItsFirstCommitsParent(t *testing.T) {
 }
 
 func TestParseScopeReadsWhatStringWrites(t *testing.T) {
+	t.Parallel()
 	for _, scope := range []Scope{{Kind: ScopeBranch}, {Kind: ScopeCommit, Commit: "abc123"}, {Kind: ScopeRange, From: "abc1", To: "def2"}} {
 		if got, err := ParseScope(scope.String()); err != nil || got != scope {
 			t.Errorf("%q: %+v, %v", scope.String(), got, err)

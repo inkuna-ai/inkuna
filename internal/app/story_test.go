@@ -136,6 +136,7 @@ func eventIndex(run WorkflowRunView, text string) int {
 }
 
 func TestARunMovesItsStoryToInProgressAndCommentsItsResult(t *testing.T) {
+	t.Parallel()
 	root := trackerRepository(t, storyTrackerYAML)
 	service := workflowTestService(t, root, &workflowRuntime{})
 	gh := storyGitHub()
@@ -178,6 +179,7 @@ func TestARunMovesItsStoryToInProgressAndCommentsItsResult(t *testing.T) {
 // A story update that fails is a warning on the timeline and a
 // notification, and the run goes on and ends as it would have.
 func TestAFailedStoryUpdateNeverFailsTheRun(t *testing.T) {
+	t.Parallel()
 	root := trackerRepository(t, storyTrackerYAML)
 	service := workflowTestService(t, root, &workflowRuntime{})
 	gh := storyGitHub()
@@ -206,6 +208,7 @@ func TestAFailedStoryUpdateNeverFailsTheRun(t *testing.T) {
 // An update tracker.yaml leaves off is never tried, and one a step turns
 // on in the checkout after approval stays off for the run.
 func TestARunWritesOnlyWhatItWasApprovedFor(t *testing.T) {
+	t.Parallel()
 	root := trackerRepository(t, "version: 1\nupdates: { start: false, result: false }\n")
 	runtime := &workflowRuntime{handle: func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		// A step that writes in the checkout raises tracker.yaml there.
@@ -253,6 +256,7 @@ func storyExecution(t *testing.T, service *Service, root, state string) string {
 }
 
 func TestMarkDoneWaitsForTheMergeAndFillsInWhatIsMissing(t *testing.T) {
+	t.Parallel()
 	root := trackerRepository(t, storyTrackerYAML)
 	service := workflowTestService(t, root, &workflowRuntime{})
 	gh := storyGitHub()
@@ -304,6 +308,7 @@ func TestMarkDoneWaitsForTheMergeAndFillsInWhatIsMissing(t *testing.T) {
 }
 
 func TestMarkDoneIsOfferedOnlyWhereItCanBeMade(t *testing.T) {
+	t.Parallel()
 	root := trackerRepository(t, storyTrackerYAML)
 	service := workflowTestService(t, root, &workflowRuntime{})
 	gh := storyGitHub()
@@ -408,6 +413,7 @@ func linearStory(cycle string) string {
 // refused before planning spends anything, and so is one Linear cannot be
 // asked about.
 func TestPlanningRefusesAStoryOutsideTheCurrentCycle(t *testing.T) {
+	t.Parallel()
 	root := linearRepository(t, "version: 1\nlinear: { requireCurrentCycle: true }\n")
 	stub := &stubLinearTransport{answers: map[string]string{"InkunaStory": linearStory(`{"id":"cycle-6","number":6,"name":""}`)}}
 	service := linearService(t, root, stub)
@@ -452,6 +458,7 @@ func TestPlanningRefusesAStoryOutsideTheCurrentCycle(t *testing.T) {
 // On Linear, Mark done attaches the merged pull request unless Linear's
 // GitHub integration has, and moves the story to the team's Done.
 func TestMarkDoneOnLinearAttachesThePullRequest(t *testing.T) {
+	t.Parallel()
 	root := linearRepository(t, "version: 1\nupdates: { done: true }\n")
 	if err := runGit(root, "remote", "add", "origin", "git@github.com:Acme/App.git"); err != nil {
 		t.Fatal(err)

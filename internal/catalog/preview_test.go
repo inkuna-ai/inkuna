@@ -12,6 +12,7 @@ import (
 )
 
 func TestItemsSayAnAgentsPermissionAndTaskKindsAndARulesKinds(t *testing.T) {
+	t.Parallel()
 	catalog := load(t)
 	writer, _ := catalog.Get("schema-writer")
 	if writer.Permission != domain.PermissionWorktree || !slices.Equal(writer.TaskKinds, []domain.TaskKind{domain.TaskImplementation}) {
@@ -24,6 +25,7 @@ func TestItemsSayAnAgentsPermissionAndTaskKindsAndARulesKinds(t *testing.T) {
 }
 
 func TestPreviewSaysWhatAddWouldDoAndWritesNothing(t *testing.T) {
+	t.Parallel()
 	target, root := repository(t)
 	catalog := load(t)
 	preview, err := catalog.Preview("schema-change", target)
@@ -56,6 +58,7 @@ func TestPreviewSaysWhatAddWouldDoAndWritesNothing(t *testing.T) {
 }
 
 func TestPreviewOfAGlobalAddWritesNothing(t *testing.T) {
+	t.Parallel()
 	target, _ := repository(t)
 	target.Global = true
 	preview, err := load(t).Preview("review-and-approve", target)
@@ -73,6 +76,7 @@ func TestPreviewOfAGlobalAddWritesNothing(t *testing.T) {
 }
 
 func TestPresenceSaysWhereATargetHasEachItem(t *testing.T) {
+	t.Parallel()
 	target, _ := repository(t)
 	catalog := load(t)
 	present, err := catalog.Presence(target)

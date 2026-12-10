@@ -13,6 +13,7 @@ import (
 // A run whose save fails twice says so on its timeline, since a restart
 // would show it as it was last saved.
 func TestARunThatCouldNotBeSavedSaysSoOnItsTimeline(t *testing.T) {
+	t.Parallel()
 	repository := branchingRepository(t, manualWorktrees)
 	service := workflowTestService(t, repository, writingRuntime())
 	_, run, err := planAndStart(t, service, WorkflowRequestView{Objective: "Fix the login crash #42", Kind: domain.TaskBugfix})

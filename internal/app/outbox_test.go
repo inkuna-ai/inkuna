@@ -316,11 +316,15 @@ func TestARecordQueuedBeforeACrashIsDeliveredAfterIt(t *testing.T) {
 	if _, err := store.RecordUsage(context.Background(), call); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "both records are offered", func() bool { return len(first.offeredIDs()) >= 2 })
+	// A refused record is offered again, so one can be offered twice
+	// before the other is offered at all: count the records, not the offers.
 	offered := map[string]bool{}
-	for _, id := range first.offeredIDs() {
-		offered[id] = true
-	}
+	eventually(t, "both records are offered", func() bool {
+		for _, id := range first.offeredIDs() {
+			offered[id] = true
+		}
+		return len(offered) >= 2
+	})
 	// The crash: the loops stop and the store closes with nothing delivered.
 	before.stopSinks()
 	if err := store.Close(); err != nil {
@@ -493,6 +497,7 @@ func TestProgressASinkMadeIsSavedOnceTheStoreTakesIt(t *testing.T) {
 // An A2A task's end is recorded once, though the task can still gain an
 // artifact after it.
 func TestAnA2ATaskIsAuditedOncePerState(t *testing.T) {
+	t.Parallel()
 	store, err := storage.Open(filepath.Join(t.TempDir(), "inkuna.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -527,6 +532,7 @@ func TestAnA2ATaskIsAuditedOncePerState(t *testing.T) {
 }
 
 func TestEachSinkIsNamedByItsExtensionAndPlace(t *testing.T) {
+	t.Parallel()
 	sink := auditSinkOf{&fakeSink{}}
 	registry, err := registerExtensions(extension.Product{}, []extension.Extension{
 		&fakeExtension{name: "records", auditSinks: []extension.AuditSink{sink, sink}, usageSinks: []extension.UsageSink{usageSinkOf{&fakeSink{}}}},
@@ -553,6 +559,7 @@ func TestEachSinkIsNamedByItsExtensionAndPlace(t *testing.T) {
 }
 
 func TestDoctorReportsASinkThisBuildDoesNotHave(t *testing.T) {
+	t.Parallel()
 	store, err := storage.Open(filepath.Join(t.TempDir(), "inkuna.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -579,6 +586,7 @@ func TestDoctorReportsASinkThisBuildDoesNotHave(t *testing.T) {
 // A save is recorded with the digest of what the file holds now, and who
 // saved it, never the file's content.
 func TestASaveIsAuditedByDigest(t *testing.T) {
+	t.Parallel()
 	store, err := storage.Open(filepath.Join(t.TempDir(), "inkuna.db"))
 	if err != nil {
 		t.Fatal(err)

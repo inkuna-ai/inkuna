@@ -18,6 +18,7 @@ import (
 // shell reads docs/x.md (reported when it starts and again when it
 // completes) and src/app.go, then hands off.
 func TestStepReadingADocRecordsOneReadWithItsTaskID(t *testing.T) {
+	t.Parallel()
 	repositoryPath := filepath.Join(t.TempDir(), "repository")
 	if err := runGit(repositoryPath, "init"); err != nil {
 		t.Fatal(err)

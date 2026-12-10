@@ -23,6 +23,7 @@ func decode(t *testing.T, raw string) map[string]any {
 }
 
 func TestExtractOutputClaude(t *testing.T) {
+	t.Parallel()
 	payload := decode(t, `{"type":"result","subtype":"success","result":"done","structured_output":{"version":1,"status":"completed","summary":"ok"},"usage":{"input_tokens":100,"cache_creation_input_tokens":15,"cache_read_input_tokens":5,"output_tokens":30},"total_cost_usd":0.0625,"num_turns":4}`)
 	output, ok := ExtractOutput(domain.RuntimeClaude, payload)
 	if !ok || string(output) != `{"status":"completed","summary":"ok","version":1}` {
@@ -44,6 +45,7 @@ func TestExtractOutputClaude(t *testing.T) {
 }
 
 func TestExtractOutputCodexAndCopilot(t *testing.T) {
+	t.Parallel()
 	codex := decode(t, `{"type":"item.completed","item":{"id":"1","type":"agent_message","text":"{\"status\":\"completed\",\"summary\":\"codex\"}"}}`)
 	output, ok := ExtractOutput(domain.RuntimeCodex, codex)
 	if !ok || string(output) != `{"status":"completed","summary":"codex"}` {
@@ -80,6 +82,7 @@ func TestExtractOutputCodexAndCopilot(t *testing.T) {
 }
 
 func TestExtractFailure(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		kind    domain.Runtime
 		payload string
@@ -107,6 +110,7 @@ func TestExtractFailure(t *testing.T) {
 }
 
 func TestCopilotResultReportsPremiumRequestsNotTokens(t *testing.T) {
+	t.Parallel()
 	// Copilot 1.0.79's last event on stdout: its usage is premium requests
 	// and timings, with no tokens to replace the messages' output.
 	result := decode(t, `{"exitCode":0,"sessionId":"8fd58baa","type":"result","usage":{"codeChanges":{"filesModified":[],"linesAdded":0,"linesRemoved":0},"premiumRequests":0.33,"sessionDurationMs":5932,"totalApiDurationMs":4909}}`)
@@ -166,6 +170,7 @@ func sameUsage(got, want domain.Usage) bool {
 }
 
 func TestUsageFromFixtureStreamsSplitsInput(t *testing.T) {
+	t.Parallel()
 	for kind, want := range map[domain.Runtime]domain.Usage{
 		// The result event's totals, not the per-message usage before it,
 		// with the writes to the one-hour cache and the reported cost.
@@ -194,6 +199,7 @@ func TestUsageFromFixtureStreamsSplitsInput(t *testing.T) {
 }
 
 func TestUsageOfACallCutOffBeforeItsTotalsIsItsMessages(t *testing.T) {
+	t.Parallel()
 	// The recorded Claude stream ends before its result event, as a call
 	// that timed out would: five messages, each with its own usage.
 	file, err := os.Open(filepath.Join("testdata", "reads", "claude.jsonl"))
@@ -220,6 +226,7 @@ func TestUsageOfACallCutOffBeforeItsTotalsIsItsMessages(t *testing.T) {
 }
 
 func TestExtractModelAndAuthMode(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		kind    domain.Runtime
 		payload string
@@ -252,6 +259,7 @@ func TestExtractModelAndAuthMode(t *testing.T) {
 }
 
 func TestFixtureStreamsReportTheModelUsed(t *testing.T) {
+	t.Parallel()
 	for kind, want := range map[domain.Runtime][2]string{
 		domain.RuntimeClaude:  {"claude-haiku-5-5", domain.AuthSubscription},
 		domain.RuntimeCopilot: {"claude-haiku-4.5", ""},
@@ -270,6 +278,7 @@ func TestFixtureStreamsReportTheModelUsed(t *testing.T) {
 }
 
 func TestCallUsageOfAResumedSessionIsItsOwn(t *testing.T) {
+	t.Parallel()
 	// Real totals from the end of a session's first call and of the call
 	// that resumed it. Claude Code's tokens are the call's own, but its cost
 	// is the session's; Codex's tokens are the session's, and so are
@@ -314,6 +323,7 @@ func TestCallUsageOfAResumedSessionIsItsOwn(t *testing.T) {
 }
 
 func TestFixtureStreamsGiveEachRuntimeItsCostSource(t *testing.T) {
+	t.Parallel()
 	premium := 0.04
 	withPremium := pricing.Default().With(pricing.Overrides{PremiumRequest: &premium})
 	for _, test := range []struct {

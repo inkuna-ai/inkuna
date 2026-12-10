@@ -23,6 +23,7 @@ func stepRounds(steps []StepRunView) map[string]StepRunView {
 }
 
 func TestRunRoundsKeepEachRoundsStepsEventsAndFeedback(t *testing.T) {
+	t.Parallel()
 	service, _, run := finishedBugfix(t)
 	firstCommits, err := service.store.Commits(context.Background(), run.ID)
 	if err != nil || len(firstCommits) != 1 {
@@ -98,6 +99,7 @@ func TestRunRoundsKeepEachRoundsStepsEventsAndFeedback(t *testing.T) {
 }
 
 func TestAnApprovedRoundKeepsItsTimeline(t *testing.T) {
+	t.Parallel()
 	service, _, run := pausedRun(t, domain.TaskImplementation)
 	if _, err := service.ApproveReview(run.ID); err != nil {
 		t.Fatal(err)
@@ -113,6 +115,7 @@ func TestAnApprovedRoundKeepsItsTimeline(t *testing.T) {
 }
 
 func TestMessagesShowWhatARoundSentItsTargetAndTheReplies(t *testing.T) {
+	t.Parallel()
 	service, _, run := finishedBugfix(t)
 	if _, err := service.RequestChanges(run.ID, FeedbackRequest{Round: 1, Items: []FeedbackRequestItem{{Target: "fix", Text: "Handle an empty name."}}}); err != nil {
 		t.Fatal(err)
@@ -174,6 +177,7 @@ rules:
 `
 
 func TestARoundAsksAgainOfferingThePreviousAnswer(t *testing.T) {
+	t.Parallel()
 	repository := branchingRepository(t, roundsBranching)
 	if err := os.WriteFile(filepath.Join(repository, ".inkuna", "rules.yaml"), []byte(askingRules), 0o644); err != nil {
 		t.Fatal(err)
@@ -220,6 +224,7 @@ func TestARoundAsksAgainOfferingThePreviousAnswer(t *testing.T) {
 }
 
 func TestARoundShowsStepsItNeverStartedAsPendingNotKept(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 10, 27, 10, 0, 0, 0, time.UTC)
 	ran := func(step string, round int, state string) storage.StepRun {
 		return storage.StepRun{ID: step, StepID: step, Round: round, State: state, StartedAt: at, FinishedAt: at}
@@ -254,6 +259,7 @@ func TestARoundShowsStepsItNeverStartedAsPendingNotKept(t *testing.T) {
 }
 
 func TestMessagesHearOfTheRepliesOnceTheyAreStored(t *testing.T) {
+	t.Parallel()
 	service, _, run := finishedBugfix(t)
 	// Each thread update records whether the round's replies were stored by
 	// then; the target's thread must hear of them once they were.
@@ -297,6 +303,7 @@ func TestMessagesHearOfTheRepliesOnceTheyAreStored(t *testing.T) {
 }
 
 func TestApprovingALaterRoundRunsWhatFollowsTheGateAgain(t *testing.T) {
+	t.Parallel()
 	service, runtime, run := pausedRun(t, domain.TaskDocumentation)
 	if _, err := service.ApproveReview(run.ID); err != nil {
 		t.Fatal(err)
@@ -323,6 +330,7 @@ func TestApprovingALaterRoundRunsWhatFollowsTheGateAgain(t *testing.T) {
 }
 
 func TestAStepARoundNeverStartedHoldsNoResultInLaterRounds(t *testing.T) {
+	t.Parallel()
 	plan := domain.WorkflowSpec{Steps: []domain.WorkflowStep{
 		{ID: "x", Kind: domain.StepAgent},
 		{ID: "v1", Kind: domain.StepEvaluation, DependsOn: []string{"x"}},

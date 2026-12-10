@@ -49,6 +49,7 @@ func migratedTo(t *testing.T, path, last string) *sql.DB {
 }
 
 func TestTheRoundsMigrationGivesEveryStepRunItsRun(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "inkuna.db")
 	database := migratedTo(t, path, "016_checks.sql")
 	// Two runs of one workflow, one with a peer row that stores its parent's
@@ -116,6 +117,7 @@ func roundsStore(t *testing.T) (*Store, domain.WorkflowSpec) {
 }
 
 func TestARoundStartsOnceAndKeepsItsFeedback(t *testing.T) {
+	t.Parallel()
 	store, _ := roundsStore(t)
 	ctx := context.Background()
 	items := []FeedbackItem{{ID: "f1", Target: "implement", From: FeedbackFromHuman, Text: "Handle an empty name."}}
@@ -149,6 +151,7 @@ func TestARoundStartsOnceAndKeepsItsFeedback(t *testing.T) {
 }
 
 func TestAStoppedRunResumesOnceInARoundWithoutFeedback(t *testing.T) {
+	t.Parallel()
 	store, _ := roundsStore(t)
 	ctx := context.Background()
 	if started, err := store.StartResumeRound(ctx, "run-1", 1, nil, false, nil); err != nil || started {
@@ -187,6 +190,7 @@ func TestAStoppedRunResumesOnceInARoundWithoutFeedback(t *testing.T) {
 }
 
 func TestAResumeSendsAgainTheFeedbackItsStoppedTargetsNeverFinished(t *testing.T) {
+	t.Parallel()
 	store, _ := roundsStore(t)
 	ctx := context.Background()
 	items := []FeedbackItem{{ID: "f1", Target: "implement", From: FeedbackFromHuman, Text: "Handle an empty name."}}
@@ -218,6 +222,7 @@ func TestAResumeSendsAgainTheFeedbackItsStoppedTargetsNeverFinished(t *testing.T
 }
 
 func TestStepResultsAreEachStepsLatestOwnResult(t *testing.T) {
+	t.Parallel()
 	store, spec := roundsStore(t)
 	ctx := context.Background()
 	finish := func(id, step string, round int, state, summary string) {
@@ -247,6 +252,7 @@ func TestStepResultsAreEachStepsLatestOwnResult(t *testing.T) {
 }
 
 func TestARunKeepsThePlanItWasApprovedWith(t *testing.T) {
+	t.Parallel()
 	store, spec := roundsStore(t)
 	ctx := context.Background()
 	// A run from before plans were kept reads its workflow while that is
@@ -278,6 +284,7 @@ func TestARunKeepsThePlanItWasApprovedWith(t *testing.T) {
 }
 
 func TestAReviewingRunKeepsItsReviewAcrossARestart(t *testing.T) {
+	t.Parallel()
 	store, _ := roundsStore(t)
 	ctx := context.Background()
 	execution, err := store.Execution(ctx, "run-1")
@@ -341,6 +348,7 @@ func TestAReviewingRunKeepsItsReviewAcrossARestart(t *testing.T) {
 }
 
 func TestACheckRoundStartsOnlyWithinEachFailedStagesCap(t *testing.T) {
+	t.Parallel()
 	store, _ := roundsStore(t)
 	ctx := context.Background()
 	execution, err := store.Execution(ctx, "run-1")
@@ -447,6 +455,7 @@ func TestACheckRoundStartsOnlyWithinEachFailedStagesCap(t *testing.T) {
 // TestACheckPauseIsKeptAndNeverAnAnswerForWorkers checks that check_pause
 // is stored and read back, and that the answer is never handed to workers.
 func TestACheckPauseIsKeptAndNeverAnAnswerForWorkers(t *testing.T) {
+	t.Parallel()
 	store, _ := roundsStore(t)
 	ctx := context.Background()
 	for _, input := range []InputRequest{
@@ -471,6 +480,7 @@ func TestACheckPauseIsKeptAndNeverAnAnswerForWorkers(t *testing.T) {
 // TestPermissionsAndStagesAreKept checks that what a permission request asks
 // for and whether a human-input stage asked are stored and read back.
 func TestPermissionsAndStagesAreKept(t *testing.T) {
+	t.Parallel()
 	store, _ := roundsStore(t)
 	ctx := context.Background()
 	asks := []PermissionAsk{{Command: "go test ./..."}, {Tool: "WebFetch", Detail: "https://example.com"}}

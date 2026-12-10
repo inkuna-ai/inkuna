@@ -22,6 +22,7 @@ func targetIDs(review ReviewView) string {
 }
 
 func TestAGateOffersApproveAndEveryStageThatWrites(t *testing.T) {
+	t.Parallel()
 	service, _, run := pausedRun(t, domain.TaskDocumentation)
 	review, err := service.RunReview(run.ID)
 	if err != nil {
@@ -38,6 +39,7 @@ func TestAGateOffersApproveAndEveryStageThatWrites(t *testing.T) {
 }
 
 func TestAnApproveOnlyGateOffersOnlyApprove(t *testing.T) {
+	t.Parallel()
 	service, _, run := pausedRun(t, domain.TaskResearch)
 	review, err := service.RunReview(run.ID)
 	if err != nil {
@@ -49,6 +51,7 @@ func TestAnApproveOnlyGateOffersOnlyApprove(t *testing.T) {
 }
 
 func TestAGateWhoseWorktreeChangedOffersOnlyWhatGoWouldDo(t *testing.T) {
+	t.Parallel()
 	// Approving the last gate runs nothing, so it needs no worktree.
 	service, _, run := pausedRun(t, domain.TaskImplementation)
 	if err := os.WriteFile(filepath.Join(run.Worktree, "STRAY.md"), []byte("stray"), 0o644); err != nil {
@@ -83,6 +86,7 @@ func TestAGateWhoseWorktreeChangedOffersOnlyWhatGoWouldDo(t *testing.T) {
 }
 
 func TestAnEndedRunOffersChangesUntilItsWorktreeCannotTakeThem(t *testing.T) {
+	t.Parallel()
 	service, _, run := finishedBugfix(t)
 	review, err := service.RunReview(run.ID)
 	if err != nil {
@@ -105,6 +109,7 @@ func TestAnEndedRunOffersChangesUntilItsWorktreeCannotTakeThem(t *testing.T) {
 }
 
 func TestRunReviewWaitsUntilAnEndedRunHasStoredItsEnd(t *testing.T) {
+	t.Parallel()
 	service, _, run := finishedBugfix(t)
 	service.runsWG.Wait()
 	ctx := context.Background()
@@ -138,6 +143,7 @@ func TestRunReviewWaitsUntilAnEndedRunHasStoredItsEnd(t *testing.T) {
 }
 
 func TestACancelledRunOffersNoReview(t *testing.T) {
+	t.Parallel()
 	service, _, run := pausedRun(t, domain.TaskImplementation)
 	if _, err := service.CancelWorkflowRun(run.ID); err != nil {
 		t.Fatal(err)
@@ -153,6 +159,7 @@ func TestACancelledRunOffersNoReview(t *testing.T) {
 }
 
 func TestTheDefaultTargetIsTheRulesTargetForTheLastApproval(t *testing.T) {
+	t.Parallel()
 	plan := domain.WorkflowSpec{Steps: []domain.WorkflowStep{
 		{ID: "draft", Kind: domain.StepAgent, Permission: domain.PermissionWorktree},
 		{ID: "check", Kind: domain.StepApproval, FeedbackTarget: "draft"},

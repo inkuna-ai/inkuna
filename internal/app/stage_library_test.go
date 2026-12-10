@@ -34,6 +34,7 @@ func libraryService(t *testing.T) (*Service, string) {
 // it once one changes: edited in its global file, or resolving elsewhere
 // because the file is gone. Put back, the plan approves again.
 func TestApprovalRefusesAPlanWhoseSharedStageChangedSincePlanning(t *testing.T) {
+	t.Parallel()
 	service, directory := libraryService(t)
 	file := filepath.Join(directory, "gates.yaml")
 	write := func(content string) {
@@ -82,6 +83,7 @@ func TestApprovalRefusesAPlanWhoseSharedStageChangedSincePlanning(t *testing.T) 
 // The built-in rules record the built-in definitions they use, and a plan
 // from before plans recorded any is not held to them.
 func TestTheBuiltInRulesRecordTheBuiltInDefinitionsTheyUse(t *testing.T) {
+	t.Parallel()
 	service, _ := libraryService(t)
 	plan, err := service.PlanWorkflow(WorkflowRequestView{ProjectID: "project", Objective: "Connect the runner", Kind: domain.TaskImplementation})
 	if err != nil {
@@ -106,6 +108,7 @@ func TestTheBuiltInRulesRecordTheBuiltInDefinitionsTheyUse(t *testing.T) {
 // A broken global library file is shown with the configuration, but does
 // not block saving it; a plan that uses the broken definition is refused.
 func TestLibraryProblemsAreShownWithoutBlockingSettings(t *testing.T) {
+	t.Parallel()
 	service, directory := libraryService(t)
 	broken := filepath.Join(directory, "broken.yaml")
 	if err := os.WriteFile(broken, []byte("version: 2\nstages:\n  verify:\n    kind: evaluation\n    command: [x]\n"), 0o644); err != nil {
@@ -143,6 +146,7 @@ func TestLibraryProblemsAreShownWithoutBlockingSettings(t *testing.T) {
 // origin back is refused, naming the step, and the run's steps show what
 // the plan recorded.
 func TestAnApprovalKeepsWhereThePlannedStepsCameFrom(t *testing.T) {
+	t.Parallel()
 	service, _ := libraryService(t)
 	plan, err := service.PlanWorkflow(WorkflowRequestView{ProjectID: "project", Objective: "Explain the runner", Kind: domain.TaskResearch, RuleName: "read-only"})
 	if err != nil {

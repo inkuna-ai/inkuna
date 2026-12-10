@@ -3,6 +3,7 @@ package runtime
 import "testing"
 
 func TestStrictSchemaClosesEveryObjectAndMakesOptionalKeysNullable(t *testing.T) {
+	t.Parallel()
 	schema := `{
   "type": "object",
   "required": ["status"],
@@ -42,6 +43,7 @@ func TestStrictSchemaClosesEveryObjectAndMakesOptionalKeysNullable(t *testing.T)
 }
 
 func TestStrictSchemaRefusesWhatIsNotOneObject(t *testing.T) {
+	t.Parallel()
 	for _, schema := range []string{`not json`, `[{"type":"object"}]`, `{"type":"object"} {}`, `{"type":"object"} garbage`, `{"type":"object"}}`, `{"type":`} {
 		if strict, err := StrictSchema([]byte(schema)); err == nil {
 			t.Errorf("%s: got %s, want an error", schema, strict)

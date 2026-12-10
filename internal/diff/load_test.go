@@ -71,6 +71,7 @@ func Hello(name string) string {
 `
 
 func TestChangesListsFilesWithTheirCountsAndGeneratedFlags(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	base := repo.commit("base", map[string]string{"greet.go": greet, "go.sum": "a v1\n", "notes.txt": "keep\n"})
 	repo.git("switch", "-q", "-c", "feature")
@@ -114,6 +115,7 @@ func TestChangesListsFilesWithTheirCountsAndGeneratedFlags(t *testing.T) {
 }
 
 func TestPatchHighlightsWholeFilesAndMarksTheWordsThatChanged(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	base := repo.commit("base", map[string]string{"greet.go": greet + strings.Repeat("// filler\n", 10)})
 	tip := repo.commit("work", map[string]string{"greet.go": strings.Replace(greet, `"Hello, "`, `"Hello there, "`, 1) + strings.Repeat("// filler\n", 10)})
@@ -169,6 +171,7 @@ func changedText(line Line) string {
 }
 
 func TestATooLargePatchIsNeverCutShort(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	base := repo.commit("base", map[string]string{"keep.txt": "x\n"})
 	big := strings.Repeat("line\n", SoftLines+5)
@@ -200,6 +203,7 @@ func TestATooLargePatchIsNeverCutShort(t *testing.T) {
 }
 
 func TestPatchFollowsARenameAndRefusesAFileThatDidNotChange(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	base := repo.commit("base", map[string]string{"old.go": greet})
 	repo.git("mv", "old.go", "new.go")
@@ -217,6 +221,7 @@ func TestPatchFollowsARenameAndRefusesAFileThatDidNotChange(t *testing.T) {
 }
 
 func TestPatchesLoadsEachFileAsPatchDoes(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	base := repo.commit("base", map[string]string{"old.go": greet, "go.sum": "a v1\n"})
 	repo.git("mv", "old.go", "new.go")
@@ -250,6 +255,7 @@ func TestPatchesLoadsEachFileAsPatchDoes(t *testing.T) {
 }
 
 func TestACopysPatchLeavesOutItsSourcesOwnChanges(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	var original, rewritten strings.Builder
 	for number := range SoftLines {

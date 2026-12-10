@@ -33,6 +33,7 @@ func changeStates(t *testing.T, store *Store) map[string]string {
 }
 
 func TestARunKeepsItsTrackerChangesInTheOrderTheyWereAsked(t *testing.T) {
+	t.Parallel()
 	store, _ := roundsStore(t)
 	ctx := context.Background()
 	if err := store.AddTrackerChanges(ctx, []TrackerChange{
@@ -63,6 +64,7 @@ func TestARunKeepsItsTrackerChangesInTheOrderTheyWereAsked(t *testing.T) {
 }
 
 func TestATrackerChangeMovesOnlyFromTheStateItIsIn(t *testing.T) {
+	t.Parallel()
 	store, _ := roundsStore(t)
 	ctx := context.Background()
 	if err := store.AddTrackerChanges(ctx, []TrackerChange{
@@ -104,6 +106,7 @@ func TestATrackerChangeMovesOnlyFromTheStateItIsIn(t *testing.T) {
 }
 
 func TestAChangeBeingAppliedWhenInkunaStoppedCanBeRetried(t *testing.T) {
+	t.Parallel()
 	store, _ := roundsStore(t)
 	ctx := context.Background()
 	if err := store.AddTrackerChanges(ctx, []TrackerChange{
@@ -124,6 +127,7 @@ func TestAChangeBeingAppliedWhenInkunaStoppedCanBeRetried(t *testing.T) {
 }
 
 func TestANoteJoinsAFinishedThread(t *testing.T) {
+	t.Parallel()
 	store, _ := roundsStore(t)
 	ctx := context.Background()
 	asked := time.Now().UTC().Add(-time.Hour)

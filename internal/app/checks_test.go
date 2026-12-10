@@ -88,6 +88,7 @@ func noInputs(t *testing.T) humanInputsFile {
 }
 
 func TestEveryCommandsOutputIsKeptAsACheck(t *testing.T) {
+	t.Parallel()
 	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
 	step := evaluationRun(t, service)
 	step.Commands = [][]string{
@@ -187,6 +188,7 @@ func TestAChecksEnvironmentIsAWorkersNotTheUsersShell(t *testing.T) {
 // it carries the mark of the Inkuna that started it, as a worker does, so
 // the next Inkuna on the data directory ends one a crash left running.
 func TestACheckCarriesItsInkunasMark(t *testing.T) {
+	t.Parallel()
 	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
 	step := evaluationRun(t, service)
 	step.Commands = [][]string{checkCommand("env:" + proc.InstanceVariable)}
@@ -207,6 +209,7 @@ func TestACheckCarriesItsInkunasMark(t *testing.T) {
 }
 
 func TestAnEvaluationThatContinuesOnFailureRunsEveryCommand(t *testing.T) {
+	t.Parallel()
 	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
 	step := evaluationRun(t, service)
 	step.ContinueOnFailure = true
@@ -229,6 +232,7 @@ func TestAnEvaluationThatContinuesOnFailureRunsEveryCommand(t *testing.T) {
 }
 
 func TestOversizedOutputKeepsItsHeadAndTail(t *testing.T) {
+	t.Parallel()
 	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
 	service.config.CheckLogBytes = config.MinCheckLogBytes
 	step := evaluationRun(t, service)
@@ -253,6 +257,7 @@ func TestOversizedOutputKeepsItsHeadAndTail(t *testing.T) {
 }
 
 func TestARunningChecksLogCanBeReadAsItGrows(t *testing.T) {
+	t.Parallel()
 	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
 	step := evaluationRun(t, service)
 	release := filepath.Join(t.TempDir(), "release")
@@ -296,6 +301,7 @@ func TestARunningChecksLogCanBeReadAsItGrows(t *testing.T) {
 }
 
 func TestACancelledCheckStopsAndSkipsTheRest(t *testing.T) {
+	t.Parallel()
 	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
 	step := evaluationRun(t, service)
 	step.Commands = [][]string{checkCommand("print:waiting", "wait:"+filepath.Join(t.TempDir(), "never")), checkCommand("print:after")}
@@ -324,6 +330,7 @@ func TestACancelledCheckStopsAndSkipsTheRest(t *testing.T) {
 }
 
 func TestCheckLogRefusesWhatIsNotACheck(t *testing.T) {
+	t.Parallel()
 	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
 	for _, id := range []string{"", "../etc/passwd", "step-run"} {
 		if _, err := service.CheckLog(id, 0); err == nil {
@@ -336,6 +343,7 @@ func TestCheckLogRefusesWhatIsNotACheck(t *testing.T) {
 }
 
 func TestAStageIDWithSpacesStillNamesItsChecks(t *testing.T) {
+	t.Parallel()
 	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
 	evaluationRun(t, service)
 	id := "execution-vérifier docs-0"

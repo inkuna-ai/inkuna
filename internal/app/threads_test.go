@@ -12,6 +12,7 @@ import (
 )
 
 func TestThreadsKeepAnsweredQuestionsAndAnnounceChanges(t *testing.T) {
+	t.Parallel()
 	runtime := &workflowRuntime{}
 	runtime.handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		if !strings.Contains(string(request.Prompt), "# Human responses") {
@@ -71,6 +72,7 @@ func TestThreadsKeepAnsweredQuestionsAndAnnounceChanges(t *testing.T) {
 }
 
 func TestPendingQuestionExpiresWhenItsRunIsGoneOrFinished(t *testing.T) {
+	t.Parallel()
 	runtime := &workflowRuntime{}
 	runtime.handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		return agentruntime.RunResult{Output: handoffJSON(t, domain.HandoffResult{Status: domain.HandoffCompleted, Summary: "Done"})}, nil

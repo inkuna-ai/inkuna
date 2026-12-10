@@ -6,6 +6,7 @@ import (
 )
 
 func TestCheckCommandRunsProgramsDirectlyAndNeverAShell(t *testing.T) {
+	t.Parallel()
 	for _, argv := range [][]string{
 		{"go", "test", "./..."},
 		{"task", "ci"},
@@ -46,6 +47,7 @@ func TestCheckCommandRunsProgramsDirectlyAndNeverAShell(t *testing.T) {
 }
 
 func TestCheckAllowedCommandNeedsPlainWords(t *testing.T) {
+	t.Parallel()
 	for _, argv := range [][]string{
 		{"go", "test", "./..."},
 		{"gofmt", "-w", "."},
@@ -77,6 +79,7 @@ func TestCheckAllowedCommandNeedsPlainWords(t *testing.T) {
 }
 
 func TestARefusedCommandLineIsAllowedOnlyAsItWasWritten(t *testing.T) {
+	t.Parallel()
 	if argv, ok := AllowedCommandFor("  go test ./...  "); !ok || strings.Join(argv, " ") != "go test ./..." {
 		t.Fatalf("a plain command line becomes its argv: %q %v", argv, ok)
 	}

@@ -22,6 +22,7 @@ func fakeCLI(t *testing.T, body string) (binary, calls string) {
 }
 
 func TestEachCLIReportsOnTheUsersServersItIsAskedAbout(t *testing.T) {
+	t.Parallel()
 	claudeBody := `case "$*" in
 "mcp get -- linear-server") printf 'linear-server:\n  Scope: User config\n  Status: ! Needs authentication\n  Type: http\n  URL: https://mcp.linear.app/mcp\n';;
 "mcp get -- gone") echo 'No MCP server found with name: gone' >&2; exit 1;;
@@ -78,6 +79,7 @@ esac
 }
 
 func TestSigningInRunsTheCLIsOwnSignIn(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	claude, calls := fakeCLI(t, "")
 	if err := NewClaude(claude).(UserServers).SignInUserServer(context.Background(), dir, "-x"); err != nil {
@@ -96,6 +98,7 @@ func TestSigningInRunsTheCLIsOwnSignIn(t *testing.T) {
 }
 
 func TestACodexCallWhoseUserServerDidNotStartSaysWhich(t *testing.T) {
+	t.Parallel()
 	codex, _ := fakeCLI(t, "echo 'Error: required MCP servers failed to initialize: linear: OAuth authorization required' >&2\nexit 1\n")
 	var entry codexServer
 	entry.Transport.Type, entry.Transport.URL = "streamable_http", "https://mcp.linear.app/mcp"
@@ -111,6 +114,7 @@ func TestACodexCallWhoseUserServerDidNotStartSaysWhich(t *testing.T) {
 }
 
 func TestACallGoesOnWithoutAUserServerTheStreamSaysDidNotStart(t *testing.T) {
+	t.Parallel()
 	claude, _ := fakeCLI(t, `echo '{"type":"system","subtype":"init","mcp_servers":[{"name":"claude.ai Gmail","status":"needs-auth"}]}'
 echo '{"type":"result","subtype":"success","structured_output":{"status":"completed"}}'
 `)
@@ -134,6 +138,7 @@ echo '{"type":"result","subtype":"success","structured_output":{"status":"comple
 }
 
 func TestACodexCallLoadingTheUsersConfigurationSwitchesOffTheServersItIsNotGiven(t *testing.T) {
+	t.Parallel()
 	codex, calls := fakeCLI(t, `[ "$1" = mcp ] && { echo '[{"name":"linear","enabled":true,"transport":{"type":"streamable_http","url":"u"},"auth_status":"o_auth"},{"name":"notes","enabled":true,"transport":{"type":"stdio","command":"n"},"auth_status":"unsupported"},{"name":"off","enabled":false,"transport":{"type":"stdio","command":"o"},"auth_status":"unsupported"}]'; exit 0; }
 echo '{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"{\"status\":\"completed\"}"}}'
 `)

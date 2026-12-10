@@ -106,6 +106,7 @@ func plannedRun(t *testing.T) (*Service, *workflowRuntime, WorkflowRunView, *pla
 }
 
 func TestAPlanStagesDocumentIsAMarkdownArtifactItsMessageLinksAndTheNextStepReads(t *testing.T) {
+	t.Parallel()
 	service, _, run, seen := plannedRun(t)
 	ctx := context.Background()
 	repository := projectRepository(t, service)
@@ -214,6 +215,7 @@ func TestAPlanStagesDocumentIsAMarkdownArtifactItsMessageLinksAndTheNextStepRead
 }
 
 func TestACompletedRunArchivesWhatIsLeftInInkunaOutAndALaterRoundPutsThePlanBack(t *testing.T) {
+	t.Parallel()
 	service, _, run, seen := plannedRun(t)
 	if _, err := service.ApproveReview(run.ID); err != nil {
 		t.Fatal(err)
@@ -301,6 +303,7 @@ func archived(t *testing.T, service *Service, digest string) map[string]string {
 }
 
 func TestOutCleanupKeepsRemovesOrArchives(t *testing.T) {
+	t.Parallel()
 	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
 	ctx := context.Background()
 	if err := service.store.SaveTask(ctx, "project", "planned", domain.TaskSpec{
@@ -362,6 +365,7 @@ func TestOutCleanupKeepsRemovesOrArchives(t *testing.T) {
 }
 
 func TestArchivingRefusesAFileOverTheLimitByName(t *testing.T) {
+	t.Parallel()
 	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
 	ctx := context.Background()
 	directory := t.TempDir()
@@ -384,6 +388,7 @@ func TestArchivingRefusesAFileOverTheLimitByName(t *testing.T) {
 }
 
 func TestADocumentOverTheLimitIsNotKept(t *testing.T) {
+	t.Parallel()
 	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
 	workingDir := t.TempDir()
 	assignment := &workerAssignment{
@@ -400,6 +405,7 @@ func TestADocumentOverTheLimitIsNotKept(t *testing.T) {
 }
 
 func TestAWorkerCannotNameArtifactsInItsHandoff(t *testing.T) {
+	t.Parallel()
 	handoff := parseHandoff(json.RawMessage(`{"version":1,"status":"completed","summary":"done","artifacts":[{"digest":"` + strings.Repeat("a", 64) + `","name":"secrets"}]}`))
 	if len(handoff.Artifacts) != 0 {
 		t.Fatalf("artifacts are Inkuna's, never the worker's: %+v", handoff.Artifacts)
@@ -407,6 +413,7 @@ func TestAWorkerCannotNameArtifactsInItsHandoff(t *testing.T) {
 }
 
 func TestDocumentNamesSayTheirRound(t *testing.T) {
+	t.Parallel()
 	if got := documentName("plan", 1); got != "plan.md" {
 		t.Fatal(got)
 	}

@@ -8,6 +8,7 @@ import (
 )
 
 func TestPrerequisitesBecomeHealthRows(t *testing.T) {
+	t.Parallel()
 	brew := []prereq.Step{{Command: []string{"brew", "install", "go"}}}
 	for _, test := range []struct {
 		item prereq.Item

@@ -203,6 +203,7 @@ func TestCostBreaksATaskDownByRunAndStep(t *testing.T) {
 }
 
 func TestCostCSVKeepsFormulaLookingTextAsText(t *testing.T) {
+	t.Parallel()
 	var output bytes.Buffer
 	cost := domain.PeriodCost{Tasks: []domain.TaskCostSummary{{
 		TaskID: "task-1", ProjectID: "project", Objective: `=HYPERLINK("https://example.com")`, Kind: domain.TaskResearch, State: "completed",

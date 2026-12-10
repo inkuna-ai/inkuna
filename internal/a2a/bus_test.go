@@ -55,11 +55,20 @@ func TestSendMessageCompletesTaskWithArtifact(t *testing.T) {
 	if len(finished.History) != 1 || finished.History[0].Role != RoleUser {
 		t.Fatalf("history should hold the user message, got %+v", finished.History)
 	}
-	persister.mu.Lock()
-	saved := persister.tasks[task.ID]
-	persister.mu.Unlock()
-	if saved.Status.State != StateCompleted {
-		t.Fatalf("persister did not receive the final snapshot: %+v", saved)
+	// Waiters are woken before the snapshot is saved, so the persister may
+	// get it a moment after Wait returns.
+	var saved Task
+	for {
+		persister.mu.Lock()
+		saved = persister.tasks[task.ID]
+		persister.mu.Unlock()
+		if saved.Status.State == StateCompleted {
+			break
+		}
+		if ctx.Err() != nil {
+			t.Fatalf("persister did not receive the final snapshot: %+v", saved)
+		}
+		time.Sleep(time.Millisecond)
 	}
 	card, ok := bus.Agent("echo")
 	if !ok || card.ProtocolVersion != ProtocolVersion || card.URL != "inkuna://agents/echo" {
@@ -89,22 +98,30 @@ func TestInputRequiredPausesUntilFollowUpMessage(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	events, unsubscribe, err := func() (<-chan Event, func(), error) {
-		task, err := bus.SendMessage(ctx, "asker", MessageSendParams{Message: Message{Parts: []Part{TextPart("start")}}})
-		if err != nil {
-			return nil, nil, err
-		}
-		return bus.Subscribe(task.ID)
-	}()
+	started, err := bus.SendMessage(ctx, "asker", MessageSendParams{Message: Message{Parts: []Part{TextPart("start")}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	events, unsubscribe, err := bus.Subscribe(started.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer unsubscribe()
+	// The agent runs once the message is sent, so it may ask before the
+	// subscription starts: the task as it is now counts too.
 	var paused Task
-	for event := range events {
-		if event.Kind == EventStatusUpdate && event.Status.State == StateInputRequired {
-			paused, _ = bus.GetTask(event.TaskID, 0)
-			break
+	for paused.ID == "" {
+		select {
+		case event := <-events:
+			if event.Kind == EventStatusUpdate && event.Status.State == StateInputRequired {
+				paused, _ = bus.GetTask(event.TaskID, 0)
+			}
+		case <-time.After(10 * time.Millisecond):
+		case <-ctx.Done():
+			t.Fatal("the task never asked for input")
+		}
+		if current, err := bus.GetTask(started.ID, 0); paused.ID == "" && err == nil && current.Status.State == StateInputRequired {
+			paused = current
 		}
 	}
 	if paused.Status.Message == nil || paused.Status.Message.Text() != "Which database?" {

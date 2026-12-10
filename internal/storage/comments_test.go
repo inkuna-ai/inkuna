@@ -10,6 +10,7 @@ import (
 )
 
 func TestADraftIsSentWithItsRoundAndItsReplySettlesItsThread(t *testing.T) {
+	t.Parallel()
 	store, _ := roundsStore(t)
 	ctx := context.Background()
 	start := func(id, comment string, line int) {
@@ -102,6 +103,7 @@ func TestADraftIsSentWithItsRoundAndItsReplySettlesItsThread(t *testing.T) {
 }
 
 func TestARoundFailsToStartWhenADraftItSendsIsGone(t *testing.T) {
+	t.Parallel()
 	store, _ := roundsStore(t)
 	ctx := context.Background()
 	if err := store.StartThread(ctx, CommentThread{ExecutionID: "run-1", ID: "thread-1", Path: "a.go", Side: domain.SideNew, Line: 1, EndLine: 1, Commit: "tip", Round: 1}, Comment{ID: "comment-1", Body: "x", Target: "implement"}); err != nil {
@@ -123,6 +125,7 @@ func TestARoundFailsToStartWhenADraftItSendsIsGone(t *testing.T) {
 }
 
 func TestAThreadIsFollowedOnlyFromWhereItWas(t *testing.T) {
+	t.Parallel()
 	store, _ := roundsStore(t)
 	ctx := context.Background()
 	if err := store.StartThread(ctx, CommentThread{ExecutionID: "run-1", ID: "thread-1", Path: "a.go", Side: domain.SideNew, Line: 1, EndLine: 2, Commit: "tip1", Round: 1}, Comment{ID: "comment-1", Body: "x", Target: "implement"}); err != nil {

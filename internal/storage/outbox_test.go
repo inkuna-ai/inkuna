@@ -39,6 +39,7 @@ func outboxRecords(t *testing.T, store *Store, kind OutboxKind) []OutboxRecord {
 }
 
 func TestWithoutASinkNothingIsQueued(t *testing.T) {
+	t.Parallel()
 	store := historyStore(t)
 	fillTask(t, store, "alpha", []string{"alpha-1"}, "")
 	ctx := context.Background()
@@ -58,6 +59,7 @@ func TestWithoutASinkNothingIsQueued(t *testing.T) {
 }
 
 func TestAUsageRowIsQueuedWithItsOriginAndNoPrompt(t *testing.T) {
+	t.Parallel()
 	store := historyStore(t)
 	fillTask(t, store, "alpha", []string{"alpha-1"}, "")
 	ctx := context.Background()
@@ -115,6 +117,7 @@ func TestAUsageRowIsQueuedWithItsOriginAndNoPrompt(t *testing.T) {
 }
 
 func TestDeletingATaskKeepsWhatWasQueuedForIt(t *testing.T) {
+	t.Parallel()
 	store := historyStore(t)
 	fillTask(t, store, "alpha", []string{"alpha-1"}, "")
 	ctx := context.Background()
@@ -139,6 +142,7 @@ func TestDeletingATaskKeepsWhatWasQueuedForIt(t *testing.T) {
 }
 
 func TestTheBackfillQueuesStoredUsageOnceOldestFirst(t *testing.T) {
+	t.Parallel()
 	store := historyStore(t)
 	fillTask(t, store, "alpha", []string{"alpha-1", "alpha-2"}, "")
 	ctx := context.Background()
@@ -175,6 +179,7 @@ func TestTheBackfillQueuesStoredUsageOnceOldestFirst(t *testing.T) {
 }
 
 func TestARunEventIsAuditedInItsTransaction(t *testing.T) {
+	t.Parallel()
 	store := historyStore(t)
 	fillTask(t, store, "alpha", []string{"alpha-1"}, "")
 	ctx := context.Background()
@@ -233,6 +238,7 @@ func TestARunEventIsAuditedInItsTransaction(t *testing.T) {
 }
 
 func TestSinksRecordWhereTheyStand(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "inkuna.db")
 	store, err := Open(path)
 	if err != nil {
@@ -294,6 +300,7 @@ func TestSinksRecordWhereTheyStand(t *testing.T) {
 }
 
 func TestUsageSinceReadsWhatTheOutboxWouldQueue(t *testing.T) {
+	t.Parallel()
 	store := historyStore(t)
 	fillTask(t, store, "alpha", []string{"alpha-1"}, "")
 	ctx := context.Background()
@@ -338,6 +345,7 @@ func TestUsageSinceReadsWhatTheOutboxWouldQueue(t *testing.T) {
 }
 
 func TestUsageSinceStartsAtTheExactTime(t *testing.T) {
+	t.Parallel()
 	store := historyStore(t)
 	ctx := context.Background()
 	ended := time.Date(2026, 11, 18, 9, 1, 0, 500_000_000, time.UTC)

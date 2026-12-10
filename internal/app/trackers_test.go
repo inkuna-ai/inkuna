@@ -73,6 +73,7 @@ func trackerRun(t *testing.T, root string) *Service {
 }
 
 func TestARunsTrackerWritesAreOnItsTimeline(t *testing.T) {
+	t.Parallel()
 	root := trackerRepository(t, "version: 1\nwrites: [comment, status]\ngithub: { project: { owner: acme, number: 3 } }\n")
 	service := trackerRun(t, root)
 	gh := &signedInGitHub{output: []byte("https://github.com/acme/app/issues/12#issuecomment-1\n")}
@@ -139,6 +140,7 @@ func TestARunsTrackerWritesAreOnItsTimeline(t *testing.T) {
 }
 
 func TestARepositoryWithoutTrackerSettingsWritesNothing(t *testing.T) {
+	t.Parallel()
 	root := trackerRepository(t, "")
 	service := trackerRun(t, root)
 	gh := &recordingGitHub{}
@@ -162,6 +164,7 @@ func TestARepositoryWithoutTrackerSettingsWritesNothing(t *testing.T) {
 }
 
 func TestConfigurationShowsEachRepositorysTrackerSettings(t *testing.T) {
+	t.Parallel()
 	root := trackerRepository(t, "version: 1\nwrites: [comment, create]\nupdates: { start: true, result: true }\ngithub: { project: { owner: acme, number: 3 } }\n")
 	off := false
 	service := &Service{config: config.Config{File: config.DefaultFile()}}
@@ -184,6 +187,7 @@ func TestConfigurationShowsEachRepositorysTrackerSettings(t *testing.T) {
 }
 
 func TestGitHubWriteAccessReadsTheTokensScopes(t *testing.T) {
+	t.Parallel()
 	root := trackerRepository(t, "version: 1\nupdates: { start: true }\ngithub: { project: { owner: acme, number: 3 } }\n")
 	service := &Service{config: config.Config{File: config.DefaultFile()}}
 	service.config.File.Repositories = []config.RepositoryConfig{{Name: "app", Path: root}}
@@ -215,6 +219,7 @@ func TestGitHubWriteAccessReadsTheTokensScopes(t *testing.T) {
 }
 
 func TestDescribeLinearAccess(t *testing.T) {
+	t.Parallel()
 	scope := map[string]string{"update": "Linear API: Invalid scope: write required", "create": "Linear API: Invalid scope: write required"}
 	for _, test := range []struct {
 		access linear.WriteAccess
@@ -238,6 +243,7 @@ func TestDescribeLinearAccess(t *testing.T) {
 // GitHub writes need gh's signed-in account, to tell what Inkuna wrote from
 // what others did; signed out, every write is refused, saying why.
 func TestGitHubWritesNeedGHsAccount(t *testing.T) {
+	t.Parallel()
 	root := trackerRepository(t, "version: 1\nwrites: [comment]\n")
 	service := trackerRun(t, root)
 	service.github = serviceGitHubRunner{output: []byte(`{"hosts":{"github.com":[]}}`)}
@@ -254,6 +260,7 @@ func TestGitHubWritesNeedGHsAccount(t *testing.T) {
 // An unclear answer, such as a rate limit, is asked again next time; a
 // definite one is kept until the key changes.
 func TestOnlyADefiniteLinearAnswerIsKept(t *testing.T) {
+	t.Parallel()
 	answer := `{"errors":[{"message":"Rate limit exceeded","extensions":{"code":"RATELIMITED"}}]}`
 	requests := 0
 	service := &Service{

@@ -197,6 +197,7 @@ func render(t *testing.T, fixture fixture, options Options) string {
 }
 
 func TestThePageMatchesItsGoldenFile(t *testing.T) {
+	t.Parallel()
 	fixture := newFixture(t)
 	withComments(t, fixture)
 	got := render(t, fixture, Options{Generated: time.Date(2026, 10, 26, 10, 0, 0, 0, time.UTC)})
@@ -222,6 +223,7 @@ func TestThePageMatchesItsGoldenFile(t *testing.T) {
 }
 
 func TestThePageShowsTheRunsFilesCommitsAndChecks(t *testing.T) {
+	t.Parallel()
 	fixture := newFixture(t)
 	got := render(t, fixture, Options{})
 	for _, want := range []string{
@@ -252,6 +254,7 @@ func TestThePageShowsTheRunsFilesCommitsAndChecks(t *testing.T) {
 }
 
 func TestThePageShowsSentCommentsAtTheirLinesAndOutdatedOnesApart(t *testing.T) {
+	t.Parallel()
 	fixture := newFixture(t)
 	withComments(t, fixture)
 	got := render(t, fixture, Options{})
@@ -292,6 +295,7 @@ func TestThePageShowsSentCommentsAtTheirLinesAndOutdatedOnesApart(t *testing.T) 
 }
 
 func TestAThreadUnderItsLinesNamesThemWhereTheBranchMovedThem(t *testing.T) {
+	t.Parallel()
 	fixture := newFixture(t)
 	withComments(t, fixture)
 	execution, err := fixture.store.Execution(context.Background(), "run-1")
@@ -323,6 +327,7 @@ func TestAThreadUnderItsLinesNamesThemWhereTheBranchMovedThem(t *testing.T) {
 }
 
 func TestAFailedCheckWhoseLogIsGoneStillShows(t *testing.T) {
+	t.Parallel()
 	fixture := newFixture(t)
 	failed := 2
 	started := time.Date(2026, 10, 26, 9, 6, 0, 0, time.UTC)
@@ -340,6 +345,7 @@ func TestAFailedCheckWhoseLogIsGoneStillShows(t *testing.T) {
 }
 
 func TestLayoutKeepsAMissingFinalNewline(t *testing.T) {
+	t.Parallel()
 	// The newer version only adds the final newline, so both lines read
 	// the same; the marker is the difference.
 	unified, split := layout([]diff.Hunk{{Header: "@@ -1 +1 @@", Lines: []diff.Line{
@@ -355,6 +361,7 @@ func TestLayoutKeepsAMissingFinalNewline(t *testing.T) {
 }
 
 func TestEveryLogColourHasAStyle(t *testing.T) {
+	t.Parallel()
 	classes := []string{"ansi-bold"}
 	for colour := range 16 {
 		classes = append(classes, fmt.Sprintf("ansi-fg-%d", colour), fmt.Sprintf("ansi-bg-%d", colour))
@@ -367,6 +374,7 @@ func TestEveryLogColourHasAStyle(t *testing.T) {
 }
 
 func TestEverythingFromTheRunIsEscaped(t *testing.T) {
+	t.Parallel()
 	got := render(t, newFixture(t), Options{})
 	script := regexp.MustCompile(`(?s)<script>(.*?)</script>`).FindAllStringSubmatch(got, -1)
 	if len(script) != 1 || script[0][1] != pageScript {
@@ -383,6 +391,7 @@ func TestEverythingFromTheRunIsEscaped(t *testing.T) {
 }
 
 func TestThePageLoadsNothingFromTheNetwork(t *testing.T) {
+	t.Parallel()
 	got := render(t, newFixture(t), Options{})
 	// The template escapes the attribute (' and + among others), and the
 	// browser reads it back as the policy.
@@ -413,6 +422,7 @@ func TestThePageLoadsNothingFromTheNetwork(t *testing.T) {
 }
 
 func TestATooLargeFileSaysHowToIncludeIt(t *testing.T) {
+	t.Parallel()
 	fixture := newFixture(t)
 	execution, err := fixture.store.Execution(context.Background(), "run-1")
 	if err != nil {

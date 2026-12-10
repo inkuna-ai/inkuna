@@ -13,6 +13,7 @@ import (
 )
 
 func TestParseRejectsUnknownKeys(t *testing.T) {
+	t.Parallel()
 	for _, document := range []string{
 		"version: 1\nwrite: [comment]\n",
 		"version: 1\nupdates: { begin: true }\n",
@@ -27,6 +28,7 @@ func TestParseRejectsUnknownKeys(t *testing.T) {
 }
 
 func TestValidateChecksEveryKey(t *testing.T) {
+	t.Parallel()
 	project := &Project{Owner: "acme", Number: 3}
 	for _, test := range []struct {
 		name    string
@@ -65,6 +67,7 @@ func TestValidateChecksEveryKey(t *testing.T) {
 }
 
 func TestGitHubConfigDefaults(t *testing.T) {
+	t.Parallel()
 	var github GitHubConfig
 	if github.StatusField() != "Status" || github.InProgressOption() != "In Progress" || github.DoneOption() != "Done" {
 		t.Fatalf("defaults = %q %q %q", github.StatusField(), github.InProgressOption(), github.DoneOption())
@@ -96,6 +99,7 @@ const branchingFor = "version: 1\ntracker: %s\nbranch: { base: main, pattern: \"
 func branchingYAML(tracker string) string { return strings.Replace(branchingFor, "%s", tracker, 1) }
 
 func TestResolveWithoutTrackerYAMLAllowsNothing(t *testing.T) {
+	t.Parallel()
 	root := repository(t, map[string]string{"branching.yaml": branchingYAML("github")})
 	settings, err := Resolve(root, nil)
 	if err != nil {
@@ -107,6 +111,7 @@ func TestResolveWithoutTrackerYAMLAllowsNothing(t *testing.T) {
 }
 
 func TestResolveNamesTrackersWithoutAnAdapter(t *testing.T) {
+	t.Parallel()
 	everything := "version: 1\nwrites: [status, comment, edit, create]\nupdates: { start: true, result: true, done: true }\n"
 	for tracker, note := range map[string]string{
 		"jira": "cannot write to Jira yet",
@@ -128,6 +133,7 @@ func TestResolveNamesTrackersWithoutAnAdapter(t *testing.T) {
 }
 
 func TestResolveReportsAnInvalidFile(t *testing.T) {
+	t.Parallel()
 	root := repository(t, map[string]string{"branching.yaml": branchingYAML("github"), "tracker.yaml": "version: 1\nwrites: [status]\n"})
 	settings, err := Resolve(root, nil)
 	if err == nil || !strings.Contains(err.Error(), "github.project") {
@@ -139,6 +145,7 @@ func TestResolveReportsAnInvalidFile(t *testing.T) {
 }
 
 func TestTheMachineCanOnlyLowerTheCeiling(t *testing.T) {
+	t.Parallel()
 	root := repository(t, map[string]string{
 		"branching.yaml": branchingYAML("linear"),
 		"tracker.yaml":   "version: 1\nwrites: [comment, create]\nupdates: { start: true, result: true }\n",
@@ -182,6 +189,7 @@ func TestTheMachineCanOnlyLowerTheCeiling(t *testing.T) {
 // and the machine allow now: a change since, such as a step's edit to
 // tracker.yaml in a checkout, can switch a write off but never on.
 func TestARunsSettingsCanOnlyNarrowAfterApproval(t *testing.T) {
+	t.Parallel()
 	approved, err := Resolve(repository(t, map[string]string{
 		"branching.yaml": branchingYAML("linear"),
 		"tracker.yaml":   "version: 1\nwrites: [comment]\nupdates: { start: true, result: true }\n",

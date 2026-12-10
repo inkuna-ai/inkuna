@@ -17,6 +17,7 @@ func customSpec() Spec {
 }
 
 func TestSpecValidationKeepsLeastPrivilege(t *testing.T) {
+	t.Parallel()
 	if err := customSpec().Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -68,6 +69,7 @@ func TestSpecValidationKeepsLeastPrivilege(t *testing.T) {
 }
 
 func TestTemplateExpansionDropsUnsetValuesAndNeverSplitsThem(t *testing.T) {
+	t.Parallel()
 	built, err := New(customSpec())
 	if err != nil {
 		t.Fatal(err)
@@ -103,6 +105,7 @@ func TestTemplateExpansionDropsUnsetValuesAndNeverSplitsThem(t *testing.T) {
 }
 
 func TestLastJSONObjectSkipsProseAndKeepsTheFinalAnswer(t *testing.T) {
+	t.Parallel()
 	for text, want := range map[string]string{
 		"thinking {not json}\n{\"draft\":1}\nFinal:\n```json\n{\"summary\":\"ok\",\"nested\":{\"a\":[1,2]}}\n```\nbye": `{"nested":{"a":[1,2]},"summary":"ok"}`,
 		`{"only":true}`:         `{"only":true}`,

@@ -67,6 +67,7 @@ func resumeStates(steps []ResumeStep) string {
 }
 
 func TestResumeRunsTheStoppedStepAndWhatFollowsOnTheSameWorktree(t *testing.T) {
+	t.Parallel()
 	service, runtime, run := stoppedBugfix(t, func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		halfDone(t, request)
 		return agentruntime.RunResult{}, errors.New("go test ./... was denied")
@@ -134,6 +135,7 @@ func TestResumeRunsTheStoppedStepAndWhatFollowsOnTheSameWorktree(t *testing.T) {
 }
 
 func TestACancelledRunResumesWithItsLeftoversDiscarded(t *testing.T) {
+	t.Parallel()
 	running := make(chan struct{})
 	service, runtime, run := stoppedBugfix(t, func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		halfDone(t, request)
@@ -210,6 +212,7 @@ func TestACancelledRunResumesWithItsLeftoversDiscarded(t *testing.T) {
 }
 
 func TestAResumeAfterARestartSendsTheStoppedTargetItsFeedbackAgain(t *testing.T) {
+	t.Parallel()
 	service, runtime, run := finishedBugfix(t)
 	write := runtime.handle
 	runtime.handle = func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
@@ -257,6 +260,7 @@ func TestAResumeAfterARestartSendsTheStoppedTargetItsFeedbackAgain(t *testing.T)
 }
 
 func TestResumeRefusesAWorkspaceThatNoLongerHoldsTheRun(t *testing.T) {
+	t.Parallel()
 	service, _, run := stoppedBugfix(t, func(context.Context, agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		return agentruntime.RunResult{}, errors.New("the step failed")
 	})
@@ -318,6 +322,7 @@ func TestResumeRefusesAWorkspaceThatNoLongerHoldsTheRun(t *testing.T) {
 }
 
 func TestResumeNotesSayHowEachStoppedStepEnded(t *testing.T) {
+	t.Parallel()
 	plan := domain.WorkflowSpec{Steps: []domain.WorkflowStep{
 		{ID: "write", Kind: domain.StepAgent, Permission: domain.PermissionWorktree},
 		{ID: "review", Kind: domain.StepAgent, Permission: domain.PermissionReadOnly},
@@ -349,6 +354,7 @@ func TestResumeNotesSayHowEachStoppedStepEnded(t *testing.T) {
 }
 
 func TestADiscardThatWouldOverwriteAnIgnoredFileRefusesTheResumeAndChangesNothing(t *testing.T) {
+	t.Parallel()
 	service, _, run := stoppedBugfix(t, func(context.Context, agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		return agentruntime.RunResult{}, errors.New("the step failed")
 	})
@@ -385,6 +391,7 @@ func TestADiscardThatWouldOverwriteAnIgnoredFileRefusesTheResumeAndChangesNothin
 }
 
 func TestARefusalAfterADiscardPutsTheChangesBackOrSaysWhereTheyAre(t *testing.T) {
+	t.Parallel()
 	repository := branchingRepository(t, "")
 	if err := os.WriteFile(filepath.Join(repository, "README.md"), []byte("half done"), 0o644); err != nil {
 		t.Fatal(err)

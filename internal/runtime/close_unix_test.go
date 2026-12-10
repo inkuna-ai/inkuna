@@ -60,6 +60,7 @@ func TestClosingKillsWhatAWorkerLeftRunning(t *testing.T) {
 // process taskkill cannot reach on Windows does. The call still returns once
 // the worker itself has ended.
 func TestACancelledCallReturnsThoughAChildHoldsItsOutput(t *testing.T) {
+	t.Parallel()
 	child := filepath.Join(t.TempDir(), "child")
 	t.Cleanup(func() {
 		if data, err := os.ReadFile(child); err == nil {

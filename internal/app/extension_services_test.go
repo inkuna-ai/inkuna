@@ -176,6 +176,7 @@ func TestTheEnvironmentWinsOverARegisteredSecretStore(t *testing.T) {
 }
 
 func TestABuildHasAtMostOneSecretStore(t *testing.T) {
+	t.Parallel()
 	store := func() extension.SecretStore { return &vaultStore{values: map[string]string{}} }
 	cases := []struct {
 		name       string
@@ -206,6 +207,7 @@ func TestABuildHasAtMostOneSecretStore(t *testing.T) {
 }
 
 func TestANotifierReceivesWhatTheDesktopDoes(t *testing.T) {
+	t.Parallel()
 	first, second := &heldNotifier{}, &heldNotifier{}
 	registry, err := registerExtensions(extension.Product{}, []extension.Extension{
 		&fakeExtension{name: "chat", notifiers: []extension.Notifier{first}}, &fakeExtension{name: "pager", notifiers: []extension.Notifier{second}},
@@ -264,6 +266,7 @@ func TestANotifierIsNotifiedWithDesktopNotificationsOff(t *testing.T) {
 }
 
 func TestASlowNotifierNeverHoldsUpARun(t *testing.T) {
+	t.Parallel()
 	slow := &heldNotifier{release: make(chan struct{})}
 	registry, err := registerExtensions(extension.Product{}, []extension.Extension{&fakeExtension{name: "chat", notifiers: []extension.Notifier{slow}}})
 	if err != nil {

@@ -132,6 +132,7 @@ func detail(t *testing.T, service *Service, runID string) WorkflowRunView {
 }
 
 func TestAnAgentsTrackerChangesWaitForApprovalAndAreMadeOnApprove(t *testing.T) {
+	t.Parallel()
 	service, runtime, gh, run := askingRun(t, askedChanges)
 
 	// The step was told what it may ask for, in its schema and its prompt.
@@ -287,6 +288,7 @@ func TestAnAgentsTrackerChangesWaitForApprovalAndAreMadeOnApprove(t *testing.T) 
 // A change claimed for a run whose tracker cannot be opened fails before it
 // reaches the tracker, and its step hears so as it would of a refusal.
 func TestAChangeThatCannotReachTheTrackerIsToldToItsStep(t *testing.T) {
+	t.Parallel()
 	root := trackerRepository(t, askingTracker)
 	service := workflowTestService(t, root, &workflowRuntime{})
 	ctx := context.Background()
@@ -321,6 +323,7 @@ func TestAChangeThatCannotReachTheTrackerIsToldToItsStep(t *testing.T) {
 }
 
 func TestRequestingChangesDiscardsWhatTheTargetAsked(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	rounds := 0
 	service, _, _, run := askingRun(t, func() []domain.TrackerChange {
@@ -350,6 +353,7 @@ func TestRequestingChangesDiscardsWhatTheTargetAsked(t *testing.T) {
 }
 
 func TestAStepGrantedNoKindsGetsTheSchemaWithoutTrackerChanges(t *testing.T) {
+	t.Parallel()
 	if handoffSchemaFor(nil) != handoffSchema || strings.Contains(handoffSchema, "trackerChanges") {
 		t.Fatal("a step granted nothing cannot produce trackerChanges")
 	}
@@ -375,6 +379,7 @@ func TestAStepGrantedNoKindsGetsTheSchemaWithoutTrackerChanges(t *testing.T) {
 }
 
 func TestTheTrackerProtocolSaysWhatTheStepMayAskFor(t *testing.T) {
+	t.Parallel()
 	var builder strings.Builder
 	writeTrackerProtocol(&builder, domain.TrackerGrant{Tracker: "linear", Kinds: []domain.TrackerKind{domain.TrackerEdit, domain.TrackerCreate}})
 	text := builder.String()
@@ -389,6 +394,7 @@ func TestTheTrackerProtocolSaysWhatTheStepMayAskFor(t *testing.T) {
 }
 
 func TestARunWithoutAStoryKeepsTheSettingsItsChangesNeed(t *testing.T) {
+	t.Parallel()
 	root := trackerRepository(t, askingTracker)
 	service := workflowTestService(t, root, &workflowRuntime{})
 	task := domain.TaskSpec{ID: "task", Objective: "Tidy the readme"}

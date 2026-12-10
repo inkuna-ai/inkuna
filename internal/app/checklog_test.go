@@ -8,6 +8,7 @@ import (
 )
 
 func TestACheckLogKeepsWholeLinesAtItsHeadAndTail(t *testing.T) {
+	t.Parallel()
 	log := newCheckLog(400, nil, nil)
 	for line := 1; line <= 100; line++ {
 		_, _ = fmt.Fprintf(log, "line %03d\n", line)
@@ -32,6 +33,7 @@ func TestACheckLogKeepsWholeLinesAtItsHeadAndTail(t *testing.T) {
 }
 
 func TestACheckLogUnderItsCapIsKeptWhole(t *testing.T) {
+	t.Parallel()
 	log := newCheckLog(1<<20, nil, nil)
 	_, _ = log.Write([]byte("one\ntw"))
 	_, _ = log.Write([]byte("o\nthree"))
@@ -45,6 +47,7 @@ func TestACheckLogUnderItsCapIsKeptWhole(t *testing.T) {
 }
 
 func TestNothingIsLeftOutUntilTheLogIsOverItsCap(t *testing.T) {
+	t.Parallel()
 	log := newCheckLog(4096, nil, nil)
 	line := strings.Repeat("a", 3499) + "\n"
 	_, _ = log.Write([]byte(line))
@@ -61,6 +64,7 @@ func TestNothingIsLeftOutUntilTheLogIsOverItsCap(t *testing.T) {
 }
 
 func TestALineLongerThanTheCapIsCutBetweenCharacters(t *testing.T) {
+	t.Parallel()
 	log := newCheckLog(4096, nil, nil)
 	_, _ = log.Write([]byte(strings.Repeat("é", 5000) + "\n"))
 	log.Close()
@@ -71,17 +75,26 @@ func TestALineLongerThanTheCapIsCutBetweenCharacters(t *testing.T) {
 }
 
 func TestALongLogCostsLinearTime(t *testing.T) {
+	t.Parallel()
 	log := newCheckLog(1<<20, nil, nil)
 	line := []byte(strings.Repeat("x", 99) + "\n")
-	for range 500_000 {
+	// 50 MB takes seconds, and minutes under the race detector, which CI
+	// runs on Linux and macOS. A tenth of it still takes far too long when
+	// a write costs time in proportion to what came before.
+	writes := 500_000
+	if raceDetector {
+		writes = 50_000
+	}
+	for range writes {
 		_, _ = log.Write(line)
 	}
-	if text, cut, written := log.snapshot(); !cut || written != 50_000_000 || len(text) > 1<<20+256 {
+	if text, cut, written := log.snapshot(); !cut || written != int64(writes)*100 || len(text) > 1<<20+256 {
 		t.Fatalf("cut %v written %d kept %d", cut, written, len(text))
 	}
 }
 
 func TestACheckLogHidesSecretsWhereverTheyFall(t *testing.T) {
+	t.Parallel()
 	secret := "hunter2-very-secret"
 	pem := "-----BEGIN KEY-----\nMIIBOgIBAAJBAK\n-----END KEY-----"
 	log := newCheckLog(1<<20, []string{secret, pem, "abc"}, nil)
@@ -106,6 +119,7 @@ func TestACheckLogHidesSecretsWhereverTheyFall(t *testing.T) {
 }
 
 func TestOutputThatCannotStartASecretIsNotHeldBack(t *testing.T) {
+	t.Parallel()
 	log := newCheckLog(1<<20, []string{"hunter2-very-secret"}, nil)
 	_, _ = log.Write([]byte("compiling\n"))
 	if text, _, _ := log.snapshot(); text != "compiling\n" {

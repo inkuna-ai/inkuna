@@ -353,6 +353,7 @@ func unixPathsOnWindows(goos string) bool {
 var builds = [][]string{{"task", "deps"}, {"task", "package"}, {"task", "build"}}
 
 func TestInstallPutsTheBuildInPlaceOnEachPlatform(t *testing.T) {
+	t.Parallel()
 	for _, goos := range []string{"darwin", "linux", "windows"} {
 		t.Run(goos, func(t *testing.T) {
 			r := newRig(t, goos)
@@ -423,6 +424,7 @@ func TestInstallPutsTheBuildInPlaceOnEachPlatform(t *testing.T) {
 }
 
 func TestInstallSwapsANewBuildInAndKeepsThePreviousOne(t *testing.T) {
+	t.Parallel()
 	for _, goos := range []string{"darwin", "linux", "windows"} {
 		t.Run(goos, func(t *testing.T) {
 			r := newRig(t, goos).installed()
@@ -467,6 +469,7 @@ func TestInstallSwapsANewBuildInAndKeepsThePreviousOne(t *testing.T) {
 }
 
 func TestInstallSecondRunFindsEverythingDone(t *testing.T) {
+	t.Parallel()
 	for _, goos := range []string{"darwin", "linux", "windows"} {
 		t.Run(goos, func(t *testing.T) {
 			r := newRig(t, goos)
@@ -504,6 +507,7 @@ func TestInstallSecondRunFindsEverythingDone(t *testing.T) {
 }
 
 func TestInstallRebuildsACheckoutWithUncommittedChanges(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, "darwin")
 	r.version += "-dirty"
 	r.installed()
@@ -514,6 +518,7 @@ func TestInstallRebuildsACheckoutWithUncommittedChanges(t *testing.T) {
 }
 
 func TestInstallRunsSetupOnlyWithoutConfiguration(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, "linux").installed()
 	got := r.wizard(readyMachine("linux"), "", nil)
 	if got.err != nil || r.setupRuns != 0 || !strings.Contains(got.output, "Keeping "+filepath.Join(r.dataDir, "inkuna.yaml")+" as it is.") {
@@ -527,6 +532,7 @@ func TestInstallRunsSetupOnlyWithoutConfiguration(t *testing.T) {
 }
 
 func TestInstallReportsABuildThatFailsPartWay(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, "linux")
 	r.failStep = "task package"
 	got := r.wizard(readyMachine("linux"), "y\ny\ny\ny\n", nil)
@@ -551,6 +557,7 @@ func TestInstallReportsABuildThatFailsPartWay(t *testing.T) {
 }
 
 func TestInstallClonesOverHTTPSOutsideAClone(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, "darwin")
 	r.workingDir = r.home
 	managed := filepath.Join(r.dataDir, "source")
@@ -572,6 +579,7 @@ func TestInstallClonesOverHTTPSOutsideAClone(t *testing.T) {
 // A new clone starts at the newest release, which the stable channel
 // follows; a pre-release above it is passed over.
 func TestInstallChecksANewCloneOutAtTheLatestRelease(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, "linux")
 	r.workingDir = r.home
 	r.originState = originState{tags: []string{"v0.3.0-rc.1", "v0.2.0", "v0.1.0"}, release: "v0.2.0", latest: "fed4321abcd0000", latestVersion: "v0.2.0"}
@@ -589,6 +597,7 @@ func TestInstallChecksANewCloneOutAtTheLatestRelease(t *testing.T) {
 // A release checkout that fails takes the new clone with it, so the next run
 // clones and checks out the release again instead of building main.
 func TestInstallRemovesACloneItCouldNotCheckOut(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, "linux")
 	r.workingDir = r.home
 	r.originState = originState{tags: []string{"v0.2.0"}, release: "v0.2.0", latest: "fed4321abcd0000", latestVersion: "v0.2.0"}
@@ -610,6 +619,7 @@ func TestInstallRemovesACloneItCouldNotCheckOut(t *testing.T) {
 
 // A channel file that cannot be read stops the install before it clones.
 func TestInstallReadsTheChannelBeforeCloning(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, "linux")
 	r.workingDir = r.home
 	r.write(install.ChannelPath(r.dataDir), `{"channel":"nightly"}`)
@@ -621,6 +631,7 @@ func TestInstallReadsTheChannelBeforeCloning(t *testing.T) {
 
 // On the edge channel, or before the first release, the clone stays on main.
 func TestInstallBuildsMainWithoutARelease(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		edge bool
 		tags []string
@@ -649,6 +660,7 @@ func TestInstallBuildsMainWithoutARelease(t *testing.T) {
 // TestInstallClonesWithoutAGitHubSignIn declines signing in to the GitHub
 // CLI: the repository is public, so the clone still runs.
 func TestInstallClonesWithoutAGitHubSignIn(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, "darwin")
 	r.workingDir = r.home
 	fake := readyMachine("darwin")
@@ -662,6 +674,7 @@ func TestInstallClonesWithoutAGitHubSignIn(t *testing.T) {
 }
 
 func TestInstallSaysWhenTheCloneIsNotOnMain(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, "darwin")
 	r.branch = "feature/42-faster"
 	got := r.wizard(readyMachine("darwin"), "n\n", nil)
@@ -671,6 +684,7 @@ func TestInstallSaysWhenTheCloneIsNotOnMain(t *testing.T) {
 }
 
 func TestInstallChangesNothingWithoutAYes(t *testing.T) {
+	t.Parallel()
 	for _, answers := range []string{"", "n\n", "y\nn\n", "y\ny\nn\n"} {
 		r := newRig(t, "linux")
 		got := r.wizard(readyMachine("linux"), answers, nil)
@@ -687,6 +701,7 @@ func TestInstallChangesNothingWithoutAYes(t *testing.T) {
 }
 
 func TestInstallSaysHowToAddToPathWhenItCannot(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, "linux")
 	r.shell = "/bin/tcsh"
 	got := r.wizard(readyMachine("linux"), "y\ny\ny\nn\n", nil)
@@ -708,6 +723,7 @@ func TestInstallSaysHowToAddToPathWhenItCannot(t *testing.T) {
 // not install other software, sign in, or open the app, and Inkuna is
 // installed without a provider CLI, which only running tasks needs.
 func TestInstallYesAnswersOnlyForInkunasOwnInstall(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, "windows")
 	fake := readyMachine("windows")
 	fake.programs["claude"] = false
@@ -730,6 +746,7 @@ func TestInstallYesAnswersOnlyForInkunasOwnInstall(t *testing.T) {
 }
 
 func TestInstallReadsZshStartupFilesFromZdotdir(t *testing.T) {
+	t.Parallel()
 	if unixPathsOnWindows("linux") {
 		t.Skip("shell startup files are for macOS and Linux")
 	}
@@ -764,6 +781,7 @@ func TestInstallResolvesARelativeDataDirectory(t *testing.T) {
 }
 
 func TestInstallWaitsForAnotherInstall(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, "linux")
 	unlock, err := install.Lock(r.layout().BinDir)
 	if err != nil {
@@ -779,6 +797,7 @@ func TestInstallWaitsForAnotherInstall(t *testing.T) {
 // Two data directories share the user's app and CLI. When another install
 // replaced them, this one's record is out of date, and it builds again.
 func TestInstallRebuildsWhenAnotherInstallReplacedTheBuild(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, "linux").installed()
 	r.write(r.layout().CLI.Installed, "fff9999")
 	got := r.wizard(readyMachine("linux"), "y\ny\nn\n", nil)

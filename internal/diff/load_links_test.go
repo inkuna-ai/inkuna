@@ -10,6 +10,7 @@ import (
 // git writes a type change as two sections for one path, the old version
 // deleted and the new one added; the patch has both.
 func TestAFileReplacedByASymlinkKeepsBothHalvesOfItsPatch(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	base := repo.commit("file", map[string]string{"link": "one\ntwo\n"})
 	if err := os.Remove(filepath.Join(repo.path, "link")); err != nil {

@@ -7,6 +7,7 @@ import (
 )
 
 func TestAPullRequestLinkIsReplacedKeptAndForgottenWithItsBranch(t *testing.T) {
+	t.Parallel()
 	store := historyStore(t)
 	ctx := context.Background()
 	fillTask(t, store, "task-a", []string{"task-a-run"}, digestOf("shared"))

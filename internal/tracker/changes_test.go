@@ -46,6 +46,7 @@ func checkingGuard(t *testing.T, fake domain.Tracker, tracker branching.Tracker,
 }
 
 func TestCheckAcceptsWhatTheStepAndTheRepositoryAllow(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	fake := &issueTracker{issues: map[string]domain.TrackerIssue{"12": {ID: "12", Team: "MAD"}, "40": {ID: "40"}}}
 	guard := checkingGuard(t, fake, branching.TrackerGitHub, "12", nil)
@@ -79,6 +80,7 @@ func TestCheckAcceptsWhatTheStepAndTheRepositoryAllow(t *testing.T) {
 }
 
 func TestCheckRefusesWithTheReason(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	title := "Index events"
 	cycle := "current"
@@ -117,6 +119,7 @@ func TestCheckRefusesWithTheReason(t *testing.T) {
 }
 
 func TestCheckRefusesWhatItCannotAskTheTrackerAbout(t *testing.T) {
+	t.Parallel()
 	fake := &issueTracker{readErr: errors.New("dial tcp: i/o timeout")}
 	_, err := checkingGuard(t, fake, branching.TrackerGitHub, "12", nil).Check(context.Background(), domain.TrackerChange{Kind: domain.TrackerComment, Issue: "story", Body: "Hi"}, domain.TrackerKinds())
 	var refusal domain.TrackerRefusal
@@ -126,6 +129,7 @@ func TestCheckRefusesWhatItCannotAskTheTrackerAbout(t *testing.T) {
 }
 
 func TestANewLinearIssueGoesInTheStorysTeam(t *testing.T) {
+	t.Parallel()
 	fake := &issueTracker{issues: map[string]domain.TrackerIssue{"MAD-12": {ID: "MAD-12", Team: "MAD"}}}
 	title := "Index events"
 	checked, err := checkingGuard(t, fake, branching.TrackerLinear, "MAD-12", nil).Check(context.Background(), domain.TrackerChange{Kind: domain.TrackerCreate, Title: &title}, domain.TrackerKinds())
@@ -135,6 +139,7 @@ func TestANewLinearIssueGoesInTheStorysTeam(t *testing.T) {
 }
 
 func TestApplyMakesEachKindThroughTheGuard(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	title, label := "Index events", "backend"
 	var writes []domain.TrackerWrite

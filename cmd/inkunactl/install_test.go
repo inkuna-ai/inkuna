@@ -88,6 +88,7 @@ func exitCode(err error) int {
 }
 
 func TestInstallCheckReportsWithoutAskingOrRunning(t *testing.T) {
+	t.Parallel()
 	fake := readyMac()
 	fake.programs["go"] = false
 	got := runWizard(t, fake, "darwin", "y\ny\ny\n", nil, "--check")
@@ -108,6 +109,7 @@ func TestInstallCheckReportsWithoutAskingOrRunning(t *testing.T) {
 }
 
 func TestInstallRunsNothingWithoutAYes(t *testing.T) {
+	t.Parallel()
 	fake := readyMac()
 	fake.programs["go"] = false
 	fake.programs["task"] = false
@@ -124,6 +126,7 @@ func TestInstallRunsNothingWithoutAYes(t *testing.T) {
 }
 
 func TestInstallRunsAUserLevelInstallOnYesAndChecksAgain(t *testing.T) {
+	t.Parallel()
 	fake := readyMac()
 	fake.programs["go"] = false
 	got := runWizard(t, fake, "darwin", "y\n", func(argv []string) {
@@ -141,6 +144,7 @@ func TestInstallRunsAUserLevelInstallOnYesAndChecksAgain(t *testing.T) {
 }
 
 func TestInstallNeverRunsSudo(t *testing.T) {
+	t.Parallel()
 	fake := &machine{programs: map[string]bool{}, outputs: map[string]string{}}
 	fake.add("apt-get")
 	fake.add("pkg-config")
@@ -167,6 +171,7 @@ func TestInstallNeverRunsSudo(t *testing.T) {
 }
 
 func TestInstallOffersSignInAndChecksAgain(t *testing.T) {
+	t.Parallel()
 	fake := readyMac()
 	delete(fake.outputs, "gh auth status")
 	got := runWizard(t, fake, "darwin", "y\n", func(argv []string) {
@@ -183,6 +188,7 @@ func TestInstallOffersSignInAndChecksAgain(t *testing.T) {
 }
 
 func TestInstallOffersProvidersOnlyWhenNoneIsUsable(t *testing.T) {
+	t.Parallel()
 	fake := readyMac()
 	got := runWizard(t, fake, "darwin", "y\ny\ny\n", nil)
 	if len(got.ran) != 0 || got.err != nil || strings.Contains(got.output, "[y/N]") {
@@ -205,6 +211,7 @@ func TestInstallOffersProvidersOnlyWhenNoneIsUsable(t *testing.T) {
 }
 
 func TestInstallOffersCopilotSignInWhenItIsTheOnlyProvider(t *testing.T) {
+	t.Parallel()
 	fake := readyMac()
 	fake.programs["claude"] = false
 	fake.add("copilot", "copilot --version", "GitHub Copilot CLI 1.0.105.")
@@ -218,12 +225,14 @@ func TestInstallOffersCopilotSignInWhenItIsTheOnlyProvider(t *testing.T) {
 }
 
 func TestInstallRejectsUnknownArguments(t *testing.T) {
+	t.Parallel()
 	if got := runWizard(t, readyMac(), "darwin", "", nil, "--force"); got.err == nil || got.err.Error() != installUsage {
 		t.Fatalf("err = %v", got.err)
 	}
 }
 
 func TestInstallOffersACommandSharedByTwoItemsOnce(t *testing.T) {
+	t.Parallel()
 	fake := readyMac()
 	fake.programs["node"] = false
 	fake.programs["npm"] = false
@@ -246,6 +255,7 @@ func TestInstallOffersACommandSharedByTwoItemsOnce(t *testing.T) {
 }
 
 func TestInstallUnderRosettaSaysWhyOnce(t *testing.T) {
+	t.Parallel()
 	fake := readyMac()
 	fake.programs["go"] = false
 	rig := newRig(t, "darwin").installed()

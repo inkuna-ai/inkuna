@@ -9,6 +9,7 @@ import (
 )
 
 func TestCommitAllAndLastCommit(t *testing.T) {
+	t.Parallel()
 	repository := filepath.Join(t.TempDir(), "repository")
 	if err := os.Mkdir(repository, 0o755); err != nil {
 		t.Fatal(err)

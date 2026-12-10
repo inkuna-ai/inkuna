@@ -53,6 +53,7 @@ func settingsClone(t *testing.T) (clone, teammate string) {
 }
 
 func TestShareSettingsPushesToTheBaseAndSettlesTheCheckout(t *testing.T) {
+	t.Parallel()
 	clone, teammate := settingsClone(t)
 	if err := runGit(teammate, "commit", "-q", "--allow-empty", "-m", "moved on"); err != nil {
 		t.Fatal(err)
@@ -105,6 +106,7 @@ func TestShareSettingsPushesToTheBaseAndSettlesTheCheckout(t *testing.T) {
 }
 
 func TestShareSettingsOpensAPullRequestOnce(t *testing.T) {
+	t.Parallel()
 	clone, _ := settingsClone(t)
 	service := workflowTestService(t, clone, writingRuntime())
 	view, err := service.ProjectBranches("project")
@@ -133,6 +135,7 @@ func TestShareSettingsOpensAPullRequestOnce(t *testing.T) {
 }
 
 func TestSettingsBranchFollowsTheBranchingConfiguration(t *testing.T) {
+	t.Parallel()
 	repository := t.TempDir()
 	if err := runGit(repository, "init", "-q", "-b", "main"); err != nil {
 		t.Fatal(err)
@@ -167,6 +170,7 @@ func writeBranching(t *testing.T, repository, content string) {
 }
 
 func TestOpenPullRequestFallsBackToGitHubsPage(t *testing.T) {
+	t.Parallel()
 	gh := &recordingGitHub{output: []byte("Creating pull request\nhttps://github.com/acme/bakery/pull/7\n")}
 	service := &Service{github: gh}
 	url, opened, note := service.openPullRequest(context.Background(), "github.com/acme/bakery", "main", "chore/inkuna-settings", "Update Inkuna settings", "body")
@@ -186,6 +190,7 @@ func TestOpenPullRequestFallsBackToGitHubsPage(t *testing.T) {
 }
 
 func TestProjectSettingsIncludeARulesOverrideInTheCheckout(t *testing.T) {
+	t.Parallel()
 	clone, _ := syncedClone(t)
 	inside := filepath.Join(clone, "app")
 	if err := os.Mkdir(inside, 0o755); err != nil {

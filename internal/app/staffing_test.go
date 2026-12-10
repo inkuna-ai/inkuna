@@ -14,6 +14,7 @@ import (
 )
 
 func TestStaffingRunsWithNoToolsOutsideTheRepositoryAndIsReused(t *testing.T) {
+	t.Parallel()
 	repositoryPath := filepath.Join(t.TempDir(), "repository")
 	if err := runGit(repositoryPath, "init"); err != nil {
 		t.Fatal(err)
@@ -104,6 +105,7 @@ func TestStaffingRunsWithNoToolsOutsideTheRepositoryAndIsReused(t *testing.T) {
 // it the user's, and the run keeps what the approved plan said. A plan from
 // before it was kept has none, and still runs.
 func TestAnApprovalKeepsWhoStaffedEachStepUnlessItsAgentChanges(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name    string
 		planned domain.StaffedBy

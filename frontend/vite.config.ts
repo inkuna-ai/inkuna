@@ -40,5 +40,13 @@ const notices: Plugin = {
 export default defineConfig({
   plugins: [react(), tailwindcss(), devPolicy, notices],
   build: { outDir: '../ui/dist', emptyOutDir: true },
-  test: { environment: 'jsdom', setupFiles: './src/test/setup.ts', css: true, globals: true },
+  test: {
+    environment: 'jsdom',
+    setupFiles: './src/test/setup.ts',
+    css: true,
+    globals: true,
+    // task test turns coverage on and says where it goes. Every source file
+    // counts, so one no test loads shows as uncovered rather than missing.
+    coverage: { provider: 'v8', include: ['src/**/*.{ts,tsx}'], reporter: ['text-summary', 'lcov', 'json-summary'] },
+  },
 })

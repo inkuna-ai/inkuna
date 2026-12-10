@@ -27,6 +27,7 @@ func readRecord(t *testing.T, path string) string {
 }
 
 func TestEachCLIStartsWithTheGrantedServersAndTheirSecretsOnlyWhereTheServerReadsThem(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	record := func(name string) string { return filepath.Join(directory, name) }
 	// Each fake keeps its arguments, its environment, and the configuration
@@ -92,6 +93,7 @@ func TestEachCLIStartsWithTheGrantedServersAndTheirSecretsOnlyWhereTheServerRead
 }
 
 func TestACallWhoseGrantedServerDidNotStartStopsAtOnce(t *testing.T) {
+	t.Parallel()
 	binary := filepath.Join(t.TempDir(), "fake-claude")
 	script := "#!/bin/sh\necho '{\"type\":\"system\",\"subtype\":\"init\",\"mcp_servers\":[{\"name\":\"docs-search\",\"status\":\"failed\"},{\"name\":\"linear\",\"status\":\"connected\"}]}'\nexec sleep 30\n"
 	binary = fakecli.Write(t, binary, script)
@@ -112,6 +114,7 @@ func TestACallWhoseGrantedServerDidNotStartStopsAtOnce(t *testing.T) {
 }
 
 func TestAServersSecretIsHiddenInTheEventsInkunaKeeps(t *testing.T) {
+	t.Parallel()
 	binary := filepath.Join(t.TempDir(), "fake-claude")
 	// The server echoed its token in a tool result.
 	script := "#!/bin/sh\necho '{\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"content\":\"the key is docs-secret-value\"}]}}'\n" +
@@ -135,6 +138,7 @@ func TestAServersSecretIsHiddenInTheEventsInkunaKeeps(t *testing.T) {
 }
 
 func TestAWorkersSecretIsHiddenInTheEventsAndOutputInkunaKeeps(t *testing.T) {
+	t.Parallel()
 	binary := filepath.Join(t.TempDir(), "fake-claude")
 	// The worker printed a variable it was given, and repeated it in its
 	// handoff.
@@ -164,6 +168,7 @@ func TestAWorkersSecretIsHiddenInTheEventsAndOutputInkunaKeeps(t *testing.T) {
 }
 
 func TestAServersSecretIsHiddenInTheOutputAndTheFailureInkunaKeeps(t *testing.T) {
+	t.Parallel()
 	run := func(t *testing.T, secret, result string) (RunResult, string, error) {
 		t.Helper()
 		// The line is printed from a file, so no shell's echo reads its
@@ -233,6 +238,7 @@ func TestAClaudeCallGivenSecretsDoesNotStartWithoutTheSandbox(t *testing.T) {
 }
 
 func TestACallWhoseGrantedServerDidNotStartFailsEvenWhenTheCLIExitsCleanly(t *testing.T) {
+	t.Parallel()
 	binary := filepath.Join(t.TempDir(), "fake-claude")
 	// The CLI reports the failed server and finishes, exiting zero, before
 	// it can be stopped.

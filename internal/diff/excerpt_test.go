@@ -18,6 +18,7 @@ func numbered(lines int) string {
 }
 
 func TestAnExcerptReadsTheLinesBetweenHunksNumberedInBothVersions(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	original := numbered(50)
 	base := repo.commit("base", map[string]string{"big.go": original})
@@ -63,6 +64,7 @@ func TestAnExcerptReadsTheLinesBetweenHunksNumberedInBothVersions(t *testing.T) 
 }
 
 func TestAnExcerptKeepsLineEndingsAsItsPatchDoes(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	base := repo.commit("base", map[string]string{"notes.txt": "a\r\nb\r\nc"})
 	tip := repo.commit("work", map[string]string{"notes.txt": "A\r\nb\r\nc"})
@@ -80,6 +82,7 @@ func TestAnExcerptKeepsLineEndingsAsItsPatchDoes(t *testing.T) {
 }
 
 func TestAnExcerptRefusesWhatItCannotRead(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	base := repo.commit("base", map[string]string{"kept.txt": "a\nb\n", "same.txt": "same\n"})
 	tip := repo.commit("work", map[string]string{"kept.txt": "a\nB\n", "added.txt": "new\n"})

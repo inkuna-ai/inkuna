@@ -44,6 +44,7 @@ func sourceDefinitions() []SourceDefinition {
 }
 
 func TestASourcesDefinitionsAreCheckedAsCatalogItems(t *testing.T) {
+	t.Parallel()
 	catalog, problems := FromSource("example/source", sourceDefinitions())
 	if len(problems) != 0 {
 		t.Fatalf("problems = %+v", problems)
@@ -69,6 +70,7 @@ func TestASourcesDefinitionsAreCheckedAsCatalogItems(t *testing.T) {
 }
 
 func TestADefinitionThatFailsItsChecksIsLeftOutWithWhatNeedsIt(t *testing.T) {
+	t.Parallel()
 	definitions := sourceDefinitions()
 	// The stage names an agent nobody offers, so the stage fails, and the
 	// rule that uses it goes with it, for the same reason.
@@ -112,6 +114,7 @@ func TestADefinitionThatFailsItsChecksIsLeftOutWithWhatNeedsIt(t *testing.T) {
 }
 
 func TestAddingASourcesAgentBringsTheSkillItNamesAndRecordsTheSource(t *testing.T) {
+	t.Parallel()
 	catalog, problems := FromSource("example/source", sourceDefinitions())
 	if len(problems) != 0 {
 		t.Fatal(problems)
@@ -168,6 +171,7 @@ func TestAddingASourcesAgentBringsTheSkillItNamesAndRecordsTheSource(t *testing.
 }
 
 func TestASourcesItemsAndSkillsAreNeverAddedGlobally(t *testing.T) {
+	t.Parallel()
 	catalog, _ := FromSource("example/source", sourceDefinitions())
 	target, _ := repository(t)
 	target.Global = true
@@ -180,6 +184,7 @@ func TestASourcesItemsAndSkillsAreNeverAddedGlobally(t *testing.T) {
 }
 
 func TestTheCatalogLoadsSkillsFromItsSkillsDirectory(t *testing.T) {
+	t.Parallel()
 	catalog, err := Load(fstest.MapFS{
 		"skills/api-style/SKILL.md": {Data: []byte(sourceSkill)},
 		"agents/api-reviewer.md":    {Data: []byte(sourceAgent)},

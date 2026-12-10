@@ -52,7 +52,9 @@ In short:
    pull request merges, and on every push to `main`. A change that touches
    only `docs/`, the Markdown files in the repository root, or `NOTICE`
    skips that run, and CI checks only the docs' frontmatter, links, and
-   diagrams. Inkuna builds, tests, and lints with Go 1.26 or later.
+   diagrams. Inkuna builds, tests, and lints with Go 1.26 or later. The Go
+   tests run with the race detector on macOS and Linux, and `task test`
+   leaves JUnit and coverage reports in `reports/`.
 4. If you add, remove, or upgrade a Go module or an npm package, run
    `task notices`. It rewrites `THIRD_PARTY_NOTICES`, the license text of
    everything the app ships, which `task ci` fails on until it matches.

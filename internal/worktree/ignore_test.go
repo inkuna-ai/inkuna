@@ -27,6 +27,7 @@ func outRepository(t *testing.T) string {
 }
 
 func TestInkunasCommitsLeaveOutDirOutEvenWhenItIsNotIgnored(t *testing.T) {
+	t.Parallel()
 	repository := outRepository(t)
 	ctx := context.Background()
 	if _, ok, err := CommitAll(ctx, repository, "inkuna(plan): nothing but the plan"); err != nil || ok {
@@ -51,6 +52,7 @@ func TestInkunasCommitsLeaveOutDirOutEvenWhenItIsNotIgnored(t *testing.T) {
 }
 
 func TestInkunasCommitsWorkWhenOutDirIsIgnored(t *testing.T) {
+	t.Parallel()
 	repository := outRepository(t)
 	ctx := context.Background()
 	if err := os.WriteFile(filepath.Join(repository, ".gitignore"), []byte(".inkuna/out/\n"), 0o644); err != nil {
@@ -81,6 +83,7 @@ func TestInkunasCommitsWorkWhenOutDirIsIgnored(t *testing.T) {
 }
 
 func TestIgnoreOutAddsTheLineOnceAndKeepsTheFile(t *testing.T) {
+	t.Parallel()
 	repository := outRepository(t)
 	ctx := context.Background()
 	if err := os.WriteFile(filepath.Join(repository, ".gitignore"), []byte("*.log"), 0o640); err != nil {
@@ -128,6 +131,7 @@ func TestIgnoreOutAddsTheLineOnceAndKeepsTheFile(t *testing.T) {
 }
 
 func TestIgnoreOutDoesNotCountAnIgnoreOutsideTheRepository(t *testing.T) {
+	t.Parallel()
 	repository := outRepository(t)
 	ctx := context.Background()
 	exclude := filepath.Join(repository, ".git", "info", "exclude")

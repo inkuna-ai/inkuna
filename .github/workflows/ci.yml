@@ -88,6 +88,20 @@ jobs:
           sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
       - run: task deps
       - run: task ci
+      # The run's summary page names every skipped test with its reason, and
+      # the reports stay with the run, even when a test failed.
+      - name: Summarize the tests
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: .github/scripts/test-summary.sh reports >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the test and coverage reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports-${{ runner.os }}
+          path: reports/
+          if-no-files-found: warn
+          retention-days: 30
       # The install wizard builds the app and inkunactl and puts them in place
       # in a temporary home, so the runner's own home is left alone. Windows
       # gets the user PATH change in the registry, which the runner discards.

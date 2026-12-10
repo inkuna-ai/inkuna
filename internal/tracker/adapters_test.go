@@ -13,6 +13,7 @@ import (
 // package builds one, behind a Guard. A call to linear.NewTracker or
 // github.NewTracker anywhere else in Inkuna's code fails the build.
 func TestOnlyTheGuardBuildsATrackerAdapter(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join("..", "..")
 	constructor := regexp.MustCompile(`\b\w+\.NewTracker\(`)
 	allowed := map[string]bool{

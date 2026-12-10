@@ -11,6 +11,7 @@ import (
 )
 
 func TestViewedMarksAreKeptPerBlob(t *testing.T) {
+	t.Parallel()
 	store, err := Open(filepath.Join(t.TempDir(), "inkuna.db"))
 	if err != nil {
 		t.Fatal(err)

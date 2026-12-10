@@ -17,6 +17,7 @@ import (
 )
 
 func TestProviderArgumentsEnforceSafety(t *testing.T) {
+	t.Parallel()
 	codex := NewCodex("fake").(*commandRuntime)
 	args := codex.arguments(RunRequest{Permission: domain.PermissionReadOnly}, "/tmp/schema")
 	if !containsPair(args, "--sandbox", "read-only") || !containsPair(args, "--output-schema", "/tmp/schema") {
@@ -124,6 +125,7 @@ func TestClaudeWorkersLeaveTheUsersSetupOut(t *testing.T) {
 }
 
 func TestCodexWorkersLeaveTheUsersSetupOut(t *testing.T) {
+	t.Parallel()
 	// A v2 model keeps its subagent tools whatever features.multi_agent
 	// says, so the thread limit is what stops it spawning.
 	always := []string{
@@ -168,6 +170,7 @@ func TestCodexWorkersLeaveTheUsersSetupOut(t *testing.T) {
 }
 
 func TestCopilotWorkersLeaveTheUsersPluginsAndGitHubServerOut(t *testing.T) {
+	t.Parallel()
 	copilot := NewCopilot("fake").(*commandRuntime)
 	own := adapter(t, Spec{Name: domain.RuntimeCopilot, UserConfig: true})
 	for _, permission := range permissions {
@@ -200,6 +203,7 @@ func TestCopilotWorkersRunInsideItsSandbox(t *testing.T) {
 }
 
 func TestCallsWithNoToolsGetNone(t *testing.T) {
+	t.Parallel()
 	request := RunRequest{Prompt: []byte("x"), Schema: []byte(`{}`), Permission: domain.PermissionReadOnly, NoTools: true}
 	claude, codex, copilot := NewClaude("fake").(*commandRuntime), NewCodex("fake").(*commandRuntime), NewCopilot("fake").(*commandRuntime)
 	for _, runtime := range []*commandRuntime{claude, adapter(t, Spec{Name: domain.RuntimeClaude, UserConfig: true})} {
@@ -234,6 +238,7 @@ func TestCallsWithNoToolsGetNone(t *testing.T) {
 }
 
 func TestResumableCallsKeepTheirSessionAndLaterCallsContinueIt(t *testing.T) {
+	t.Parallel()
 	claude, codex, copilot := NewClaude("fake").(*commandRuntime), NewCodex("fake").(*commandRuntime), NewCopilot("fake").(*commandRuntime)
 	fresh := RunRequest{Prompt: []byte("x"), Schema: []byte(`{}`), Permission: domain.PermissionWorktree}
 	if args := claude.arguments(fresh, ""); !contains(args, "--no-session-persistence") || contains(args, "--resume") {
@@ -290,6 +295,7 @@ func TestResumableCallsKeepTheirSessionAndLaterCallsContinueIt(t *testing.T) {
 }
 
 func TestExtractSessionReadsEachRuntimesSessionID(t *testing.T) {
+	t.Parallel()
 	for _, check := range []struct {
 		kind    domain.Runtime
 		payload string
@@ -313,6 +319,7 @@ func TestExtractSessionReadsEachRuntimesSessionID(t *testing.T) {
 }
 
 func TestExtractActivityCountsOnlyTheModelAtWork(t *testing.T) {
+	t.Parallel()
 	// The startup and failure events are the ones each CLI streamed for a
 	// call whose model request was refused.
 	for _, check := range []struct {
@@ -352,6 +359,7 @@ func TestExtractActivityCountsOnlyTheModelAtWork(t *testing.T) {
 }
 
 func TestExtractCacheLifetimeReadsClaudesCacheWrites(t *testing.T) {
+	t.Parallel()
 	for _, check := range []struct {
 		payload string
 		want    time.Duration
@@ -392,6 +400,7 @@ func TestExtractCacheLifetimeReadsClaudesCacheWrites(t *testing.T) {
 }
 
 func TestTheCacheCountsFromTheLastRequestNotTheEndOfTheCall(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 10, 18, 22, 0, 0, 0, time.UTC)
 	type event struct {
 		at      time.Duration
@@ -443,6 +452,7 @@ func TestTheCacheCountsFromTheLastRequestNotTheEndOfTheCall(t *testing.T) {
 }
 
 func TestCapabilitiesSayWhetherAnyMCPServerStarts(t *testing.T) {
+	t.Parallel()
 	for _, check := range []struct {
 		spec Spec
 		want bool
@@ -465,6 +475,7 @@ func TestCapabilitiesSayWhetherAnyMCPServerStarts(t *testing.T) {
 }
 
 func TestNormalizeMalformedAndRedact(t *testing.T) {
+	t.Parallel()
 	if got := redact("Authorization: bearer-secret token=abc123"); got == "Authorization: bearer-secret token=abc123" {
 		t.Fatal("secret was not redacted")
 	}
@@ -475,6 +486,7 @@ func TestNormalizeMalformedAndRedact(t *testing.T) {
 }
 
 func TestNormalizeClaudeMessageAndToolDetails(t *testing.T) {
+	t.Parallel()
 	kind, summary := normalize(domain.RuntimeClaude, map[string]any{
 		"type": "assistant",
 		"message": map[string]any{"content": []any{map[string]any{
@@ -496,6 +508,7 @@ func TestNormalizeClaudeMessageAndToolDetails(t *testing.T) {
 }
 
 func TestNormalizeClaudePermissionDenial(t *testing.T) {
+	t.Parallel()
 	kind, summary := normalize(domain.RuntimeClaude, map[string]any{
 		"type": "system", "subtype": "permission_denied", "message": "command is outside the approved scope",
 	})
@@ -505,6 +518,7 @@ func TestNormalizeClaudePermissionDenial(t *testing.T) {
 }
 
 func TestNormalizeClaudeRedactsProviderSummaries(t *testing.T) {
+	t.Parallel()
 	for _, payload := range []map[string]any{
 		{"type": "assistant", "message": map[string]any{"content": []any{map[string]any{"type": "text", "text": "token=assistant-secret"}}}},
 		{"type": "assistant", "message": map[string]any{"content": []any{map[string]any{"type": "tool_use", "name": "Bash", "input": map[string]any{"command": "API_KEY=tool-secret go test ./..."}}}}},
@@ -519,6 +533,7 @@ func TestNormalizeClaudeRedactsProviderSummaries(t *testing.T) {
 }
 
 func TestTruncatePreservesUTF8(t *testing.T) {
+	t.Parallel()
 	truncated := truncate("hello 世界", 7)
 	if !utf8.ValidString(truncated) || truncated != "hello …" {
 		t.Fatalf("truncate returned %q", truncated)
@@ -526,6 +541,7 @@ func TestTruncatePreservesUTF8(t *testing.T) {
 }
 
 func TestDrainRuntimeStreamsWaitsForBothScanners(t *testing.T) {
+	t.Parallel()
 	events := make(chan domain.RunEvent, 1)
 	results := make(chan error, 1)
 	var scanners sync.WaitGroup
@@ -614,6 +630,7 @@ func contains(values []string, expected string) bool {
 }
 
 func TestRedactRemovesMultiWordSecretValues(t *testing.T) {
+	t.Parallel()
 	cases := map[string][]string{
 		`{"authorization":"Bearer sk-ant-abc123","x":1}`: {"Bearer", "sk-ant-abc123"},
 		`Authorization: Bearer sk-ant-abc123`:            {"Bearer", "sk-ant-abc123"},
@@ -639,6 +656,7 @@ func TestRedactRemovesMultiWordSecretValues(t *testing.T) {
 }
 
 func TestClaudeArgumentsFollowStepPermission(t *testing.T) {
+	t.Parallel()
 	claude := NewClaude("fake").(*commandRuntime)
 	write := claude.arguments(RunRequest{Schema: []byte(`{"type":"object"}`), Permission: domain.PermissionWorktree, Commands: [][]string{{"go", "test", "./..."}}}, "")
 	if !containsPair(write, "--permission-mode", "acceptEdits") {
@@ -665,6 +683,7 @@ func TestClaudeArgumentsFollowStepPermission(t *testing.T) {
 }
 
 func TestGrantsWidenOnlyWhatWasApproved(t *testing.T) {
+	t.Parallel()
 	grants := []domain.PermissionGrant{
 		{Command: "golangci-lint run"}, {Tool: "WebFetch"},
 		// None of these may reach a CLI: edits follow the step permission, the
@@ -694,6 +713,7 @@ func TestGrantsWidenOnlyWhatWasApproved(t *testing.T) {
 // A shell line the CLIs would read as a pattern, or as several commands, is
 // never approved, and a stored grant for one allows nothing (#270).
 func TestAnApprovedCommandPassesTheRuleCheck(t *testing.T) {
+	t.Parallel()
 	for _, line := range []string{"rm -rf build/*", "python3 *", "npm:*", "ls ~", "go build ./... && rm -rf ~", "echo $HOME", "cat 'a b'", "sh -c ls"} {
 		if grant, ok := GrantFor(domain.PermissionDenial{Tool: "Bash", Command: line}); ok {
 			t.Errorf("%q must not be grantable: %#v", line, grant)
@@ -710,6 +730,7 @@ func TestAnApprovedCommandPassesTheRuleCheck(t *testing.T) {
 }
 
 func TestExtractClaudeDenials(t *testing.T) {
+	t.Parallel()
 	payload := map[string]any{"type": "result", "subtype": "success", "permission_denials": []any{
 		map[string]any{"tool_name": "Bash", "tool_use_id": "a", "tool_input": map[string]any{"command": " go vet ./... "}},
 		map[string]any{"tool_name": "Bash", "tool_use_id": "b", "tool_input": map[string]any{"command": "go vet ./..."}},
@@ -751,6 +772,7 @@ func indexOf(values []string, target string) int {
 }
 
 func TestOutcomeNamesHowACallEnded(t *testing.T) {
+	t.Parallel()
 	for err, want := range map[error]string{
 		nil:                      domain.OutcomeCompleted,
 		context.DeadlineExceeded: domain.OutcomeTimedOut,

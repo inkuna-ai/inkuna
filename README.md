@@ -125,7 +125,7 @@ On Codex and Claude Code each score has its own model and reasoning effort: a mo
 ```sh
 task fmt
 task lint
-task test
+task test     # the Go tests with -race outside Windows; reports in reports/
 task build
 task ci       # the handoff gate
 ```

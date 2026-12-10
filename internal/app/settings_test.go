@@ -36,6 +36,7 @@ func TestConfigurationReportsDefaultsAndEnvironmentOverrides(t *testing.T) {
 // Settings and doctor both say which build is running, from the one place
 // the build stamps.
 func TestConfigurationAndDoctorReportTheBuild(t *testing.T) {
+	t.Parallel()
 	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
 	view, err := service.Configuration()
 	if err != nil {

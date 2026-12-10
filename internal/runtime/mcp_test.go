@@ -26,6 +26,7 @@ func grantedRequest() RunRequest {
 }
 
 func TestClaudeIsGivenOnlyTheGrantedServersAndTheirTools(t *testing.T) {
+	t.Parallel()
 	claude := NewClaude("claude").(*commandRuntime)
 	request := grantedRequest()
 	request.mcpFile = "/data/runs/run/mcp/run-step-1.json"
@@ -57,6 +58,7 @@ func TestClaudeIsGivenOnlyTheGrantedServersAndTheirTools(t *testing.T) {
 }
 
 func TestClaudeRunsShellCommandsInItsSandboxWhenAServerHasSecrets(t *testing.T) {
+	t.Parallel()
 	claude := NewClaude("claude").(*commandRuntime)
 	request := grantedRequest()
 	request.mcpFile = "/data/runs/run/mcp/run-step-1.json"
@@ -76,6 +78,7 @@ func TestClaudeRunsShellCommandsInItsSandboxWhenAServerHasSecrets(t *testing.T) 
 }
 
 func TestClaudesSandboxBuildsOnTheUsersOwn(t *testing.T) {
+	t.Parallel()
 	request := grantedRequest()
 	request.mcpFile = "/data/runs/run/mcp/run-step-1.json"
 	// The user runs Claude Code sandboxed already, with their own limits.
@@ -173,6 +176,7 @@ func TestClaudeDropsTheUsersAllowRulesThatWouldWidenAGrant(t *testing.T) {
 // the trust prompt, so no worker loads them (#268). Its CLAUDE.md still
 // reaches the worker, through the working directory added with --add-dir.
 func TestClaudeNeverLoadsTheRepositorysSettings(t *testing.T) {
+	t.Parallel()
 	claude := NewClaude("claude").(*commandRuntime)
 	request := grantedRequest()
 	request.WorkingDir, request.MCPDir = t.TempDir(), filepath.Join(t.TempDir(), "mcp")
@@ -213,6 +217,7 @@ func TestClaudeNeverLoadsTheRepositorysSettings(t *testing.T) {
 }
 
 func TestSandboxMissingSaysWhatTheMachineLacks(t *testing.T) {
+	t.Parallel()
 	has := func(programs ...string) func(string) (string, error) {
 		return func(program string) (string, error) {
 			if slices.Contains(programs, program) {
@@ -236,6 +241,7 @@ func TestSandboxMissingSaysWhatTheMachineLacks(t *testing.T) {
 }
 
 func TestAnEventsPayloadIsScrubbedByItsStringsSoAnEscapedSecretIsHidden(t *testing.T) {
+	t.Parallel()
 	// JSON writes this secret's quote and ampersand escaped, as \" and &.
 	scrub := secretScrubber([]MCPServer{{Name: "docs", Command: []string{"docs-mcp"}, Env: map[string]string{"DOCS_TOKEN": `docs"secret&value`}}}, nil)
 	entry := domain.RunEvent{Summary: "plain", Payload: map[string]any{
@@ -250,6 +256,7 @@ func TestAnEventsPayloadIsScrubbedByItsStringsSoAnEscapedSecretIsHidden(t *testi
 }
 
 func TestClaudesConfigurationNamesEachServersTransport(t *testing.T) {
+	t.Parallel()
 	config := claudeMCPConfig(grantedRequest().MCPServers)["mcpServers"].(map[string]any)
 	docs := config["docs-search"].(map[string]any)
 	if docs["type"] != "stdio" || docs["command"] != "docs-mcp" || !slices.Equal(docs["args"].([]string), []string{"--stdio"}) || docs["env"].(map[string]string)["DOCS_TOKEN"] != "docs-secret" {
@@ -269,6 +276,7 @@ func TestClaudesConfigurationNamesEachServersTransport(t *testing.T) {
 }
 
 func TestCodexIsGivenTheServersAsOverridesAndKeepsTheirSecretsFromItsShell(t *testing.T) {
+	t.Parallel()
 	codex := NewCodex("codex").(*commandRuntime)
 	request := grantedRequest()
 	args := strings.Join(codex.arguments(request, "/tmp/schema"), " ")
@@ -292,6 +300,7 @@ func TestCodexIsGivenTheServersAsOverridesAndKeepsTheirSecretsFromItsShell(t *te
 }
 
 func TestCodexRefusesServerVariablesItCannotKeepApart(t *testing.T) {
+	t.Parallel()
 	codex := NewCodex("codex").(*commandRuntime)
 	clash := grantedRequest()
 	clash.MCPServers = append(clash.MCPServers, MCPServer{Name: "other", Command: []string{"other-mcp"}, Env: map[string]string{"DOCS_TOKEN": "another"}})
@@ -313,6 +322,7 @@ func TestCodexRefusesServerVariablesItCannotKeepApart(t *testing.T) {
 }
 
 func TestCopilotIsGivenTheServersAndOnlyTheirListedTools(t *testing.T) {
+	t.Parallel()
 	copilot := NewCopilot("copilot").(*commandRuntime)
 	request := grantedRequest()
 	request.mcpFile = "/data/runs/run/mcp/run-step-1.json"
@@ -331,6 +341,7 @@ func TestCopilotIsGivenTheServersAndOnlyTheirListedTools(t *testing.T) {
 }
 
 func TestOnlyABuiltInCLIWithToolsCanBeGivenServers(t *testing.T) {
+	t.Parallel()
 	template, err := New(Spec{Name: "gemini", Binary: "gemini", Args: []string{"{prompt}"}, ReadOnlyArgs: []string{"--read-only"}, Output: "text", Stdin: "none"})
 	if err != nil {
 		t.Fatal(err)
@@ -354,6 +365,7 @@ func TestOnlyABuiltInCLIWithToolsCanBeGivenServers(t *testing.T) {
 }
 
 func TestAGrantedServerThatDidNotStartIsReported(t *testing.T) {
+	t.Parallel()
 	granted := map[string]bool{"docs-search": true}
 	for name, test := range map[string]struct {
 		kind    domain.Runtime
@@ -387,6 +399,7 @@ func TestAGrantedServerThatDidNotStartIsReported(t *testing.T) {
 }
 
 func TestAnMCPToolIsNeverOfferedAsAGrant(t *testing.T) {
+	t.Parallel()
 	if _, ok := GrantFor(domain.PermissionDenial{Tool: "mcp__linear__save_issue"}); ok {
 		t.Fatal("only inkuna.yaml's declaration allows an MCP tool")
 	}
@@ -413,6 +426,7 @@ func flagValues(args []string, flag string) []string {
 }
 
 func TestAServerCannotTakeANameACLIReserves(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"edit", "write", "shell", "view"} {
 		if !domain.ValidMCPServerName(name) || ValidMCPServerName(name) {
 			t.Fatalf("%q has a server name's form, but a CLI reserves it", name)

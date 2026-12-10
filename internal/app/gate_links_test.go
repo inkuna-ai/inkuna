@@ -12,6 +12,7 @@ import (
 // stage's question is marked as one, so its thread lists what it is about,
 // and that the listing a review gate uses gives it the plan before it.
 func TestAHumanInputStageLinksTheDocumentsItFollows(t *testing.T) {
+	t.Parallel()
 	runtime := &workflowRuntime{handle: func(_ context.Context, _ agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		return agentruntime.RunResult{Output: handoffJSON(t, domain.HandoffResult{Status: domain.HandoffCompleted, Summary: "Planned the change", Document: planDocument})}, nil
 	}}

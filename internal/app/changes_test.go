@@ -15,6 +15,7 @@ import (
 )
 
 func TestARunsChangesAreListedFromTheCommitItStartedFrom(t *testing.T) {
+	t.Parallel()
 	repositoryPath := filepath.Join(t.TempDir(), "repository")
 	if err := runGit(repositoryPath, "init"); err != nil {
 		t.Fatal(err)
@@ -94,6 +95,7 @@ func gitOutput(t *testing.T, directory string, args ...string) string {
 }
 
 func TestARunsCommitsExcerptsAndViewedMarks(t *testing.T) {
+	t.Parallel()
 	repositoryPath := filepath.Join(t.TempDir(), "repository")
 	if err := runGit(repositoryPath, "init"); err != nil {
 		t.Fatal(err)

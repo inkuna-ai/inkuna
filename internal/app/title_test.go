@@ -75,6 +75,7 @@ func noted(notes []string, text string) bool {
 const farewellDetails = "Add a farewell function to greet.go\n\nIt should say goodbye to the name it is given, and an empty name gets a friendly default."
 
 func TestAnUntitledTaskIsTitledByTheOrchestratorOrFromItsDetails(t *testing.T) {
+	t.Parallel()
 	request := WorkflowRequestView{ProjectID: "project", Objective: farewellDetails, Kind: domain.TaskImplementation}
 	cases := []struct {
 		name, title, branch, note string
@@ -126,6 +127,7 @@ func TestAnUntitledTaskIsTitledByTheOrchestratorOrFromItsDetails(t *testing.T) {
 }
 
 func TestAGivenTitleIsCleanedAndNeedsNoModel(t *testing.T) {
+	t.Parallel()
 	service, runtime := titledService(t, func() (string, error) { return "never asked", nil })
 	plan, err := service.PlanWorkflow(WorkflowRequestView{ProjectID: "project", Title: "  Wave   goodbye\n", Objective: farewellDetails, Kind: domain.TaskImplementation})
 	if err != nil {
@@ -150,6 +152,7 @@ func TestAGivenTitleIsCleanedAndNeedsNoModel(t *testing.T) {
 }
 
 func TestATitleChangedOnApprovalNamesTheRunAndItsBranch(t *testing.T) {
+	t.Parallel()
 	service, runtime := titledService(t, func() (string, error) { return "Say goodbye from Greet", nil })
 	plan, err := service.PlanWorkflow(WorkflowRequestView{ProjectID: "project", Objective: farewellDetails, Kind: domain.TaskImplementation})
 	if err != nil {
@@ -206,6 +209,7 @@ func (titler *boundTitler) ProposeTitle(ctx context.Context, _ orchestrator.Titl
 }
 
 func TestTheTitleCallLeavesPlanningMostOfItsTime(t *testing.T) {
+	t.Parallel()
 	plan := func(left time.Duration) (*boundTitler, domain.TaskSpec, []string) {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(context.Background(), left)
@@ -236,6 +240,7 @@ func TestTheTitleCallLeavesPlanningMostOfItsTime(t *testing.T) {
 }
 
 func TestADerivedTitleIsCleanedOrLeftOut(t *testing.T) {
+	t.Parallel()
 	for details, want := range map[string]string{
 		"`go test` fails on main\nMore":       "`go test` fails on main",
 		"\"Rename the flag\"..\nMore":         "Rename the flag",
@@ -255,6 +260,7 @@ func TestADerivedTitleIsCleanedOrLeftOut(t *testing.T) {
 }
 
 func TestALongOneLineObjectiveNamesABranchGitAccepts(t *testing.T) {
+	t.Parallel()
 	// #101: a long objective on one line, in a repository without
 	// branch.maxLength, made a branch name too long for git to lock.
 	service, _ := titledService(t, func() (string, error) { return "never asked", nil })

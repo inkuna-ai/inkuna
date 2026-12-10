@@ -64,6 +64,7 @@ func applySuggestion(spec domain.WorkflowSpec, suggestion PlanSuggestion) domain
 }
 
 func TestARunThatFailedOnADeniedCommandResumesWithTheSuggestedFix(t *testing.T) {
+	t.Parallel()
 	service, runtime, run := failedOnADeniedCommand(t)
 
 	failure, err := service.RunFailure(run.ID)
@@ -130,6 +131,7 @@ func TestARunThatFailedOnADeniedCommandResumesWithTheSuggestedFix(t *testing.T) 
 }
 
 func TestARunThatStoppedWithoutAFailedStepCanStillBeRerun(t *testing.T) {
+	t.Parallel()
 	service, _, run := finishedBugfix(t)
 	// Inkuna quit after the run's last step finished, before the run did.
 	after := restarted(t, service)
@@ -152,6 +154,7 @@ func TestARunThatStoppedWithoutAFailedStepCanStillBeRerun(t *testing.T) {
 }
 
 func TestAnEditedStepThatCompletedRunsAgainWithWhatFollows(t *testing.T) {
+	t.Parallel()
 	service, runtime, run := failedOnADeniedCommand(t)
 	rerun, err := service.PlanRerun(run.ID)
 	if err != nil {
@@ -181,6 +184,7 @@ func TestAnEditedStepThatCompletedRunsAgainWithWhatFollows(t *testing.T) {
 }
 
 func TestAnEditedStepThatNeverStartedKeepsNoResult(t *testing.T) {
+	t.Parallel()
 	plan := domain.WorkflowSpec{Steps: []domain.WorkflowStep{{ID: "a"}, {ID: "b", DependsOn: []string{"a"}}}}
 	runs := []storage.StepRun{{StepID: "a", Round: 1, State: "completed"}, {StepID: "b", Round: 1, State: "failed"}}
 	// Round 2 was a resume that edited a and was cancelled before a started.
@@ -193,6 +197,7 @@ func TestAnEditedStepThatNeverStartedKeepsNoResult(t *testing.T) {
 }
 
 func TestStartOverRunsEveryStepInAFreshWorktree(t *testing.T) {
+	t.Parallel()
 	service, runtime, run := failedOnADeniedCommand(t)
 	rerun, err := service.PlanRerun(run.ID)
 	if err != nil {
@@ -223,6 +228,7 @@ func TestStartOverRunsEveryStepInAFreshWorktree(t *testing.T) {
 }
 
 func TestATasksStateIsItsLatestRunsAcrossARerun(t *testing.T) {
+	t.Parallel()
 	service, _, run := failedOnADeniedCommand(t)
 	expect := func(want string) {
 		t.Helper()
@@ -244,6 +250,7 @@ func TestATasksStateIsItsLatestRunsAcrossARerun(t *testing.T) {
 }
 
 func TestResumeIsRefusedWhenTheWorktreeIsGoneButStartOverIsNot(t *testing.T) {
+	t.Parallel()
 	service, _, run := failedOnADeniedCommand(t)
 	if err := os.RemoveAll(run.Worktree); err != nil {
 		t.Fatal(err)
@@ -267,6 +274,7 @@ func TestResumeIsRefusedWhenTheWorktreeIsGoneButStartOverIsNot(t *testing.T) {
 }
 
 func TestARerunIsHeldToTheChecksOfAnApproval(t *testing.T) {
+	t.Parallel()
 	service, _, run := failedOnADeniedCommand(t)
 	rerun, err := service.PlanRerun(run.ID)
 	if err != nil {
@@ -294,6 +302,7 @@ func TestARerunIsHeldToTheChecksOfAnApproval(t *testing.T) {
 }
 
 func TestAReadOnlyStepRefusedAWriteIsSuggestedWriteAccess(t *testing.T) {
+	t.Parallel()
 	step := domain.WorkflowStep{ID: "reproduce", Kind: domain.StepAgent, Agent: "researcher", Permission: domain.PermissionReadOnly, Commands: [][]string{{"go", "test", "./..."}}}
 	denials := []DenialView{
 		{PermissionDenial: domain.PermissionDenial{Tool: "Edit", Detail: "main.go"}, Write: true},

@@ -18,6 +18,7 @@ import (
 // wrong: a fraction that ends in zeros next to one a nanosecond later, the
 // step clock.Now takes when Windows' clock has not moved.
 func TestTimestampsSortInTimeOrder(t *testing.T) {
+	t.Parallel()
 	base := time.Date(2026, 11, 17, 16, 57, 10, 487110000, time.UTC)
 	times := []time.Time{
 		base.Add(time.Nanosecond),
@@ -52,6 +53,7 @@ func TestTimestampsSortInTimeOrder(t *testing.T) {
 // Every timestamp storage writes goes through timestamp, so no query ever
 // compares two widths again.
 func TestStorageFormatsTimestampsOnlyThroughTimestamp(t *testing.T) {
+	t.Parallel()
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
@@ -76,6 +78,7 @@ func TestStorageFormatsTimestampsOnlyThroughTimestamp(t *testing.T) {
 // The migration rewrites timestamps stored before it, so step runs that
 // started a nanosecond apart list in the order they started.
 func TestFixedWidthMigrationRewritesStoredTimestamps(t *testing.T) {
+	t.Parallel()
 	store, spec := roundsStore(t)
 	ctx := context.Background()
 	for _, run := range []struct{ id, step string }{{"run-1-implement", "implement"}, {"run-1-approval", "approval"}} {

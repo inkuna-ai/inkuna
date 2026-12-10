@@ -35,6 +35,7 @@ func answerTheQuestion(t *testing.T, service *Service, runID string) WorkflowRun
 }
 
 func TestATurnAfterAnAnswerResumesTheSessionWithOnlyTheAnswer(t *testing.T) {
+	t.Parallel()
 	runtime := &workflowRuntime{resume: true}
 	runtime.handle = askThenFinish(t)
 	service := workflowTestService(t, t.TempDir(), runtime)
@@ -69,6 +70,7 @@ func TestATurnAfterAnAnswerResumesTheSessionWithOnlyTheAnswer(t *testing.T) {
 }
 
 func TestAWorkerThatCannotResumeGetsADigestOfItsLastTurn(t *testing.T) {
+	t.Parallel()
 	runtime := &workflowRuntime{}
 	runtime.handle = askThenFinish(t)
 	service := workflowTestService(t, t.TempDir(), runtime)
@@ -92,6 +94,7 @@ func TestAWorkerThatCannotResumeGetsADigestOfItsLastTurn(t *testing.T) {
 }
 
 func TestAResumedTurnIsSentOnlyTheNewPeerReplies(t *testing.T) {
+	t.Parallel()
 	runtime := &workflowRuntime{resume: true}
 	runtime.handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		prompt := string(request.Prompt)
@@ -137,6 +140,7 @@ func TestAResumedTurnIsSentOnlyTheNewPeerReplies(t *testing.T) {
 }
 
 func TestACutAnswerOnAResumedTurnIsFlagged(t *testing.T) {
+	t.Parallel()
 	runtime := &workflowRuntime{resume: true}
 	runtime.handle = askThenFinish(t)
 	service := workflowTestService(t, t.TempDir(), runtime)
@@ -164,6 +168,7 @@ func TestACutAnswerOnAResumedTurnIsFlagged(t *testing.T) {
 }
 
 func TestAResumedTurnThatTimedOutOrActedIsNotStartedOver(t *testing.T) {
+	t.Parallel()
 	for name, fail := range map[string]struct {
 		err   error
 		acted bool
@@ -195,6 +200,7 @@ func TestAResumedTurnThatTimedOutOrActedIsNotStartedOver(t *testing.T) {
 }
 
 func TestASessionThatCannotBeResumedStartsTheTurnOver(t *testing.T) {
+	t.Parallel()
 	runtime := &workflowRuntime{resume: true}
 	finish := askThenFinish(t)
 	runtime.handle = func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
@@ -225,6 +231,7 @@ func TestASessionThatCannotBeResumedStartsTheTurnOver(t *testing.T) {
 }
 
 func TestATurnAfterTheCacheExpiredStartsOverWithTheDigest(t *testing.T) {
+	t.Parallel()
 	for name, check := range map[string]struct {
 		cachedFor time.Duration
 		resumes   bool
