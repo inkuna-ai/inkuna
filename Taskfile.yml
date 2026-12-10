@@ -95,11 +95,20 @@ tasks:
       # as actions/setup-go does.
       - GOTOOLCHAIN=auto GOBIN={{.BIN_DIR}} go -C tools install tool
       # gotestsum ends by listing every skipped test with the reason it gave,
-      # so a skip is never mistaken for a pass.
+      # so a skip is never mistaken for a pass. A test that fails is run once
+      # more, and one that then passes is flaky: it is listed in
+      # go-reruns.txt, which CI's run summary shows, to be fixed rather than
+      # block the change. A test that reported a data race is not run again,
+      # so a race never passes on a retry. Coverage goes to a directory
+      # rather than a profile, so a rerun adds to it instead of replacing it.
+      - mkdir -p '{{.REPORTS_DIR}}/go-coverage-data'
       - >-
         '{{.BIN_DIR}}/gotestsum{{exeExt}}' --format pkgname-and-test-fails
         --junitfile '{{.REPORTS_DIR}}/go-junit.xml' --jsonfile '{{.REPORTS_DIR}}/go-test.json'
-        -- {{.GO_TEST_FLAGS}} -coverprofile='{{.REPORTS_DIR}}/go-coverage.out' ./...
+        --rerun-fails=1 --rerun-fails-abort-on-data-race --rerun-fails-run-root-test
+        --rerun-fails-report '{{.REPORTS_DIR}}/go-reruns.txt' --packages ./...
+        -- {{.GO_TEST_FLAGS}} -cover -args -test.gocoverdir='{{.REPORTS_DIR}}/go-coverage-data'
+      - go tool covdata textfmt -i='{{.REPORTS_DIR}}/go-coverage-data' -o='{{.REPORTS_DIR}}/go-coverage.out'
 
   test:provider:
     desc: Run the tests that call a provider with real credentials, which task test skips (TYPESAFE_API_KEY from the environment or the keychain)
