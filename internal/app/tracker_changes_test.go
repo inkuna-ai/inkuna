@@ -131,10 +131,8 @@ func detail(t *testing.T, service *Service, runID string) WorkflowRunView {
 	return run
 }
 
-// Serial: under the load of the parallel tests, the run's timeline once
-// lacked the failed write's event when read after the approval finished,
-// though the event's sequence number was taken.
 func TestAnAgentsTrackerChangesWaitForApprovalAndAreMadeOnApprove(t *testing.T) {
+	t.Parallel()
 	service, runtime, gh, run := askingRun(t, askedChanges)
 
 	// The step was told what it may ask for, in its schema and its prompt.

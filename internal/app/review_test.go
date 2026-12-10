@@ -439,6 +439,7 @@ func TestApprovalWithoutItsRoundsFeedbackChangesNothing(t *testing.T) {
 // and the replacement was once lost: the load missed it, and it was added
 // to the view being replaced.
 func TestAnEventStoredWhileAnApprovalLoadsTheTimelineIsShown(t *testing.T) {
+	t.Parallel()
 	service, _, run := pausedRun(t, domain.TaskImplementation)
 	stepRunID := run.ID + "-implement"
 	const summary = "Wrote to GitHub issue 12: comment: stored while the timeline loaded"
@@ -472,6 +473,7 @@ func TestAnEventStoredWhileAnApprovalLoadsTheTimelineIsShown(t *testing.T) {
 // its events from the last one stored. Events stored at once, such as an
 // approval's tracker writes and a retry's, each still take the next number.
 func TestEventsStoredAtOnceForARunNotInMemoryTakeDistinctNumbers(t *testing.T) {
+	t.Parallel()
 	service, _, run := pausedRun(t, domain.TaskImplementation)
 	stepRunID := run.ID + "-implement"
 	service.runsMu.Lock()
