@@ -80,6 +80,7 @@ func TestASecondInkunaLeavesTheFirstOnesRunsAlone(t *testing.T) {
 }
 
 func TestInstancesAreNamedByTheirDataDirectory(t *testing.T) {
+	t.Parallel()
 	first, second := t.TempDir(), t.TempDir()
 	if InstanceID(&Service{dataDir: first}) != InstanceID(&Service{dataDir: first + "/."}) {
 		t.Fatal("one directory, however it is written, is one instance")

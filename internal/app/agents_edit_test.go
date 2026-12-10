@@ -12,6 +12,7 @@ import (
 )
 
 func TestAgentsAreCreatedRenamedOverriddenAndDeletedThroughBindings(t *testing.T) {
+	t.Parallel()
 	repo := t.TempDir()
 	if err := runGit(repo, "init"); err != nil {
 		t.Fatal(err)
@@ -131,6 +132,7 @@ func TestAgentsAreCreatedRenamedOverriddenAndDeletedThroughBindings(t *testing.T
 }
 
 func TestSaveAgentNeverReplacesAnotherDefinitionOrHalfRenames(t *testing.T) {
+	t.Parallel()
 	repo := t.TempDir()
 	if err := runGit(repo, "init"); err != nil {
 		t.Fatal(err)
@@ -194,6 +196,7 @@ func TestSaveAgentNeverReplacesAnotherDefinitionOrHalfRenames(t *testing.T) {
 }
 
 func TestGlobalAgentEditsFollowTheDirectoryThatWins(t *testing.T) {
+	t.Parallel()
 	repo := t.TempDir()
 	if err := runGit(repo, "init"); err != nil {
 		t.Fatal(err)

@@ -15,6 +15,7 @@ import (
 )
 
 func TestRuntimeNormalizesFakeJSONLAndMalformedEvents(t *testing.T) {
+	t.Parallel()
 	binary := filepath.Join(t.TempDir(), "fake-codex")
 	script := "#!/bin/sh\nprintf '%s\\n' '{\"type\":\"tool_call\",\"token\":\"secret-value\"}' 'not-json' '{\"type\":\"result\"}'\n"
 	binary = fakecli.Write(t, binary, script)
@@ -36,6 +37,7 @@ func TestRuntimeNormalizesFakeJSONLAndMalformedEvents(t *testing.T) {
 }
 
 func TestOnlyCodexIsSentTheStrictFormOfTheSchema(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	schema := `{"type":"object","required":["status"],"properties":{"status":{"type":"string"},"note":{"type":"string"}}}`
 	for _, fake := range []struct {
@@ -67,6 +69,7 @@ func TestOnlyCodexIsSentTheStrictFormOfTheSchema(t *testing.T) {
 }
 
 func TestARunReportsTheSessionALaterRunResumes(t *testing.T) {
+	t.Parallel()
 	binary := filepath.Join(t.TempDir(), "fake-claude")
 	// The fake reports the session it was asked to resume, or a new one.
 	script := "#!/bin/sh\nsession=first-session\nwhile [ $# -gt 0 ]; do [ \"$1\" = --resume ] && session=$2; shift; done\n" +
@@ -85,6 +88,7 @@ func TestARunReportsTheSessionALaterRunResumes(t *testing.T) {
 }
 
 func TestACallWithoutItsTotalsLeavesNoSessionToResume(t *testing.T) {
+	t.Parallel()
 	binary := filepath.Join(t.TempDir(), "fake-claude")
 	// The stream names its session and a message, then ends without the
 	// result that carries the session's totals, as output cut off at the
@@ -104,6 +108,7 @@ func TestACallWithoutItsTotalsLeavesNoSessionToResume(t *testing.T) {
 }
 
 func TestAFailedRunSaysWhetherTheModelActed(t *testing.T) {
+	t.Parallel()
 	for name, check := range map[string]struct {
 		events string
 		acted  bool
@@ -124,6 +129,7 @@ func TestAFailedRunSaysWhetherTheModelActed(t *testing.T) {
 }
 
 func TestARunReportsHowLongItsCacheLasts(t *testing.T) {
+	t.Parallel()
 	binary := filepath.Join(t.TempDir(), "fake-claude")
 	script := "#!/bin/sh\nprintf '%s\\n' " +
 		`'{"type":"assistant","message":{"model":"haiku","usage":{"cache_creation":{"ephemeral_1h_input_tokens":664,"ephemeral_5m_input_tokens":0}},"content":[{"type":"text","text":"done"}]}}' ` +
@@ -137,6 +143,7 @@ func TestARunReportsHowLongItsCacheLasts(t *testing.T) {
 }
 
 func TestCopilotRuntimeUsesCommonJSONLEventContract(t *testing.T) {
+	t.Parallel()
 	binary := filepath.Join(t.TempDir(), "fake-copilot")
 	script := "#!/bin/sh\n[ \"$1\" = mcp ] && { echo '{\"mcpServers\":{}}'; exit 0; }\nprintf '%s\\n' '{\"type\":\"tool.execution_start\"}' '{\"type\":\"assistant.message\"}' '{\"type\":\"result\"}'\n"
 	binary = fakecli.Write(t, binary, script)
@@ -160,6 +167,7 @@ func TestCopilotRuntimeUsesCommonJSONLEventContract(t *testing.T) {
 }
 
 func TestAPromptTooLongForTheCommandLineIsRefusedBeforeStarting(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	marker := filepath.Join(directory, "started")
 	binary := filepath.Join(directory, "fake-copilot")
@@ -192,6 +200,7 @@ func TestAPromptTooLongForTheCommandLineIsRefusedBeforeStarting(t *testing.T) {
 }
 
 func TestCopilotWorkersStartNoneOfTheUsersMCPServers(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	calls := filepath.Join(directory, "calls")
 	binary := filepath.Join(directory, "fake-copilot")
@@ -254,6 +263,7 @@ func TestCopilotWorkersStartNoneOfTheUsersMCPServers(t *testing.T) {
 }
 
 func TestDeclaredTextRuntimeRunsReadOnlyAndReturnsItsFinalJSON(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	binary := filepath.Join(directory, "fake-cli")
 	// Prints its arguments and stdin so the test sees exactly what exec passed.
@@ -292,6 +302,7 @@ func TestDeclaredTextRuntimeRunsReadOnlyAndReturnsItsFinalJSON(t *testing.T) {
 }
 
 func TestFailedAndTimedOutRunsKeepTheirUsage(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	claude := filepath.Join(directory, "fake-claude")
 	// Claude ran out of turns: an error result that still reports what it used.
@@ -333,6 +344,7 @@ func TestFailedAndTimedOutRunsKeepTheirUsage(t *testing.T) {
 }
 
 func TestAResumedCallReportsOnlyItsOwnUsage(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	codex := filepath.Join(directory, "fake-codex")
 	// The second call of a thread: Codex reports the thread's totals.

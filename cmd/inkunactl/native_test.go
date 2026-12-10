@@ -39,6 +39,7 @@ func fatMachO(cpus ...macho.Cpu) []byte {
 }
 
 func TestOnlyAUniversalBuildWithArm64RestartsNatively(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		content []byte

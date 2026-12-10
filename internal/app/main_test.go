@@ -69,7 +69,26 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, "unset", typesafe.EnvAPIKey+":", err)
 		os.Exit(1)
 	}
-	os.Exit(m.Run())
+	// Tests run this binary as a check command and compare what it prints.
+	// Built with -cover, it writes coverage data when it exits, and without
+	// GOCOVERDIR it prints a warning instead, into the output the tests
+	// compare. The helpers' coverage is not wanted, so it goes to a directory
+	// removed afterwards.
+	var coverDir string
+	if testing.CoverMode() != "" && os.Getenv("GOCOVERDIR") == "" {
+		if coverDir, err = os.MkdirTemp("", "inkuna-app-cover-"); err == nil {
+			err = os.Setenv("GOCOVERDIR", coverDir)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "set GOCOVERDIR for the test helpers:", err)
+			os.Exit(1)
+		}
+	}
+	code := m.Run()
+	if coverDir != "" {
+		_ = os.RemoveAll(coverDir)
+	}
+	os.Exit(code)
 }
 
 // sshCommand is a GIT_SSH_COMMAND that runs the test binary with marker.

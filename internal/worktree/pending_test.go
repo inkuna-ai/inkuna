@@ -12,6 +12,7 @@ import (
 )
 
 func TestPendingChangesListsAndDiscardThrowsAwayWhatACommitWouldTake(t *testing.T) {
+	t.Parallel()
 	repository := filepath.Join(t.TempDir(), "repository")
 	if err := os.Mkdir(repository, 0o755); err != nil {
 		t.Fatal(err)
@@ -89,6 +90,7 @@ func TestPendingChangesListsAndDiscardThrowsAwayWhatACommitWouldTake(t *testing.
 }
 
 func TestDiscardRefusesToOverwriteAnIgnoredFileStagedForDeletion(t *testing.T) {
+	t.Parallel()
 	repository := filepath.Join(t.TempDir(), "repository")
 	if err := os.Mkdir(repository, 0o755); err != nil {
 		t.Fatal(err)
@@ -165,6 +167,7 @@ func discardAndPutBack(t *testing.T, repository string) {
 }
 
 func TestPutBackRestoresWhatADiscardThrewAwayFilesAndIndex(t *testing.T) {
+	t.Parallel()
 	repository := filepath.Join(t.TempDir(), "repository")
 	if err := os.Mkdir(repository, 0o755); err != nil {
 		t.Fatal(err)
@@ -222,6 +225,7 @@ func TestPutBackRestoresWhatADiscardThrewAwayFilesAndIndex(t *testing.T) {
 }
 
 func TestPutBackRestoresAnUnmergedPathsStages(t *testing.T) {
+	t.Parallel()
 	repository := filepath.Join(t.TempDir(), "repository")
 	if err := os.Mkdir(repository, 0o755); err != nil {
 		t.Fatal(err)

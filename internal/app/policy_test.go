@@ -94,12 +94,9 @@ var policyModes = []struct {
 
 // withPolicy registers, on a service built without New, a policy that
 // answers at point as mode says, beside an identity provider naming ada,
-// and shortens the policies' deadline.
+// and shortens that policy's deadline.
 func withPolicy(t *testing.T, service *Service, point string, mode policyMode) *fakePolicy {
 	t.Helper()
-	previous := policyTimeout
-	policyTimeout = 50 * time.Millisecond
-	t.Cleanup(func() { policyTimeout = previous })
 	policy := &fakePolicy{point: point, mode: mode, hung: make(chan struct{})}
 	t.Cleanup(func() { close(policy.hung) })
 	registry, err := registerExtensions(extension.Product{}, []extension.Extension{&fakeExtension{
@@ -107,6 +104,9 @@ func withPolicy(t *testing.T, service *Service, point string, mode policyMode) *
 	}})
 	if err != nil {
 		t.Fatal(err)
+	}
+	for index := range registry.policies {
+		registry.policies[index].timeout = 50 * time.Millisecond
 	}
 	service.extensions = registry
 	return policy
@@ -161,6 +161,7 @@ func (panickingPolicy) Check(context.Context, extension.Decision) (extension.Ver
 }
 
 func TestPoliciesAreAskedInOrderUntilOneRefuses(t *testing.T) {
+	t.Parallel()
 	var asked []extension.Decision
 	first := orderedPolicy{asked: &asked}
 	second := orderedPolicy{verdict: extension.Verdict{Refuse: true, Reason: "  Not during the freeze "}, asked: &asked}
@@ -194,6 +195,7 @@ func TestPoliciesAreAskedInOrderUntilOneRefuses(t *testing.T) {
 }
 
 func TestAPolicyThatPanicsOrGivesNoReasonRefuses(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		policy extension.Policy
@@ -219,6 +221,7 @@ func TestAPolicyThatPanicsOrGivesNoReasonRefuses(t *testing.T) {
 // Without a policy nothing is asked, not even who is acting; with one, a
 // provider that cannot say refuses before any policy is asked.
 func TestAPolicyDecisionNeedsAPrincipalOnlyWhenThereIsAPolicy(t *testing.T) {
+	t.Parallel()
 	provider := &fakeIdentity{err: errors.New("Sign in to continue")}
 	service := &Service{}
 	withIdentity(t, service, provider)
@@ -239,6 +242,7 @@ func TestAPolicyDecisionNeedsAPrincipalOnlyWhenThereIsAPolicy(t *testing.T) {
 }
 
 func TestANilPolicyStopsStartup(t *testing.T) {
+	t.Parallel()
 	_, err := registerExtensions(extension.Product{}, []extension.Extension{&fakeExtension{name: "acme", policies: []extension.Policy{nil}}})
 	if err == nil || err.Error() != `register extension "acme": its policy is nil` {
 		t.Fatalf("registerExtensions = %v", err)
@@ -246,6 +250,7 @@ func TestANilPolicyStopsStartup(t *testing.T) {
 }
 
 func TestPlanApprovalAsksThePoliciesOnceGoAllowsIt(t *testing.T) {
+	t.Parallel()
 	for _, tc := range policyModes {
 		t.Run(tc.name, func(t *testing.T) {
 			runtime := &workflowRuntime{}
@@ -301,6 +306,7 @@ func TestPlanApprovalAsksThePoliciesOnceGoAllowsIt(t *testing.T) {
 }
 
 func TestReviewApprovalAsksThePoliciesOnceGoAllowsIt(t *testing.T) {
+	t.Parallel()
 	for _, tc := range policyModes {
 		t.Run(tc.name, func(t *testing.T) {
 			service, _, run := pausedRun(t, domain.TaskResearch)
@@ -337,6 +343,7 @@ func TestReviewApprovalAsksThePoliciesOnceGoAllowsIt(t *testing.T) {
 }
 
 func TestTrackerWritesAskThePoliciesOnceTheSettingsAllowThem(t *testing.T) {
+	t.Parallel()
 	for _, tc := range policyModes {
 		t.Run(tc.name, func(t *testing.T) {
 			service, _, gh, run := askingRun(t, askedChanges)
@@ -387,6 +394,7 @@ func TestTrackerWritesAskThePoliciesOnceTheSettingsAllowThem(t *testing.T) {
 }
 
 func TestAnMCPGrantAsksThePoliciesBeforeTheStepStarts(t *testing.T) {
+	t.Parallel()
 	for _, tc := range policyModes {
 		t.Run(tc.name, func(t *testing.T) {
 			runtime := &workflowRuntime{}
@@ -433,6 +441,7 @@ func TestAnMCPGrantAsksThePoliciesBeforeTheStepStarts(t *testing.T) {
 }
 
 func TestAllowingAPermissionAsksThePolicies(t *testing.T) {
+	t.Parallel()
 	for _, tc := range policyModes {
 		t.Run(tc.name, func(t *testing.T) {
 			runtime := deniedUntilGranted(t)
@@ -509,6 +518,7 @@ func docsOnlyRules(t *testing.T, service *Service, agentName string) string {
 }
 
 func TestSavingRulesAsksThePoliciesOnceTheyAreValid(t *testing.T) {
+	t.Parallel()
 	for _, tc := range policyModes {
 		t.Run(tc.name, func(t *testing.T) {
 			repository := gitRepository(t)
@@ -555,6 +565,7 @@ func TestSavingRulesAsksThePoliciesOnceTheyAreValid(t *testing.T) {
 }
 
 func TestSavingAnAgentAsksThePoliciesOnceItIsValid(t *testing.T) {
+	t.Parallel()
 	encode := func(t *testing.T, definition agent.Definition) string {
 		data, err := json.Marshal(definition)
 		if err != nil {
@@ -693,6 +704,7 @@ func TestAnAllowThatComesAtTheDeadlineIsRefused(t *testing.T) {
 // The person who allowed a permission is who the policies are asked about,
 // even when the provider would name someone else by the time they are.
 func TestAPermissionIsDecidedAsThePersonWhoAllowedIt(t *testing.T) {
+	t.Parallel()
 	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
 	spec := workflowTestSpec(t, service)
 	ctx := context.Background()
@@ -729,6 +741,7 @@ func TestAPermissionIsDecidedAsThePersonWhoAllowedIt(t *testing.T) {
 }
 
 func TestATrackerWriteWhoseProjectCannotBeLookedUpIsRefused(t *testing.T) {
+	t.Parallel()
 	repository := gitRepository(t)
 	service := workflowTestService(t, repository, &workflowRuntime{})
 	policy := withPolicy(t, service, extension.PointTrackerWrite, policyAllows)
@@ -760,6 +773,7 @@ func TestATrackerWriteWhoseProjectCannotBeLookedUpIsRefused(t *testing.T) {
 // whose userMcp changed, so this is a step that starts after it: the second
 // of two, once the server was taken off userMcp while the first ran.
 func TestAnMCPGrantNamesOnlyTheUsersServersTheStepWillHave(t *testing.T) {
+	t.Parallel()
 	first, release := make(chan struct{}), make(chan struct{})
 	var once sync.Once
 	runtime := &userServerRuntime{workflowRuntime: &workflowRuntime{handle: func(ctx context.Context, _ agentruntime.RunRequest) (agentruntime.RunResult, error) {
@@ -816,6 +830,7 @@ func TestAnMCPGrantNamesOnlyTheUsersServersTheStepWillHave(t *testing.T) {
 // A second approval of a workflow with a run going is Go's to refuse, and
 // its reason is not hidden behind a policy's.
 func TestASecondStartIsRefusedBeforeThePoliciesAreAsked(t *testing.T) {
+	t.Parallel()
 	release := make(chan struct{})
 	runtime := &workflowRuntime{handle: func(ctx context.Context, _ agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		select {
@@ -869,6 +884,7 @@ func (policy *blockingPolicy) Check(_ context.Context, decision extension.Decisi
 // the first waits for its policies: the second is refused, and the first
 // one's file is kept.
 func TestTwoNewAgentsOfOneNameCannotBothBeSaved(t *testing.T) {
+	t.Parallel()
 	repository := gitRepository(t)
 	service := workflowTestService(t, repository, &workflowRuntime{})
 	policy := &blockingPolicy{point: extension.PointAgentSave, entered: make(chan struct{}), release: make(chan struct{})}
@@ -913,6 +929,7 @@ func TestTwoNewAgentsOfOneNameCannotBothBeSaved(t *testing.T) {
 // Two approvals of one workflow at once: the second is refused while the
 // first waits for its policies, which are asked once.
 func TestTwoApprovalsOfOneWorkflowAskThePoliciesOnce(t *testing.T) {
+	t.Parallel()
 	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
 	spec := workflowTestSpec(t, service)
 	policy := &blockingPolicy{point: extension.PointPlanApprove, entered: make(chan struct{}), release: make(chan struct{})}
@@ -1083,6 +1100,7 @@ func (exitingPolicy) Check(context.Context, extension.Decision) (extension.Verdi
 // A check that never returns a verdict refuses, even when it ends without a
 // panic that recover could see.
 func TestAPolicyThatEndsItsGoroutineRefuses(t *testing.T) {
+	t.Parallel()
 	registry, err := registerExtensions(extension.Product{}, []extension.Extension{&fakeExtension{name: "acme", policies: []extension.Policy{exitingPolicy{}}}})
 	if err != nil {
 		t.Fatal(err)

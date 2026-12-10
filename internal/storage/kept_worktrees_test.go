@@ -10,6 +10,7 @@ import (
 )
 
 func TestAKeptWorktreeIsRecordedListedAndForgotten(t *testing.T) {
+	t.Parallel()
 	store := historyStore(t)
 	ctx := context.Background()
 	older := KeptWorktree{Path: "/src/worktrees/feature/1-a", ProjectID: "project", Branch: "feature/1-a", TaskID: "task-a", RunID: "run-a", Title: "A", Reason: "Not asked to remove it.", KeptAt: time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)}

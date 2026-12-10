@@ -9,6 +9,7 @@ import (
 )
 
 func TestATaskKeepsTheCreatorItWasCreatedBy(t *testing.T) {
+	t.Parallel()
 	store, _ := roundsStore(t)
 	ctx := context.Background()
 	task, err := store.Task(ctx, "task-1")
@@ -39,6 +40,7 @@ func TestATaskKeepsTheCreatorItWasCreatedBy(t *testing.T) {
 }
 
 func TestARunKeepsTheApproverItStartedWith(t *testing.T) {
+	t.Parallel()
 	store, spec := roundsStore(t)
 	ctx := context.Background()
 	run := Execution{ID: "run-2", WorkflowID: spec.ID, TaskID: spec.TaskID, ProjectID: "project", State: "running", Title: "Run", ApprovedBy: "ada"}
@@ -59,6 +61,7 @@ func TestARunKeepsTheApproverItStartedWith(t *testing.T) {
 // Rows written before principals were recorded name no one after the
 // migration, rather than someone who never acted.
 func TestPrincipalMigrationLeavesExistingRowsEmpty(t *testing.T) {
+	t.Parallel()
 	store, _ := roundsStore(t)
 	ctx := context.Background()
 	before := `

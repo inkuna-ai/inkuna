@@ -11,6 +11,13 @@ vars:
   COMMIT:
     sh: git rev-parse HEAD 2>/dev/null || true
   LDFLAGS: -X github.com/inkuna-ai/inkuna/internal/version.version={{.VERSION}} -X github.com/inkuna-ai/inkuna/internal/version.commit={{.COMMIT}}
+  # task test writes its JUnit and coverage reports here, which CI keeps.
+  REPORTS_DIR: '{{.ROOT_DIR}}/reports'
+  # The race detector needs cgo and a C compiler. Building the app on macOS
+  # and Linux already needs one, so their tests run with it; Windows builds
+  # need none, so the Windows tests run without it. `task test
+  # GO_TEST_FLAGS=` runs them without it anywhere.
+  GO_TEST_FLAGS: '{{if ne OS "windows"}}-race{{end}}'
 
 tasks:
   bootstrap:
@@ -77,10 +84,31 @@ tasks:
       - npm run typecheck --prefix frontend
 
   test:
-    desc: Run backend and frontend tests
+    desc: Run backend and frontend tests, the Go tests with the race detector outside Windows, and write JUnit and coverage reports to reports/
     cmds:
-      - npm test --prefix frontend -- --run
-      - go test ./...
+      # A report left from an earlier run must not pass for this one's.
+      - rm -rf '{{.REPORTS_DIR}}'
+      - mkdir -p '{{.REPORTS_DIR}}'
+      - npm test --prefix frontend -- --run --coverage --coverage.reportsDirectory='{{.REPORTS_DIR}}/frontend-coverage' --reporter=default --reporter=junit --outputFile.junit='{{.REPORTS_DIR}}/frontend-junit.xml'
+      # The tools can need a newer Go than Inkuna (tools/go.mod), which go
+      # fetches for this build alone, even where GOTOOLCHAIN=local is set,
+      # as actions/setup-go does.
+      - GOTOOLCHAIN=auto GOBIN={{.BIN_DIR}} go -C tools install tool
+      # gotestsum ends by listing every skipped test with the reason it gave,
+      # so a skip is never mistaken for a pass.
+      - >-
+        '{{.BIN_DIR}}/gotestsum{{exeExt}}' --format pkgname-and-test-fails
+        --junitfile '{{.REPORTS_DIR}}/go-junit.xml' --jsonfile '{{.REPORTS_DIR}}/go-test.json'
+        -- {{.GO_TEST_FLAGS}} -coverprofile='{{.REPORTS_DIR}}/go-coverage.out' ./...
+
+  test:provider:
+    desc: Run the tests that call a provider with real credentials, which task test skips (TYPESAFE_API_KEY from the environment or the keychain)
+    cmds:
+      # The Jev eval asks TypeSafe's API about every fixture and writes its
+      # report under .inkuna/out/. TestJevRecordLLM is left out: it re-records
+      # the LLM orchestrator's fixture decisions with Claude Code, which is
+      # done by hand when they change (internal/orchestrator/jev_eval_test.go).
+      - INKUNA_JEV_LIVE=1 go test -count=1 -run '^TestJevEval$' -timeout 30m ./internal/orchestrator/
 
   build:go:
     desc: Build inkunactl into bin/, for GOARCH when it is set

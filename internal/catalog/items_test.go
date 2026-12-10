@@ -18,6 +18,7 @@ import (
 // one that shares a word with its keywords, to the flows the repository
 // already had. The task it takes goes to the agent it is written for.
 func TestShippedRulesMatchTheTasksTheyAreFor(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		rule string
 		// stage is the step the rule's specialist runs, and agent the one
@@ -116,6 +117,7 @@ func TestShippedRulesMatchTheTasksTheyAreFor(t *testing.T) {
 // The shared review-and-approve group sends a person's changes back to the
 // stage that wrote, before the group, in whichever flow uses it.
 func TestReviewAndApproveSendsChangesBackToTheWriter(t *testing.T) {
+	t.Parallel()
 	catalog, err := Builtin()
 	if err != nil {
 		t.Fatal(err)

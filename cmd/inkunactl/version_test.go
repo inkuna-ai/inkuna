@@ -11,6 +11,7 @@ import (
 
 // The test binary has no stamps, so it reports what `go run` does.
 func TestVersionPrintsDevWithoutStamps(t *testing.T) {
+	t.Parallel()
 	var output bytes.Buffer
 	if err := run([]string{"version"}, nil, &output); err != nil {
 		t.Fatal(err)
@@ -21,6 +22,7 @@ func TestVersionPrintsDevWithoutStamps(t *testing.T) {
 }
 
 func TestVersionJSON(t *testing.T) {
+	t.Parallel()
 	var output bytes.Buffer
 	if err := run([]string{"version", "--json"}, nil, &output); err != nil {
 		t.Fatal(err)
@@ -35,6 +37,7 @@ func TestVersionJSON(t *testing.T) {
 }
 
 func TestVersionRejectsArguments(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{{"version", "extra"}, {"version", "--yaml"}} {
 		err := run(args, nil, &bytes.Buffer{})
 		if err == nil || !strings.Contains(err.Error(), versionUsage) {

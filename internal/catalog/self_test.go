@@ -21,6 +21,7 @@ import (
 // and needs, and everything it adds must plan. Loading fails the build on
 // its own; this adds the planning.
 func TestShippedCatalogPlans(t *testing.T) {
+	t.Parallel()
 	catalog, err := Builtin()
 	if err != nil {
 		t.Fatal(err)
@@ -31,6 +32,7 @@ func TestShippedCatalogPlans(t *testing.T) {
 }
 
 func TestPlanProblemsPassAWorkingCatalog(t *testing.T) {
+	t.Parallel()
 	for _, problem := range planProblems(t, load(t)) {
 		t.Error(problem)
 	}
@@ -40,6 +42,7 @@ func TestPlanProblemsPassAWorkingCatalog(t *testing.T) {
 // every writable auto stage when the orchestrator is unavailable, in the
 // built-in flows as much as in a catalog rule's.
 func TestPlanProblemsFindAnAgentThatTakesWritableStagesFromImplementer(t *testing.T) {
+	t.Parallel()
 	fsys := fixture()
 	fsys["agents/builder.md"] = &fstest.MapFile{Data: []byte("---\nname: builder\ndescription: Builds.\npermission: worktree-write\ntaskKinds: [implementation]\n---\n\nBuild it.\n")}
 	catalog, err := Load(fsys)
@@ -58,6 +61,7 @@ func TestPlanProblemsFindAnAgentThatTakesWritableStagesFromImplementer(t *testin
 // research task's investigation when the orchestrator is unavailable,
 // although no writable stage changes hands.
 func TestPlanProblemsFindAnAgentThatTakesReadOnlyStagesFromItsBuiltIn(t *testing.T) {
+	t.Parallel()
 	fsys := fixture()
 	fsys["agents/analyst.md"] = &fstest.MapFile{Data: []byte("---\nname: analyst\ndescription: Analyses.\npermission: read-only\ntaskKinds: [research]\n---\n\nAnalyse it.\n")}
 	catalog, err := Load(fsys)
@@ -76,6 +80,7 @@ func TestPlanProblemsFindAnAgentThatTakesReadOnlyStagesFromItsBuiltIn(t *testing
 // to add, so the rule needs nothing for it and plans. An agent stage naming
 // the user does not plan, which the planning check reports.
 func TestARuleMayNameTheUser(t *testing.T) {
+	t.Parallel()
 	fsys := fixture()
 	fsys["rules/ask-first.yaml"] = &fstest.MapFile{Data: []byte(`version: 2
 rules:
@@ -120,6 +125,7 @@ rules:
 }
 
 func TestPlanProblemsFindARuleThatDoesNotPlan(t *testing.T) {
+	t.Parallel()
 	fsys := fixture()
 	// A stage skill must be one the repository has, and a catalog rule
 	// cannot know that it does.

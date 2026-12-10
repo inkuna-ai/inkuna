@@ -19,6 +19,7 @@ func fixture(t *testing.T, name string) []byte {
 }
 
 func TestParseRawReadsEveryKindOfChange(t *testing.T) {
+	t.Parallel()
 	entries, err := parseRaw(fixture(t, "raw.z"))
 	if err != nil {
 		t.Fatal(err)
@@ -59,6 +60,7 @@ func TestParseRawReadsEveryKindOfChange(t *testing.T) {
 }
 
 func TestParseNumstatCountsLinesAndSpotsBinaryFiles(t *testing.T) {
+	t.Parallel()
 	got, err := parseNumstat(fixture(t, "numstat.z"))
 	if err != nil {
 		t.Fatal(err)
@@ -74,6 +76,7 @@ func TestParseNumstatCountsLinesAndSpotsBinaryFiles(t *testing.T) {
 }
 
 func TestParsePatchReadsEachFilesHeaderAndHunks(t *testing.T) {
+	t.Parallel()
 	sections, err := parsePatch(fixture(t, "all.patch"))
 	if err != nil {
 		t.Fatal(err)
@@ -160,6 +163,7 @@ func TestParsePatchReadsEachFilesHeaderAndHunks(t *testing.T) {
 }
 
 func TestParsePatchRefusesLinesOutsideTheirHunk(t *testing.T) {
+	t.Parallel()
 	patch := "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n+c\n"
 	if _, err := parsePatch([]byte(patch)); err == nil || !strings.Contains(err.Error(), "after a hunk's last line") {
 		t.Fatalf("got %v, want an error about the extra line", err)
@@ -167,6 +171,7 @@ func TestParsePatchRefusesLinesOutsideTheirHunk(t *testing.T) {
 }
 
 func TestParseRawRefusesWhatItCannotRead(t *testing.T) {
+	t.Parallel()
 	for _, data := range []string{"M\x00path\x00", ":100644 100644 a b X\x00path\x00", ":100644 100644 a b R100\x00old\x00"} {
 		if _, err := parseRaw([]byte(data)); err == nil {
 			t.Errorf("%q: want an error", data)

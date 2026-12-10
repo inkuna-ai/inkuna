@@ -31,6 +31,7 @@ func pull(number int, branch, state string, fork bool) map[string]any {
 }
 
 func TestAMergedPullRequestIsLinkedAndItsCleanWorktreeGoesOnlyUnderMergedCleanup(t *testing.T) {
+	t.Parallel()
 	repository := branchingRepository(t, manualWorktrees)
 	if err := runGit(repository, "remote", "add", "origin", "https://github.com/acme/app.git"); err != nil {
 		t.Fatal(err)
@@ -122,6 +123,7 @@ func TestAMergedPullRequestIsLinkedAndItsCleanWorktreeGoesOnlyUnderMergedCleanup
 }
 
 func TestAPullRequestCheckSaysWhyItCouldNotRead(t *testing.T) {
+	t.Parallel()
 	repository := branchingRepository(t, manualWorktrees)
 	if err := runGit(repository, "remote", "add", "origin", "https://github.com/acme/app.git"); err != nil {
 		t.Fatal(err)

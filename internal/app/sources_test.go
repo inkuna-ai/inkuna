@@ -97,6 +97,7 @@ func sourceRepository(t *testing.T) string {
 }
 
 func TestANilDefinitionSourceStopsStartup(t *testing.T) {
+	t.Parallel()
 	_, err := registerExtensions(extension.Product{}, []extension.Extension{&fakeExtension{name: "acme", sources: []extension.DefinitionSource{nil}}})
 	if err == nil || err.Error() != `register extension "acme": its definition source is nil` {
 		t.Fatalf("registerExtensions = %v", err)
@@ -108,6 +109,7 @@ func TestANilDefinitionSourceStopsStartup(t *testing.T) {
 }
 
 func TestACatalogSourcesDefinitionsAreOfferedAndAddedWithWhatTheyBring(t *testing.T) {
+	t.Parallel()
 	repository := sourceRepository(t)
 	service := workflowTestService(t, repository, &workflowRuntime{})
 	source := &fakeSource{snapshot: catalogSnapshot("v1")}
@@ -162,6 +164,7 @@ func TestACatalogSourcesDefinitionsAreOfferedAndAddedWithWhatTheyBring(t *testin
 }
 
 func TestEachModeIsHandledSoNothingWeakerHappens(t *testing.T) {
+	t.Parallel()
 	repository := sourceRepository(t)
 	service := workflowTestService(t, repository, &workflowRuntime{})
 	source := &fakeSource{}
@@ -237,6 +240,7 @@ func TestEachModeIsHandledSoNothingWeakerHappens(t *testing.T) {
 }
 
 func TestACatalogDefinitionThatFailsItsChecksIsReportedAndNotOffered(t *testing.T) {
+	t.Parallel()
 	service := workflowTestService(t, sourceRepository(t), &workflowRuntime{})
 	snapshot := catalogSnapshot("v1")
 	// The agent's file names another agent.
@@ -350,6 +354,7 @@ func TestAnUnreachableSourceIsReadFromItsLastSnapshot(t *testing.T) {
 }
 
 func TestABuildWithoutSourcesAsksNoOne(t *testing.T) {
+	t.Parallel()
 	service := workflowTestService(t, sourceRepository(t), &workflowRuntime{})
 	identity := &fakeIdentity{principal: ada}
 	withIdentity(t, service, identity)

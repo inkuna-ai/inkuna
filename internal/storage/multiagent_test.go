@@ -13,6 +13,7 @@ import (
 )
 
 func TestMultiAgentTables(t *testing.T) {
+	t.Parallel()
 	store, err := Open(filepath.Join(t.TempDir(), "inkuna.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -137,6 +138,7 @@ func TestMultiAgentTables(t *testing.T) {
 }
 
 func TestA2AThreadsKeepEveryMessageOnce(t *testing.T) {
+	t.Parallel()
 	store, err := Open(filepath.Join(t.TempDir(), "inkuna.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -192,6 +194,7 @@ func TestA2AThreadsKeepEveryMessageOnce(t *testing.T) {
 }
 
 func TestThreadLookupsAreKeyedByTaskNotCappedByHistory(t *testing.T) {
+	t.Parallel()
 	store, err := Open(filepath.Join(t.TempDir(), "inkuna.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -260,6 +263,7 @@ func TestThreadLookupsAreKeyedByTaskNotCappedByHistory(t *testing.T) {
 }
 
 func TestExecutionsRememberBranchCleanupAndRemoval(t *testing.T) {
+	t.Parallel()
 	store, err := Open(filepath.Join(t.TempDir(), "inkuna.db"))
 	if err != nil {
 		t.Fatal(err)

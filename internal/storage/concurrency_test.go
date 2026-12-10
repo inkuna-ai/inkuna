@@ -14,6 +14,7 @@ import (
 // connections commit in between, which fails a transaction that took no
 // write lock up front with SQLITE_BUSY however long the busy timeout is.
 func TestConcurrentWritersThatReadFirstAllSucceed(t *testing.T) {
+	t.Parallel()
 	store, err := Open(filepath.Join(t.TempDir(), "inkuna.db"))
 	if err != nil {
 		t.Fatal(err)

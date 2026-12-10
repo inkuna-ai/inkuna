@@ -146,6 +146,7 @@ func taskState(t *testing.T, service *Service, taskID string) a2a.TaskState {
 }
 
 func TestAReviewGatePausesTheRunUntilItIsApproved(t *testing.T) {
+	t.Parallel()
 	service, runtime, run := pausedRun(t, domain.TaskImplementation)
 	for _, step := range run.Steps {
 		if step.ID == "approval" && (step.State != storage.Reviewing || step.A2ATaskID == "") {
@@ -203,6 +204,7 @@ func TestAReviewGatePausesTheRunUntilItIsApproved(t *testing.T) {
 }
 
 func TestAReplyAtAGateRunsTheNextRoundAndPausesAgain(t *testing.T) {
+	t.Parallel()
 	service, runtime, run := pausedRun(t, domain.TaskImplementation)
 	gate := review(t, service, run.ID)
 	before := len(startedRuns(runtime))
@@ -261,6 +263,7 @@ func waitForRound(t *testing.T, service *Service, runID string, round int) Workf
 }
 
 func TestAReviewSurvivesARestart(t *testing.T) {
+	t.Parallel()
 	t.Run("approve", func(t *testing.T) {
 		service, _, run := pausedRun(t, domain.TaskImplementation)
 		gate := review(t, service, run.ID)
@@ -304,6 +307,7 @@ func TestAReviewSurvivesARestart(t *testing.T) {
 }
 
 func TestCancellingAReviewingRunEndsIt(t *testing.T) {
+	t.Parallel()
 	service, _, run := pausedRun(t, domain.TaskImplementation)
 	gate := review(t, service, run.ID)
 	cancelled, err := service.CancelWorkflowRun(run.ID)
@@ -324,6 +328,7 @@ func TestCancellingAReviewingRunEndsIt(t *testing.T) {
 }
 
 func TestAnApproveOnlyGateRefusesChanges(t *testing.T) {
+	t.Parallel()
 	service, _, run := pausedRun(t, domain.TaskResearch)
 	gate := review(t, service, run.ID)
 	if gate.ReviewTarget != "" || !strings.Contains(gate.Question, "can only be approved") {
@@ -345,6 +350,7 @@ func TestAnApproveOnlyGateRefusesChanges(t *testing.T) {
 }
 
 func TestATargetAfterTheGateGetsItsFeedbackOnceApproved(t *testing.T) {
+	t.Parallel()
 	service, runtime, run := pausedRun(t, domain.TaskDocumentation)
 	before := len(startedRuns(runtime))
 	if _, err := service.RequestChanges(run.ID, FeedbackRequest{Round: 1, Items: []FeedbackRequestItem{
@@ -372,6 +378,7 @@ func TestATargetAfterTheGateGetsItsFeedbackOnceApproved(t *testing.T) {
 }
 
 func TestACancelThatFindsTheRunPausedEndsIt(t *testing.T) {
+	t.Parallel()
 	service, _, run := pausedRun(t, domain.TaskImplementation)
 	// What CancelWorkflowRun does when it saw the run running and the run
 	// paused before the cancel took hold.
@@ -385,6 +392,7 @@ func TestACancelThatFindsTheRunPausedEndsIt(t *testing.T) {
 }
 
 func TestALateReplyToAnApprovedReviewIsRefused(t *testing.T) {
+	t.Parallel()
 	service, runtime, run := pausedRun(t, domain.TaskImplementation)
 	// The reply read the review while it was open; the approval lands
 	// first and ends the run.
@@ -407,6 +415,7 @@ func TestALateReplyToAnApprovedReviewIsRefused(t *testing.T) {
 }
 
 func TestApprovalWithoutItsRoundsFeedbackChangesNothing(t *testing.T) {
+	t.Parallel()
 	service, _, run := pausedRun(t, domain.TaskImplementation)
 	// The round's feedback cannot be read.
 	if _, err := service.store.DB().Exec(`ALTER TABLE feedback RENAME TO feedback_gone`); err != nil {

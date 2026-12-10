@@ -36,11 +36,15 @@ These rules apply to every change in this repository. They are the single source
 - Wrap errors with what was being done: `fmt.Errorf("load rules: %w", err)`.
 - Comments explain why the code is the way it is, not what the next line does. Exported identifiers get a doc comment.
 - New behaviour comes with tests next to the code it covers: `*_test.go` in the same package, `*.test.ts(x)` beside the component.
+- A Go test starts with `t.Parallel()` unless it changes what every test in the process shares: the environment (`t.Setenv`), the working directory, `os.Stdout`, a package-level variable, or a file under a directory the environment names. Go runs those serial tests before the parallel ones, so they never overlap. Prefer giving the test its own copy of the setting, as a field on what it builds, over changing a package-level one.
 - Keep changes focused on the objective. Do not reformat or refactor unrelated code.
 
 ## Verification
 
 - `task fmt`, `task lint`, `task test`, and `task build`. `task ci` is the handoff gate and is what CI runs. Every push to a pull request runs it on Ubuntu, where `task lint` also vets the Windows build. macOS and Windows run once the pull request has the `ci: all platforms` label, which it needs before it merges, and on every push to `main`. Anyone can also start all three from the Actions tab.
+- `task test` runs the Go tests with the race detector on macOS and Linux (Windows builds have no C compiler for it) and writes JUnit and coverage reports to `reports/`, which CI keeps with each run. A test too slow under the race detector does less work there (`raceDetector` in `internal/app`), not skip it.
+- A skipped test says why and what would run it: `t.Skip("set INKUNA_JEV_LIVE=1 to run ...")`. `task test` ends by listing every skip with its reason, and CI's run summary does the same, so a skip never passes for a pass.
+- Tests that need provider credentials skip unless an environment variable turns them on, and never run in `task ci`. `task test:provider` runs them, and so does the Provider tests workflow from the Actions tab, with the `TYPESAFE_API_KEY` repository secret.
 - A change that touches only `docs/`, the Markdown files in the repository root, or `NOTICE` skips that CI run. `.github/workflows/docs.yml` then runs only the checks that read the docs: the frontmatter contract and the diagrams. Markdown under `.inkuna/` still runs the full CI.
 - `ui/dist` is built, never committed, and embedded by `main.go`. `task build`, `task ci`, and `task package` build it before Go needs it; without it Go still compiles, but the shipped-page test skips and the app refuses to start.
 

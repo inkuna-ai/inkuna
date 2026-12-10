@@ -95,6 +95,7 @@ func copilotRecording(t *testing.T) (AgentRuntime, string) {
 // TestAClosedCopilotListsNoServers: a call after Close is refused before
 // Copilot is asked for its servers, so nothing starts at all.
 func TestAClosedCopilotListsNoServers(t *testing.T) {
+	t.Parallel()
 	agent, runs := copilotRecording(t)
 	agent.(Closer).Close()
 	_, err := agent.Start(context.Background(), RunRequest{RunID: "after", WorkingDir: t.TempDir(), Prompt: []byte("test"), Schema: []byte(`{"type":"object"}`), Permission: domain.PermissionReadOnly, Budget: domain.Budget{WallTimeSeconds: 600, MaxOutputBytes: 1 << 20}}, func(domain.RunEvent) error { return nil })
@@ -109,6 +110,7 @@ func TestAClosedCopilotListsNoServers(t *testing.T) {
 // TestClosingEndsACallStillListingServers closes Copilot while a call waits
 // on its server listing, before any worker started.
 func TestClosingEndsACallStillListingServers(t *testing.T) {
+	t.Parallel()
 	agent, runs := copilotRecording(t)
 	ended := make(chan error, 1)
 	go func() {

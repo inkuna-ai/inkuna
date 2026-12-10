@@ -20,6 +20,7 @@ func promptBytes(request agentruntime.RunRequest) int {
 }
 
 func TestStepTurnsAndPeerAnswersAddUpToTheRunTotal(t *testing.T) {
+	t.Parallel()
 	// Codex reports tokens and no cost.
 	first := domain.Usage{InputTokens: 10, CacheWriteTokens: 20000, OutputTokens: 300, Turns: 2}
 	peer := domain.Usage{InputTokens: 4, CacheWriteTokens: 8000, OutputTokens: 90, Turns: 1}
@@ -100,6 +101,7 @@ func hasSection(sections []domain.PromptSection, name string) bool {
 }
 
 func TestFailedWorkerRunStillRecordsItsUsage(t *testing.T) {
+	t.Parallel()
 	spent := domain.Usage{InputTokens: 40, CacheWriteTokens: 3000, CacheReadTokens: 90000, OutputTokens: 2100, Turns: 9}
 	runtime := &workflowRuntime{}
 	runtime.handle = func(context.Context, agentruntime.RunRequest) (agentruntime.RunResult, error) {
@@ -118,6 +120,7 @@ func TestFailedWorkerRunStillRecordsItsUsage(t *testing.T) {
 }
 
 func TestPlanningRecordsTheOrchestratorsUsage(t *testing.T) {
+	t.Parallel()
 	repositoryPath := filepath.Join(t.TempDir(), "repository")
 	if err := runGit(repositoryPath, "init"); err != nil {
 		t.Fatal(err)
@@ -175,6 +178,7 @@ func TestPlanningRecordsTheOrchestratorsUsage(t *testing.T) {
 }
 
 func TestPlanningThatRunsOutOfTimeStillRecordsTheOrchestratorsUsage(t *testing.T) {
+	t.Parallel()
 	repositoryPath := filepath.Join(t.TempDir(), "repository")
 	if err := runGit(repositoryPath, "init"); err != nil {
 		t.Fatal(err)
@@ -208,6 +212,7 @@ func TestPlanningThatRunsOutOfTimeStillRecordsTheOrchestratorsUsage(t *testing.T
 }
 
 func TestUsageRecordedAfterACancelledRunEndsIsAnnounced(t *testing.T) {
+	t.Parallel()
 	spent := domain.Usage{InputTokens: 9, CacheWriteTokens: 30000, OutputTokens: 700}
 	stopping := make(chan struct{})
 	runtime := &workflowRuntime{}
@@ -257,6 +262,7 @@ func TestUsageRecordedAfterACancelledRunEndsIsAnnounced(t *testing.T) {
 }
 
 func TestAResumedTurnIsGivenWhatItsSessionHadUsed(t *testing.T) {
+	t.Parallel()
 	// The CLI reports the session's totals; the runtime takes off what the
 	// session had used, which Inkuna hands back from the turn before.
 	sessionTotals := domain.Usage{InputTokens: 1000, CacheReadTokens: 900, OutputTokens: 30}
@@ -281,6 +287,7 @@ func TestAResumedTurnIsGivenWhatItsSessionHadUsed(t *testing.T) {
 }
 
 func TestTaskCostCoversEachRunOfTheTask(t *testing.T) {
+	t.Parallel()
 	spent := domain.Usage{InputTokens: 40, CacheWriteTokens: 3000, OutputTokens: 200, Turns: 2}
 	var calls atomic.Int32
 	runtime := &workflowRuntime{}
@@ -363,6 +370,7 @@ func TestTaskCostCoversEachRunOfTheTask(t *testing.T) {
 }
 
 func TestTaskCostShowsARunFinishedBeforeItsRecordIsStored(t *testing.T) {
+	t.Parallel()
 	runtime := &workflowRuntime{}
 	runtime.handle = func(context.Context, agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		return agentruntime.RunResult{Output: handoffJSON(t, domain.HandoffResult{Status: domain.HandoffCompleted, Summary: "Done"})}, nil

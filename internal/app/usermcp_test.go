@@ -100,6 +100,7 @@ func runEventsSay(view WorkflowRunView, text string) bool {
 }
 
 func TestAStepIsGivenTheUsersOwnServersItsRuntimeOptsIn(t *testing.T) {
+	t.Parallel()
 	runtime := &userServerRuntime{workflowRuntime: &workflowRuntime{}, names: []string{"notes", "wiki", "broken", "gone"}, statuses: map[string]agentruntime.UserServer{
 		"notes":  {Name: "notes", Source: "config", Transport: "stdio", Command: "notes-mcp", Status: agentruntime.UserServerReady},
 		"wiki":   {Name: "wiki", Source: "config", Transport: "http", URL: "https://wiki.example/mcp", Status: agentruntime.UserServerUnknown},
@@ -140,6 +141,7 @@ func TestAStepIsGivenTheUsersOwnServersItsRuntimeOptsIn(t *testing.T) {
 }
 
 func TestAStepWaitsForTheUserToSignInToTheirServer(t *testing.T) {
+	t.Parallel()
 	runtime := &userServerRuntime{workflowRuntime: &workflowRuntime{}, names: []string{"linear"}, statuses: map[string]agentruntime.UserServer{
 		"linear": {Name: "linear", Source: "config", Transport: "http", Status: agentruntime.UserServerNeedsSignIn, SignIn: true},
 	}}
@@ -180,6 +182,7 @@ func TestAStepWaitsForTheUserToSignInToTheirServer(t *testing.T) {
 }
 
 func TestAFailedSignInIsAskedAgainAndASkipRunsWithoutTheServer(t *testing.T) {
+	t.Parallel()
 	runtime := &userServerRuntime{workflowRuntime: &workflowRuntime{}, names: []string{"linear"}, signErr: errors.New("sign in to MCP server \"linear\": the browser was closed"), statuses: map[string]agentruntime.UserServer{
 		"linear": {Name: "linear", Source: "config", Transport: "http", Status: agentruntime.UserServerNeedsSignIn, SignIn: true},
 	}}
@@ -220,6 +223,7 @@ func TestAFailedSignInIsAskedAgainAndASkipRunsWithoutTheServer(t *testing.T) {
 }
 
 func TestAUserServerTheCLISaysDidNotStartIsDroppedOrSignedIn(t *testing.T) {
+	t.Parallel()
 	runtime := &userServerRuntime{workflowRuntime: &workflowRuntime{}, names: []string{"notes", "linear"}, statuses: map[string]agentruntime.UserServer{
 		"notes":  {Name: "notes", Source: "config", Status: agentruntime.UserServerUnknown},
 		"linear": {Name: "linear", Source: "config", Transport: "http", Status: agentruntime.UserServerReady, SignIn: true},
@@ -258,6 +262,7 @@ func TestAUserServerTheCLISaysDidNotStartIsDroppedOrSignedIn(t *testing.T) {
 }
 
 func TestApprovalRefusesARuntimeOptedInToOtherServersSincePlanning(t *testing.T) {
+	t.Parallel()
 	runtime := &userServerRuntime{workflowRuntime: &workflowRuntime{}, names: []string{"notes"}}
 	service := userServerService(t, runtime)
 	spec := userServerSpec(t, service)
@@ -304,6 +309,7 @@ func mustJSON(t *testing.T, value any) []byte {
 }
 
 func TestAStepWithNoRuntimeOfItsOwnIsGivenTheDefaultRuntimesServers(t *testing.T) {
+	t.Parallel()
 	spec := domain.WorkflowSpec{DefaultRuntime: domain.RuntimeCodex, UserMCP: map[domain.Runtime][]string{domain.RuntimeCodex: {"notes"}}, Steps: []domain.WorkflowStep{
 		{ID: "worker", Kind: domain.StepAgent},
 		{ID: "advisor", Kind: domain.StepAgent, Runtime: domain.RuntimeRemote},
@@ -319,6 +325,7 @@ func TestAStepWithNoRuntimeOfItsOwnIsGivenTheDefaultRuntimesServers(t *testing.T
 }
 
 func TestTheRunKeepsAUserServersURLWithoutWhereACredentialCanSit(t *testing.T) {
+	t.Parallel()
 	for raw, want := range map[string]string{
 		"https://user:token@mcp.example.com/sse?api_key=secret#part": "https://mcp.example.com/sse",
 		"https://mcp.linear.app/mcp":                                 "https://mcp.linear.app/mcp",

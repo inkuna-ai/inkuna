@@ -10,6 +10,7 @@ import (
 // configuration names, so a change to them that would refuse every write,
 // or name a status no Project could hold, fails the build instead.
 func TestInkunaTrackerSettingsAreValid(t *testing.T) {
+	t.Parallel()
 	branchingConfig, err := branching.Load("../..")
 	if err != nil {
 		t.Fatal(err)

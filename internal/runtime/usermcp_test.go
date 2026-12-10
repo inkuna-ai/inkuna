@@ -27,6 +27,7 @@ repo-tool: npx -y repo-tool - ⏸ Pending approval
 `
 
 func TestClaudesListingIsReadServerByServer(t *testing.T) {
+	t.Parallel()
 	servers := parseClaudeList([]byte(claudeListing))
 	want := []UserServer{
 		{Name: "claude.ai Gmail", Source: "claude.ai", Transport: "http", URL: "https://gmailmcp.googleapis.com/mcp/v1", Status: UserServerReady, SignIn: true},
@@ -43,6 +44,7 @@ func TestClaudesListingIsReadServerByServer(t *testing.T) {
 }
 
 func TestClaudesDetailsOfOneServerAreRead(t *testing.T) {
+	t.Parallel()
 	output := "linear-server:\n  Scope: User config (available in all your projects)\n  Status: ! Needs authentication\n  Type: http\n  URL: https://mcp.linear.app/mcp\n  Headers:\n    X-Source: plugin\n\nTo remove this server, run: claude mcp remove linear-server -s user\n"
 	server, ok := parseClaudeGet("linear-server", []byte(output))
 	want := UserServer{Name: "linear-server", Source: "config", Transport: "http", URL: "https://mcp.linear.app/mcp", Status: UserServerNeedsSignIn, Detail: "needs sign-in", SignIn: true}
@@ -135,6 +137,7 @@ func TestClaudeGivenTheUsersServersLoadsOnlyThoseFromTheirConfiguration(t *testi
 }
 
 func TestClaudeGivenTheUsersServersStillSkipsTheRepositorysSettings(t *testing.T) {
+	t.Parallel()
 	claude := adapter(t, Spec{Name: domain.RuntimeClaude, UserMCP: []string{"linear-server"}})
 	request := userServersRequest(t)
 	if err := os.MkdirAll(filepath.Join(request.WorkingDir, ".claude"), 0o755); err != nil {
@@ -173,6 +176,7 @@ func TestClaudeRefusesAUserSettingThatWouldWidenAGrantWhenItLoadsTheirServers(t 
 }
 
 func TestClaudeRefusesAUserServerWithAGrantedServersToolNames(t *testing.T) {
+	t.Parallel()
 	claude := adapter(t, Spec{Name: domain.RuntimeClaude, UserMCP: []string{"Docs-Search"}})
 	request := userServersRequest(t)
 	request.UserServers = []UserServer{{Name: "Docs-Search", Source: "config", Status: UserServerReady}}
@@ -250,6 +254,7 @@ func TestCodexIsHandedTheUsersServersWithTheirSecretsKeptFromItsShell(t *testing
 }
 
 func TestCodexLoadingTheUsersConfigurationAllowsTheServersItIsGiven(t *testing.T) {
+	t.Parallel()
 	codex := adapter(t, Spec{Name: domain.RuntimeCodex, UserConfig: true, UserMCP: []string{"wiki"}})
 	request := RunRequest{RunID: "run", Prompt: []byte("look"), Schema: []byte(`{"type":"object"}`), Permission: domain.PermissionReadOnly,
 		UserServers: []UserServer{{Name: "wiki", Source: "config", Status: UserServerUnknown}}}
@@ -264,6 +269,7 @@ func TestCodexLoadingTheUsersConfigurationAllowsTheServersItIsGiven(t *testing.T
 }
 
 func TestCodexSaysWhichOfTheUsersServersDidNotStart(t *testing.T) {
+	t.Parallel()
 	servers := []UserServer{{Name: "linear", SignIn: true}, {Name: "notes"}}
 	failure, ok := codexRequiredFailure("Error: thread/start failed: Fatal error: Failed to initialize session: required MCP servers failed to initialize: linear: OAuth authorization required (code -32603)", servers)
 	if !ok || failure.Server != "linear" || failure.Reason != "OAuth authorization required" || !failure.SignIn {
@@ -279,6 +285,7 @@ func TestCodexSaysWhichOfTheUsersServersDidNotStart(t *testing.T) {
 }
 
 func TestTheStreamSaysWhichOfTheUsersServersDidNotStart(t *testing.T) {
+	t.Parallel()
 	given := map[string]bool{"claude.ai Gmail": true, "notes": true}
 	init := map[string]any{"type": "system", "subtype": "init", "mcp_servers": []any{
 		map[string]any{"name": "claude.ai Gmail", "status": "needs-auth"},
@@ -298,6 +305,7 @@ func TestTheStreamSaysWhichOfTheUsersServersDidNotStart(t *testing.T) {
 }
 
 func TestEachCLIRefusesTheUsersServerNamesItCannotTake(t *testing.T) {
+	t.Parallel()
 	for _, check := range []struct {
 		kind domain.Runtime
 		name string

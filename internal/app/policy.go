@@ -18,7 +18,9 @@ import (
 
 // policyTimeout bounds how long a decision waits for each policy. A policy
 // that takes longer refuses, as one that errs does: some decisions hold a
-// save or a run's lock until every policy answers. Tests shorten it.
+// save or a run's lock until every policy answers. Each policy takes it when
+// it is registered, so a test can shorten one policy's without changing
+// another test's.
 var policyTimeout = 10 * time.Second
 
 // policyInFlight bounds how many checks one policy may have running. A check
@@ -36,6 +38,8 @@ type registeredPolicy struct {
 	// running holds a token for each check still running, abandoned ones
 	// included, up to policyInFlight.
 	running chan struct{}
+	// timeout is how long a decision waits for this policy: policyTimeout.
+	timeout time.Duration
 }
 
 // addPolicies takes one extension's policies, in the order it registered
@@ -45,7 +49,7 @@ func (registry *extensionRegistry) addPolicies(name string, policies []extension
 		if policy == nil {
 			return errors.New("its policy is nil")
 		}
-		registry.policies = append(registry.policies, registeredPolicy{name: sinkName(name, "policy", index), policy: policy, running: make(chan struct{}, policyInFlight)})
+		registry.policies = append(registry.policies, registeredPolicy{name: sinkName(name, "policy", index), policy: policy, running: make(chan struct{}, policyInFlight), timeout: policyTimeout})
 	}
 	return nil
 }
@@ -106,7 +110,7 @@ func askPolicy(ctx context.Context, registered registeredPolicy, decision extens
 	default:
 		return &policyRefusal{fmt.Sprintf("policy %q is still deciding %d earlier requests, so this is refused; try again", registered.name, cap(registered.running))}
 	}
-	ctx, cancel := context.WithTimeout(ctx, policyTimeout)
+	ctx, cancel := context.WithTimeout(ctx, registered.timeout)
 	defer cancel()
 	type answer struct {
 		verdict extension.Verdict
@@ -161,7 +165,7 @@ func askPolicy(ctx context.Context, registered registeredPolicy, decision extens
 	// must not allow anything.
 	if err := ctx.Err(); err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
-			return &policyRefusal{fmt.Sprintf("policy %q did not decide within %s, so this is refused; try again", registered.name, policyTimeout)}
+			return &policyRefusal{fmt.Sprintf("policy %q did not decide within %s, so this is refused; try again", registered.name, registered.timeout)}
 		}
 		return &policyRefusal{fmt.Sprintf("policy %q could not decide, so this is refused: %v", registered.name, err)}
 	}

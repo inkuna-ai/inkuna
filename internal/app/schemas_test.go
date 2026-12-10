@@ -15,6 +15,7 @@ import (
 // schemas before Codex was sent their strict form: the root is an object,
 // and every object closes and requires every one of its properties.
 func TestEverySchemaInkunaSendsHasAStrictFormOpenAIAccepts(t *testing.T) {
+	t.Parallel()
 	asking := handoffSchemaFor(&domain.TrackerGrant{Tracker: "linear", Kinds: domain.TrackerKinds()})
 	for name, schema := range map[string]string{"handoff": handoffSchema, "handoff with tracker changes": asking, "staffing": orchestrator.Schema, "branching": orchestrator.BranchingSchema} {
 		strict, err := agentruntime.StrictSchema([]byte(schema))
@@ -65,6 +66,7 @@ func checkStrict(t *testing.T, path string, schema map[string]any) {
 // A model held to the strict schema sends every field of a change, null
 // where it sets none, which reads as a change that leaves them out.
 func TestAStrictTrackerChangeReadsLikeOneWithoutItsNulls(t *testing.T) {
+	t.Parallel()
 	strict := `{"version":1,"status":"completed","summary":"done","trackerChanges":[{"kind":"comment","issue":"story","body":"Done","status":null,"title":null,"description":null,"addLabels":null,"removeLabels":null,"estimate":null,"priority":null,"assignee":null,"cycle":null,"milestone":null,"parent":null}]}`
 	handoff := parseHandoff(json.RawMessage(strict))
 	if len(handoff.TrackerChanges) != 1 {
@@ -76,6 +78,7 @@ func TestAStrictTrackerChangeReadsLikeOneWithoutItsNulls(t *testing.T) {
 }
 
 func TestAHandoffWithNullsReadsLikeOneWithoutThem(t *testing.T) {
+	t.Parallel()
 	strict := `{"version":1,"status":"completed","summary":"done","changes":[{"path":"a.go","summary":null}],"verification":null,"decisions":null,"risks":null,"outputs":null,"messages":null,"humanInput":null}`
 	open := `{"version":1,"status":"completed","summary":"done","changes":[{"path":"a.go"}]}`
 	if got, want := parseHandoff(json.RawMessage(strict)), parseHandoff(json.RawMessage(open)); !reflect.DeepEqual(got, want) {

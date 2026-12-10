@@ -103,6 +103,7 @@ func TestCheckLoopHelper(t *testing.T) {
 }
 
 func TestAFailedCheckSendsItsOutputBackAndTheNextRoundPasses(t *testing.T) {
+	t.Parallel()
 	service, runtime, run := checkLoopRun(t, [][]string{checkHelper(t, "once")}, 2, "completed")
 	if run.Round != 2 {
 		t.Fatalf("the run passed in round %d, want 2", run.Round)
@@ -152,6 +153,7 @@ func TestAFailedCheckSendsItsOutputBackAndTheNextRoundPasses(t *testing.T) {
 }
 
 func TestAlwaysFailingChecksStopTheRunAtTheCap(t *testing.T) {
+	t.Parallel()
 	service, runtime, run := checkLoopRun(t, [][]string{checkHelper(t, "always")}, 2, "failed")
 	// Round 1 and two automatic rounds ran; the third failure stops it.
 	if run.Round != 3 || !strings.Contains(run.Error, "verify has sent its failures back 2 times, its cap (feedback.maxRounds)") || !strings.Contains(run.Error, "step verify:") {
@@ -172,6 +174,7 @@ func TestAlwaysFailingChecksStopTheRunAtTheCap(t *testing.T) {
 }
 
 func TestACheckThatCannotStartIsSentBackToo(t *testing.T) {
+	t.Parallel()
 	missing := filepath.Join(t.TempDir(), "no-such-check")
 	service, runtime, run := checkLoopRun(t, [][]string{{missing}}, 1, "failed")
 	if run.Round != 2 || !strings.Contains(run.Error, "its cap (feedback.maxRounds)") {
@@ -189,6 +192,7 @@ func TestACheckThatCannotStartIsSentBackToo(t *testing.T) {
 }
 
 func TestAFailureThatDidNotOptInFailsTheRunBesideOneThatDid(t *testing.T) {
+	t.Parallel()
 	lint := domain.WorkflowStep{
 		ID: "lint", Title: "Lint", Kind: domain.StepEvaluation, Permission: domain.PermissionReadOnly, DependsOn: []string{"implement"},
 		Commands: [][]string{checkHelper(t, "always")}, Budget: domain.Budget{WallTimeSeconds: 60},
@@ -200,6 +204,7 @@ func TestAFailureThatDidNotOptInFailsTheRunBesideOneThatDid(t *testing.T) {
 }
 
 func TestTwoStagesThatOptInSendTheirFailuresBackInOneRound(t *testing.T) {
+	t.Parallel()
 	lint := domain.WorkflowStep{
 		ID: "lint", Title: "Lint", Kind: domain.StepEvaluation, Permission: domain.PermissionReadOnly, DependsOn: []string{"implement"},
 		Commands: [][]string{checkHelper(t, "once")}, OnFailure: domain.FailureFeedback, FeedbackTarget: "implement", MaxRounds: 1, Budget: domain.Budget{WallTimeSeconds: 60},
@@ -249,6 +254,7 @@ func implementRuns(runtime *workflowRuntime) int {
 // TestACodeFailureStillStartsARoundWhenSystemCodesAreNamed checks that an
 // exit code the rule does not list goes back to the writer as before.
 func TestACodeFailureStillStartsARoundWhenSystemCodesAreNamed(t *testing.T) {
+	t.Parallel()
 	service, runtime, run := checkLoopRunWith(t, systemCodes, [][]string{checkHelper(t, "once:1")}, 2, "completed")
 	items, err := service.store.Feedback(context.Background(), run.ID, 2)
 	if err != nil || run.Round != 2 || len(items) != 1 || !strings.HasSuffix(items[0].Text, " exited with code 1") || items[0].Target != "implement" {
@@ -266,6 +272,7 @@ func TestACodeFailureStillStartsARoundWhenSystemCodesAreNamed(t *testing.T) {
 // listed exit code pauses the run without a writer round, and that Re-run
 // checks runs only the checks again.
 func TestASystemFailurePausesAndReRunningTheChecksPassesTheRun(t *testing.T) {
+	t.Parallel()
 	service, runtime, run := checkLoopRunWith(t, systemCodes, [][]string{checkHelper(t, "once")}, 1, "waiting")
 	pause := checkPause(t, service)
 	if pause.StepID != "verify" || !strings.Contains(pause.Question, "Round 1: a check of verify failed in a way implement cannot fix") {
@@ -316,6 +323,7 @@ func TestASystemFailurePausesAndReRunningTheChecksPassesTheRun(t *testing.T) {
 // missing command is a system failure on a stage that names codes, and that
 // Fail the run fails it.
 func TestACheckThatCannotStartPausesWhenSystemCodesAreNamed(t *testing.T) {
+	t.Parallel()
 	missing := filepath.Join(t.TempDir(), "no-such-check")
 	service, runtime, run := checkLoopRunWith(t, systemCodes, [][]string{{missing}}, 2, "waiting")
 	pause := checkPause(t, service)
@@ -334,6 +342,7 @@ func TestACheckThatCannotStartPausesWhenSystemCodesAreNamed(t *testing.T) {
 // TestSendingASystemFailureToTheWriterStartsAnAutomaticRound checks that
 // the person can still send a system failure back as a code failure.
 func TestSendingASystemFailureToTheWriterStartsAnAutomaticRound(t *testing.T) {
+	t.Parallel()
 	service, runtime, run := checkLoopRunWith(t, systemCodes, [][]string{checkHelper(t, "once")}, 1, "waiting")
 	if _, err := service.AnswerInput(checkPause(t, service).ID, pauseSend); err != nil {
 		t.Fatal(err)
@@ -349,6 +358,7 @@ func TestSendingASystemFailureToTheWriterStartsAnAutomaticRound(t *testing.T) {
 // code failures wait for the pause, go back only after the re-run, and that
 // neither the pause nor the re-run counted toward the cap.
 func TestAMixedRoundPausesThenSendsItsCodeFailuresAfterTheReRun(t *testing.T) {
+	t.Parallel()
 	mixed := func(step *domain.WorkflowStep) {
 		systemCodes(step)
 		step.ContinueOnFailure = true
@@ -392,6 +402,7 @@ func TestAMixedRoundPausesThenSendsItsCodeFailuresAfterTheReRun(t *testing.T) {
 // TestCancellingAPausedRunWithdrawsItsQuestion checks that a cancelled
 // pause leaves no question to answer in Messages.
 func TestCancellingAPausedRunWithdrawsItsQuestion(t *testing.T) {
+	t.Parallel()
 	service, _, run := checkLoopRunWith(t, systemCodes, [][]string{checkHelper(t, "always")}, 1, "waiting")
 	pause := checkPause(t, service)
 	if _, err := service.CancelWorkflowRun(run.ID); err != nil {
@@ -407,6 +418,7 @@ func TestCancellingAPausedRunWithdrawsItsQuestion(t *testing.T) {
 // already sent back still count after the person re-runs its checks, so a
 // pause cannot buy the writer more rounds than feedback.maxRounds.
 func TestAReRunDoesNotResetTheAutomaticRoundCount(t *testing.T) {
+	t.Parallel()
 	// Round 1 fails on the code and uses the stage's one automatic round;
 	// round 2 fails on the environment and pauses; the re-run in round 3
 	// fails on the code again.
@@ -430,6 +442,7 @@ func TestAReRunDoesNotResetTheAutomaticRoundCount(t *testing.T) {
 // stops, so a regression that stored its -1 as an exit code, and so as a
 // code failure, would start a writer round instead of pausing.
 func TestACheckStoppedBySignalPausesWithNoExitCode(t *testing.T) {
+	t.Parallel()
 	if goruntime.GOOS == "windows" {
 		t.Skip("Windows has no signals: a process ended from outside still exits with a code")
 	}

@@ -55,6 +55,7 @@ func taskExists(t *testing.T, service *Service, taskID string) bool {
 }
 
 func TestARunningOrPausedTaskIsRefusedAndNothingIsDeleted(t *testing.T) {
+	t.Parallel()
 	repository := branchingRepository(t, manualWorktrees)
 	runtime := writingRuntime()
 	writing := runtime.handle
@@ -144,6 +145,7 @@ func TestARunningOrPausedTaskIsRefusedAndNothingIsDeleted(t *testing.T) {
 }
 
 func TestAWorktreeGoesOnlyWhenAskedAndABranchOnlyAtTheConfirmedCommit(t *testing.T) {
+	t.Parallel()
 	repository := branchingRepository(t, manualWorktrees)
 	service := workflowTestService(t, repository, writingRuntime())
 	ctx := context.Background()
@@ -267,6 +269,7 @@ func TestAWorktreeGoesOnlyWhenAskedAndABranchOnlyAtTheConfirmedCommit(t *testing
 }
 
 func TestDeleteRunLeavesTheTaskAndItsOtherRun(t *testing.T) {
+	t.Parallel()
 	repository := branchingRepository(t, manualWorktrees)
 	service := workflowTestService(t, repository, writingRuntime())
 	plan, first, err := planAndStart(t, service, WorkflowRequestView{Objective: "Fix the login crash #42", Kind: domain.TaskBugfix})
@@ -309,6 +312,7 @@ func TestDeleteRunLeavesTheTaskAndItsOtherRun(t *testing.T) {
 }
 
 func TestAWorktreeAnotherRunRecordsIsKept(t *testing.T) {
+	t.Parallel()
 	repository := branchingRepository(t, manualWorktrees)
 	service := workflowTestService(t, repository, writingRuntime())
 	deleted := finishedTask(t, service, "Fix the login crash #42")
@@ -346,6 +350,7 @@ func TestAWorktreeAnotherRunRecordsIsKept(t *testing.T) {
 }
 
 func TestTheRunsListSaysWhichTasksCannotBeDeleted(t *testing.T) {
+	t.Parallel()
 	repository := branchingRepository(t, manualWorktrees)
 	runtime := writingRuntime()
 	writing := runtime.handle
@@ -399,6 +404,7 @@ func TestTheRunsListSaysWhichTasksCannotBeDeleted(t *testing.T) {
 }
 
 func TestPreviewDeleteRunShowsOneRunAndRefusesATasksOnlyRun(t *testing.T) {
+	t.Parallel()
 	repository := branchingRepository(t, manualWorktrees)
 	service := workflowTestService(t, repository, writingRuntime())
 	plan, first, err := planAndStart(t, service, WorkflowRequestView{Objective: "Fix the login crash #42", Kind: domain.TaskBugfix})
@@ -442,6 +448,7 @@ func TestPreviewDeleteRunShowsOneRunAndRefusesATasksOnlyRun(t *testing.T) {
 }
 
 func TestAWorktreeADeleteKeptIsListedAndRemovedFromSettings(t *testing.T) {
+	t.Parallel()
 	repository := branchingRepository(t, manualWorktrees)
 	service := workflowTestService(t, repository, writingRuntime())
 	kept := finishedTask(t, service, "Fix the login crash #42")

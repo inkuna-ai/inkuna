@@ -61,6 +61,7 @@ func withIdentity(t *testing.T, service *Service, provider extension.IdentityPro
 var ada = extension.Principal{ID: "ada-7f3e", Name: "Ada Lovelace", Email: "ada@example.com", Groups: []string{"release-managers"}}
 
 func TestWithoutAProviderThePrincipalIsTheOSUser(t *testing.T) {
+	t.Parallel()
 	got, err := (&Service{}).principal(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -82,6 +83,7 @@ func TestWithoutAProviderThePrincipalIsTheOSUser(t *testing.T) {
 }
 
 func TestAProviderNamesThePrincipal(t *testing.T) {
+	t.Parallel()
 	// The provider holds its own copy, so changing its slice below leaves
 	// the ada other tests share alone.
 	own := ada
@@ -101,6 +103,7 @@ func TestAProviderNamesThePrincipal(t *testing.T) {
 }
 
 func TestAProviderThatCannotNameSomeoneRefuses(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		principal extension.Principal
@@ -136,6 +139,7 @@ func TestASlowProviderRefusesAtItsDeadline(t *testing.T) {
 }
 
 func TestABuildHasAtMostOneIdentityProvider(t *testing.T) {
+	t.Parallel()
 	one, two := &fakeIdentity{principal: ada}, &fakeIdentity{principal: ada}
 	cases := []struct {
 		name       string
@@ -170,6 +174,7 @@ func TestABuildHasAtMostOneIdentityProvider(t *testing.T) {
 // The task records who planned it and the run who approved it, and neither
 // reaches a model: not the orchestrator planning the task, nor the worker.
 func TestTheTaskAndRunRecordWhoActedAndNoPromptNamesThem(t *testing.T) {
+	t.Parallel()
 	repositoryPath := t.TempDir()
 	if err := runGit(repositoryPath, "init"); err != nil {
 		t.Fatal(err)
@@ -226,6 +231,7 @@ func TestTheTaskAndRunRecordWhoActedAndNoPromptNamesThem(t *testing.T) {
 }
 
 func TestAFailingProviderRefusesPlanningAndApprovingAndChangesNothing(t *testing.T) {
+	t.Parallel()
 	repositoryPath := t.TempDir()
 	if err := runGit(repositoryPath, "init"); err != nil {
 		t.Fatal(err)
@@ -268,6 +274,7 @@ func TestAFailingProviderRefusesPlanningAndApprovingAndChangesNothing(t *testing
 // the run, so the provider's reason is all the person sees, and the
 // question they answered is still waiting.
 func TestAFailingProviderRefusesEveryDecisionOnARun(t *testing.T) {
+	t.Parallel()
 	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
 	spec := workflowTestSpec(t, service)
 	ctx := context.Background()
@@ -312,6 +319,7 @@ func TestAFailingProviderRefusesEveryDecisionOnARun(t *testing.T) {
 // A run that started goes on when the provider later fails: the principal
 // is asked for decisions, never while a run works.
 func TestARunAlreadyStartedGoesOnWhenTheProviderFails(t *testing.T) {
+	t.Parallel()
 	release := make(chan struct{})
 	runtime := &workflowRuntime{handle: func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		select {

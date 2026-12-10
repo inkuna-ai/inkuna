@@ -13,6 +13,7 @@ import (
 // user MCP server's sign-in all start from environment, so each carries
 // the instance's mark, and a runtime without one marks nothing.
 func TestEveryProcessARuntimeStartsCarriesItsInstance(t *testing.T) {
+	t.Parallel()
 	for _, preset := range []domain.Runtime{domain.RuntimeCodex, domain.RuntimeClaude, domain.RuntimeCopilot} {
 		marked, err := New(Spec{Name: preset, Preset: preset, Binary: string(preset), Instance: "inkuna-0123456789abcdef"})
 		if err != nil {

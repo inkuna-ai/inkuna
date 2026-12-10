@@ -76,6 +76,7 @@ func mainOf(t *testing.T, repository string) BranchSync {
 }
 
 func TestSettingsHoldsInkunaFilesButNotOut(t *testing.T) {
+	t.Parallel()
 	settings := SettingsAt("/src/bakery", "/src/bakery/app", "/src/bakery/config/rules.yaml", "/elsewhere/rules.yaml", "/src/bakery/app/.inkuna/rules.yaml")
 	want := Settings{Dir: "app/.inkuna", Files: []string{"config/rules.yaml"}}
 	if !reflect.DeepEqual(settings, want) {
@@ -101,6 +102,7 @@ func TestSettingsHoldsInkunaFilesButNotOut(t *testing.T) {
 }
 
 func TestUpdateCarriesSettingsEditsAndUntrackedFiles(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	fixture := newSettingsFixture(t)
 	fixture.push(t, map[string]string{"main.go": "package main // theirs\n"})
@@ -148,6 +150,7 @@ func TestUpdateCarriesSettingsEditsAndUntrackedFiles(t *testing.T) {
 }
 
 func TestUpdateRefusesToOverwriteAndSettlesSharedEdits(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	fixture := newSettingsFixture(t)
 	fixture.push(t, map[string]string{
@@ -203,6 +206,7 @@ func TestUpdateRefusesToOverwriteAndSettlesSharedEdits(t *testing.T) {
 }
 
 func TestReadSettingsAndShareThemWithoutTouchingTheCheckout(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	fixture := newSettingsFixture(t)
 	clone := fixture.clone
@@ -289,6 +293,7 @@ func TestReadSettingsAndShareThemWithoutTouchingTheCheckout(t *testing.T) {
 }
 
 func TestShareRefusesConflictsAndLateEdits(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	fixture := newSettingsFixture(t)
 	writeFile(t, fixture.clone, ".inkuna/rules.yaml", "version: 1 # mine\n")
@@ -325,6 +330,7 @@ func TestShareRefusesConflictsAndLateEdits(t *testing.T) {
 }
 
 func TestPushCommitRefusesWhatIsNotAFastForward(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	fixture := newSettingsFixture(t)
 	writeFile(t, fixture.clone, ".inkuna/rules.yaml", "version: 1 # mine\n")
@@ -346,6 +352,7 @@ func TestPushCommitRefusesWhatIsNotAFastForward(t *testing.T) {
 }
 
 func TestShareCommitsOnTheMeasuredBaseAndSwapsAFileForADirectory(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	fixture := newSettingsFixture(t)
 	clone := fixture.clone
@@ -381,6 +388,7 @@ func TestShareCommitsOnTheMeasuredBaseAndSwapsAFileForADirectory(t *testing.T) {
 }
 
 func TestADirectoryReplacedByAFileListsWhatItHeldAsDeleted(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	fixture := newSettingsFixture(t)
 	fixture.push(t, map[string]string{".inkuna/agents/reviewer.md": "theirs"})
@@ -404,6 +412,7 @@ func TestADirectoryReplacedByAFileListsWhatItHeldAsDeleted(t *testing.T) {
 }
 
 func TestShareKeepsTheModeWhereGitIgnoresTheExecuteBit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	fixture := newSettingsFixture(t)
 	writeFile(t, fixture.seed, ".inkuna/skills/release/run.sh", "#!/bin/sh\n")

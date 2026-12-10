@@ -98,6 +98,7 @@ func stepOf(spec domain.WorkflowSpec, id string) domain.WorkflowStep {
 }
 
 func TestApprovalWidensAStepToWriteOnlyForAWritableAgent(t *testing.T) {
+	t.Parallel()
 	service, runtime, planned := accessTestPlan(t)
 
 	keepsResearcher := editStep(planned, "reproduce", func(step *domain.WorkflowStep) { step.Permission = domain.PermissionWorktree })
@@ -150,6 +151,7 @@ func TestApprovalWidensAStepToWriteOnlyForAWritableAgent(t *testing.T) {
 }
 
 func TestApprovalRefusesShellCommandsAndPathsOutsideTheRepository(t *testing.T) {
+	t.Parallel()
 	service, _, planned := accessTestPlan(t)
 	for says, edited := range map[string]domain.WorkflowSpec{
 		"runs a shell": editStep(planned, "fix", func(step *domain.WorkflowStep) {
@@ -175,6 +177,7 @@ func TestApprovalRefusesShellCommandsAndPathsOutsideTheRepository(t *testing.T) 
 }
 
 func TestAStaleAccessApprovalIsRefused(t *testing.T) {
+	t.Parallel()
 	service, _, planned := accessTestPlan(t)
 	narrowed := editStep(planned, "reproduce", func(step *domain.WorkflowStep) { step.Commands = nil })
 	narrowed = editStep(narrowed, "fix", func(step *domain.WorkflowStep) { step.AllowedPaths = []string{" internal/app "} })
@@ -194,6 +197,7 @@ func TestAStaleAccessApprovalIsRefused(t *testing.T) {
 }
 
 func TestApprovalKeepsAFeedbackTargetWritable(t *testing.T) {
+	t.Parallel()
 	service, _, planned := accessTestPlan(t)
 	edited := editStep(planned, "fix", func(step *domain.WorkflowStep) { step.Permission = domain.PermissionReadOnly })
 	if _, err := service.ReviseWorkflow(encodeSpec(t, edited)); err == nil || !strings.Contains(err.Error(), `step "fix" must stay worktree-write: "verify" sends its feedback to it`) {
@@ -202,6 +206,7 @@ func TestApprovalKeepsAFeedbackTargetWritable(t *testing.T) {
 }
 
 func TestApprovalCannotMakeAStepWriteInAPlanThatNamesNoBranch(t *testing.T) {
+	t.Parallel()
 	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
 	planned := workflowTestSpec(t, service)
 	edited := editStep(planned, "worker", func(step *domain.WorkflowStep) {
@@ -223,6 +228,7 @@ func TestApprovalCannotMakeAStepWriteInAPlanThatNamesNoBranch(t *testing.T) {
 }
 
 func TestAnEvaluationStepChangesOnlyItsCommandsAtApproval(t *testing.T) {
+	t.Parallel()
 	planned := domain.WorkflowSpec{
 		Version: domain.ContractVersion, ID: "workflow", TaskID: "task", DefaultRuntime: domain.RuntimeClaude,
 		RoutingPolicyVersion: 1, MaxConcurrency: 1, CreatedAt: time.Now().UTC(),

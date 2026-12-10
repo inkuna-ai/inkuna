@@ -14,6 +14,7 @@ import (
 )
 
 func TestMigrationsAndConcurrentEvents(t *testing.T) {
+	t.Parallel()
 	store, err := Open(filepath.Join(t.TempDir(), "inkuna.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -94,6 +95,7 @@ func TestMigrationsAndConcurrentEvents(t *testing.T) {
 }
 
 func TestCopilotMigrationPreservesExistingProjectReferences(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "legacy.db")
 	database, err := sql.Open("sqlite", path)
 	if err != nil {
@@ -150,6 +152,7 @@ INSERT INTO tasks VALUES ('task', 'project', 'approved', 'implementation', '{}',
 }
 
 func TestTaskAndWorkflowTranslateMissingRows(t *testing.T) {
+	t.Parallel()
 	store, err := Open(filepath.Join(t.TempDir(), "inkuna.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -164,6 +167,7 @@ func TestTaskAndWorkflowTranslateMissingRows(t *testing.T) {
 }
 
 func TestRemovedProjectsLeaveTheConnectedListAndKeepTheirRow(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store, err := Open(filepath.Join(t.TempDir(), "inkuna.db"))
 	if err != nil {

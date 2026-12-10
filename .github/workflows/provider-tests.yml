@@ -1,0 +1,50 @@
+name: Provider tests
+
+# The tests that call a provider with real credentials. Offline CI
+# (ci.yml) skips them and lists them as skipped; this runs them when someone
+# starts it from the Actions tab, such as after a change to how Jev is
+# asked. TYPESAFE_API_KEY is a repository secret.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  provider:
+    runs-on: ubuntu-latest
+    # The Jev eval's own timeout is 30 minutes.
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.26.x"
+          cache: true
+      - uses: go-task/setup-task@v2
+        with:
+          version: 3.52.0
+          repo-token: ${{ github.token }}
+      - name: Run the provider tests
+        env:
+          TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
+        run: |
+          if [ -z "$TYPESAFE_API_KEY" ]; then
+            echo "::error::Add the TYPESAFE_API_KEY repository secret to run the provider tests."
+            exit 1
+          fi
+          task test:provider
+      - name: Keep the Jev eval report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: jev-eval
+          path: .inkuna/out/
+          if-no-files-found: warn
+          retention-days: 30

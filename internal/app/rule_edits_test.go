@@ -53,6 +53,7 @@ func suggestedRerun(t *testing.T) (*Service, WorkflowRunView, domain.WorkflowSpe
 }
 
 func TestARerunsChangesAreMadeToItsRuleAndSavedOnlyByThePerson(t *testing.T) {
+	t.Parallel()
 	service, run, plan := suggestedRerun(t)
 	edits, err := service.RerunRuleEdits(run.ID, encodeWorkflow(t, plan))
 	if err != nil {
@@ -93,6 +94,7 @@ func TestARerunsChangesAreMadeToItsRuleAndSavedOnlyByThePerson(t *testing.T) {
 }
 
 func TestAChangeIsLeftOutWhereTheRuleChangedSinceTheRunWasPlanned(t *testing.T) {
+	t.Parallel()
 	service, run, plan := suggestedRerun(t)
 	edits, err := service.RerunRuleEdits(run.ID, encodeWorkflow(t, plan))
 	if err != nil {
@@ -146,6 +148,7 @@ func TestAChangeIsLeftOutWhereTheRuleChangedSinceTheRunWasPlanned(t *testing.T) 
 }
 
 func TestARuleThatWouldNotPlanIsRefusedWhenSaved(t *testing.T) {
+	t.Parallel()
 	service, run, plan := suggestedRerun(t)
 	// The rerun gives reproduce a writable agent and lets it write; only its
 	// access is carried, so the rule's read-only researcher stays on it.
@@ -168,6 +171,7 @@ func TestARuleThatWouldNotPlanIsRefusedWhenSaved(t *testing.T) {
 }
 
 func TestARerunsChangesAreRebuiltByGo(t *testing.T) {
+	t.Parallel()
 	service, run, plan := suggestedRerun(t)
 	shell := editStep(plan, "fix", func(step *domain.WorkflowStep) {
 		step.Commands = append(step.Commands, []string{"sh", "-c", "go test ./..."})
@@ -178,6 +182,7 @@ func TestARerunsChangesAreRebuiltByGo(t *testing.T) {
 }
 
 func TestMakingAStageReadOnlyKeepsPathsTheRuleGotSince(t *testing.T) {
+	t.Parallel()
 	service, run, plan := suggestedRerun(t)
 	readOnly := editStep(plan, "fix", func(step *domain.WorkflowStep) {
 		step.Permission, step.AllowedPaths = domain.PermissionReadOnly, nil
@@ -221,6 +226,7 @@ func TestMakingAStageReadOnlyKeepsPathsTheRuleGotSince(t *testing.T) {
 }
 
 func TestARuleCalledDefaultComesBeforeTheDefaultFlow(t *testing.T) {
+	t.Parallel()
 	document := rules.Document{
 		Rules:   []rules.Rule{{Name: "other"}, {Name: "Default"}},
 		Default: &rules.Flow{},
@@ -297,6 +303,7 @@ rules:
 // that rule, never on the shared stage other rules use; a step a group
 // brings is left out, naming the group to change instead.
 func TestARerunsChangeToASharedStageIsMadeOnItsUseOnly(t *testing.T) {
+	t.Parallel()
 	service, run, plan := suggestedRerun(t)
 	first, err := service.RerunRuleEdits(run.ID, encodeWorkflow(t, plan))
 	if err != nil {
@@ -354,6 +361,7 @@ func TestARerunsChangeToASharedStageIsMadeOnItsUseOnly(t *testing.T) {
 }
 
 func TestClearingWhatAUseInheritsOverridesTheSharedStage(t *testing.T) {
+	t.Parallel()
 	cleared := domain.StepAccess{Permission: domain.PermissionWorktree, AllowedPaths: []string{"."}}
 	for _, field := range []string{domain.AccessCommands, domain.AccessAllowedPaths} {
 		use := rules.Stage{Use: "fix"}

@@ -146,6 +146,7 @@ func checkTotals(t *testing.T, level string, got domain.CallTotals, want wantTot
 }
 
 func TestTaskCostAddsUpAtEveryLevel(t *testing.T) {
+	t.Parallel()
 	fixture := newCostFixture(t)
 	project, start := fixture.project, fixture.start
 	fixture.addTask(project, "task", "Add a cost view")
@@ -295,6 +296,7 @@ func TestTaskCostAddsUpAtEveryLevel(t *testing.T) {
 }
 
 func TestTaskCostOfAPlanThatWasNeverSaved(t *testing.T) {
+	t.Parallel()
 	fixture := newCostFixture(t)
 	// Planning failed after its staffing call, so the task was never saved.
 	calls := fixture.record(call{task: "unsaved", step: "staffing", runtime: domain.RuntimeClaude, model: "haiku", usage: domain.Usage{InputTokens: 9}, cost: reported(1), finished: fixture.start, seconds: 1})
@@ -318,6 +320,7 @@ func TestTaskCostOfAPlanThatWasNeverSaved(t *testing.T) {
 }
 
 func TestPeriodCostSumsEachTasksCallsInThePeriod(t *testing.T) {
+	t.Parallel()
 	fixture := newCostFixture(t)
 	project, start := fixture.project, fixture.start
 	fixture.addTask(project, "early", "Early task")

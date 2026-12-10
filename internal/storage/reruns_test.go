@@ -10,6 +10,7 @@ import (
 )
 
 func TestAStepRunKeepsOnlyItsLatestTurnsDenials(t *testing.T) {
+	t.Parallel()
 	store, spec := roundsStore(t)
 	ctx := context.Background()
 	if err := store.StartRun(ctx, "run-1-implement", "run-1", spec.ID, "implement", 1, domain.RuntimeClaude, ""); err != nil {
@@ -33,6 +34,7 @@ func TestAStepRunKeepsOnlyItsLatestTurnsDenials(t *testing.T) {
 }
 
 func TestARerunRecordsTheRunItStartedOverFrom(t *testing.T) {
+	t.Parallel()
 	store, spec := roundsStore(t)
 	ctx := context.Background()
 	rerun := Execution{ID: "run-2", WorkflowID: spec.ID, TaskID: spec.TaskID, ProjectID: "project", State: "running", Title: "Run", RerunOf: "run-1"}
@@ -54,6 +56,7 @@ func TestARerunRecordsTheRunItStartedOverFrom(t *testing.T) {
 }
 
 func TestAnEditedResumeReplacesThePlanAndKeepsTheOneItReplaced(t *testing.T) {
+	t.Parallel()
 	store, approved := roundsStore(t)
 	ctx := context.Background()
 	if err := store.SaveExecutionPlan(ctx, "run-1", approved); err != nil {

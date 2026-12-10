@@ -18,6 +18,7 @@ import (
 )
 
 func TestRulesAreEditedValidatedAndSavedThroughBindings(t *testing.T) {
+	t.Parallel()
 	repo := t.TempDir()
 	if err := runGit(repo, "init"); err != nil {
 		t.Fatal(err)
@@ -93,6 +94,7 @@ func TestRulesAreEditedValidatedAndSavedThroughBindings(t *testing.T) {
 }
 
 func TestDocIndexFollowsTheDeclaredDocsDirectory(t *testing.T) {
+	t.Parallel()
 	repo := t.TempDir()
 	if err := runGit(repo, "init"); err != nil {
 		t.Fatal(err)
@@ -130,6 +132,7 @@ func TestDocIndexFollowsTheDeclaredDocsDirectory(t *testing.T) {
 }
 
 func TestDocsAndDocContentBrowseTheDeclaredDocsRoot(t *testing.T) {
+	t.Parallel()
 	repo := t.TempDir()
 	if err := runGit(repo, "init"); err != nil {
 		t.Fatal(err)
@@ -170,6 +173,7 @@ func TestDocsAndDocContentBrowseTheDeclaredDocsRoot(t *testing.T) {
 }
 
 func TestDocGraphLinksRegisteredProjectsThroughTheirOrigin(t *testing.T) {
+	t.Parallel()
 	doc := "---\ntitle: %s\nlastUpdated: 2026-10-17\nauthor: Brandon Manning\ntags: [guide]\nstatus: current\n---\n%s\n"
 	write := func(path, content string) {
 		t.Helper()
@@ -244,6 +248,7 @@ func TestDocGraphLinksRegisteredProjectsThroughTheirOrigin(t *testing.T) {
 }
 
 func TestRepositoryPathSkipsEntriesWithoutTheOverride(t *testing.T) {
+	t.Parallel()
 	repo := t.TempDir()
 	service := workflowTestService(t, repo, &workflowRuntime{})
 	service.config.File.Repositories = []config.RepositoryConfig{
@@ -264,6 +269,7 @@ func TestRepositoryPathSkipsEntriesWithoutTheOverride(t *testing.T) {
 // written, and its checks hold an override, and a shared stage no flow uses,
 // to the project's agents as they hold an inline stage.
 func TestSharedStagesSurviveTheRulesEditorAndItsChecks(t *testing.T) {
+	t.Parallel()
 	repo := t.TempDir()
 	if err := runGit(repo, "init"); err != nil {
 		t.Fatal(err)

@@ -11,6 +11,7 @@ import (
 // A task's state follows its plan's approval and then its latest run, though
 // tasks.state keeps the state it was planned in.
 func TestATasksStateFollowsApprovalAndItsLatestRun(t *testing.T) {
+	t.Parallel()
 	fixture := newCostFixture(t)
 	store, ctx, project := fixture.store, fixture.ctx, fixture.project
 	plan := func(id string) domain.WorkflowSpec {

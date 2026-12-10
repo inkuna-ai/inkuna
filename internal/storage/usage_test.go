@@ -11,6 +11,7 @@ import (
 )
 
 func TestUsageByRunStepAndPlanning(t *testing.T) {
+	t.Parallel()
 	store, err := Open(filepath.Join(t.TempDir(), "inkuna.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -97,6 +98,7 @@ func TestUsageByRunStepAndPlanning(t *testing.T) {
 }
 
 func TestCostMigrationKeepsWhatEachRuntimeMeasured(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "inkuna.db")
 	store, err := Open(path)
 	if err != nil {

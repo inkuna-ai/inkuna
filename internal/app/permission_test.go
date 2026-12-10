@@ -31,6 +31,7 @@ func deniedUntilGranted(t *testing.T) *workflowRuntime {
 }
 
 func TestDeniedPermissionIsApprovedFromTheInboxAndRetried(t *testing.T) {
+	t.Parallel()
 	runtime := deniedUntilGranted(t)
 	service := workflowTestService(t, t.TempDir(), runtime)
 	run := startSpec(t, service, workflowTestSpec(t, service))
@@ -69,6 +70,7 @@ func TestDeniedPermissionIsApprovedFromTheInboxAndRetried(t *testing.T) {
 }
 
 func TestDeclinedPermissionFinishesWithTheDeniedTurn(t *testing.T) {
+	t.Parallel()
 	runtime := deniedUntilGranted(t)
 	service := workflowTestService(t, t.TempDir(), runtime)
 	run := startSpec(t, service, workflowTestSpec(t, service))
@@ -86,6 +88,7 @@ func TestDeclinedPermissionFinishesWithTheDeniedTurn(t *testing.T) {
 }
 
 func TestStillDeniedPermissionIsNotAskedTwice(t *testing.T) {
+	t.Parallel()
 	runtime := &workflowRuntime{}
 	runtime.handle = func(_ context.Context, _ agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		return agentruntime.RunResult{
@@ -109,6 +112,7 @@ func TestStillDeniedPermissionIsNotAskedTwice(t *testing.T) {
 }
 
 func TestPermissionHeadingCountsWhatWasDenied(t *testing.T) {
+	t.Parallel()
 	command, tool := storage.PermissionAsk{Command: "ls"}, storage.PermissionAsk{Tool: "WebFetch"}
 	for _, test := range []struct {
 		asks []storage.PermissionAsk

@@ -36,6 +36,7 @@ func recordedReads(t *testing.T, kind domain.Runtime) []domain.FileRead {
 }
 
 func TestExtractReadsFromRecordedStreams(t *testing.T) {
+	t.Parallel()
 	read := func(tool, path string) domain.FileRead { return domain.FileRead{Tool: tool, Paths: []string{path}} }
 	for kind, want := range map[domain.Runtime][]domain.FileRead{
 		// Claude's Read and Grep tools, and a Bash cat.
@@ -67,6 +68,7 @@ func TestExtractReadsFromRecordedStreams(t *testing.T) {
 }
 
 func TestExtractReadsIgnoresOtherRuntimesAndEvents(t *testing.T) {
+	t.Parallel()
 	for kind, payload := range map[domain.Runtime]string{
 		domain.RuntimeClaude:  `{"type":"user","message":{"content":[{"type":"tool_result","content":"# Guide"}]}}`,
 		domain.RuntimeCodex:   `{"type":"item.started","item":{"type":"command_execution","command":"/bin/zsh -lc 'cat docs/guide.md'","exit_code":null}}`,
@@ -92,6 +94,7 @@ func TestExtractReadsIgnoresOtherRuntimesAndEvents(t *testing.T) {
 }
 
 func TestShellReads(t *testing.T) {
+	t.Parallel()
 	type reads = []domain.FileRead
 	for command, want := range map[string]reads{
 		"cat docs/a.md docs/b.md":                     {{Tool: "shell:cat", Paths: []string{"docs/a.md", "docs/b.md"}}},
@@ -129,6 +132,7 @@ func TestShellReads(t *testing.T) {
 // shell it ran in: a nested shell starts in its parent's directory, and a
 // subshell's cd does not reach the commands after it.
 func TestShellReadsFollowsTheDirectory(t *testing.T) {
+	t.Parallel()
 	type reads = []domain.FileRead
 	cat := func(paths ...string) domain.FileRead { return domain.FileRead{Tool: "shell:cat", Paths: paths} }
 	for command, want := range map[string]reads{

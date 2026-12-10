@@ -68,6 +68,7 @@ func budgetTestSpec(t *testing.T, service *Service, repository, objective string
 var artifactNote = regexp.MustCompile(`\[truncated: \d+ bytes omitted; full text in inkuna://artifact/([0-9a-f]{64})\]`)
 
 func TestBudgetsCutTheWorkerPromptAndSayWhereTheFullTextIs(t *testing.T) {
+	t.Parallel()
 	repository := t.TempDir()
 	writeSkill(t, repository, "big", filler("big skill", 20<<10), "")
 	writeSkill(t, repository, "lazy", "Lazy skill body that stays in its file.", "version: 1\ndelivery: on-demand\n")
@@ -128,6 +129,7 @@ func TestBudgetsCutTheWorkerPromptAndSayWhereTheFullTextIs(t *testing.T) {
 }
 
 func TestLaterTurnsAreHeldToTheBudgetsToo(t *testing.T) {
+	t.Parallel()
 	runtime := &workflowRuntime{}
 	runtime.handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		if !strings.Contains(string(request.Prompt), "# Human responses") {
@@ -161,6 +163,7 @@ func TestLaterTurnsAreHeldToTheBudgetsToo(t *testing.T) {
 }
 
 func TestATurnThatCutsFurtherCountsFromTheOriginalText(t *testing.T) {
+	t.Parallel()
 	runtime := &workflowRuntime{}
 	runtime.handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		if !strings.Contains(string(request.Prompt), "# Human responses") {
@@ -210,6 +213,7 @@ func TestATurnThatCutsFurtherCountsFromTheOriginalText(t *testing.T) {
 }
 
 func TestAStepWhoseContextCannotFitFailsAndSaysWhatToChange(t *testing.T) {
+	t.Parallel()
 	repository := t.TempDir()
 	writeSkill(t, repository, "big", filler("big skill", 5<<10), "")
 	runtime := &workflowRuntime{}
@@ -229,6 +233,7 @@ func TestAStepWhoseContextCannotFitFailsAndSaysWhatToChange(t *testing.T) {
 }
 
 func TestAFullTextThatCannotBeStoredIsReported(t *testing.T) {
+	t.Parallel()
 	runtime := &workflowRuntime{}
 	service := workflowTestService(t, t.TempDir(), runtime)
 	// No artifact store: nothing can be stored, and the step goes on.
@@ -249,6 +254,7 @@ func TestAFullTextThatCannotBeStoredIsReported(t *testing.T) {
 }
 
 func TestAStepGetsOnlyItsOwnPeerConversation(t *testing.T) {
+	t.Parallel()
 	runtime := &workflowRuntime{}
 	runtime.handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		if strings.HasPrefix(string(request.Prompt), "# Agent: reviewer") {
@@ -272,6 +278,7 @@ func TestAStepGetsOnlyItsOwnPeerConversation(t *testing.T) {
 }
 
 func TestSkillFilesAreOnlyTheOnesTheWorkerCanOpen(t *testing.T) {
+	t.Parallel()
 	repository := t.TempDir()
 	writeSkill(t, repository, "same", "Same body.", "")
 	writeSkill(t, repository, "stale", "Older body.", "")

@@ -9,6 +9,7 @@ import (
 )
 
 func TestARunKeepsItsStoryAcrossSaves(t *testing.T) {
+	t.Parallel()
 	store, _ := roundsStore(t)
 	ctx := context.Background()
 	if story, err := store.ExecutionStory(ctx, "run-1"); err != nil || story != nil {

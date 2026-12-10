@@ -7,6 +7,7 @@ import (
 )
 
 func TestCommitsListTheBranchOldestFirst(t *testing.T) {
+	t.Parallel()
 	repo := newBranchRepo(t)
 	ctx := context.Background()
 	repo.git("switch", "-q", "feature")
@@ -30,6 +31,7 @@ func TestCommitsListTheBranchOldestFirst(t *testing.T) {
 }
 
 func TestOnceTheBranchIsGoneTheRunsOwnCommitsStandIn(t *testing.T) {
+	t.Parallel()
 	repo := newBranchRepo(t)
 	repo.git("branch", "-D", "feature")
 	commits, err := Commits(context.Background(), repo.path, repo.run())
@@ -42,6 +44,7 @@ func TestOnceTheBranchIsGoneTheRunsOwnCommitsStandIn(t *testing.T) {
 }
 
 func TestCommitsCountWhatEachChangedAsItsCommitScopeShows(t *testing.T) {
+	t.Parallel()
 	repo := newBranchRepo(t)
 	ctx := context.Background()
 	repo.git("switch", "-q", "feature")

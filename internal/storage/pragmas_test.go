@@ -8,6 +8,7 @@ import (
 
 // Every connection the pool opens gets the settings, not only the first.
 func TestEveryConnectionWaitsForLocksAndSyncsAtCheckpoints(t *testing.T) {
+	t.Parallel()
 	store, err := Open(filepath.Join(t.TempDir(), "inkuna.db"))
 	if err != nil {
 		t.Fatal(err)

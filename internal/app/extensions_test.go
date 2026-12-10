@@ -70,6 +70,7 @@ func (f *fakeExtension) Register(registrar extension.Registrar) error {
 }
 
 func TestNoExtensionsIsInkunaItself(t *testing.T) {
+	t.Parallel()
 	service := &Service{}
 	want := CapabilitiesView{
 		Product:      ProductView{Name: "Inkuna", Version: version.Current().Version, Inkuna: true},
@@ -89,6 +90,7 @@ func TestNoExtensionsIsInkunaItself(t *testing.T) {
 }
 
 func TestCapabilitiesListsEveryExtensionsInOrder(t *testing.T) {
+	t.Parallel()
 	registry, err := registerExtensions(extension.Product{Name: "Acme Desk", Version: "2.1.0"}, []extension.Extension{
 		&fakeExtension{name: "audit", capabilities: []extension.Capability{{ID: "audit.records", Label: "Audit records"}}},
 		&fakeExtension{name: "acme-sso", capabilities: []extension.Capability{
@@ -115,6 +117,7 @@ func TestCapabilitiesListsEveryExtensionsInOrder(t *testing.T) {
 }
 
 func TestRegisterExtensionsRefuses(t *testing.T) {
+	t.Parallel()
 	broken := errors.New("no endpoint configured")
 	cases := []struct {
 		name       string
@@ -148,6 +151,7 @@ func TestRegisterExtensionsRefuses(t *testing.T) {
 // An extension that keeps its registrar and uses it while a later extension
 // registers must stop startup, so nothing it declares late is silently lost.
 func TestARegistrarUsedAfterRegisterRefusesStartup(t *testing.T) {
+	t.Parallel()
 	early := &fakeExtension{name: "early"}
 	late := &fakeExtension{name: "late", during: func() {
 		early.kept.Capability(extension.Capability{ID: "early.records", Label: "Records"})
@@ -161,6 +165,7 @@ func TestARegistrarUsedAfterRegisterRefusesStartup(t *testing.T) {
 // Once registration has finished nothing reads the registrar, so a call then
 // panics rather than being dropped without a word.
 func TestARegistrarUsedAfterStartupPanics(t *testing.T) {
+	t.Parallel()
 	kept := &fakeExtension{name: "kept"}
 	registry, err := registerExtensions(extension.Product{}, []extension.Extension{kept})
 	if err != nil {

@@ -1,6 +1,6 @@
 ---
 title: Staffing with Jev
-lastUpdated: 2026-12-04
+lastUpdated: 2026-12-09
 author: Brandon Manning
 tags: [planning, orchestrator, jev, design]
 status: current
@@ -186,5 +186,7 @@ INKUNA_JEV_LLM=claude go test ./internal/orchestrator -run TestJevRecordLLM -tim
 # Jev, against TYPESAFE_API_KEY from the environment or the keychain.
 INKUNA_JEV_LIVE=1 go test ./internal/orchestrator -run TestJevEval -timeout 30m
 ```
+
+`task test:provider` runs the second. So does the Provider tests workflow (`.github/workflows/provider-tests.yml`), started from the Actions tab, with the `TYPESAFE_API_KEY` repository secret; it keeps the report with the run.
 
 The eval writes its report to `.inkuna/out/jev-eval.md` and every answer to `.inkuna/out/jev-answers.json`. `INKUNA_JEV_REPEATS` sets the repeats (3), `INKUNA_JEV_MODEL` the model (`jev-1.14.0`), and `INKUNA_JEV_LLM_MODEL` and `INKUNA_JEV_LLM_EFFORT` the LLM's model and effort. `INKUNA_JEV_FIXTURES=write go test ./internal/orchestrator -run TestJevWriteFixtures` replans the fixtures after a change to `.inkuna/` and keeps their labels. None of these runs in `task ci`. There, `TestJevFixtures` and `TestJevQuestionsOffline` check the labels and every question against a fake server, with no key.

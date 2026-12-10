@@ -62,6 +62,7 @@ func ruleNames(document rules.Document) []string {
 }
 
 func TestAddingARuleToARepositoryWithoutRulesWritesTheBuiltInRulesWithIt(t *testing.T) {
+	t.Parallel()
 	target, root := repository(t)
 	result, err := load(t).Add("schema-change", target)
 	if err != nil {
@@ -113,6 +114,7 @@ func TestAddingARuleToARepositoryWithoutRulesWritesTheBuiltInRulesWithIt(t *test
 }
 
 func TestAddingARuleKeepsTheRulesFileAndPutsTheRuleFirst(t *testing.T) {
+	t.Parallel()
 	target, root := repository(t)
 	write(t, target.RulesPath, `# Our rules.
 version: 1
@@ -158,6 +160,7 @@ default:
 // shared stage by those names are not replaced, and nothing that stage
 // would have needed from the catalog is added.
 func TestAddingARuleBringsOnlyWhatTheRepositoryLacks(t *testing.T) {
+	t.Parallel()
 	target, _ := repository(t)
 	write(t, filepath.Join(target.AgentDirectory, "schema-writer.md"), "---\nname: schema-writer\ndescription: Ours.\npermission: worktree-write\n---\n\nOurs.\n")
 	write(t, target.RulesPath, `version: 2
@@ -187,6 +190,7 @@ rules: []
 }
 
 func TestAddNeverOverwritesAndWritesNothingWhenItRefuses(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		item   string
@@ -229,6 +233,7 @@ func TestAddNeverOverwritesAndWritesNothingWhenItRefuses(t *testing.T) {
 }
 
 func TestAddRefusesWhatHasNoPlace(t *testing.T) {
+	t.Parallel()
 	target, _ := repository(t)
 	if _, err := load(t).Add("nothing", target); err == nil || !strings.Contains(err.Error(), "no item") {
 		t.Fatalf("an unknown item: %v", err)
@@ -245,6 +250,7 @@ func TestAddRefusesWhatHasNoPlace(t *testing.T) {
 }
 
 func TestAddingAGroupGloballyWritesALibraryFileForEachDefinition(t *testing.T) {
+	t.Parallel()
 	target, _ := repository(t)
 	target.Global = true
 	result, err := load(t).Add("review-and-approve", target)
@@ -270,6 +276,7 @@ func TestAddingAGroupGloballyWritesALibraryFileForEachDefinition(t *testing.T) {
 }
 
 func TestAddTakesBackTheAgentsItWroteWhenTheRulesCannotBeWritten(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() == 0 {
 		t.Skip("root writes into a read-only directory")
 	}
@@ -294,6 +301,7 @@ func TestAddTakesBackTheAgentsItWroteWhenTheRulesCannotBeWritten(t *testing.T) {
 
 // A rules file kept from others stays that way when an add replaces it.
 func TestAddKeepsTheRulesFilePermissions(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows files have no owner, group, and other permissions to keep")
 	}
@@ -314,6 +322,7 @@ func TestAddKeepsTheRulesFilePermissions(t *testing.T) {
 // A file that appears after Add checked the name was free is not replaced,
 // and nothing is left behind.
 func TestCreateFileNeverReplacesAFileMadeSince(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	path := filepath.Join(directory, "schema-reviewer.md")
 	write(t, path, "theirs")
@@ -344,6 +353,7 @@ func TestCreateFileNeverReplacesAFileMadeSince(t *testing.T) {
 // A rules list the file takes through a YAML merge is not a key the edit
 // sees, so writing a rules key of its own would drop the merged rules.
 func TestAddRefusesARulesFileItCannotEditInPlace(t *testing.T) {
+	t.Parallel()
 	target, root := repository(t)
 	write(t, target.RulesPath, `version: 2
 <<: {rules: [{name: ours, when: {kind: [bugfix]}, then: {stages: [{id: approval, kind: approval}]}}]}
@@ -363,6 +373,7 @@ func TestAddRefusesARulesFileItCannotEditInPlace(t *testing.T) {
 // A rules file changed after the add read it, by another add or an editor,
 // is not replaced, and the agents written for the add are taken back.
 func TestAddRefusesARulesFileThatChangedSinceItWasRead(t *testing.T) {
+	t.Parallel()
 	target, _ := repository(t)
 	write(t, target.RulesPath, "version: 2\nrules: []\n")
 	place, err := open(target)

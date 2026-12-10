@@ -10,6 +10,7 @@ import (
 )
 
 func TestADatabaseANewerBuildMigratedIsRefused(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "inkuna.db")
 	store, err := Open(path)
 	if err != nil {
@@ -36,6 +37,7 @@ func TestADatabaseANewerBuildMigratedIsRefused(t *testing.T) {
 // A database from before a migration was removed still records it, and is
 // not a newer build's: it opens, and gets the migrations it lacks.
 func TestADatabaseWithARetiredMigrationOpens(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "inkuna.db")
 	database := migratedTo(t, path, "021_line_comments.sql")
 	for _, name := range retiredMigrations {
@@ -72,6 +74,7 @@ func TestADatabaseWithARetiredMigrationOpens(t *testing.T) {
 }
 
 func TestARetiredMigrationsNameIsNotUsedAgain(t *testing.T) {
+	t.Parallel()
 	for _, name := range retiredMigrations {
 		if slices.Contains(Migrations(), name) {
 			t.Errorf("%s is retired: a database that applied it would skip this one, so give it the next number", name)
@@ -80,6 +83,7 @@ func TestARetiredMigrationsNameIsNotUsedAgain(t *testing.T) {
 }
 
 func TestAppliedMigrationsReadsWithoutCreatingOrMigrating(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "inkuna.db")
 	if applied, err := AppliedMigrations(path); err != nil || applied != nil {
 		t.Fatalf("a database that does not exist has none: %v %v", applied, err)
@@ -101,6 +105,7 @@ func TestAppliedMigrationsReadsWithoutCreatingOrMigrating(t *testing.T) {
 // between Migrate's look and its transaction; the transaction checks again
 // under the write lock and leaves it be.
 func TestAMigrationAppliedMeanwhileIsNotAppliedAgain(t *testing.T) {
+	t.Parallel()
 	store, err := Open(filepath.Join(t.TempDir(), "inkuna.db"))
 	if err != nil {
 		t.Fatal(err)

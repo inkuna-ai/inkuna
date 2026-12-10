@@ -6,6 +6,7 @@ import (
 )
 
 func TestGeneratedPatternsFollowGitignore(t *testing.T) {
+	t.Parallel()
 	for _, check := range []struct {
 		pattern string
 		matches []string
@@ -46,6 +47,7 @@ func TestGeneratedPatternsFollowGitignore(t *testing.T) {
 }
 
 func TestALaterRuleOverridesAnEarlierOne(t *testing.T) {
+	t.Parallel()
 	rules, err := newGenerated(Review{Version: ReviewVersion, Generated: []string{"!go.sum", "docs/**", "!docs/keep.md"}})
 	if err != nil {
 		t.Fatal(err)
@@ -62,6 +64,7 @@ func TestALaterRuleOverridesAnEarlierOne(t *testing.T) {
 }
 
 func TestReviewConfigIsStrict(t *testing.T) {
+	t.Parallel()
 	review, err := ParseReview([]byte("version: 1\ngenerated:\n  - docs/gen/\n  - \"!go.sum\"\n"))
 	if err != nil || len(review.Generated) != 2 {
 		t.Fatalf("valid config: %+v, %v", review, err)
@@ -82,6 +85,7 @@ func TestReviewConfigIsStrict(t *testing.T) {
 }
 
 func TestEachRepositoryWithoutAReviewConfigGetsTheDefaults(t *testing.T) {
+	t.Parallel()
 	review, err := LoadReview(t.TempDir())
 	if err != nil || review.Version != 0 || len(review.Generated) != 0 {
 		t.Fatalf("missing config: %+v, %v", review, err)

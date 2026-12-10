@@ -48,6 +48,7 @@ func mcpTestSpec(t *testing.T, service *Service) domain.WorkflowSpec {
 }
 
 func TestAStepGetsItsGrantedServersWithTheirSecretsOnlyInTheRuntimeRequest(t *testing.T) {
+	t.Parallel()
 	runtime := &workflowRuntime{}
 	service := mcpTestService(t, runtime)
 	if err := service.secretStore.Set("DOCS_TOKEN", "docs-secret"); err != nil {
@@ -84,6 +85,7 @@ func TestAStepGetsItsGrantedServersWithTheirSecretsOnlyInTheRuntimeRequest(t *te
 }
 
 func TestAStepWhoseServersSecretIsNotSetDoesNotStart(t *testing.T) {
+	t.Parallel()
 	runtime := &workflowRuntime{}
 	service := mcpTestService(t, runtime)
 	run := startSpec(t, service, mcpTestSpec(t, service))
@@ -97,6 +99,7 @@ func TestAStepWhoseServersSecretIsNotSetDoesNotStart(t *testing.T) {
 }
 
 func TestAStepWhoseServersSecretIsTooShortToHideDoesNotStart(t *testing.T) {
+	t.Parallel()
 	runtime := &workflowRuntime{}
 	service := mcpTestService(t, runtime)
 	// Seven bytes: the runtime would not scrub it from the events it keeps.
@@ -114,6 +117,7 @@ func TestAStepWhoseServersSecretIsTooShortToHideDoesNotStart(t *testing.T) {
 }
 
 func TestAServerChangedUnderTheSameNameIsRefusedAtApproval(t *testing.T) {
+	t.Parallel()
 	service := mcpTestService(t, &workflowRuntime{})
 	spec := mcpTestSpec(t, service)
 	// The plan showed docs-mcp; the run would start another program.
@@ -131,6 +135,7 @@ func TestAServerChangedUnderTheSameNameIsRefusedAtApproval(t *testing.T) {
 }
 
 func TestAServerGivenAnotherSecretIsRefusedAtApprovalButARotatedOneIsNot(t *testing.T) {
+	t.Parallel()
 	service := mcpTestService(t, &workflowRuntime{})
 	if err := service.secretStore.Set("DOCS_TOKEN", "docs-secret-one"); err != nil {
 		t.Fatal(err)
@@ -152,6 +157,7 @@ func TestAServerGivenAnotherSecretIsRefusedAtApprovalButARotatedOneIsNot(t *test
 }
 
 func TestAServerNoLongerDeclaredIsRefusedAtApproval(t *testing.T) {
+	t.Parallel()
 	service := mcpTestService(t, &workflowRuntime{})
 	spec := mcpTestSpec(t, service)
 	service.config.File.MCPServers = nil
@@ -161,6 +167,7 @@ func TestAServerNoLongerDeclaredIsRefusedAtApproval(t *testing.T) {
 }
 
 func TestASecretAServerUsesIsNotRemovedFromUnderIt(t *testing.T) {
+	t.Parallel()
 	service := mcpTestService(t, &workflowRuntime{})
 	service.config.ConfigPath = filepath.Join(t.TempDir(), "inkuna.yaml")
 	if err := service.secretStore.Set("DOCS_TOKEN", "docs-secret"); err != nil {

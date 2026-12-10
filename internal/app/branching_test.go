@@ -106,6 +106,7 @@ func branchExists(repository, branch string) bool {
 }
 
 func TestMissingBranchingConfigIsProposedAndWrittenOnApproval(t *testing.T) {
+	t.Parallel()
 	repository := branchingRepository(t, "")
 	// The project points at a subdirectory; the configuration still belongs
 	// at the repository root, where planning reads it.
@@ -179,6 +180,7 @@ func (fake *fakeProposer) ProposeBranching(_ context.Context, request orchestrat
 }
 
 func TestPlanBranchingValidatesTheOrchestratorsProposal(t *testing.T) {
+	t.Parallel()
 	repository := branchingRepository(t, "version: 1\nbranch:\n  maxLength: 40\nworktrees:\n  cleanup: listener\n")
 	service := workflowTestService(t, repository, writingRuntime())
 	proposer := &fakeProposer{proposal: branching.Proposal{Tracker: branching.TrackerLinear, Base: "develop", Pattern: "{type}/{story}-{slug}"}}
@@ -206,6 +208,7 @@ func TestPlanBranchingValidatesTheOrchestratorsProposal(t *testing.T) {
 }
 
 func TestListenerRemovesWorktreeWhenRunFinishes(t *testing.T) {
+	t.Parallel()
 	repository := branchingRepository(t, "version: 1\ntracker: github\nbranch:\n  base: main\n  pattern: \"{type}/{story}-{slug}\"\nworktrees:\n  enabled: true\n  location: ../{repo}-worktrees\n  cleanup: listener\n")
 	service := workflowTestService(t, repository, writingRuntime())
 	plan, run, err := planAndStart(t, service, WorkflowRequestView{Objective: "Fix the login crash #42", Kind: domain.TaskBugfix})
@@ -245,6 +248,7 @@ func TestListenerRemovesWorktreeWhenRunFinishes(t *testing.T) {
 }
 
 func TestPruneSweepsFinishedRunsWhenANewRunStarts(t *testing.T) {
+	t.Parallel()
 	repository := branchingRepository(t, "version: 1\ntracker: none\nbranch:\n  base: main\n  pattern: \"{type}/{slug}\"\nworktrees:\n  enabled: true\n  cleanup: prune\n")
 	service := workflowTestService(t, repository, writingRuntime())
 	_, first, err := planAndStart(t, service, WorkflowRequestView{Objective: "First change", Kind: domain.TaskImplementation})
@@ -273,6 +277,7 @@ func TestPruneSweepsFinishedRunsWhenANewRunStarts(t *testing.T) {
 }
 
 func TestCheckoutRunWithProposedConfigAsksToCommitItFirst(t *testing.T) {
+	t.Parallel()
 	repository := branchingRepository(t, "version: 1\nworktrees:\n  enabled: false\n")
 	if err := runGit(repository, "switch", "-q", "-c", "work"); err != nil {
 		t.Fatal(err)
@@ -305,6 +310,7 @@ func TestCheckoutRunWithProposedConfigAsksToCommitItFirst(t *testing.T) {
 }
 
 func TestCheckoutRunsCommitOnTheCurrentBranchOnlyWhenSafe(t *testing.T) {
+	t.Parallel()
 	repository := branchingRepository(t, "version: 1\ntracker: none\nbranch:\n  base: main\n  pattern: \"{type}/{slug}\"\nworktrees:\n  enabled: false\n")
 	service := workflowTestService(t, repository, writingRuntime())
 	plan, err := service.PlanWorkflow(WorkflowRequestView{ProjectID: "project", Objective: "Tidy the readme", Kind: domain.TaskImplementation})

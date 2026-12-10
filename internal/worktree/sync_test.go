@@ -82,6 +82,7 @@ func byName(t *testing.T, status SyncStatus) map[string]BranchSync {
 }
 
 func TestBranchesReportsEachSyncStateAfterAFetch(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	fixture := newSyncFixture(t)
 
@@ -146,6 +147,7 @@ func TestBranchesReportsEachSyncStateAfterAFetch(t *testing.T) {
 }
 
 func TestUpdateBranchFastForwardsOnly(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	fixture := newSyncFixture(t)
 	if err := FetchOrigin(ctx, fixture.clone); err != nil {
@@ -214,6 +216,7 @@ func TestUpdateBranchFastForwardsOnly(t *testing.T) {
 }
 
 func TestBranchesWithoutOriginOrBase(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repository := t.TempDir()
 	runGit(t, repository, "init", "-q", "-b", "trunk")
@@ -238,6 +241,7 @@ func TestBranchesWithoutOriginOrBase(t *testing.T) {
 // the base: main, not checked out and without an upstream, would be
 // deletable. Deleting is refused until the base is known.
 func TestNoBranchIsDeletableWhileTheBaseIsNotKnown(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repository := t.TempDir()
 	runGit(t, repository, "init", "-q", "-b", "main")
@@ -274,6 +278,7 @@ func TestNoBranchIsDeletableWhileTheBaseIsNotKnown(t *testing.T) {
 }
 
 func TestParseTrackAndSignInFailures(t *testing.T) {
+	t.Parallel()
 	for track, want := range map[string][3]int{
 		"":                   {0, 0, 0},
 		"ahead 2":            {2, 0, 0},
@@ -299,6 +304,7 @@ func TestParseTrackAndSignInFailures(t *testing.T) {
 }
 
 func TestDeleteBranchOnlyWithoutAnUpstream(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	fixture := newSyncFixture(t)
 	if err := FetchOrigin(ctx, fixture.clone); err != nil {
@@ -424,6 +430,7 @@ func TestDeleteBranchOnlyWithoutAnUpstream(t *testing.T) {
 }
 
 func TestSummarizeCountsWhatIsOutOfSync(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	fixture := newSyncFixture(t)
 	before, err := Summarize(ctx, fixture.clone, "main")
@@ -455,6 +462,7 @@ func TestSummarizeCountsWhatIsOutOfSync(t *testing.T) {
 }
 
 func TestDeletionsJudgesOnlyTheNamedBranches(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	fixture := newSyncFixture(t)
 	clone := fixture.clone

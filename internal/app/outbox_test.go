@@ -493,6 +493,7 @@ func TestProgressASinkMadeIsSavedOnceTheStoreTakesIt(t *testing.T) {
 // An A2A task's end is recorded once, though the task can still gain an
 // artifact after it.
 func TestAnA2ATaskIsAuditedOncePerState(t *testing.T) {
+	t.Parallel()
 	store, err := storage.Open(filepath.Join(t.TempDir(), "inkuna.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -527,6 +528,7 @@ func TestAnA2ATaskIsAuditedOncePerState(t *testing.T) {
 }
 
 func TestEachSinkIsNamedByItsExtensionAndPlace(t *testing.T) {
+	t.Parallel()
 	sink := auditSinkOf{&fakeSink{}}
 	registry, err := registerExtensions(extension.Product{}, []extension.Extension{
 		&fakeExtension{name: "records", auditSinks: []extension.AuditSink{sink, sink}, usageSinks: []extension.UsageSink{usageSinkOf{&fakeSink{}}}},
@@ -553,6 +555,7 @@ func TestEachSinkIsNamedByItsExtensionAndPlace(t *testing.T) {
 }
 
 func TestDoctorReportsASinkThisBuildDoesNotHave(t *testing.T) {
+	t.Parallel()
 	store, err := storage.Open(filepath.Join(t.TempDir(), "inkuna.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -579,6 +582,7 @@ func TestDoctorReportsASinkThisBuildDoesNotHave(t *testing.T) {
 // A save is recorded with the digest of what the file holds now, and who
 // saved it, never the file's content.
 func TestASaveIsAuditedByDigest(t *testing.T) {
+	t.Parallel()
 	store, err := storage.Open(filepath.Join(t.TempDir(), "inkuna.db"))
 	if err != nil {
 		t.Fatal(err)

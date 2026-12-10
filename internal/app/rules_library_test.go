@@ -29,6 +29,7 @@ func findDefinition(t *testing.T, view StageLibraryView, name, scope string) Lib
 // each definition, and what a built-in one cannot do, for the edited rules
 // rather than the saved ones.
 func TestStageLibraryListsEveryScopeAndWhereEachIsUsed(t *testing.T) {
+	t.Parallel()
 	service, directory := libraryService(t)
 	writeFile(t, filepath.Join(directory, "checks.yaml"), "version: 2\nstages:\n  verify:\n    kind: evaluation\n    commands:\n      - [task, ci]\n")
 	document := rules.Default()
@@ -62,6 +63,7 @@ func TestStageLibraryListsEveryScopeAndWhereEachIsUsed(t *testing.T) {
 // A refused save says which flow entry, or which shared stage, it is
 // about, whether validation or the agent check refused it.
 func TestCheckRulesLocatesTheEntryAMistakeIsIn(t *testing.T) {
+	t.Parallel()
 	service, _ := libraryService(t)
 	flow := func(stages ...rules.Stage) rules.Document {
 		document := rules.Default()
@@ -110,6 +112,7 @@ func TestCheckRulesLocatesTheEntryAMistakeIsIn(t *testing.T) {
 // The preview is the edited rules expanded as planning would expand them,
 // and rules that would not save are refused.
 func TestExpandRulesPreviewsTheEditedRules(t *testing.T) {
+	t.Parallel()
 	service, _ := libraryService(t)
 	document := rules.Default()
 	expanded, err := service.ExpandRules("project", encodeRules(t, document))
@@ -131,6 +134,7 @@ func TestExpandRulesPreviewsTheEditedRules(t *testing.T) {
 // use it: one whose own definition replaces it does not, and one whose
 // rules do not load is listed with why.
 func TestGlobalDefinitionUsersListsTheRepositoriesUsingIt(t *testing.T) {
+	t.Parallel()
 	service, directory := libraryService(t)
 	file := filepath.Join(directory, "checks.yaml")
 	writeFile(t, file, "version: 2\nstages:\n  verify:\n    kind: evaluation\n    commands:\n      - [task, ci]\n")
@@ -170,6 +174,7 @@ func TestGlobalDefinitionUsersListsTheRepositoriesUsingIt(t *testing.T) {
 // A global definition is saved to its file and used by the next plan; a
 // built-in one is refused.
 func TestSaveGlobalDefinitionWritesTheFileAndRefusesABuiltInOne(t *testing.T) {
+	t.Parallel()
 	service, directory := libraryService(t)
 	file := filepath.Join(directory, "checks.yaml")
 	writeFile(t, file, "version: 2\nstages:\n  verify:\n    kind: evaluation\n    commands:\n      - [task, ci]\n")

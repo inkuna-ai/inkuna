@@ -9,6 +9,7 @@ import (
 )
 
 func TestALaterRoundFindsTheSessionItsStepLastLeft(t *testing.T) {
+	t.Parallel()
 	store, spec := roundsStore(t)
 	ctx := context.Background()
 	start := func(id, step string, round int) {
@@ -56,6 +57,7 @@ func TestALaterRoundFindsTheSessionItsStepLastLeft(t *testing.T) {
 }
 
 func TestStepRoundsListEachRoundsOwnEndedRun(t *testing.T) {
+	t.Parallel()
 	store, spec := roundsStore(t)
 	ctx := context.Background()
 	finish := func(id string, round int, state, summary string) {
@@ -83,6 +85,7 @@ func TestStepRoundsListEachRoundsOwnEndedRun(t *testing.T) {
 }
 
 func TestSettlingARoundRecordsRepliesAndMarksTheRestNoReply(t *testing.T) {
+	t.Parallel()
 	store, _ := roundsStore(t)
 	ctx := context.Background()
 	items := []FeedbackItem{

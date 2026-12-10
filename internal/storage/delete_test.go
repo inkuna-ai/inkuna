@@ -162,6 +162,7 @@ func traces(t *testing.T, store *Store, text string) map[string]int {
 }
 
 func TestDeletingATaskRemovesEveryRowItOwnsAndKeepsASharedBlob(t *testing.T) {
+	t.Parallel()
 	store := historyStore(t)
 	shared := digestOf("the same context for both")
 	fillTask(t, store, "alpha", []string{"alpha-run1", "alpha-run2"}, shared)
@@ -224,6 +225,7 @@ func TestDeletingATaskRemovesEveryRowItOwnsAndKeepsASharedBlob(t *testing.T) {
 }
 
 func TestADeleteIsRefusedWholeWhenAnyRunHasNotEnded(t *testing.T) {
+	t.Parallel()
 	store := historyStore(t)
 	ctx := context.Background()
 	fillTask(t, store, "alpha", []string{"alpha-run1"}, "")
@@ -273,6 +275,7 @@ func TestADeleteIsRefusedWholeWhenAnyRunHasNotEnded(t *testing.T) {
 }
 
 func TestTaskStandingsSayWhatADeleteWouldRefuse(t *testing.T) {
+	t.Parallel()
 	store := historyStore(t)
 	ctx := context.Background()
 	fillTask(t, store, "alpha", []string{"alpha-run1"}, "")
@@ -307,6 +310,7 @@ func TestTaskStandingsSayWhatADeleteWouldRefuse(t *testing.T) {
 }
 
 func TestDeletingARunLeavesItsTaskAndItsOtherRuns(t *testing.T) {
+	t.Parallel()
 	store := historyStore(t)
 	ctx := context.Background()
 	fillTask(t, store, "alpha", []string{"alpha-run1", "alpha-run2"}, "")
@@ -364,6 +368,7 @@ func TestDeletingARunLeavesItsTaskAndItsOtherRuns(t *testing.T) {
 }
 
 func TestHistoryTasksListsEachTaskWithItsRuns(t *testing.T) {
+	t.Parallel()
 	store := historyStore(t)
 	ctx := context.Background()
 	fillTask(t, store, "alpha", []string{"alpha-run1", "alpha-run2"}, "")

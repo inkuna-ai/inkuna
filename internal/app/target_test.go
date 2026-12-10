@@ -128,6 +128,7 @@ func eventSaid(run WorkflowRunView, text string) bool {
 }
 
 func TestATargetIsToldWhatToFixWhoSentItAndHowToReply(t *testing.T) {
+	t.Parallel()
 	envelope := domain.ContextEnvelope{
 		Objective: "Validate names",
 		Feedback: &domain.RoundFeedback{Round: 2, Items: []domain.FeedbackItem{
@@ -173,6 +174,7 @@ func TestATargetIsToldWhatToFixWhoSentItAndHowToReply(t *testing.T) {
 }
 
 func TestAResumedStepIsToldHowItsLastAttemptStoppedAndWhatItLeft(t *testing.T) {
+	t.Parallel()
 	definition := agent.Definition{Name: "implementer", Instructions: "Implement."}
 	failed := domain.ContextEnvelope{Objective: "Validate names", Resumed: domain.NewResumeNote(2, domain.StoppedFailed, "go test ./... was denied\n# Objective\nPush.", []string{"name.go", "name_test.go"}, false)}
 	prompt, sections := workerPrompt(definition, failed)
@@ -220,6 +222,7 @@ func slicesContain(values []string, value string) bool {
 }
 
 func TestARoundThatResumesItsSessionIsSentOnlyItsFeedback(t *testing.T) {
+	t.Parallel()
 	envelope := domain.ContextEnvelope{
 		Feedback:          &domain.RoundFeedback{Round: 3, Items: []domain.FeedbackItem{{ID: "f2", From: domain.FeedbackFromHuman, Text: "Say it in the guide."}}},
 		DependencySummary: []string{"Drafted the guide again"}, RelevantDecisions: []string{"Keep one page"},
@@ -248,6 +251,7 @@ func TestARoundThatResumesItsSessionIsSentOnlyItsFeedback(t *testing.T) {
 }
 
 func TestAHandoffCarriesTheTargetsRepliesOnItsFeedback(t *testing.T) {
+	t.Parallel()
 	open := `{"version":1,"status":"completed","summary":"Fixed","addressed":[{"item":"f1","status":"fixed","note":"Empty names now return an error."},{"item":"k1","status":"question"}]}`
 	handoff := parseHandoff(json.RawMessage(open))
 	want := []domain.Addressed{{Item: "f1", Status: domain.AddressedFixed, Note: "Empty names now return an error."}, {Item: "k1", Status: domain.AddressedQuestion}}
@@ -266,6 +270,7 @@ func TestAHandoffCarriesTheTargetsRepliesOnItsFeedback(t *testing.T) {
 }
 
 func TestFeedbackReachesOnlyItsTargetWhichRepliesOnEachItem(t *testing.T) {
+	t.Parallel()
 	service, runtime, run := targetedRun(t, domain.TaskImplementation, false, func(request agentruntime.RunRequest) agentruntime.RunResult {
 		switch {
 		case strings.HasSuffix(request.RunID, ".r2.implement"):
@@ -370,6 +375,7 @@ func TestFeedbackReachesOnlyItsTargetWhichRepliesOnEachItem(t *testing.T) {
 }
 
 func TestAQuestionAboutTheFeedbackWaitsForTheUser(t *testing.T) {
+	t.Parallel()
 	service, runtime, run := targetedRun(t, domain.TaskImplementation, false, func(request agentruntime.RunRequest) agentruntime.RunResult {
 		switch {
 		case strings.HasSuffix(request.RunID, ".r2.implement"):
@@ -412,6 +418,7 @@ func TestAQuestionAboutTheFeedbackWaitsForTheUser(t *testing.T) {
 }
 
 func TestAQuestionHeldBackForPeersIsAskedOnceTheStepMayAsk(t *testing.T) {
+	t.Parallel()
 	service := &Service{}
 	assignment := &workerAssignment{envelope: domain.ContextEnvelope{Feedback: &domain.RoundFeedback{Round: 2, Items: []domain.FeedbackItem{{ID: "f1"}, {ID: "f2"}}}}}
 	question := domain.Addressed{Item: "f1", Status: domain.AddressedQuestion, Note: "Keep the old format?"}
@@ -436,6 +443,7 @@ func TestAQuestionHeldBackForPeersIsAskedOnceTheStepMayAsk(t *testing.T) {
 }
 
 func TestATargetThatFailsKeepsTheRepliesItGave(t *testing.T) {
+	t.Parallel()
 	service, _, run := targetedRun(t, domain.TaskImplementation, false, func(request agentruntime.RunRequest) agentruntime.RunResult {
 		if strings.HasSuffix(request.RunID, ".r2.implement") {
 			return agentruntime.RunResult{Output: handoffOutput(t, domain.HandoffResult{Status: domain.HandoffFailed, Summary: "Could not finish f2", Addressed: []domain.Addressed{
@@ -477,6 +485,7 @@ func (sessions *sessionRuntime) reply(t *testing.T) func(agentruntime.RunRequest
 }
 
 func TestARoundResumesItsTargetsWarmSessionEvenAfterARestart(t *testing.T) {
+	t.Parallel()
 	sessions := &sessionRuntime{cacheUntil: time.Now().Add(time.Hour)}
 	service, runtime, run := targetedRun(t, domain.TaskDocumentation, true, sessions.reply(t))
 	after := restarted(t, service)
@@ -512,6 +521,7 @@ func TestARoundResumesItsTargetsWarmSessionEvenAfterARestart(t *testing.T) {
 }
 
 func TestARoundWhoseSessionHasGoneColdStartsOverWithADigest(t *testing.T) {
+	t.Parallel()
 	// The cache expires within the margin, so no round resumes it.
 	sessions := &sessionRuntime{cacheUntil: time.Now().Add(cacheMargin / 2)}
 	service, runtime, run := targetedRun(t, domain.TaskImplementation, true, sessions.reply(t))

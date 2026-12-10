@@ -41,6 +41,7 @@ func (runner serviceGitHubRunner) Run(context.Context, ...string) ([]byte, error
 }
 
 func TestSuggestedKindFromLinearLabels(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		labels   []string
 		expected domain.TaskKind
@@ -57,6 +58,7 @@ func TestSuggestedKindFromLinearLabels(t *testing.T) {
 }
 
 func TestAuthenticateLinearKeepsVerifiedKeyInMemory(t *testing.T) {
+	t.Parallel()
 	httpClient := &http.Client{Transport: serviceRoundTripFunc(func(request *http.Request) (*http.Response, error) {
 		if request.Header.Get("Authorization") != "session-secret" {
 			t.Error("linear credential was not sent")
@@ -84,6 +86,7 @@ func TestAuthenticateLinearKeepsVerifiedKeyInMemory(t *testing.T) {
 }
 
 func TestAuthenticateLinearRejectsKeyWithoutRetainingIt(t *testing.T) {
+	t.Parallel()
 	httpClient := &http.Client{Transport: serviceRoundTripFunc(func(*http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"errors":[{"message":"Unauthorized"}]}`))}, nil
 	})}
@@ -100,6 +103,7 @@ func TestAuthenticateLinearRejectsKeyWithoutRetainingIt(t *testing.T) {
 }
 
 func TestAuthenticateLinearDoesNotRestoreForgottenCredential(t *testing.T) {
+	t.Parallel()
 	started := make(chan struct{})
 	release := make(chan struct{})
 	service := &Service{
@@ -128,6 +132,7 @@ func TestAuthenticateLinearDoesNotRestoreForgottenCredential(t *testing.T) {
 }
 
 func TestLinearStatusDoesNotCacheIdentityAfterKeyReplacement(t *testing.T) {
+	t.Parallel()
 	oldStarted := make(chan struct{})
 	releaseOld := make(chan struct{})
 	service := &Service{
@@ -159,6 +164,7 @@ func TestLinearStatusDoesNotCacheIdentityAfterKeyReplacement(t *testing.T) {
 }
 
 func TestGitHubAuthenticationStatusDoesNotExposeCredentials(t *testing.T) {
+	t.Parallel()
 	service := &Service{
 		config: config.Config{HealthTimeout: time.Second},
 		github: serviceGitHubRunner{output: []byte(`{"hosts":{"github.com":[{"state":"success","active":true,"host":"github.com","login":"octocat","gitProtocol":"ssh","token":"secret"}]}}`)},
@@ -170,6 +176,7 @@ func TestGitHubAuthenticationStatusDoesNotExposeCredentials(t *testing.T) {
 }
 
 func TestClaudeAuthenticationStatusReportsLoginState(t *testing.T) {
+	t.Parallel()
 	runner := &serviceClaudeRunner{outputs: [][]byte{[]byte(`{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty"}`)}, errors: []error{nil}}
 	service := &Service{config: config.Config{HealthTimeout: time.Second}, claudeAuth: runner}
 	view := service.claudeAuthenticationStatus()
@@ -179,6 +186,7 @@ func TestClaudeAuthenticationStatusReportsLoginState(t *testing.T) {
 }
 
 func TestAuthenticateClaudeUsesProviderOwnedLogin(t *testing.T) {
+	t.Parallel()
 	runner := &serviceClaudeRunner{
 		outputs: [][]byte{nil, []byte(`{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty"}`)},
 		errors:  []error{nil, nil},

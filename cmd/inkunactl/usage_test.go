@@ -92,6 +92,7 @@ func TestUsagePrintsEveryCallOfARunAndItsTotal(t *testing.T) {
 }
 
 func TestCostTotalsShowOnlyWhatIsKnown(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		total          domain.CostTotal
 		label, summary string

@@ -133,6 +133,7 @@ func (r *rig) installedVersions() (app, cli, previousApp, previousCLI string) {
 }
 
 func TestUpdateCheckSaysWhenUpToDate(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, "linux").installed().upToDate()
 	got := r.wizard(readyMachine("linux"), "", nil, "update", "--check")
 	if got.err != nil || !reflect.DeepEqual(got.ran, [][]string{fetch}) || got.dirs[0] != r.clone {
@@ -146,6 +147,7 @@ func TestUpdateCheckSaysWhenUpToDate(t *testing.T) {
 }
 
 func TestUpdateCheckListsWhatWasMergedSince(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, "darwin").installed().behind("Third change (#3)", "Second change (#2)", "First change (#1)")
 	got := r.wizard(readyMachine("darwin"), "", nil, "update", "--check")
 	if exitCode(got.err) != 1 || !reflect.DeepEqual(got.ran, [][]string{fetch}) {
@@ -161,6 +163,7 @@ func TestUpdateCheckListsWhatWasMergedSince(t *testing.T) {
 }
 
 func TestUpdateCheckListsAtMostTwentyTitles(t *testing.T) {
+	t.Parallel()
 	titles := make([]string, 25)
 	for index := range titles {
 		titles[index] = fmt.Sprintf("Change %d", 25-index)
@@ -173,6 +176,7 @@ func TestUpdateCheckListsAtMostTwentyTitles(t *testing.T) {
 }
 
 func TestUpdateCheckSaysWhenTheInstallIsNotOnMain(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, "linux").installed().behind("A change on main (#9)")
 	r.originState.diverged = true
 	got := r.wizard(readyMachine("linux"), "", nil, "update", "--check")
@@ -183,6 +187,7 @@ func TestUpdateCheckSaysWhenTheInstallIsNotOnMain(t *testing.T) {
 }
 
 func TestUpdateNeedsAnInstall(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, "linux").behind()
 	got := r.wizard(readyMachine("linux"), "", nil, "update")
 	if exitCode(got.err) != 1 || len(got.ran) != 0 || !strings.Contains(got.output, "There is no install to update: "+install.RecordPath(r.dataDir)+" does not exist. Run inkunactl install") {
@@ -191,6 +196,7 @@ func TestUpdateNeedsAnInstall(t *testing.T) {
 }
 
 func TestUpdateFastForwardsBuildsAndSwapsTheBuildIn(t *testing.T) {
+	t.Parallel()
 	for _, goos := range []string{"darwin", "linux", "windows"} {
 		t.Run(goos, func(t *testing.T) {
 			r := newRig(t, goos).installed().behind("Faster startup (#12)")
@@ -242,6 +248,7 @@ func TestUpdateFastForwardsBuildsAndSwapsTheBuildIn(t *testing.T) {
 
 // --yes agrees to the update, for CI, but never opens the app.
 func TestUpdateYesAgreesToTheUpdate(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, "windows").installed().behind("A change (#1)")
 	got := r.wizard(readyMachine("windows"), "", nil, "update", "--yes")
 	if got.err != nil || !strings.Contains(got.output, "Update Inkuna to def5678? [y/N] yes (--yes)") || len(r.opened) != 0 {
@@ -253,6 +260,7 @@ func TestUpdateYesAgreesToTheUpdate(t *testing.T) {
 }
 
 func TestUpdateRefusesACheckoutItCannotFastForward(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		change func(r *rig)
 		want   string
@@ -292,6 +300,7 @@ func TestUpdateRefusesACheckoutItCannotFastForward(t *testing.T) {
 }
 
 func TestUpdateRefusesWhileTheAppRuns(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, "darwin").installed().behind("A change (#1)")
 	layout := r.layout()
 	r.running = layout.AppProgram()
@@ -329,6 +338,7 @@ func TestUpdateRefusesWhileTheAppRuns(t *testing.T) {
 // inkunactl knows. Its go.mod says, and the update stops before changing
 // anything.
 func TestUpdateChecksTheGoTheNewCommitNeeds(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, "linux").installed().behind("Move to Go 1.27 (#30)")
 	r.originState.goMod = "module " + inkunaModule + "\n\ngo 1.27.0\n"
 	got := r.wizard(readyMachine("linux"), "y\n", nil, "update")
@@ -341,6 +351,7 @@ func TestUpdateChecksTheGoTheNewCommitNeeds(t *testing.T) {
 }
 
 func TestUpdateRollbackSwapsThePreviousBuildBack(t *testing.T) {
+	t.Parallel()
 	for _, goos := range []string{"darwin", "linux", "windows"} {
 		t.Run(goos, func(t *testing.T) {
 			r := newRig(t, goos).installed().behind("A change (#1)")
@@ -386,6 +397,7 @@ func TestUpdateRollbackSwapsThePreviousBuildBack(t *testing.T) {
 // A rollback says before it asks when the build it restores would refuse
 // the database, because the newer build ran a migration it does not know.
 func TestUpdateRollbackWarnsWhenTheOlderBuildWouldRefuseTheDatabase(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, "linux").installed().behind("A change (#1)")
 	if got := r.wizard(readyMachine("linux"), "y\nn\n", nil, "update"); got.err != nil {
 		t.Fatalf("update: %v\n%s", got.err, got.output)
@@ -420,6 +432,7 @@ func TestUpdateRollbackWarnsWhenTheOlderBuildWouldRefuseTheDatabase(t *testing.T
 }
 
 func TestUpdateRollbackRefuses(t *testing.T) {
+	t.Parallel()
 	t.Run("without a previous build", func(t *testing.T) {
 		r := newRig(t, "linux").installed()
 		got := r.wizard(readyMachine("linux"), "y\n", nil, "update", "--rollback")
@@ -457,6 +470,7 @@ func TestUpdateRollbackRefuses(t *testing.T) {
 }
 
 func TestUpdateRejectsUnknownArguments(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, "linux").installed()
 	for _, args := range [][]string{{"update", "--force"}, {"update", "--check", "--rollback"}, {"update", "--rollback", "--channel", "edge"}, {"update", "--rollback", "--channel="}, {"update", "--channel"}} {
 		if got := r.wizard(readyMachine("linux"), "", nil, args...); got.err == nil || got.err.Error() != updateUsage {
@@ -466,6 +480,7 @@ func TestUpdateRejectsUnknownArguments(t *testing.T) {
 }
 
 func TestUpdateRejectsAnUnknownChannel(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, "linux").installed().behind("A change (#1)")
 	for _, name := range []string{"nightly", ""} {
 		got := r.wizard(readyMachine("linux"), "", nil, "update", "--channel="+name)
@@ -481,6 +496,7 @@ func TestUpdateRejectsAnUnknownChannel(t *testing.T) {
 // Before the first release, the stable channel follows origin/main, and
 // says so.
 func TestUpdateFollowsMainUntilTheFirstRelease(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, "linux").installed().behind("A change (#1)")
 	r.originState.tags = []string{"v0.1.0-rc.1"}
 	got := r.wizard(readyMachine("linux"), "", nil, "update", "--check")
@@ -493,6 +509,7 @@ func TestUpdateFollowsMainUntilTheFirstRelease(t *testing.T) {
 // The stable channel checks the checkout out at the newest release, past a
 // pre-release above it, and builds it.
 func TestUpdateFollowsTheLatestRelease(t *testing.T) {
+	t.Parallel()
 	for _, goos := range []string{"darwin", "linux", "windows"} {
 		t.Run(goos, func(t *testing.T) {
 			r := newRig(t, goos).installed().released("v0.2.0", "Second change (#2)", "First change (#1)")
@@ -526,6 +543,7 @@ func TestUpdateFollowsTheLatestRelease(t *testing.T) {
 // An install built after the latest release, as one from main is, is not
 // taken back to it.
 func TestUpdateKeepsAnInstallNewerThanTheLatestRelease(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, "darwin").installed().released("v0.2.0")
 	r.originState.newer = true
 	for _, args := range [][]string{{"update", "--check"}, {"update"}} {
@@ -538,6 +556,7 @@ func TestUpdateKeepsAnInstallNewerThanTheLatestRelease(t *testing.T) {
 }
 
 func TestUpdateRefusesToMoveAwayFromCommitsTheReleaseLacks(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, "linux").installed().released("v0.2.0", "A change (#1)")
 	r.branch, r.originState.local = "HEAD", "1a2b3c4 A fix of my own"
 	got := r.wizard(readyMachine("linux"), "y\n", nil, "update")
@@ -551,6 +570,7 @@ func TestUpdateRefusesToMoveAwayFromCommitsTheReleaseLacks(t *testing.T) {
 // past the release, switching a checkout at the release back to main.
 // --channel stable goes back.
 func TestUpdateChannelIsRemembered(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, "linux").installed().behind("A change after v0.2.0 (#5)")
 	r.branch, r.originState.tags = "HEAD", []string{"v0.2.0"}
 	got := r.wizard(readyMachine("linux"), "y\nn\n", nil, "update", "--channel", "edge")
@@ -585,6 +605,7 @@ func TestUpdateChannelIsRemembered(t *testing.T) {
 // Each record names the checkout its build came from: a rollback to a build
 // from another checkout makes that checkout the one to update.
 func TestUpdateRollbackRecordsEachBuildsCheckout(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, "linux").installed().behind("A change (#1)")
 	if got := r.wizard(readyMachine("linux"), "y\nn\n", nil, "update"); got.err != nil {
 		t.Fatalf("update: %v\n%s", got.err, got.output)
@@ -614,6 +635,7 @@ func TestUpdateRollbackRecordsEachBuildsCheckout(t *testing.T) {
 // install made in ~/Applications is updated and rolled back there, where
 // the record says it is, even once /Applications is writable.
 func TestUpdateReplacesTheAppWhereTheRecordSaysItIs(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, "darwin").installed().behind("A change (#1)")
 	layout := r.layout()
 	recorded := filepath.Join(r.home, "Applications", "Inkuna.app")
@@ -648,6 +670,7 @@ func TestUpdateReplacesTheAppWhereTheRecordSaysItIs(t *testing.T) {
 // A build with uncommitted changes is not origin/main, even of its commit:
 // the update builds that commit as committed.
 func TestUpdateRebuildsADirtyBuildOfTheLatestCommit(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, "linux")
 	r.version = "abc1234-dirty"
 	r.installed()
@@ -669,6 +692,7 @@ func TestUpdateRebuildsADirtyBuildOfTheLatestCommit(t *testing.T) {
 
 // The app can be opened while the rollback question waits for an answer.
 func TestUpdateRollbackChecksTheAppAgainAfterTheAnswer(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, "linux").installed().behind("A change (#1)")
 	if got := r.wizard(readyMachine("linux"), "y\nn\n", nil, "update"); got.err != nil {
 		t.Fatalf("update: %v\n%s", got.err, got.output)

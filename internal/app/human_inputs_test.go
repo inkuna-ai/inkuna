@@ -32,6 +32,7 @@ type humanInputsSeen struct {
 // third evaluation step has none upstream. Each check reads only its own
 // chain's answers, from a file outside the worktree it runs in.
 func TestEvaluationStepsReadTheirUpstreamHumanInputAnswers(t *testing.T) {
+	t.Parallel()
 	repositoryPath := filepath.Join(t.TempDir(), "repository")
 	if err := runGit(repositoryPath, "init"); err != nil {
 		t.Fatal(err)
@@ -133,6 +134,7 @@ func TestEvaluationStepsReadTheirUpstreamHumanInputAnswers(t *testing.T) {
 // happens when the step resumes first. The step itself records the answer,
 // so the check after it still reads it.
 func TestAnswerIsRecordedBeforeTheNextStepRuns(t *testing.T) {
+	t.Parallel()
 	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
 	spec := workflowTestSpec(t, service)
 	report := filepath.Join(t.TempDir(), "check.json")
@@ -224,6 +226,7 @@ func TestHumanInputsTamperHelper(t *testing.T) {
 // writes it again before each command, so the second still reads the
 // recorded answers.
 func TestEachCommandReadsTheAnswersInkunaWrote(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
 	step := evaluationRun(t, service)
@@ -277,6 +280,7 @@ func bypassesFileModes(t *testing.T) bool {
 // answers the one asked last first. The file lists answers by when they
 // were given, not by when they were asked.
 func TestAnswersAreListedInTheOrderTheyWereGiven(t *testing.T) {
+	t.Parallel()
 	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
 	spec := workflowTestSpec(t, service)
 	report := filepath.Join(t.TempDir(), "check.json")
@@ -337,6 +341,7 @@ func TestHumanInputsFileHasAnAbsolutePath(t *testing.T) {
 }
 
 func TestHumanInputsNamesAreDistinctAndPortable(t *testing.T) {
+	t.Parallel()
 	ids := []string{"check:docs", "check/docs", "check docs", "check_docs", "CON", "..", "é", strings.Repeat("x", 300)}
 	spec := domain.WorkflowSpec{}
 	for _, id := range ids {
@@ -360,6 +365,7 @@ func TestHumanInputsNamesAreDistinctAndPortable(t *testing.T) {
 }
 
 func TestUpstreamHumanInputsFollowsTheWholeChain(t *testing.T) {
+	t.Parallel()
 	step := func(id string, kind domain.StepKind, dependsOn ...string) domain.WorkflowStep {
 		return domain.WorkflowStep{ID: id, Kind: kind, DependsOn: dependsOn}
 	}
