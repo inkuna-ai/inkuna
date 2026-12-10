@@ -1,5 +1,11 @@
 name: CI
 
+# Every push to a pull request runs Ubuntu. macOS and Windows take longer,
+# Windows about 20 minutes, so a pull request runs them only once someone
+# adds the "ci: all platforms" label, usually when it is ready to merge, and
+# on each push after that while the label stays. Pushes to main run all three,
+# and so does starting the workflow by hand from the Actions tab, on any
+# branch.
 on:
   # A change that touches only documentation cannot change what these jobs
   # build or test, so it skips them; docs.yml runs the checks that read the
@@ -12,13 +18,17 @@ on:
       - "*.md"
       - "NOTICE"
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
     paths-ignore:
       - "docs/**"
       - "*.md"
       - "NOTICE"
+  workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # A new push cancels the run it replaces. Adding a label must not cancel
+  # the Ubuntu run in progress, so a labeled event gets a group of its own.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}${{ github.event.action == 'labeled' && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -26,12 +36,22 @@ permissions:
 
 jobs:
   test:
+    # Any other label leaves CI alone.
+    if: "github.event.action != 'labeled' || github.event.label.name == 'ci: all platforms'"
     strategy:
       # One platform's failure must not cancel the others' runs, which say
       # whether it fails only there.
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
+        # The label's own event adds macOS and Windows to the Ubuntu run that
+        # already checked this commit.
+        os: >-
+          ${{ fromJSON(
+            github.event.action == 'labeled' && '["macos-latest", "windows-latest"]'
+            || (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci: all platforms'))
+              && '["macos-latest", "ubuntu-latest", "windows-latest"]'
+            || '["ubuntu-latest"]'
+          ) }}
     runs-on: ${{ matrix.os }}
     # The Windows job takes about 20 minutes; a stalled run fails here
     # rather than at GitHub's six-hour default.

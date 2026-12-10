@@ -40,7 +40,7 @@ These rules apply to every change in this repository. They are the single source
 
 ## Verification
 
-- `task fmt`, `task lint`, `task test`, and `task build`. `task ci` is the handoff gate and is what CI runs on macOS, Ubuntu, and Windows.
+- `task fmt`, `task lint`, `task test`, and `task build`. `task ci` is the handoff gate and is what CI runs. Every push to a pull request runs it on Ubuntu, where `task lint` also vets the Windows build. macOS and Windows run once the pull request has the `ci: all platforms` label, which it needs before it merges, and on every push to `main`. Anyone can also start all three from the Actions tab.
 - A change that touches only `docs/`, the Markdown files in the repository root, or `NOTICE` skips that CI run. `.github/workflows/docs.yml` then runs only the checks that read the docs: the frontmatter contract and the diagrams. Markdown under `.inkuna/` still runs the full CI.
 - `ui/dist` is built, never committed, and embedded by `main.go`. `task build`, `task ci`, and `task package` build it before Go needs it; without it Go still compiles, but the shipped-page test skips and the app refuses to start.
 
