@@ -28,7 +28,7 @@ permissions:
 
 jobs:
   docs:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -36,11 +36,11 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.26.x"
+          go-version-file: go.mod
           cache: true
       - uses: actions/setup-node@v6
         with:
-          node-version: "22"
+          node-version-file: .node-version
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       # Every doc carries the frontmatter contract and its links resolve.
@@ -57,7 +57,7 @@ jobs:
     # A fork has no token and no site to rebuild.
     if: github.event_name == 'push' && github.repository == 'inkuna-ai/inkuna'
     needs: docs
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions: {}
     steps:

@@ -18,6 +18,15 @@ func TestPrerequisitesBecomeHealthRows(t *testing.T) {
 			prereq.Item{ID: "go", Name: "Go", Status: prereq.Present, Detail: "1.26.5", Required: true, Install: brew},
 			HealthCheck{Name: "Go", Status: "ready", Detail: "1.26.5", Required: true},
 		},
+		// A pinned toolchain says which version CI uses, only once found.
+		{
+			prereq.Item{ID: "go", Name: "Go", Status: prereq.Present, Detail: "1.27.3", Required: true, CI: "1.26.12"},
+			HealthCheck{Name: "Go", Status: "ready", Detail: "1.27.3; CI uses 1.26.12", Required: true},
+		},
+		{
+			prereq.Item{ID: "go", Name: "Go", Status: prereq.TooOld, Detail: "1.22.1 is older than 1.26", Required: true, CI: "1.26.12"},
+			HealthCheck{Name: "Go", Status: "error", Detail: "1.22.1 is older than 1.26", Required: true},
+		},
 		{
 			prereq.Item{ID: "go", Name: "Go", Status: prereq.Missing, Detail: "go was not found in PATH", Required: true, Install: brew},
 			HealthCheck{Name: "Go", Status: "missing", Required: true,

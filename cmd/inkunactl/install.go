@@ -343,6 +343,9 @@ func reportDetail(item prereq.Item) string {
 	if item.Status == prereq.Missing && item.Minimum != "" {
 		return "needs " + item.Minimum + " or later"
 	}
+	if item.Status == prereq.Present && item.CI != "" {
+		return item.Detail + " (CI uses " + item.CI + ")"
+	}
 	return item.Detail
 }
 

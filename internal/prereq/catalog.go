@@ -15,6 +15,16 @@ const (
 	TaskMinimum = "3"
 )
 
+// The exact versions CI builds and tests with (docs/building.md). A local
+// build needs only the minimums; these say what CI's results came from, so a
+// report can show both. toolchain_test.go holds them to go.mod's toolchain
+// line, .node-version, and the workflows' setup-task.
+const (
+	GoCI   = "1.26.12"
+	NodeCI = "22.24.0"
+	TaskCI = "3.52.0"
+)
+
 // platform is a GOOS plus, on Linux, the system package manager found on
 // PATH, which decides the install commands shown.
 type platform struct {
@@ -75,17 +85,23 @@ func catalog(on platform, binaries config.Binaries, versionArgs map[string][]str
 		}
 		return []string{"--version"}
 	}
+	// CI's Go is this build's. A newer source asks for a newer Go, which CI
+	// pins in that source, so the check names no CI version for it.
+	goCI := GoCI
+	if goMinimum != GoMinimum {
+		goCI = ""
+	}
 	requirements := []requirement{
 		{id: "git", name: "Git", group: GroupBuild, required: true,
 			detect: tool(binaries.Git, "--version"), install: gitInstall(on)},
-		{id: "go", name: "Go", group: GroupBuild, required: true, minimum: goMinimum,
+		{id: "go", name: "Go", group: GroupBuild, required: true, minimum: goMinimum, ci: goCI,
 			detect: tool(binaries.Go, "version"), install: goInstall(on, goMinimum)},
-		{id: "node", name: "Node.js", group: GroupBuild, required: true, minimum: NodeMinimum,
+		{id: "node", name: "Node.js", group: GroupBuild, required: true, minimum: NodeMinimum, ci: NodeCI,
 			detect: tool(binaries.Node, "--version"), install: nodeInstall(on)},
 		// npm ships with Node.js, so it installs the same way.
 		{id: "npm", name: "npm", group: GroupBuild, required: true,
 			detect: tool(binaries.NPM, "--version"), install: nodeInstall(on)},
-		{id: "task", name: "Task", group: GroupBuild, required: true, minimum: TaskMinimum,
+		{id: "task", name: "Task", group: GroupBuild, required: true, minimum: TaskMinimum, ci: TaskCI,
 			detect: tool("task", "--version"), install: taskInstall(on, binaries)},
 	}
 	requirements = append(requirements, desktop(on)...)

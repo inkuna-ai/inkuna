@@ -81,6 +81,9 @@ tasks:
       - GOTOOLCHAIN=auto GOBIN={{.BIN_DIR}} go -C tools install tool
       - '{{.BIN_DIR}}/golangci-lint{{exeExt}} run ./...'
       - npm run lint --prefix frontend
+      # task fmt formats the frontend, and this fails on a file it would
+      # change, so the sources stay as the formatter writes them.
+      - npm run format:check --prefix frontend
       - npm run typecheck --prefix frontend
 
   test:

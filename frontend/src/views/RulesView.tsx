@@ -408,8 +408,8 @@ export function RulesView({
       {editsOverAdd && (
         <Alert>
           Added, but the rules were edited while they were read again, so the
-          edits are kept. Saving them would drop what was added; discard them
-          to see it.
+          edits are kept. Saving them would drop what was added; discard them to
+          see it.
         </Alert>
       )}
       {saved && <Notice role="status">{saved}</Notice>}

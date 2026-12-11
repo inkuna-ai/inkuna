@@ -29,7 +29,7 @@ permissions:
 jobs:
   check:
     if: github.event_name == 'push'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
         with:
@@ -75,9 +75,9 @@ jobs:
       matrix:
         include:
           - platform: macos
-            os: macos-latest
+            os: macos-26
           - platform: windows
-            os: windows-latest
+            os: windows-2025-vs2026
           # The oldest Ubuntu runner, so the app needs the oldest glibc and
           # runs on Ubuntu 22.04 and later.
           - platform: linux
@@ -96,11 +96,11 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.26.x"
+          go-version-file: go.mod
           cache: true
       - uses: actions/setup-node@v6
         with:
-          node-version: "22"
+          node-version-file: .node-version
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - uses: go-task/setup-task@v2
@@ -183,7 +183,7 @@ jobs:
   publish:
     needs: [check, package]
     if: github.event_name == 'push'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       contents: write
       # The build attestations.

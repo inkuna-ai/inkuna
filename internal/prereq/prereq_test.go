@@ -471,6 +471,22 @@ func TestTheSourcesGoMinimumRaisesTheCheck(t *testing.T) {
 	}
 }
 
+// The toolchain CI pins is named beside the minimum, so a report shows both.
+// A source that needs a newer Go than this build was made for pins its own,
+// which this build does not know.
+func TestThePinnedToolchainNamesCIsVersion(t *testing.T) {
+	report := Check(context.Background(), everything("linux"), Options{OS: "linux"})
+	for id, want := range map[string]string{"go": GoCI, "node": NodeCI, "task": TaskCI, "npm": "", "git": ""} {
+		if got := byID(t, report, id).CI; got != want {
+			t.Errorf("%s: CI %q, want %q", id, got, want)
+		}
+	}
+	newer := Check(context.Background(), everything("linux"), Options{OS: "linux", GoMinimum: "1.27"})
+	if got := byID(t, newer, "go").CI; got != "" {
+		t.Errorf("a source that needs Go 1.27 named this build's CI Go %q", got)
+	}
+}
+
 func TestCompareVersions(t *testing.T) {
 	for _, test := range []struct {
 		left, right string

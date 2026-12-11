@@ -3,9 +3,7 @@ import type { RuntimeDraft } from "./draft";
 import { RuntimeForm } from "./RuntimeForm";
 
 function renderForm(draft: RuntimeDraft) {
-  const onSave = vi.fn<(draft: RuntimeDraft) => Promise<void>>(
-    async () => {},
-  );
+  const onSave = vi.fn<(draft: RuntimeDraft) => Promise<void>>(async () => {});
   render(
     <RuntimeForm
       draft={draft}

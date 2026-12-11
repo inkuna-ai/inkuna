@@ -9,6 +9,7 @@ Inkuna is a local-first AI agent harness: a cross-platform desktop app for runni
 - [Architecture](docs/architecture.md) with component, sequence, state, and data-model diagrams
 - [The A2A protocol](docs/a2a.md) and how Inkuna implements it
 - [Installing Inkuna](docs/install.md): `inkunactl install`, the prerequisites on each platform, and where the app and CLI go
+- [Building Inkuna](docs/building.md): the pinned toolchain, runner images, and checked provider CLI versions, every task in `Taskfile.yml`, and the CI workflows
 - [Configuration](docs/configuration.md): `inkuna.yaml`, environment overrides, keychain secrets, the setup wizard
 - [Agents](docs/agents.md): authoring specialized agents and the handoff contract
 - [Rules](docs/rules.md): authoring `.inkuna/rules.yaml`

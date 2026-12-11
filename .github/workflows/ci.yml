@@ -44,13 +44,14 @@ jobs:
       fail-fast: false
       matrix:
         # The label's own event adds macOS and Windows to the Ubuntu run that
-        # already checked this commit.
+        # already checked this commit. The images are named by version, not
+        # -latest, so a runner changes only with a commit (docs/building.md).
         os: >-
           ${{ fromJSON(
-            github.event.action == 'labeled' && '["macos-latest", "windows-latest"]'
+            github.event.action == 'labeled' && '["macos-26", "windows-2025-vs2026"]'
             || (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci: all platforms'))
-              && '["macos-latest", "ubuntu-latest", "windows-latest"]'
-            || '["ubuntu-latest"]'
+              && '["macos-26", "ubuntu-26.04", "windows-2025-vs2026"]'
+            || '["ubuntu-26.04"]'
           ) }}
     runs-on: ${{ matrix.os }}
     # The Windows job takes about 20 minutes; a stalled run fails here
@@ -68,13 +69,16 @@ jobs:
           # The update check below pushes this commit to a local origin,
           # which a shallow clone cannot do.
           fetch-depth: 0
+      # The exact Go is go.mod's toolchain line and the exact Node is
+      # .node-version, which every workflow reads, while a local build only
+      # needs the minimums (docs/building.md).
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.26.x"
+          go-version-file: go.mod
           cache: true
       - uses: actions/setup-node@v6
         with:
-          node-version: "22"
+          node-version-file: .node-version
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - uses: go-task/setup-task@v2
