@@ -1,0 +1,719 @@
+{
+  "format": 1,
+  "recordedAt": "2026-12-11T05:23:56Z",
+  "source": {
+    "commit": "994ffd9694611cd74a3f13f767420023ca5011e7",
+    "dirty": false,
+    "base": "c448e54bda904cc3fb111b586c25136f5a2ae3c4"
+  },
+  "machine": {
+    "os": "darwin",
+    "osVersion": "27.0.1",
+    "arch": "arm64",
+    "cpu": "Apple M3 Pro",
+    "cpus": 12,
+    "memoryBytes": 38654705664
+  },
+  "toolchain": {
+    "go": "go1.26.12",
+    "goPinned": "go1.26.12",
+    "node": "v24.4.1",
+    "nodePinned": "v22.24.0"
+  },
+  "seed": 20261210,
+  "coverage": {
+    "go": [
+      {
+        "package": ".",
+        "statements": 8,
+        "covered": 3,
+        "percent": 37.5,
+        "testSeconds": 1.41
+      },
+      {
+        "package": "cmd/inkunactl",
+        "statements": 2141,
+        "covered": 1592,
+        "percent": 74.4,
+        "testSeconds": 17.1
+      },
+      {
+        "package": "internal/a2a",
+        "statements": 291,
+        "covered": 254,
+        "percent": 87.3,
+        "critical": true,
+        "testSeconds": 1.24
+      },
+      {
+        "package": "internal/a2a/remote",
+        "statements": 365,
+        "covered": 308,
+        "percent": 84.4,
+        "testSeconds": 2.15
+      },
+      {
+        "package": "internal/a2a/remote/remotetest",
+        "statements": 104,
+        "covered": 101,
+        "percent": 97.1,
+        "testSeconds": 0.08
+      },
+      {
+        "package": "internal/agent",
+        "statements": 337,
+        "covered": 300,
+        "percent": 89,
+        "testSeconds": 1.19
+      },
+      {
+        "package": "internal/app",
+        "statements": 9789,
+        "covered": 8305,
+        "percent": 84.8,
+        "critical": true,
+        "testSeconds": 131.84
+      },
+      {
+        "package": "internal/artifact",
+        "statements": 69,
+        "covered": 53,
+        "percent": 76.8,
+        "testSeconds": 1.2
+      },
+      {
+        "package": "internal/baseline",
+        "statements": 592,
+        "covered": 388,
+        "percent": 65.5,
+        "testSeconds": 2.01
+      },
+      {
+        "package": "internal/branching",
+        "statements": 446,
+        "covered": 374,
+        "percent": 83.9,
+        "critical": true,
+        "testSeconds": 1.26
+      },
+      {
+        "package": "internal/catalog",
+        "statements": 808,
+        "covered": 713,
+        "percent": 88.2,
+        "testSeconds": 1.92
+      },
+      {
+        "package": "internal/claude",
+        "statements": 29,
+        "covered": 13,
+        "percent": 44.8,
+        "testSeconds": 1.16
+      },
+      {
+        "package": "internal/clock",
+        "statements": 7,
+        "covered": 7,
+        "percent": 100,
+        "testSeconds": 1.14
+      },
+      {
+        "package": "internal/config",
+        "statements": 548,
+        "covered": 495,
+        "percent": 90.3,
+        "critical": true,
+        "testSeconds": 1.48
+      },
+      {
+        "package": "internal/diff",
+        "statements": 913,
+        "covered": 823,
+        "percent": 90.1,
+        "testSeconds": 3.54
+      },
+      {
+        "package": "internal/docs",
+        "statements": 320,
+        "covered": 304,
+        "percent": 95,
+        "testSeconds": 1.35
+      },
+      {
+        "package": "internal/domain",
+        "statements": 919,
+        "covered": 768,
+        "percent": 83.6,
+        "critical": true,
+        "testSeconds": 1.68
+      },
+      {
+        "package": "internal/filelock",
+        "statements": 18,
+        "covered": 15,
+        "percent": 83.3,
+        "testSeconds": 1.11
+      },
+      {
+        "package": "internal/frontmatter",
+        "statements": 20,
+        "covered": 20,
+        "percent": 100,
+        "testSeconds": 1.12
+      },
+      {
+        "package": "internal/github",
+        "statements": 435,
+        "covered": 362,
+        "percent": 83.2,
+        "testSeconds": 1.14
+      },
+      {
+        "package": "internal/install",
+        "statements": 340,
+        "covered": 264,
+        "percent": 77.6,
+        "testSeconds": 1.38
+      },
+      {
+        "package": "internal/linear",
+        "statements": 437,
+        "covered": 370,
+        "percent": 84.7,
+        "testSeconds": 1.27
+      },
+      {
+        "package": "internal/notices",
+        "statements": 215,
+        "covered": 194,
+        "percent": 90.2,
+        "testSeconds": 1.68
+      },
+      {
+        "package": "internal/notify",
+        "statements": 27,
+        "covered": 17,
+        "percent": 63,
+        "testSeconds": 1.13
+      },
+      {
+        "package": "internal/orchestrator",
+        "statements": 355,
+        "covered": 316,
+        "percent": 89,
+        "critical": true,
+        "testSeconds": 1.44
+      },
+      {
+        "package": "internal/planner",
+        "statements": 568,
+        "covered": 536,
+        "percent": 94.4,
+        "critical": true,
+        "testSeconds": 1.96
+      },
+      {
+        "package": "internal/prereq",
+        "statements": 297,
+        "covered": 279,
+        "percent": 93.9,
+        "testSeconds": 1.21
+      },
+      {
+        "package": "internal/pricing",
+        "statements": 67,
+        "covered": 66,
+        "percent": 98.5,
+        "testSeconds": 1.13
+      },
+      {
+        "package": "internal/proc",
+        "statements": 115,
+        "covered": 100,
+        "percent": 87,
+        "critical": true,
+        "testSeconds": 5.47
+      },
+      {
+        "package": "internal/report",
+        "statements": 389,
+        "covered": 320,
+        "percent": 82.3,
+        "testSeconds": 10.51
+      },
+      {
+        "package": "internal/repository",
+        "statements": 46,
+        "covered": 32,
+        "percent": 69.6,
+        "testSeconds": 0.07
+      },
+      {
+        "package": "internal/routing",
+        "statements": 60,
+        "covered": 51,
+        "percent": 85,
+        "critical": true,
+        "testSeconds": 1.12
+      },
+      {
+        "package": "internal/rules",
+        "statements": 1107,
+        "covered": 996,
+        "percent": 90,
+        "critical": true,
+        "testSeconds": 1.34
+      },
+      {
+        "package": "internal/runtime",
+        "statements": 2162,
+        "covered": 1977,
+        "percent": 91.4,
+        "critical": true,
+        "testSeconds": 7.31
+      },
+      {
+        "package": "internal/secrets",
+        "statements": 86,
+        "covered": 72,
+        "percent": 83.7,
+        "critical": true,
+        "testSeconds": 1.11
+      },
+      {
+        "package": "internal/skill",
+        "statements": 83,
+        "covered": 49,
+        "percent": 59,
+        "testSeconds": 1.13
+      },
+      {
+        "package": "internal/sources",
+        "statements": 122,
+        "covered": 88,
+        "percent": 72.1,
+        "testSeconds": 1.12
+      },
+      {
+        "package": "internal/storage",
+        "statements": 2037,
+        "covered": 1655,
+        "percent": 81.2,
+        "critical": true,
+        "testSeconds": 21.61
+      },
+      {
+        "package": "internal/testutil/fakecli",
+        "statements": 61,
+        "covered": 24,
+        "percent": 39.3,
+        "testSeconds": 1.63
+      },
+      {
+        "package": "internal/testutil/seeded",
+        "statements": 5,
+        "covered": 5,
+        "percent": 100,
+        "testSeconds": 1.12
+      },
+      {
+        "package": "internal/tracker",
+        "statements": 373,
+        "covered": 338,
+        "percent": 90.6,
+        "testSeconds": 3.95
+      },
+      {
+        "package": "internal/typesafe",
+        "statements": 245,
+        "covered": 219,
+        "percent": 89.4,
+        "testSeconds": 1.49
+      },
+      {
+        "package": "internal/version",
+        "statements": 7,
+        "covered": 7,
+        "percent": 100,
+        "testSeconds": 1.12
+      },
+      {
+        "package": "internal/workflow",
+        "statements": 92,
+        "covered": 88,
+        "percent": 95.7,
+        "critical": true,
+        "testSeconds": 1.16
+      },
+      {
+        "package": "internal/worktree",
+        "statements": 913,
+        "covered": 742,
+        "percent": 81.3,
+        "critical": true,
+        "testSeconds": 7.85
+      },
+      {
+        "package": "internal/yamlnode",
+        "statements": 28,
+        "covered": 26,
+        "percent": 92.9,
+        "testSeconds": 1.14
+      },
+      {
+        "package": "pkg/extension",
+        "statements": 34,
+        "covered": 30,
+        "percent": 88.2,
+        "testSeconds": 1.12
+      },
+      {
+        "package": "pkg/inkuna",
+        "statements": 19,
+        "covered": 7,
+        "percent": 36.8,
+        "testSeconds": 1.46
+      }
+    ],
+    "goTotal": {
+      "statements": 28449,
+      "covered": 24066,
+      "percent": 84.6
+    },
+    "frontend": {
+      "lines": 84.22,
+      "statements": 81.99,
+      "functions": 80.87,
+      "branches": 77.99
+    }
+  },
+  "benchmarks": [
+    {
+      "package": "internal/diff",
+      "name": "BenchmarkRenderAPatch",
+      "runs": 6,
+      "nsPerOp": {
+        "median": 281018724,
+        "min": 275871854,
+        "max": 298187364
+      },
+      "spreadPercent": 7.9,
+      "bytesPerOp": 117338630,
+      "allocsPerOp": 2038521
+    },
+    {
+      "package": "internal/planner",
+      "name": "BenchmarkPlanEveryOwnFlow",
+      "runs": 6,
+      "nsPerOp": {
+        "median": 554878,
+        "min": 541703,
+        "max": 568941
+      },
+      "spreadPercent": 4.9,
+      "bytesPerOp": 446349,
+      "allocsPerOp": 3244
+    },
+    {
+      "package": "internal/storage",
+      "name": "BenchmarkAppendEvent",
+      "runs": 6,
+      "nsPerOp": {
+        "median": 36500,
+        "min": 35996,
+        "max": 37264
+      },
+      "spreadPercent": 3.5,
+      "bytesPerOp": 1146,
+      "allocsPerOp": 21
+    },
+    {
+      "package": "internal/storage",
+      "name": "BenchmarkLoadRoundEvents",
+      "runs": 6,
+      "nsPerOp": {
+        "median": 5119474,
+        "min": 5046609,
+        "max": 5349997
+      },
+      "spreadPercent": 5.9,
+      "bytesPerOp": 1161837,
+      "allocsPerOp": 12041
+    },
+    {
+      "package": "internal/storage",
+      "name": "BenchmarkMigrateAFreshDatabase",
+      "runs": 6,
+      "nsPerOp": {
+        "median": 16266820,
+        "min": 16032981,
+        "max": 17207671
+      },
+      "spreadPercent": 7.2,
+      "bytesPerOp": 184651,
+      "allocsPerOp": 1918
+    }
+  ],
+  "migrations": {
+    "latest": "035_outbox.sql",
+    "count": 34,
+    "files": [
+      {
+        "name": "001_initial.sql",
+        "sha256": "1b706ab1ffbfc9c1d14817102bfabae74f78da681a61ad849ae36d6fa655a283"
+      },
+      {
+        "name": "002_copilot_runtime.sql",
+        "sha256": "a1e65522fb9336248b56cd0f1fa70f7dceca16ef1513163dbe8565eec738f891"
+      },
+      {
+        "name": "003_multi_agent.sql",
+        "sha256": "a0932817d989fa5dec499aa07447c8a29949a501540e3ad0f9f4d1d897bbcd38"
+      },
+      {
+        "name": "004_a2a_messages.sql",
+        "sha256": "c3c51e9cc14474a00d8aeeeffa0fbc5c89f9b9e95aefe1b4561dab4c10a843e5"
+      },
+      {
+        "name": "005_declared_runtimes.sql",
+        "sha256": "75e36f8150a9857f75ab7f5272c51fc7b5ebe334af8ca10ff2c46ec6cd1f82bf"
+      },
+      {
+        "name": "006_run_branches.sql",
+        "sha256": "7e564a96d60905b0b790e79736227af121cab4a237e1af2e534b59c3b31ce5d8"
+      },
+      {
+        "name": "007_doc_reads.sql",
+        "sha256": "fcfa5260ebdec3776f9ecdba5e31574f1fc751394ab0f4e7f6859988ce5a1847"
+      },
+      {
+        "name": "008_usage.sql",
+        "sha256": "848e6cfb3e4be1638481cc02cc03789c553a5579a68f8337dd6b5b36de671bd7"
+      },
+      {
+        "name": "009_usage_prompts.sql",
+        "sha256": "6d005239c8b4aab58f642454989c6ddf94d8dff9065814faf453265e082bbd0d"
+      },
+      {
+        "name": "010_staffing_decisions.sql",
+        "sha256": "fcbefe7c24eb9c85694e3aca701401620e6131440e2e779f67ae059fd640674d"
+      },
+      {
+        "name": "011_usage_cost.sql",
+        "sha256": "149587f7f15d65356384dcb2a9ad0274d0238973597be0bc86f837a30b9ca27a"
+      },
+      {
+        "name": "012_usage_task_time.sql",
+        "sha256": "a0e2f1300e8e75ec721f240ab37655d03b71f912311bc462923b047cacd41437"
+      },
+      {
+        "name": "013_execution_base.sql",
+        "sha256": "536aadfd1faa988166c72fe3ef4f9556399dcf2a640f23803863496bab87e8c7"
+      },
+      {
+        "name": "014_viewed_files.sql",
+        "sha256": "d85038dd4de973014ae1e6987d74b7782d596d9108ef59e55d27a506ee944a05"
+      },
+      {
+        "name": "015_commit_agents.sql",
+        "sha256": "070afb70e1d6051b607c042daef877ad4a183b6cb71306d0c1b303bdc76c2b14"
+      },
+      {
+        "name": "016_checks.sql",
+        "sha256": "2cb64f45f213682af0365cc66fec6330db437dd60f648501571b96af51f4cce1"
+      },
+      {
+        "name": "017_feedback_rounds.sql",
+        "sha256": "62614e3d5c5a98b1e35a4497486171a5bf979e3f1d38c014529cbe41deb21aa3"
+      },
+      {
+        "name": "018_review_gates.sql",
+        "sha256": "890a55df25f1708788d09a9973d65fdc2e841003996449d265250699dcb21081"
+      },
+      {
+        "name": "019_step_sessions.sql",
+        "sha256": "3ea5c0ca1ec3bafbf8e53b1f0b58dd9c4847b5f08929afdddc803a924bf9ed0b"
+      },
+      {
+        "name": "020_check_feedback.sql",
+        "sha256": "88593ea97985ca0a9a6c57dc7ebd4dd784b95b75ceb869beb82162004b74e071"
+      },
+      {
+        "name": "021_line_comments.sql",
+        "sha256": "a992418995ea027ec512162a4f6a3a96a0046d88a946d893d57cb6865200836d"
+      },
+      {
+        "name": "023_run_story.sql",
+        "sha256": "efd0badefaebadbe42e18611e32feab21ee7efd5090bf0995947d1e0d407a9e4"
+      },
+      {
+        "name": "024_resumes.sql",
+        "sha256": "8cf33889bd67e5f527a4b0cf9eaaeb7e67d3174080110bca19ce0b90f231c156"
+      },
+      {
+        "name": "025_tracker_changes.sql",
+        "sha256": "8f3c80bb2f4fca445b454fb5da7edcf6eb4ff5f11b5056e3ec695a61413c15b4"
+      },
+      {
+        "name": "026_delete_indexes.sql",
+        "sha256": "433c39a4055a69aa468f221072548c234ed18c595658cf3664e7b87dcfe97786"
+      },
+      {
+        "name": "027_kept_worktrees.sql",
+        "sha256": "85d359f88ae48372ddb3975d70ad3e4aba977727a559dd8f908371034487f15b"
+      },
+      {
+        "name": "028_pull_requests.sql",
+        "sha256": "4b8374f701a72de4dbb4283a5153c219aa38be26323c41bae3c89f50c8b9e50b"
+      },
+      {
+        "name": "029_reruns.sql",
+        "sha256": "5a053a70c115379b1c26788577c798ae49fe8d7109c67fb40cb816ffe26bddd7"
+      },
+      {
+        "name": "030_check_pauses.sql",
+        "sha256": "a3d6e026006bf1c83d278166c8f1fd4502f64f3edd6883d24d15e4e9c27fc500"
+      },
+      {
+        "name": "031_input_presentation.sql",
+        "sha256": "f182dbb6404e78f545d30b3a0d1cf6c0de78a55af2e53df958e2b8c5f01e7870"
+      },
+      {
+        "name": "032_project_removal.sql",
+        "sha256": "10f9d7b7e999f8ff7d13505e0ab97b7496c3d11090f8a3664de4a732101536c1"
+      },
+      {
+        "name": "033_fixed_width_timestamps.sql",
+        "sha256": "52891bfac7339ff1e4b912bfb664fbf2601276ee976d14f342898590c1ce556e"
+      },
+      {
+        "name": "034_principals.sql",
+        "sha256": "2c5452fea13e99efbcf5a63f06860bffdfd6c7cf59558243ad684620f248fbaa"
+      },
+      {
+        "name": "035_outbox.sql",
+        "sha256": "b4ebb7f947c80c8aa67180bc8b455d15a4434e22ecc1bb02bd0b04e62fecc5a8"
+      }
+    ]
+  },
+  "eventSchema": {
+    "contractVersion": 1,
+    "kinds": [
+      "lifecycle",
+      "message",
+      "tool",
+      "file-change",
+      "usage",
+      "warning",
+      "error",
+      "completion"
+    ],
+    "payloadKeys": [
+      {
+        "key": "line",
+        "package": "internal/runtime"
+      },
+      {
+        "key": "trackerChange",
+        "package": "internal/app"
+      },
+      {
+        "key": "trackerWrite",
+        "package": "internal/app"
+      }
+    ],
+    "file": "run-event.schema.json",
+    "sha256": "4432aff642cec690791e9a70be952af3ea910675c5ae5913838ac03d6e4b686b"
+  },
+  "artifacts": {
+    "reproducible": false,
+    "local": [
+      {
+        "path": "bin/inkunactl",
+        "sha256": "08e9fd514d3c966b381149b130b4e6db6632c4fa64a7bd397679a51c1d639b99",
+        "bytes": 26791234
+      },
+      {
+        "path": "ui/dist",
+        "sha256": "813a79f22df81314f3c8605b9d1de57b1bccefb0818b923c64c7adde9466ffc6",
+        "bytes": 6979570,
+        "files": 69
+      }
+    ],
+    "release": {
+      "tag": "v0.2.1",
+      "files": [
+        {
+          "name": "Inkuna-0.2.1-macos-universal.dmg",
+          "sha256": "4d3e7dc426cb8c9109c3840dd163d398f9047099486c7d646872b923bcf2116d"
+        },
+        {
+          "name": "Inkuna-0.2.1-windows-amd64-installer.exe",
+          "sha256": "5087e0184659122d13edeaf907d9dd4fd871c99b13339e5503031612a64fcc96"
+        },
+        {
+          "name": "inkuna-0.2.1-linux-amd64.tar.gz",
+          "sha256": "d4647b07467b7fe4d29964ab9116eef1a8c9a589790402137279e567e8438f98"
+        },
+        {
+          "name": "inkunactl-0.2.1-macos-universal.tar.gz",
+          "sha256": "24ecfa7582392191b03769c90d9b91de726926e1d63a192bd2747c44f2847dc9"
+        }
+      ]
+    }
+  },
+  "flaky": [
+    {
+      "test": "TestEndLeftOverEndsWhatACrashedInkunaLeftRunning",
+      "package": "internal/proc",
+      "platforms": [
+        "Linux"
+      ],
+      "issue": 48,
+      "seen": [
+        "https://github.com/inkuna-ai/inkuna/actions/runs/48484348710/job/148939423195"
+      ],
+      "failure": "leftover_unix_test.go:173: the unmarked child in the worker's group outlived EndLeftOver"
+    },
+    {
+      "test": "TestSigningInRunsTheCLIsOwnSignIn",
+      "package": "internal/runtime",
+      "platforms": [
+        "Linux"
+      ],
+      "issue": 49,
+      "seen": [
+        "https://github.com/inkuna-ai/inkuna/actions/runs/48585410876/job/149290334917"
+      ],
+      "failure": "usermcp_cli_test.go:93: a failed sign-in must say why: fork/exec .../fake-cli: text file busy"
+    },
+    {
+      "test": "TestASecretStoreThatIgnoresItsContextStillAnswersInTime",
+      "package": "internal/app",
+      "platforms": [
+        "Windows"
+      ],
+      "issue": 50,
+      "seen": [
+        "https://github.com/inkuna-ai/inkuna/actions/runs/48585410876/job/149290335077"
+      ],
+      "failure": "extension_services_test.go:367: the secret store did not answer within 50ms"
+    },
+    {
+      "test": "TestEveryObserverIsToldInTheOrderRegistered",
+      "package": "internal/a2a",
+      "platforms": [
+        "macOS"
+      ],
+      "issue": 52,
+      "seen": [
+        "task ci on an Apple silicon Mac under heavy load, on the branch for #51"
+      ],
+      "failure": "bus_test.go:350: observers told of completion: [], want view then audit"
+    }
+  ],
+  "testRun": {
+    "packageSeconds": 259.3,
+    "packages": 50
+  }
+}

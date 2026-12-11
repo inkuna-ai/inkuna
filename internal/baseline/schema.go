@@ -98,10 +98,10 @@ var (
 
 // schemaFor is the schema of one Go type as encoding/json writes it.
 func (builder *schemaBuilder) schemaFor(value reflect.Type) map[string]any {
-	switch {
-	case value == timeType:
+	switch value {
+	case timeType:
 		return map[string]any{"type": "string", "format": "date-time"}
-	case value == kindType:
+	case kindType:
 		kinds := make([]string, len(builder.kinds))
 		for index, kind := range builder.kinds {
 			kinds[index] = string(kind)
