@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/inkuna-ai/inkuna/internal/prereq"
 )
 
 // machine fakes the programs on PATH and what each command line prints. A
@@ -103,7 +105,8 @@ func TestInstallCheckReportsWithoutAskingOrRunning(t *testing.T) {
 	if strings.Contains(got.output, "[y/N]") {
 		t.Errorf("--check asked a question:\n%s", got.output)
 	}
-	if got := runWizard(t, readyMac(), "darwin", "", nil, "--check"); got.err != nil || !strings.Contains(got.output, "present     Go: 1.26.5") {
+	// A found toolchain CI pins says which version CI uses beside it.
+	if got := runWizard(t, readyMac(), "darwin", "", nil, "--check"); got.err != nil || !strings.Contains(got.output, "present     Go: 1.26.5 (CI uses "+prereq.GoCI+")") {
 		t.Fatalf("a ready machine: err %v\n%s", got.err, got.output)
 	}
 }

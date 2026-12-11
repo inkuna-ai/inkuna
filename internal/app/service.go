@@ -575,6 +575,11 @@ func prerequisiteHealth(item prereq.Item) HealthCheck {
 	switch item.Status {
 	case prereq.Present:
 		check.Status = "ready"
+		// A bug report pastes this, so it says whether the toolchain differs
+		// from the one CI's results came from.
+		if item.CI != "" {
+			check.Detail += "; CI uses " + item.CI
+		}
 	case prereq.Missing, prereq.SignedOut:
 		check.Status = "missing"
 	}

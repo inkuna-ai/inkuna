@@ -52,7 +52,8 @@ In short:
    pull request merges, and on every push to `main`. A change that touches
    only `docs/`, the Markdown files in the repository root, or `NOTICE`
    skips that run, and CI checks only the docs' frontmatter, links, and
-   diagrams. Inkuna builds, tests, and lints with Go 1.26 or later. The Go
+   diagrams. Inkuna builds, tests, and lints with Go 1.26 or later; CI
+   uses the exact versions in [docs/building.md](docs/building.md). The Go
    tests run with the race detector on macOS and Linux, and `task test`
    leaves JUnit and coverage reports in `reports/`.
 4. If you add, remove, or upgrade a Go module or an npm package, run

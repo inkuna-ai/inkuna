@@ -1,6 +1,6 @@
 ---
 title: Installing Inkuna
-lastUpdated: 2026-12-09
+lastUpdated: 2026-12-10
 author: Brandon Manning
 tags: [install, update, release, inkunactl, config]
 status: current
@@ -68,6 +68,8 @@ The wizard is safe to run again. Each step checks what is already done and skips
 | Codex CLI, signed in | all | | `codex --version`, then `codex login status` |
 | Claude Code, signed in | all | | `claude --version`, then `claude auth status` |
 | GitHub Copilot CLI | all | | `copilot --version` |
+
+These are minimums. CI builds with exact versions of Go, Node.js, and Task, which [building.md](building.md#the-toolchain) lists with the provider CLI versions Inkuna was last checked against. When one of the three is installed, the report names CI's version beside it, as `present     Go: 1.27.3 (CI uses 1.26.12)`, so a bug report shows whether the toolchain differs from CI's. When `inkunactl update` builds a source that needs a newer Go than this build knew, that source pins its own, so the Go item names none.
 
 Every item is required except the provider CLIs, which are alternatives: at least one must be installed and signed in. GitHub Copilot CLI has no command that reports whether it is signed in, so it counts once it is installed, and the report says its sign-in was not checked. If Copilot is your only provider, the wizard offers `copilot login`.
 
@@ -307,7 +309,7 @@ A rollback leaves the checkout where the update put it, so the next `inkunactl u
 
 ## Shared with doctor and the app
 
-`inkunactl doctor` and the app's **Dependency health** on the Projects screen read the same `prereq.Report` (`Service.Doctor` in `internal/app/service.go`), so all three agree on what is installed and how to install it. Each item becomes one health row: present is `ready`, missing or signed out is `missing`, and too old or an unreadable version is `error`. The row's detail carries the version or the problem, the remedy, and, for a missing program, the setting that points Inkuna at one installed elsewhere. The view shows every row's detail. A row that one of the app's screens fixes names it in `action`, and the view offers only that button: **Connections** for a signed-out GitHub CLI or Claude Code, and a missing Linear credential; **Setup** for a missing configuration or a secret that is not set. A CLI that signs in in a terminal, as Codex does, has no action, and its detail gives the command. Runtimes declared beyond the built-in three are still checked with their own version command.
+`inkunactl doctor` and the app's **Dependency health** on the Projects screen read the same `prereq.Report` (`Service.Doctor` in `internal/app/service.go`), so all three agree on what is installed and how to install it. Each item becomes one health row: present is `ready`, missing or signed out is `missing`, and too old or an unreadable version is `error`. The row's detail carries the version or the problem, the version CI uses for a found Go, Node.js, or Task (`1.27.3; CI uses 1.26.12`), the remedy, and, for a missing program, the setting that points Inkuna at one installed elsewhere. The view shows every row's detail. A row that one of the app's screens fixes names it in `action`, and the view offers only that button: **Connections** for a signed-out GitHub CLI or Claude Code, and a missing Linear credential; **Setup** for a missing configuration or a secret that is not set. A CLI that signs in in a terminal, as Codex does, has no action, and its detail gives the command. Runtimes declared beyond the built-in three are still checked with their own version command.
 
 ```mermaid
 flowchart LR

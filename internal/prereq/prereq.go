@@ -88,6 +88,8 @@ type Item struct {
 	Version string `json:"version,omitempty"`
 	// Minimum is the oldest version Inkuna accepts, when there is one.
 	Minimum string `json:"minimum,omitempty"`
+	// CI is the exact version CI builds with, for the toolchain it pins.
+	CI string `json:"ci,omitempty"`
 	// Required items must all be present. Provider CLIs are not required
 	// one by one: Report.Missing asks for at least one.
 	Required bool   `json:"required"`
@@ -351,6 +353,7 @@ type requirement struct {
 	group    Group
 	required bool
 	minimum  string
+	ci       string
 	detect   func(ctx context.Context, probe Probe) detection
 	signedIn func(ctx context.Context, probe Probe) (bool, string)
 	// signInUnchecked is for a CLI with no way to report its sign-in.
@@ -362,7 +365,7 @@ type requirement struct {
 func (requirement requirement) check(ctx context.Context, probe Probe, timeout time.Duration) Item {
 	limited := limitedProbe{Probe: probe, timeout: timeout}
 	item := Item{
-		ID: requirement.id, Name: requirement.name, Group: requirement.group, Minimum: requirement.minimum,
+		ID: requirement.id, Name: requirement.name, Group: requirement.group, Minimum: requirement.minimum, CI: requirement.ci,
 		Required: requirement.required, SignIn: requirement.signIn, SignInUnchecked: requirement.signInUnchecked,
 		Install: resolveWaits(probe, requirement.install),
 	}
