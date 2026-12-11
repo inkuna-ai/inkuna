@@ -34,9 +34,9 @@ Latency is time per operation. Cost is what each operation allocates, in bytes a
 
 ```mermaid
 flowchart LR
-  Pin["GOTOOLCHAIN=go1.26.12<br/>GOSUMDB=sum.golang.org"] --> Test["task test<br/>race, coverage, reports/"]
-  Test --> Build["task build<br/>bin/inkunactl, ui/dist"]
-  Build --> Bench["go test -bench<br/>-count 6, seeded inputs"]
+  Pin["GOTOOLCHAIN=go1.26.12<br/>GOSUMDB=sum.golang.org"] --> Build["task build<br/>bin/inkunactl, ui/dist"]
+  Build --> Test["task test<br/>race, coverage, reports/"]
+  Test --> Bench["go test -bench<br/>-count 6, seeded inputs"]
   Bench --> Write["cmd/baseline<br/>baseline.json,<br/>run-event.schema.json"]
 ```
 

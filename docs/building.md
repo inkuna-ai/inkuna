@@ -76,7 +76,7 @@ Change the pinned file, and the table above in the same change:
 | `task lint` | `go vet ./...`, and the same for the Windows build from macOS and Linux; golangci-lint; ESLint; Prettier's check, which fails on a file `task fmt` would change; and the TypeScript type check. |
 | `task test` | Vitest with coverage, then the Go tests with gotestsum, with the race detector outside Windows. A failing Go test is run once more and listed as flaky when it then passes. JUnit, coverage, and rerun reports go to `reports/`. |
 | `task test:provider` | The tests that call a provider with real credentials, which `task test` skips: the Jev eval, with `TYPESAFE_API_KEY`. |
-| `task baseline` | `task test`, `task build`, and six runs of each benchmark, all on the pinned Go, then writes `baseline/baseline.json` and the run event schema ([baseline.md](baseline.md)). |
+| `task baseline` | `task build`, `task test`, and six runs of each benchmark, all on the pinned Go, then writes `baseline/baseline.json` and the run event schema ([baseline.md](baseline.md)). |
 | `task notices` | Rewrites `THIRD_PARTY_NOTICES` from the Go modules and npm packages the app ships. |
 | `task diff RUN=<id>` | `inkunactl diff`: a run's changes as an HTML page. |
 | `task build:go` | `inkunactl` into `bin/`, stamped with the version and commit, for `GOARCH` when it is set. |

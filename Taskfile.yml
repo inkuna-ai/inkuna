@@ -135,9 +135,10 @@ tasks:
       GOSUMDB: sum.golang.org
     cmds:
       # A task called with task: does not get this task's env, so these run
-      # as commands, which do.
-      - task test
+      # as commands, which do. The build comes first, as in task ci, so the
+      # tests check the ui/dist this build ships rather than skip without it.
       - task build
+      - task test
       # Six runs of each benchmark, so the baseline has a median and a spread.
       - go test -run '^$' -bench . -benchmem -count 6 ./internal/planner ./internal/storage ./internal/diff > '{{.REPORTS_DIR}}/bench.txt'
       - go run ./cmd/baseline -reports '{{.REPORTS_DIR}}' -bench '{{.REPORTS_DIR}}/bench.txt'

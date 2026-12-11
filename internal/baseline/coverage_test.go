@@ -37,7 +37,7 @@ github.com/inkuna-ai/inkuna/main.go:3.1,4.2 3 0
 func TestReadGoCoverageRefusesWhatIsNotAProfile(t *testing.T) {
 	t.Parallel()
 	for _, profile := range []string{"", "github.com/x/a.go:1.1,2.2 1 1\n", "mode: set\na.go:1.1,2.2 one 1\n", "mode: set\na.go:1.1,2.2 1\n"} {
-		if _, err := ReadGoCoverage(strings.NewReader(profile), module); err == nil && profile != "" {
+		if _, err := ReadGoCoverage(strings.NewReader(profile), module); err == nil {
 			t.Errorf("read %q without an error", profile)
 		}
 	}

@@ -131,6 +131,11 @@ func ReadGoCoverage(profile io.Reader, module string) ([]PackageCoverage, error)
 	if err := scanner.Err(); err != nil {
 		return nil, err
 	}
+	// An empty profile is a run that wrote no coverage, not a module with
+	// no statements.
+	if first {
+		return nil, errors.New("the profile is empty: it has no mode line")
+	}
 	totals := map[string]*PackageCoverage{}
 	for key, block := range blocks {
 		file, _, ok := strings.Cut(key, ":")
