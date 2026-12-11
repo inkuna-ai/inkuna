@@ -1,0 +1,34 @@
+[
+  {
+    "test": "TestEndLeftOverEndsWhatACrashedInkunaLeftRunning",
+    "package": "internal/proc",
+    "platforms": ["Linux"],
+    "issue": 48,
+    "seen": ["https://github.com/inkuna-ai/inkuna/actions/runs/48484348710/job/148939423195"],
+    "failure": "leftover_unix_test.go:173: the unmarked child in the worker's group outlived EndLeftOver"
+  },
+  {
+    "test": "TestSigningInRunsTheCLIsOwnSignIn",
+    "package": "internal/runtime",
+    "platforms": ["Linux"],
+    "issue": 49,
+    "seen": ["https://github.com/inkuna-ai/inkuna/actions/runs/48585410876/job/149290334917"],
+    "failure": "usermcp_cli_test.go:93: a failed sign-in must say why: fork/exec .../fake-cli: text file busy"
+  },
+  {
+    "test": "TestASecretStoreThatIgnoresItsContextStillAnswersInTime",
+    "package": "internal/app",
+    "platforms": ["Windows"],
+    "issue": 50,
+    "seen": ["https://github.com/inkuna-ai/inkuna/actions/runs/48585410876/job/149290335077"],
+    "failure": "extension_services_test.go:367: the secret store did not answer within 50ms"
+  },
+  {
+    "test": "TestEveryObserverIsToldInTheOrderRegistered",
+    "package": "internal/a2a",
+    "platforms": ["macOS"],
+    "issue": 52,
+    "seen": ["task ci on an Apple silicon Mac under heavy load, on the branch for #51"],
+    "failure": "bus_test.go:350: observers told of completion: [], want view then audit"
+  }
+]

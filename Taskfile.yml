@@ -122,6 +122,26 @@ tasks:
       # done by hand when they change (internal/orchestrator/jev_eval_test.go).
       - INKUNA_JEV_LIVE=1 go test -count=1 -run '^TestJevEval$' -timeout 30m ./internal/orchestrator/
 
+  baseline:
+    desc: Measure coverage, benchmarks, and the build on CI's pinned Go, and write baseline/ (docs/baseline.md)
+    env:
+      # The baseline is measured on the Go CI pins, go.mod's toolchain line,
+      # which toolchain_test.go holds this to, not on whatever Go is
+      # installed; Go fetches it when it is missing.
+      GOTOOLCHAIN: go1.26.12
+      # Go uses a toolchain it switches to only once the checksum database
+      # verifies it, and refuses with GOSUMDB=off, so the baseline turns it
+      # on, as Go's default and CI have it, whatever the machine sets.
+      GOSUMDB: sum.golang.org
+    cmds:
+      # A task called with task: does not get this task's env, so these run
+      # as commands, which do.
+      - task test
+      - task build
+      # Six runs of each benchmark, so the baseline has a median and a spread.
+      - go test -run '^$' -bench . -benchmem -count 6 ./internal/planner ./internal/storage ./internal/diff > '{{.REPORTS_DIR}}/bench.txt'
+      - go run ./cmd/baseline -reports '{{.REPORTS_DIR}}' -bench '{{.REPORTS_DIR}}/bench.txt'
+
   build:go:
     desc: Build inkunactl into bin/, for GOARCH when it is set
     cmds:

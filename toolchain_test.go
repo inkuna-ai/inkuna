@@ -211,6 +211,26 @@ func TestThePinnedGoAndNodeAreListedAndMeetTheMinimums(t *testing.T) {
 	}
 }
 
+// task baseline measures on CI's Go, which it names in GOTOOLCHAIN because
+// a newer installed Go would otherwise run it.
+func TestTheBaselineIsMeasuredOnThePinnedGo(t *testing.T) {
+	data, err := os.ReadFile("Taskfile.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var taskfile struct {
+		Tasks map[string]struct {
+			Env map[string]string `yaml:"env"`
+		} `yaml:"tasks"`
+	}
+	if err := yaml.Unmarshal(data, &taskfile); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := taskfile.Tasks["baseline"].Env["GOTOOLCHAIN"], "go"+pinnedGo(t); got != want {
+		t.Errorf("task baseline sets GOTOOLCHAIN=%q, want %q, go.mod's toolchain line", got, want)
+	}
+}
+
 // A runner the table lists but no workflow uses is a pin nobody checks.
 func TestTheRunnerTableListsOnlyRunnersInUse(t *testing.T) {
 	var used []string
