@@ -89,7 +89,7 @@ func TestTheRoundsMigrationGivesEveryStepRunItsRun(t *testing.T) {
 	}
 }
 
-func roundsStore(t *testing.T) (*Store, domain.WorkflowSpec) {
+func roundsStore(t testing.TB) (*Store, domain.WorkflowSpec) {
 	t.Helper()
 	store, err := Open(filepath.Join(t.TempDir(), "inkuna.db"))
 	if err != nil {

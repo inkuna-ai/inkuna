@@ -1,0 +1,144 @@
+{
+  "$defs": {
+    "ArtifactRef": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "type": "string"
+        },
+        "kind": {
+          "description": "Kind is what Inkuna stored it as (handoff, output, document, diff, ...), so a link can say what it opens.",
+          "type": "string"
+        },
+        "mediaType": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "digest",
+        "mediaType",
+        "size"
+      ],
+      "type": "object"
+    },
+    "FileRead": {
+      "additionalProperties": false,
+      "description": "FileRead is one read-type tool call: the tool, and the paths it named as the agent wrote them, absolute or relative to the step's working directory. A search names the directory it searched, not the files in it.",
+      "properties": {
+        "paths": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "tool": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "tool",
+        "paths"
+      ],
+      "type": "object"
+    },
+    "Usage": {
+      "additionalProperties": false,
+      "description": "Usage is what one model call, or a sum of calls, consumed. Input is split the way providers bill it: InputTokens are read fresh, CacheWriteTokens are written to the prompt cache, and CacheReadTokens are served from it, so the three never overlap and TotalInputTokens is their sum. LongCacheWriteTokens are the part of CacheWriteTokens written to a cache that lasts an hour, which costs more to write than the five-minute one. ReportedCents is the cost the runtime itself reported, in cents, and zero when it reported none; PremiumRequests are the Copilot premium requests the call used, which Copilot bills instead of tokens.",
+      "properties": {
+        "cacheReadTokens": {
+          "type": "integer"
+        },
+        "cacheWriteTokens": {
+          "type": "integer"
+        },
+        "inputTokens": {
+          "type": "integer"
+        },
+        "longCacheWriteTokens": {
+          "type": "integer"
+        },
+        "outputTokens": {
+          "type": "integer"
+        },
+        "premiumRequests": {
+          "type": "number"
+        },
+        "reportedCents": {
+          "type": "number"
+        },
+        "turns": {
+          "type": "integer"
+        }
+      },
+      "required": [],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One event on a step run's timeline, as the events table stores it in event_json. Contract version 1. Derived from domain.RunEvent by task baseline; see docs/baseline.md.",
+  "properties": {
+    "artifact": {
+      "$ref": "#/$defs/ArtifactRef"
+    },
+    "kind": {
+      "enum": [
+        "lifecycle",
+        "message",
+        "tool",
+        "file-change",
+        "usage",
+        "warning",
+        "error",
+        "completion"
+      ],
+      "type": "string"
+    },
+    "payload": {
+      "description": "For an event normalized from a provider CLI's stream, the CLI's own event, sanitized, so its keys are that CLI version's. Inkuna's own events set: line (internal/runtime), trackerChange (internal/app), trackerWrite (internal/app).",
+      "type": "object"
+    },
+    "reads": {
+      "description": "Reads are the read-type tool calls this event reports, read from the runtime's own event so every runtime gives the same shape.",
+      "items": {
+        "$ref": "#/$defs/FileRead"
+      },
+      "type": "array"
+    },
+    "runId": {
+      "type": "string"
+    },
+    "sequence": {
+      "type": "integer"
+    },
+    "summary": {
+      "type": "string"
+    },
+    "timestamp": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "usage": {
+      "$ref": "#/$defs/Usage"
+    },
+    "version": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "version",
+    "runId",
+    "sequence",
+    "timestamp",
+    "kind",
+    "summary"
+  ],
+  "title": "RunEvent",
+  "type": "object"
+}

@@ -165,9 +165,18 @@ func patchOf(ctx context.Context, repository string, between Range, found entry,
 		return result, nil
 	}
 	oldLines, newLines := result.highlight(ctx, repository, found)
+	result.markSpans(oldLines, newLines)
+	return result, nil
+}
+
+// markSpans gives every line of the patch its spans: the highlighted tokens
+// of the version it comes from, split where a paired line changed words.
+// oldLines and newLines are each version's highlighted lines, or nil when it
+// went unhighlighted.
+func (patch *FilePatch) markSpans(oldLines, newLines [][]Span) {
 	budget := maxPatchWordCells
-	for hunkIndex := range result.Hunks {
-		hunk := &result.Hunks[hunkIndex]
+	for hunkIndex := range patch.Hunks {
+		hunk := &patch.Hunks[hunkIndex]
 		changed := pairChanges(hunk.Lines, &budget)
 		for lineIndex := range hunk.Lines {
 			line := &hunk.Lines[lineIndex]
@@ -180,7 +189,6 @@ func patchOf(ctx context.Context, repository string, between Range, found entry,
 			line.Spans = lineSpans(line.Text, pieces, changed[lineIndex])
 		}
 	}
-	return result, nil
 }
 
 // highlight tokenizes both versions of the file, each read whole when it

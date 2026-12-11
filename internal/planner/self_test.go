@@ -20,22 +20,8 @@ const conventionsSkill = "conventions"
 // repository. Every flow there must plan with deterministic staffing, so a
 // broken rule, agent, or skill fails the build instead of a later plan.
 func TestInkunaPlansFromItsOwnDirectory(t *testing.T) {
-	const root = "../.."
-	document, exists, err := rules.Load(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !exists {
-		t.Fatalf("expected Inkuna's rules at %s", rules.RelativePath)
-	}
-	registry, err := agent.Build(root, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	packages, err := skill.Discover(filepath.Join(root, ".inkuna", "skills"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	own := ownPlanning(t)
+	registry, document, packages, flows, kinds := own.registry, own.document, own.packages, own.flows, own.kinds
 	available := make(map[string]bool, len(packages))
 	for _, pkg := range packages {
 		available[pkg.ID] = true
@@ -51,19 +37,6 @@ func TestInkunaPlansFromItsOwnDirectory(t *testing.T) {
 		}
 	}
 
-	// Fallback staffing depends on the task kind, so each rule is planned for
-	// every kind it matches. Stages are looked up in the flows as planning
-	// sees them, with any shared stages and groups expanded.
-	flows := map[string]rules.Flow{}
-	kinds := map[string][]domain.TaskKind{rules.DefaultName: {domain.TaskImplementation}}
-	flows[rules.DefaultName], _ = document.Named(rules.DefaultName)
-	for _, rule := range document.Rules {
-		flows[rule.Name], _ = document.Named(rule.Name)
-		kinds[rule.Name] = rule.When.Kinds
-		if len(kinds[rule.Name]) == 0 {
-			kinds[rule.Name] = []domain.TaskKind{domain.TaskImplementation}
-		}
-	}
 	for name, flow := range flows {
 		for _, kind := range kinds[name] {
 			result, err := Build(context.Background(), Input{
@@ -95,4 +68,49 @@ func TestInkunaPlansFromItsOwnDirectory(t *testing.T) {
 			}
 		}
 	}
+}
+
+// ownPlans is what planning reads from Inkuna's own .inkuna directory: the
+// rules, the agent registry, the skills, and each flow with the task kinds
+// it is planned for.
+type ownPlans struct {
+	document rules.Document
+	registry agent.Registry
+	packages []skill.Package
+	flows    map[string]rules.Flow
+	kinds    map[string][]domain.TaskKind
+}
+
+func ownPlanning(tb testing.TB) ownPlans {
+	tb.Helper()
+	const root = "../.."
+	document, exists, err := rules.Load(root)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	if !exists {
+		tb.Fatalf("expected Inkuna's rules at %s", rules.RelativePath)
+	}
+	registry, err := agent.Build(root, nil)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	packages, err := skill.Discover(filepath.Join(root, ".inkuna", "skills"))
+	if err != nil {
+		tb.Fatal(err)
+	}
+	// Fallback staffing depends on the task kind, so each rule is planned for
+	// every kind it matches. Stages are looked up in the flows as planning
+	// sees them, with any shared stages and groups expanded.
+	own := ownPlans{document: document, registry: registry, packages: packages,
+		flows: map[string]rules.Flow{}, kinds: map[string][]domain.TaskKind{rules.DefaultName: {domain.TaskImplementation}}}
+	own.flows[rules.DefaultName], _ = document.Named(rules.DefaultName)
+	for _, rule := range document.Rules {
+		own.flows[rule.Name], _ = document.Named(rule.Name)
+		own.kinds[rule.Name] = rule.When.Kinds
+		if len(own.kinds[rule.Name]) == 0 {
+			own.kinds[rule.Name] = []domain.TaskKind{domain.TaskImplementation}
+		}
+	}
+	return own
 }
