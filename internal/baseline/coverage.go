@@ -74,7 +74,7 @@ func readCoverage(reports, module string, run TestRunTimes) (Coverage, error) {
 	result := Coverage{Go: packages}
 	for index := range result.Go {
 		entry := &result.Go[index]
-		entry.TestSeconds = run.seconds[entry.Package]
+		entry.TestSeconds = round(run.seconds[entry.Package], 2)
 		result.GoTotal.Statements += entry.Statements
 		result.GoTotal.Covered += entry.Covered
 	}
