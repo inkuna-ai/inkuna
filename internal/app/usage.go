@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"sort"
-	"time"
 
 	"github.com/inkuna-ai/inkuna/internal/agent"
 	"github.com/inkuna-ai/inkuna/internal/domain"
@@ -50,7 +49,7 @@ func (service *Service) RunUsage(runID string) (RunUsageView, error) {
 // reported on the step's timeline and the step goes on. It is stored even
 // when the run was cancelled, since the call was paid for either way.
 func (service *Service) recordUsage(executionID, stepRunID string, call domain.UsageRecord) {
-	call.FinishedAt = time.Now().UTC()
+	call.FinishedAt = service.now()
 	call.Cost = service.costOf(call)
 	_, err := service.store.RecordUsage(context.Background(), call)
 	// Forgotten only once stored: the run view reads running calls before

@@ -11,6 +11,7 @@ import (
 
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 func TestStaffingRunsWithNoToolsOutsideTheRepositoryAndIsReused(t *testing.T) {
@@ -22,8 +23,8 @@ func TestStaffingRunsWithNoToolsOutsideTheRepositoryAndIsReused(t *testing.T) {
 	if err := runGit(repositoryPath, "commit", "--allow-empty", "-m", "initial"); err != nil {
 		t.Fatal(err)
 	}
-	runtime := &workflowRuntime{}
-	runtime.handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &fakeruntime.Runtime{}
+	runtime.Handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		if strings.HasPrefix(request.RunID, "branching-") {
 			return agentruntime.RunResult{}, errors.New("no proposal")
 		}
@@ -34,7 +35,7 @@ func TestStaffingRunsWithNoToolsOutsideTheRepositoryAndIsReused(t *testing.T) {
 	service.config.Orchestrator.Runtime = domain.RuntimeClaude
 	staffingCalls := func() []agentruntime.RunRequest {
 		calls := make([]agentruntime.RunRequest, 0)
-		for _, request := range started(runtime) {
+		for _, request := range runtime.Started() {
 			if strings.HasPrefix(request.RunID, "orchestrator-") {
 				calls = append(calls, request)
 			}
@@ -118,7 +119,7 @@ func TestAnApprovalKeepsWhoStaffedEachStepUnlessItsAgentChanges(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			ctx := context.Background()
-			service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+			service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 			planned := workflowTestSpec(t, service)
 			planned.Steps[0].StaffedBy = test.planned
 			if test.planned == domain.StaffedByJev {

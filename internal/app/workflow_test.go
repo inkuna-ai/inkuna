@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -24,60 +23,8 @@ import (
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
 	"github.com/inkuna-ai/inkuna/internal/secrets"
 	"github.com/inkuna-ai/inkuna/internal/storage"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
-
-type workflowRuntime struct {
-	mu      sync.Mutex
-	started []agentruntime.RunRequest
-	wait    bool
-	// resume reports that the runtime can continue a session.
-	resume bool
-	// handle, when set, scripts the runtime's behaviour per request.
-	handle func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error)
-}
-
-func (runtime *workflowRuntime) Probe(context.Context) (agentruntime.Capabilities, error) {
-	return runtime.Capabilities(), nil
-}
-
-func (runtime *workflowRuntime) Start(ctx context.Context, request agentruntime.RunRequest, sink agentruntime.EventSink) (agentruntime.RunResult, error) {
-	runtime.mu.Lock()
-	runtime.started = append(runtime.started, request)
-	runtime.mu.Unlock()
-	if err := sink(syntheticEvent(request.RunID, 0, domain.EventLifecycle, "worker started")); err != nil {
-		return agentruntime.RunResult{}, err
-	}
-	if runtime.handle != nil {
-		// A failed run keeps the usage the handler reported, and whether the
-		// model acted, as Start does.
-		result, err := runtime.handle(ctx, request)
-		if err != nil {
-			return agentruntime.RunResult{Usage: result.Usage, Acted: result.Acted}, err
-		}
-		return withReadOnlyHandoff(request, result), sink(syntheticEvent(request.RunID, 1, domain.EventComplete, "worker completed"))
-	}
-	if runtime.wait {
-		<-ctx.Done()
-		return agentruntime.RunResult{}, ctx.Err()
-	}
-	return withReadOnlyHandoff(request, agentruntime.RunResult{}), sink(syntheticEvent(request.RunID, 1, domain.EventComplete, "worker completed"))
-}
-
-// withReadOnlyHandoff gives a read-only call that returned nothing the
-// handoff a real worker's structured output would hold, since such a step
-// fails without one (parseStepHandoff).
-func withReadOnlyHandoff(request agentruntime.RunRequest, result agentruntime.RunResult) agentruntime.RunResult {
-	if request.Permission == domain.PermissionReadOnly && len(result.Output) == 0 {
-		result.Output = json.RawMessage(`{"status":"completed","summary":"Looked; nothing to change"}`)
-	}
-	return result
-}
-
-func (*workflowRuntime) Cancel(string) error { return nil }
-
-func (runtime *workflowRuntime) Capabilities() agentruntime.Capabilities {
-	return agentruntime.Capabilities{Runtime: domain.RuntimeCodex, Available: true, ReadOnly: true, WorktreeWrite: true, StructuredOutput: true, MCPDisabled: true, Resume: runtime.resume, MCPServers: true}
-}
 
 func TestPlanWorkflowPersistsExecutablePlan(t *testing.T) {
 	t.Parallel()
@@ -88,7 +35,7 @@ func TestPlanWorkflowPersistsExecutablePlan(t *testing.T) {
 	if err := runGit(repositoryPath, "commit", "--allow-empty", "-m", "initial"); err != nil {
 		t.Fatal(err)
 	}
-	service := workflowTestService(t, repositoryPath, &workflowRuntime{})
+	service := workflowTestService(t, repositoryPath, &fakeruntime.Runtime{})
 
 	plan, err := service.PlanWorkflow(WorkflowRequestView{
 		ProjectID: "project", Objective: "Connect the workflow runner", Kind: domain.TaskImplementation,
@@ -114,7 +61,7 @@ func TestPlanWorkflowPersistsExecutablePlan(t *testing.T) {
 
 func TestStartWorkflowRunsAgentAndPublishesEvents(t *testing.T) {
 	t.Parallel()
-	runtime := &workflowRuntime{}
+	runtime := &fakeruntime.Runtime{}
 	service := workflowTestService(t, t.TempDir(), runtime)
 	spec := workflowTestSpec(t, service)
 	encoded, err := json.Marshal(spec)
@@ -136,16 +83,14 @@ func TestStartWorkflowRunsAgentAndPublishesEvents(t *testing.T) {
 	if err != nil || len(messages) != 1 || messages[0].Task.Agent != "researcher" || messages[0].Task.Status.State != "completed" || len(messages[0].Task.Artifacts) != 1 {
 		t.Fatalf("A2A task was not recorded: %#v err=%v", messages, err)
 	}
-	if strings.Contains(string(started(runtime)[0].Prompt), "# Agent: researcher") == false {
-		t.Fatalf("worker prompt lacks agent instructions: %s", started(runtime)[0].Prompt)
+	if strings.Contains(string(runtime.Started()[0].Prompt), "# Agent: researcher") == false {
+		t.Fatalf("worker prompt lacks agent instructions: %s", runtime.Started()[0].Prompt)
 	}
 	latest, err := service.LatestWorkflowRun()
 	if err != nil || latest.ID != run.ID {
 		t.Fatalf("latest workflow run: %#v err=%v", latest, err)
 	}
-	runtime.mu.Lock()
-	started := append([]agentruntime.RunRequest(nil), runtime.started...)
-	runtime.mu.Unlock()
+	started := runtime.Started()
 	if len(started) != 1 || started[0].WorkingDir == "" || len(started[0].Prompt) == 0 {
 		t.Fatalf("runtime did not receive the approved task: %#v", started)
 	}
@@ -157,12 +102,6 @@ func TestStartWorkflowRunsAgentAndPublishesEvents(t *testing.T) {
 	if err != nil || len(history) != 1 || history[0].ID != run.ID || history[0].State != "completed" {
 		t.Fatalf("run history missing: %#v err=%v", history, err)
 	}
-}
-
-func started(runtime *workflowRuntime) []agentruntime.RunRequest {
-	runtime.mu.Lock()
-	defer runtime.mu.Unlock()
-	return append([]agentruntime.RunRequest(nil), runtime.started...)
 }
 
 // writeDocs creates files under a repository, keyed by slash-separated path.
@@ -187,7 +126,7 @@ func TestEveryAgentStepReceivesTheDocIndex(t *testing.T) {
 		"docs/old/legacy.md": "---\ntitle: Legacy\nlastUpdated: 2025-01-01\nauthor: A. Author\ntags: [old]\nstatus: deprecated\n---\nLegacy body stays in the file.\n",
 		"docs/notes.md":      "Notes body stays in the file.\n",
 	})
-	runtime := &workflowRuntime{}
+	runtime := &fakeruntime.Runtime{}
 	service := workflowTestService(t, repositoryPath, runtime)
 	spec := workflowTestSpec(t, service)
 	review := spec.Steps[0]
@@ -238,7 +177,7 @@ func TestStepsInTheWorktreeGetTheWorktreesDocIndex(t *testing.T) {
 	}
 	// Uncommitted, so the worktree, created from a commit, never has it.
 	writeDocs(t, repositoryPath, map[string]string{"docs/draft.md": "---\ntitle: Draft\nlastUpdated: 2026-10-02\nauthor: A. Author\ntags: [draft]\nstatus: draft\n---\nBody.\n"})
-	runtime := &workflowRuntime{}
+	runtime := &fakeruntime.Runtime{}
 	service := workflowTestService(t, repositoryPath, runtime)
 	spec := workflowTestSpec(t, service)
 	code := spec.Steps[0]
@@ -307,7 +246,7 @@ func TestRunWithAnUnreadableDocsRootGoesAheadAndSaysWhy(t *testing.T) {
 	t.Parallel()
 	repositoryPath := t.TempDir()
 	writeDocs(t, repositoryPath, map[string]string{"docs": "a file where the docs directory should be"})
-	runtime := &workflowRuntime{}
+	runtime := &fakeruntime.Runtime{}
 	service := workflowTestService(t, repositoryPath, runtime)
 	run := startSpec(t, service, workflowTestSpec(t, service))
 	completed := waitForWorkflowRun(t, service, run.ID, "completed")
@@ -326,7 +265,7 @@ func TestRunWithAnUnreadableDocsRootGoesAheadAndSaysWhy(t *testing.T) {
 
 func TestCancelWorkflowRunStopsActiveRuntime(t *testing.T) {
 	t.Parallel()
-	runtime := &workflowRuntime{wait: true}
+	runtime := &fakeruntime.Runtime{Wait: true}
 	service := workflowTestService(t, t.TempDir(), runtime)
 	spec := workflowTestSpec(t, service)
 	encoded, err := json.Marshal(spec)
@@ -339,9 +278,7 @@ func TestCancelWorkflowRunStopsActiveRuntime(t *testing.T) {
 	}
 	deadline := time.Now().Add(settleTimeout)
 	for {
-		runtime.mu.Lock()
-		started := len(runtime.started) > 0
-		runtime.mu.Unlock()
+		started := len(runtime.Started()) > 0
 		if started {
 			break
 		}
@@ -358,7 +295,7 @@ func TestCancelWorkflowRunStopsActiveRuntime(t *testing.T) {
 
 func TestStartWorkflowRejectsApprovalThatExpandsPermissions(t *testing.T) {
 	t.Parallel()
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	spec := workflowTestSpec(t, service)
 	spec.Steps[0].Permission = domain.PermissionWorktree
 	spec.Steps[0].AllowedPaths = []string{"."}
@@ -453,7 +390,7 @@ func TestConcurrentWritableStepsReuseOneWorktree(t *testing.T) {
 	if err := runGit(repositoryPath, "commit", "--allow-empty", "-m", "initial"); err != nil {
 		t.Fatal(err)
 	}
-	runtime := &workflowRuntime{}
+	runtime := &fakeruntime.Runtime{}
 	service := workflowTestService(t, repositoryPath, runtime)
 	spec := workflowTestSpec(t, service)
 	first := spec.Steps[0]
@@ -475,9 +412,7 @@ func TestConcurrentWritableStepsReuseOneWorktree(t *testing.T) {
 		t.Fatal(err)
 	}
 	completed := waitForWorkflowRun(t, service, run.ID, "completed")
-	runtime.mu.Lock()
-	started := append([]agentruntime.RunRequest(nil), runtime.started...)
-	runtime.mu.Unlock()
+	started := runtime.Started()
 	if len(started) != 2 || started[0].WorkingDir != started[1].WorkingDir || started[0].WorkingDir == repositoryPath || completed.Worktree != started[0].WorkingDir {
 		t.Fatalf("writable steps did not reuse one worktree: run=%#v requests=%#v", completed, started)
 	}
@@ -485,7 +420,7 @@ func TestConcurrentWritableStepsReuseOneWorktree(t *testing.T) {
 
 func TestAppendRunEventBoundsMemoryAndPersistsFullHistory(t *testing.T) {
 	t.Parallel()
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	spec := workflowTestSpec(t, service)
 	if err := service.store.StartRun(context.Background(), "step-run", "", spec.ID, spec.Steps[0].ID, 1, domain.RuntimeCodex, ""); err != nil {
 		t.Fatal(err)
@@ -512,7 +447,7 @@ func TestAppendRunEventBoundsMemoryAndPersistsFullHistory(t *testing.T) {
 
 func TestEvaluationFailurePublishesCombinedOutput(t *testing.T) {
 	t.Parallel()
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	step := evaluationRun(t, service)
 	step.Commands = [][]string{{os.Args[0], "-test.run=TestVerificationCommandHelper", "--", "--verification-helper"}}
 	_, err := service.executeEvaluationStep(context.Background(), "execution", "step-run", t.TempDir(), humanInputsFile{path: filepath.Join(t.TempDir(), "inputs.json"), data: []byte("[]\n")}, step)
@@ -647,7 +582,7 @@ func runGit(directory string, args ...string) error {
 
 func TestReviseWorkflowRestaffsAndReroutesAgentSteps(t *testing.T) {
 	t.Parallel()
-	runtime := &workflowRuntime{}
+	runtime := &fakeruntime.Runtime{}
 	service := workflowTestService(t, t.TempDir(), runtime)
 	planned := workflowTestSpec(t, service)
 	if planned.Steps[0].ModelSelection.Model != "gpt-6.1-terra" || planned.Steps[0].ModelSelection.ReasoningEffort != "low" {
@@ -695,8 +630,8 @@ func TestReviseWorkflowRestaffsAndReroutesAgentSteps(t *testing.T) {
 	if run.Agent != "reviewer" || run.Runtime != domain.RuntimeClaude || run.Model != "haiku" {
 		t.Fatalf("the run did not use the approved staffing: %+v", run)
 	}
-	if !strings.Contains(string(started(runtime)[0].Prompt), "# Agent: reviewer") {
-		t.Fatalf("worker prompt lacks the chosen agent's instructions: %s", started(runtime)[0].Prompt)
+	if !strings.Contains(string(runtime.Started()[0].Prompt), "# Agent: reviewer") {
+		t.Fatalf("worker prompt lacks the chosen agent's instructions: %s", runtime.Started()[0].Prompt)
 	}
 
 	// Approval edits outside staffing, access, and routing are still
@@ -719,7 +654,7 @@ func TestPlanWorkflowHonoursChosenRuleLabelsAndListsCandidates(t *testing.T) {
 	if err := runGit(repositoryPath, "commit", "--allow-empty", "-m", "initial"); err != nil {
 		t.Fatal(err)
 	}
-	service := workflowTestService(t, repositoryPath, &workflowRuntime{})
+	service := workflowTestService(t, repositoryPath, &fakeruntime.Runtime{})
 	chosen, err := service.PlanWorkflow(WorkflowRequestView{ProjectID: "project", Objective: "Explain the runner", Kind: domain.TaskImplementation, RuleName: "read-only"})
 	if err != nil {
 		t.Fatal(err)

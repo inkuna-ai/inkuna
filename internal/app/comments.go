@@ -215,9 +215,9 @@ func (service *Service) startThread(ctx context.Context, execution storage.Execu
 	if _, err := diff.CommentExcerpt(patch, draft.Side == domain.SideOld, draft.Line, draft.EndLine); err != nil {
 		return err
 	}
-	thread := storage.CommentThread{ExecutionID: execution.ID, ID: newID("thread"), Path: draft.Path, Side: draft.Side, Line: draft.Line, EndLine: draft.EndLine,
+	thread := storage.CommentThread{ExecutionID: execution.ID, ID: service.newID("thread"), Path: draft.Path, Side: draft.Side, Line: draft.Line, EndLine: draft.EndLine,
 		Base: between.From, Commit: between.To, Round: max(execution.Round, 1)}
-	if err := service.store.StartThread(ctx, thread, storage.Comment{ID: newID("comment"), Body: draft.Body, Target: draft.Target}); err != nil {
+	if err := service.store.StartThread(ctx, thread, storage.Comment{ID: service.newID("comment"), Body: draft.Body, Target: draft.Target}); err != nil {
 		return fmt.Errorf("save the comment: %w", err)
 	}
 	return nil
@@ -241,7 +241,7 @@ func (service *Service) replyInThread(ctx context.Context, runID string, draft C
 	} else if outdated {
 		return errors.New("the lines of this thread changed since it was written; comment on them as they are now")
 	}
-	err = service.store.AddDraft(ctx, runID, storage.Comment{ID: newID("comment"), ThreadID: thread.ID, Body: draft.Body, Target: draft.Target})
+	err = service.store.AddDraft(ctx, runID, storage.Comment{ID: service.newID("comment"), ThreadID: thread.ID, Body: draft.Body, Target: draft.Target})
 	if err != nil && !errors.Is(err, storage.ErrDraftExists) {
 		return fmt.Errorf("save the comment: %w", err)
 	}

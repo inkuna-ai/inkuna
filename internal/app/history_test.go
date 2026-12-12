@@ -315,13 +315,13 @@ func TestApprovingALaterRoundRunsWhatFollowsTheGateAgain(t *testing.T) {
 	waitForRound(t, service, run.ID, 2)
 	// polish completed in round 1, but on round 1's draft; round 2 was to
 	// run it again once its gate is approved.
-	before := len(startedRuns(runtime))
+	before := len(runtime.Started())
 	if _, err := service.ApproveReview(run.ID); err != nil {
 		t.Fatal(err)
 	}
 	waitForWorkflowRun(t, service, run.ID, "completed")
 	ran := make([]string, 0)
-	for _, request := range startedRuns(runtime)[before:] {
+	for _, request := range runtime.Started()[before:] {
 		ran = append(ran, request.RunID)
 	}
 	if len(ran) != 1 || ran[0] != run.ID+".r2.polish" {

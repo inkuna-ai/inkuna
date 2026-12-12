@@ -11,6 +11,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
 	"github.com/inkuna-ai/inkuna/internal/testutil/fakecli"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 // TestQuittingEndsACallMadeOutsideARun starts a call on a declared runtime,
@@ -24,7 +25,7 @@ func TestQuittingEndsACallMadeOutsideARun(t *testing.T) {
 	if err := runGit(repositoryPath, "init"); err != nil {
 		t.Fatal(err)
 	}
-	service := workflowTestService(t, repositoryPath, &workflowRuntime{})
+	service := workflowTestService(t, repositoryPath, &fakeruntime.Runtime{})
 	binary := fakecli.Write(t, filepath.Join(t.TempDir(), "slow-cli"), "#!/bin/sh\ncat > /dev/null\necho thinking\nsleep 300\n")
 	declaration, err := json.Marshal(config.RuntimeConfig{Label: "Slow CLI", Binary: binary, Stdin: "prompt", Output: "text", ReadOnlyArgs: []string{"--read-only"}})
 	if err != nil {

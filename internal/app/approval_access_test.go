@@ -11,13 +11,14 @@ import (
 	"time"
 
 	"github.com/inkuna-ai/inkuna/internal/domain"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 // accessTestPlan persists a plan with a read-only step, a writable one whose
 // writes are kept to internal/, and a check after them that sends its
 // failures back to the writable step, in a repository a writable step can
 // make a worktree of.
-func accessTestPlan(t *testing.T) (*Service, *workflowRuntime, domain.WorkflowSpec) {
+func accessTestPlan(t *testing.T) (*Service, *fakeruntime.Runtime, domain.WorkflowSpec) {
 	t.Helper()
 	repositoryPath := filepath.Join(t.TempDir(), "repository")
 	if err := runGit(repositoryPath, "init"); err != nil {
@@ -26,7 +27,7 @@ func accessTestPlan(t *testing.T) (*Service, *workflowRuntime, domain.WorkflowSp
 	if err := runGit(repositoryPath, "commit", "--allow-empty", "-m", "initial"); err != nil {
 		t.Fatal(err)
 	}
-	runtime := &workflowRuntime{}
+	runtime := &fakeruntime.Runtime{}
 	service := workflowTestService(t, repositoryPath, runtime)
 	task := domain.TaskSpec{
 		Version: domain.ContractVersion, ID: "task", Kind: domain.TaskBugfix, Objective: "Fix the crash",
@@ -136,7 +137,7 @@ func TestApprovalWidensAStepToWriteOnlyForAWritableAgent(t *testing.T) {
 
 	run := startSpec(t, service, revised)
 	waitForWorkflowRun(t, service, run.ID, "completed")
-	requests := started(runtime)
+	requests := runtime.Started()
 	if len(requests) != 2 || requests[0].Permission != domain.PermissionWorktree {
 		t.Fatalf("the widened step must run with write access: %+v", requests)
 	}
@@ -207,7 +208,7 @@ func TestApprovalKeepsAFeedbackTargetWritable(t *testing.T) {
 
 func TestApprovalCannotMakeAStepWriteInAPlanThatNamesNoBranch(t *testing.T) {
 	t.Parallel()
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	planned := workflowTestSpec(t, service)
 	edited := editStep(planned, "worker", func(step *domain.WorkflowStep) {
 		step.Agent, step.Permission = "implementer", domain.PermissionWorktree

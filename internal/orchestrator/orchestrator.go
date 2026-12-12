@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/inkuna-ai/inkuna/internal/agent"
+	"github.com/inkuna-ai/inkuna/internal/clock"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/repository"
 	"github.com/inkuna-ai/inkuna/internal/routing"
@@ -210,6 +211,8 @@ type Options struct {
 	// ReadTools gives the staffing call read-only file tools. Without it the
 	// call has none: the request carries what staffing needs.
 	ReadTools bool
+	// Clock stamps when the call started and finished; nil is clock.System.
+	Clock clock.Clock
 }
 
 // Remote runs the orchestrator model and returns its raw decision with what
@@ -299,13 +302,13 @@ func (remote RuntimeRemote) Decide(ctx context.Context, request Request, options
 	if sink == nil {
 		sink = func(domain.RunEvent) error { return nil }
 	}
-	call := Call{RunID: options.RunID, Sections: sections, StartedAt: time.Now().UTC()}
+	call := Call{RunID: options.RunID, Sections: sections, StartedAt: clock.Or(options.Clock).Now()}
 	result, err := remote.Runtime.Start(ctx, agentruntime.RunRequest{
 		RunID: options.RunID, WorkingDir: options.WorkingDir, Prompt: []byte(prompt), Schema: []byte(Schema),
 		Permission: domain.PermissionReadOnly, Budget: domain.Budget{WallTimeSeconds: options.WallTimeSeconds, MaxTurns: options.MaxTurns, MaxOutputBytes: 4 << 20},
 		Model: options.Model, ReasoningEffort: options.ReasoningEffort, NoTools: !options.ReadTools,
 	}, sink)
-	call.Usage, call.ModelUsed, call.AuthMode, call.Outcome, call.FinishedAt = result.Usage, result.Model, result.AuthMode, agentruntime.Outcome(err), time.Now().UTC()
+	call.Usage, call.ModelUsed, call.AuthMode, call.Outcome, call.FinishedAt = result.Usage, result.Model, result.AuthMode, agentruntime.Outcome(err), clock.Or(options.Clock).Now()
 	if err != nil {
 		return Decision{}, call, err
 	}

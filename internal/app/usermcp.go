@@ -8,7 +8,6 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/inkuna-ai/inkuna/internal/a2a"
 	"github.com/inkuna-ai/inkuna/internal/domain"
@@ -248,10 +247,10 @@ func (service *Service) raiseSignIn(ctx context.Context, bus *a2a.Bus, task a2a.
 	assignment.mu.Unlock()
 	question := signInQuestion(assignment, request)
 	input := storage.InputRequest{
-		ID: newID("input"), ExecutionID: assignment.executionID, StepID: assignment.step.ID, A2ATaskID: task.ID,
+		ID: service.newID("input"), ExecutionID: assignment.executionID, StepID: assignment.step.ID, A2ATaskID: task.ID,
 		Agent: task.Agent, AskedBy: assignment.definition.Name, Question: question, Options: []string{signInAccept, signInSkip},
 		Context: fmt.Sprintf("The step runs on %s, which you opted in to these servers of yours (userMcp). Signing in is the CLI's own; Inkuna never sees the credentials.", assignment.runtimeName),
-		State:   storage.InputPending, CreatedAt: time.Now().UTC(),
+		State:   storage.InputPending, CreatedAt: service.now(),
 	}
 	parts := []a2a.Part{a2a.TextPart(question), a2a.DataPart(map[string]any{"options": input.Options, "inputId": input.ID, "kind": "sign-in"})}
 	if err := bus.UpdateStatus(ctx, task.ID, a2a.StateInputRequired, &a2a.Message{Role: a2a.RoleAgent, Parts: parts}); err != nil {

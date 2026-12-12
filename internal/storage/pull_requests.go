@@ -6,8 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"time"
-
-	"github.com/inkuna-ai/inkuna/internal/clock"
 )
 
 // PullRequestLink is the pull request a project's branch was opened in, as
@@ -43,7 +41,7 @@ func (store *Store) SavePullRequests(ctx context.Context, projectID string, link
 			return errors.New("save pull requests: a link needs a branch and a number")
 		}
 		if link.CheckedAt.IsZero() {
-			link.CheckedAt = clock.Now()
+			link.CheckedAt = store.now()
 		}
 		var merged any
 		if !link.MergedAt.IsZero() {

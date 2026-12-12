@@ -8,6 +8,7 @@ import (
 	"testing/fstest"
 
 	"github.com/inkuna-ai/inkuna/internal/catalog"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 func TestCatalogItemsAreListedAndAddedThroughBindings(t *testing.T) {
@@ -37,7 +38,7 @@ rules:
 	if err := runGit(repo, "init"); err != nil {
 		t.Fatal(err)
 	}
-	service := workflowTestService(t, repo, &workflowRuntime{})
+	service := workflowTestService(t, repo, &fakeruntime.Runtime{})
 	service.config.AgentDirectories = []string{filepath.Join(t.TempDir(), "agents")}
 	service.config.StageDirectories = []string{filepath.Join(t.TempDir(), "stages")}
 

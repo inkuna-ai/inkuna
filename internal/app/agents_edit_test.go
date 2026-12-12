@@ -9,6 +9,7 @@ import (
 
 	"github.com/inkuna-ai/inkuna/internal/agent"
 	"github.com/inkuna-ai/inkuna/internal/domain"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 func TestAgentsAreCreatedRenamedOverriddenAndDeletedThroughBindings(t *testing.T) {
@@ -17,7 +18,7 @@ func TestAgentsAreCreatedRenamedOverriddenAndDeletedThroughBindings(t *testing.T
 	if err := runGit(repo, "init"); err != nil {
 		t.Fatal(err)
 	}
-	service := workflowTestService(t, repo, &workflowRuntime{})
+	service := workflowTestService(t, repo, &fakeruntime.Runtime{})
 	globalDirectory := filepath.Join(t.TempDir(), "agents")
 	service.config.AgentDirectories = []string{globalDirectory}
 	encode := func(definition agent.Definition) string {
@@ -137,7 +138,7 @@ func TestSaveAgentNeverReplacesAnotherDefinitionOrHalfRenames(t *testing.T) {
 	if err := runGit(repo, "init"); err != nil {
 		t.Fatal(err)
 	}
-	service := workflowTestService(t, repo, &workflowRuntime{})
+	service := workflowTestService(t, repo, &fakeruntime.Runtime{})
 	directory := filepath.Join(repo, ".inkuna", "agents")
 	save := func(originalName string, definition agent.Definition) error {
 		data, err := json.Marshal(definition)
@@ -201,7 +202,7 @@ func TestGlobalAgentEditsFollowTheDirectoryThatWins(t *testing.T) {
 	if err := runGit(repo, "init"); err != nil {
 		t.Fatal(err)
 	}
-	service := workflowTestService(t, repo, &workflowRuntime{})
+	service := workflowTestService(t, repo, &fakeruntime.Runtime{})
 	base, team := filepath.Join(t.TempDir(), "base"), filepath.Join(t.TempDir(), "team")
 	service.config.AgentDirectories = []string{base, team}
 	definition := agent.Definition{Name: "house-style", Description: "Base", Permission: domain.PermissionReadOnly, Instructions: "Check style."}

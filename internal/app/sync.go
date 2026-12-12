@@ -220,6 +220,8 @@ func (service *Service) fetchOrigin(ctx context.Context, projectID, root string)
 	if service.syncAttempts == nil {
 		service.syncAttempts = make(map[string]time.Time)
 	}
+	// Real time, not the service's clock: it is compared with when git
+	// last fetched, which git dates with the real time.
 	service.syncAttempts[projectID] = time.Now()
 	return worktree.FetchOrigin(ctx, root)
 }

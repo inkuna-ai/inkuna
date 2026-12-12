@@ -11,6 +11,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
 	"github.com/inkuna-ai/inkuna/internal/testutil/fakecli"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 // TestStepReadingADocRecordsOneReadWithItsTaskID runs a step through the real
@@ -68,7 +69,7 @@ func TestStepReadingADocRecordsOneReadWithItsTaskID(t *testing.T) {
 	binary := filepath.Join(tools, "codex")
 	binary = fakecli.Write(t, binary, "#!/bin/sh\ncat >/dev/null\ncat '"+events+"'\n")
 
-	service := workflowTestService(t, repositoryPath, &workflowRuntime{})
+	service := workflowTestService(t, repositoryPath, &fakeruntime.Runtime{})
 	service.runtimes[domain.RuntimeCodex] = agentruntime.NewCodex(binary)
 	spec := workflowTestSpec(t, service)
 	run := startSpec(t, service, spec)

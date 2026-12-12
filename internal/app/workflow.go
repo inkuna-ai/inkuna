@@ -407,7 +407,7 @@ func (service *Service) PlanWorkflow(request WorkflowRequestView) (WorkflowPlanV
 	}
 	task := domain.TaskSpec{
 		Version:            domain.ContractVersion,
-		ID:                 newID("task"),
+		ID:                 service.newID("task"),
 		Kind:               request.Kind,
 		Objective:          strings.TrimSpace(request.Objective),
 		Source:             domain.TaskSource{Kind: request.SourceKind, Reference: strings.TrimSpace(request.SourceReference), Repository: project.Repository},
@@ -417,7 +417,7 @@ func (service *Service) PlanWorkflow(request WorkflowRequestView) (WorkflowPlanV
 		Repository:         profile.Root,
 		Priority:           1,
 		Budget:             domain.Budget{WallTimeSeconds: int(service.config.WorkerTimeout / time.Second), MaxOutputBytes: 4 << 20},
-		Metadata:           map[string]string{"created": time.Now().UTC().Format(time.RFC3339Nano)},
+		Metadata:           map[string]string{"created": service.now().Format(time.RFC3339Nano)},
 	}
 	workingDir := profile.Root
 	if !service.config.Orchestrator.ReadTools {
@@ -432,11 +432,12 @@ func (service *Service) PlanWorkflow(request WorkflowRequestView) (WorkflowPlanV
 		Task: task, Repository: profile, Skills: packages, Rules: document, Registry: registry, DefaultRuntime: project.DefaultRuntime,
 		Disabled: service.config.Orchestrator.Disabled, Routing: service.routingPolicy(), Runtimes: service.declaredRuntimes(),
 		MCPRuntimes: service.mcpRuntimes(), MCPServers: service.config.File.MCPServerNames(), TrackerKinds: service.allowedTrackerKinds(project.Repository),
-		RuleName: strings.TrimSpace(request.RuleName), Cache: staffingCache{store: service.store}, BypassCache: request.Restaff,
+		RuleName: strings.TrimSpace(request.RuleName), Cache: staffingCache{store: service.store, now: service.now}, BypassCache: request.Restaff,
 		Options: orchestrator.Options{
 			Runtime: service.config.Orchestrator.Runtime, Model: service.config.Orchestrator.Model, ReasoningEffort: service.config.Orchestrator.ReasoningEffort,
 			MaxTurns: service.config.Orchestrator.MaxTurns, WallTimeSeconds: int(service.config.PlanningTimeout / time.Second),
 			WorkingDir: workingDir, RunID: "orchestrator-" + task.ID, ReadTools: service.config.Orchestrator.ReadTools,
+			Clock: service.clock,
 		},
 		Sink: func(event domain.RunEvent) error {
 			planningMu.Lock()
@@ -501,7 +502,7 @@ func (service *Service) PlanWorkflow(request WorkflowRequestView) (WorkflowPlanV
 	if jevNote != "" {
 		result.Notes = append(result.Notes, jevNote)
 	}
-	result.Notes = append(result.Notes, shared.Notes(time.Now())...)
+	result.Notes = append(result.Notes, shared.Notes(service.now())...)
 	result.Workflow.Sources = shared.Snapshots()
 	for _, name := range shadowed {
 		result.Notes = append(result.Notes, fmt.Sprintf("remote agent %q is not used here: a local agent has the same name", name))
@@ -708,9 +709,9 @@ func (service *Service) startApproved(approved domain.WorkflowSpec, base *domain
 	service.ensureBus()
 	service.registerAgents(registry, descriptions)
 
-	runID := newID("run")
+	runID := service.newID("run")
 	runContext, cancel := context.WithCancel(service.context())
-	started := time.Now().UTC()
+	started := service.now()
 	run := &liveExecution{
 		view: WorkflowRunView{
 			ID: runID, WorkflowID: spec.ID, TaskID: spec.TaskID, ProjectID: project.ID, State: "queued", Title: task.DisplayTitle(),
@@ -1036,7 +1037,7 @@ func (service *Service) finishRun(runID, state, errorMessage string) {
 	service.updateRun(runID, func(view *WorkflowRunView) {
 		view.State = state
 		view.Error = errorMessage
-		view.FinishedAt = time.Now().UTC().Format(time.RFC3339Nano)
+		view.FinishedAt = service.now().Format(time.RFC3339Nano)
 		for index := range view.Steps {
 			if view.Steps[index].State == "running" || view.Steps[index].State == "waiting" || view.Steps[index].State == storage.Reviewing {
 				view.Steps[index].State = state
@@ -1131,7 +1132,7 @@ func (service *Service) executeWorkflowStep(ctx context.Context, executionID str
 	service.startStory(ctx, run, stepRunID)
 	service.updateStep(executionID, step.ID, func(view *StepRunView) {
 		view.State = "running"
-		view.StartedAt = time.Now().UTC().Format(time.RFC3339Nano)
+		view.StartedAt = service.now().Format(time.RFC3339Nano)
 	})
 	service.emit("inkuna:runs", executionID)
 
@@ -1193,7 +1194,7 @@ func (service *Service) executeWorkflowStep(ctx context.Context, executionID str
 	service.updateStep(executionID, step.ID, func(view *StepRunView) {
 		view.State = state
 		view.Summary = truncateSummary(result.Summary, 280)
-		view.FinishedAt = time.Now().UTC().Format(time.RFC3339Nano)
+		view.FinishedAt = service.now().Format(time.RFC3339Nano)
 	})
 	service.emit("inkuna:runs", executionID)
 	return result, runErr
@@ -1311,7 +1312,7 @@ func (service *Service) executeAgentStep(ctx context.Context, run *liveExecution
 		_, _ = service.storeArtifact(ctx, run.task.ID, executionID, step.ID, definition.Name, "context", step.ID+"-context.json", "application/json", strings.NewReader(string(data)))
 	}
 	assignment := &workerAssignment{
-		id: newID("assignment"), executionID: executionID, stepRunID: stepRunID, step: step, task: run.task, envelope: envelope,
+		id: service.newID("assignment"), executionID: executionID, stepRunID: stepRunID, step: step, task: run.task, envelope: envelope,
 		definition: definition, runtimeName: runtimeName, workingDir: workingDirectory, environment: environment, skillFiles: files,
 		servers: servers, userServers: userServers, pendingSignIn: pendingSignIn,
 	}
@@ -1346,7 +1347,7 @@ func (service *Service) executeRemoteStep(ctx context.Context, run *liveExecutio
 		return domain.HandoffResult{}, err
 	}
 	assignment := &workerAssignment{
-		id: newID("assignment"), executionID: run.view.ID, stepRunID: stepRunID, step: step, task: run.task, definition: definition, remote: &entry, runtimeName: domain.RuntimeRemote,
+		id: service.newID("assignment"), executionID: run.view.ID, stepRunID: stepRunID, step: step, task: run.task, definition: definition, remote: &entry, runtimeName: domain.RuntimeRemote,
 	}
 	service.assignMu.Lock()
 	service.assignments[assignment.id] = assignment
@@ -1532,7 +1533,7 @@ func (service *Service) appendRunEvent(executionID string, event domain.RunEvent
 	}
 	service.runsMu.Unlock()
 	if event.Timestamp.IsZero() {
-		event.Timestamp = time.Now().UTC()
+		event.Timestamp = service.now()
 	}
 	if err := service.store.AppendEvent(context.Background(), event); err != nil {
 		return err
@@ -1771,8 +1772,10 @@ func terminalRunState(state string) bool {
 	return state == "completed" || state == "failed" || state == "cancelled" || state == "interrupted"
 }
 
+// syntheticEvent is an event Inkuna writes itself rather than a runtime.
+// appendRunEvent stamps it with the service's clock.
 func syntheticEvent(runID string, sequence int64, kind domain.EventKind, summary string) domain.RunEvent {
-	return domain.RunEvent{Version: domain.ContractVersion, RunID: runID, Sequence: sequence, Timestamp: time.Now().UTC(), Kind: kind, Summary: summary}
+	return domain.RunEvent{Version: domain.ContractVersion, RunID: runID, Sequence: sequence, Kind: kind, Summary: summary}
 }
 
 func cleanEntries(values []string) []string {

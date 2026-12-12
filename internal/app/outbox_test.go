@@ -17,6 +17,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/a2a"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/storage"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 	"github.com/inkuna-ai/inkuna/pkg/extension"
 )
 
@@ -202,7 +203,7 @@ func startTestRun(t *testing.T, service *Service) WorkflowRunView {
 
 func TestASlowAndAFailingSinkNeverHoldUpARun(t *testing.T) {
 	fastDelivery(t)
-	service := workflowTestService(t, gitRepository(t), &workflowRuntime{})
+	service := workflowTestService(t, gitRepository(t), &fakeruntime.Runtime{})
 	// The usage sink hangs, ignoring its context; the audit sink refuses.
 	slow := &fakeSink{hold: make(chan struct{})}
 	failing := &fakeSink{refuse: errors.New("connection refused")}
@@ -354,7 +355,7 @@ func TestARecordQueuedBeforeACrashIsDeliveredAfterIt(t *testing.T) {
 // them: a sink that was down while the task was deleted still gets them.
 func TestDeletingATaskBeforeDeliveryStillDeliversItsRecords(t *testing.T) {
 	fastDelivery(t)
-	service := workflowTestService(t, gitRepository(t), &workflowRuntime{})
+	service := workflowTestService(t, gitRepository(t), &fakeruntime.Runtime{})
 	sink := &fakeSink{refuse: errors.New("offline")}
 	withSinks(t, service, &fakeExtension{name: "records", auditSinks: []extension.AuditSink{auditSinkOf{sink}}, usageSinks: []extension.UsageSink{usageSinkOf{sink}}})
 	run := startTestRun(t, service)
@@ -403,7 +404,7 @@ func TestDeletingATaskBeforeDeliveryStillDeliversItsRecords(t *testing.T) {
 // stored, oldest first, and a later start gives them again to no one.
 func TestTheFirstUsageSinkGetsTheUsageAlreadyStored(t *testing.T) {
 	fastDelivery(t)
-	service := workflowTestService(t, gitRepository(t), &workflowRuntime{})
+	service := workflowTestService(t, gitRepository(t), &fakeruntime.Runtime{})
 	run := startTestRun(t, service)
 	calls, err := service.store.RunUsage(context.Background(), run.ID)
 	if err != nil || len(calls) == 0 {

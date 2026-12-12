@@ -284,9 +284,9 @@ func (service *Service) serveAgentTask(ctx context.Context, bus *a2a.Bus, task a
 			assignment.previous = domain.NewTurnDigest(assignment.turns, "a decision from the user", handoff)
 			assignment.mu.Unlock()
 			input := storage.InputRequest{
-				ID: newID("input"), ExecutionID: assignment.executionID, StepID: assignment.step.ID, A2ATaskID: task.ID,
+				ID: service.newID("input"), ExecutionID: assignment.executionID, StepID: assignment.step.ID, A2ATaskID: task.ID,
 				Agent: task.Agent, AskedBy: assignment.definition.Name, Question: question.Question, Options: question.Options, Context: question.Context,
-				State: storage.InputPending, CreatedAt: time.Now().UTC(),
+				State: storage.InputPending, CreatedAt: service.now(),
 			}
 			parts := []a2a.Part{a2a.TextPart(question.Question)}
 			if len(question.Options) > 0 {
@@ -316,9 +316,9 @@ func (service *Service) serveAgentTask(ctx context.Context, bus *a2a.Bus, task a
 				return service.finishAssignment(ctx, bus, task, assignment, handoff)
 			}
 			input := storage.InputRequest{
-				ID: newID("input"), ExecutionID: assignment.executionID, StepID: assignment.step.ID, A2ATaskID: task.ID,
+				ID: service.newID("input"), ExecutionID: assignment.executionID, StepID: assignment.step.ID, A2ATaskID: task.ID,
 				Agent: task.Agent, AskedBy: assignment.definition.Name, Question: approval.question, Options: []string{permissionAllow, permissionDeny},
-				Context: permissionContext(assignment), Permissions: approval.asks, State: storage.InputPending, CreatedAt: time.Now().UTC(),
+				Context: permissionContext(assignment), Permissions: approval.asks, State: storage.InputPending, CreatedAt: service.now(),
 			}
 			approval.inputID = input.ID
 			assignment.mu.Lock()
@@ -567,7 +567,7 @@ func (service *Service) runWorker(ctx context.Context, assignment *workerAssignm
 	assignment.mu.Unlock()
 	// A round's first turn resumes the session the step's last run left.
 	resumesRound := roundResume != nil && turn == 1
-	if session != "" && !cachedUntil.IsZero() && time.Now().After(cachedUntil.Add(-cacheMargin)) {
+	if session != "" && !cachedUntil.IsZero() && service.now().After(cachedUntil.Add(-cacheMargin)) {
 		// Resuming now would send the whole session at full price; starting
 		// over with the digest sends far less (docs/architecture.md).
 		warning := fmt.Sprintf("The last turn's prompt cache expired at %s, so this turn starts over with a digest of it instead of resuming its session", cachedUntil.Local().Format(time.Kitchen))
@@ -680,7 +680,7 @@ func (service *Service) runWorker(ctx context.Context, assignment *workerAssignm
 	}
 	call := domain.UsageRecord{
 		TaskID: assignment.task.ID, ExecutionID: assignment.executionID, StepID: assignment.step.ID, CallID: stepRunID, Turn: turn, Kind: domain.CallWorker,
-		Agent: assignment.definition.Name, Runtime: assignment.runtimeName, Model: model, Sections: sections, StartedAt: time.Now().UTC(),
+		Agent: assignment.definition.Name, Runtime: assignment.runtimeName, Model: model, Sections: sections, StartedAt: service.now(),
 	}
 	if assignment.depth > 0 {
 		call.Kind, call.StepID, call.Turn = domain.CallPeer, assignment.parentStep, assignment.parentTurn
@@ -838,7 +838,7 @@ func (service *Service) relayPeerMessages(ctx context.Context, bus *a2a.Bus, ass
 		parentTurn := assignment.turns
 		assignment.mu.Unlock()
 		peer := &workerAssignment{
-			id: newID("assignment"), executionID: assignment.executionID, stepRunID: peerRunID, step: peerStep, task: assignment.task,
+			id: service.newID("assignment"), executionID: assignment.executionID, stepRunID: peerRunID, step: peerStep, task: assignment.task,
 			envelope: peerEnvelope, definition: target, runtimeName: peerEnvelope.Runtime, workingDir: assignment.workingDir, environment: environment, depth: assignment.depth + 1,
 			parentStep: assignment.step.ID, parentTurn: parentTurn,
 		}
@@ -975,8 +975,8 @@ func (service *Service) serveHumanTask(ctx context.Context, bus *a2a.Bus, task a
 			}
 		}
 		input := storage.InputRequest{
-			ID: newID("input"), ExecutionID: executionID, StepID: stepID, A2ATaskID: task.ID, Agent: agent.Human, AskedBy: askedBy,
-			Question: message.Text(), Options: options, Context: about, State: storage.InputPending, CreatedAt: time.Now().UTC(),
+			ID: service.newID("input"), ExecutionID: executionID, StepID: stepID, A2ATaskID: task.ID, Agent: agent.Human, AskedBy: askedBy,
+			Question: message.Text(), Options: options, Context: about, State: storage.InputPending, CreatedAt: service.now(),
 		}
 		input.Review, _ = task.Metadata["review"].(bool)
 		input.ReviewTarget, _ = task.Metadata["reviewTarget"].(string)

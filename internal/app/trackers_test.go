@@ -17,6 +17,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	inkunagithub "github.com/inkuna-ai/inkuna/internal/github"
 	"github.com/inkuna-ai/inkuna/internal/linear"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 // trackerRepository is a checkout whose stories are GitHub issues of
@@ -62,7 +63,7 @@ func (runner *signedInGitHub) Run(_ context.Context, args ...string) ([]byte, er
 // trackerRun is a service with a live run whose step run can hold events.
 func trackerRun(t *testing.T, root string) *Service {
 	t.Helper()
-	service := workflowTestService(t, root, &workflowRuntime{})
+	service := workflowTestService(t, root, &fakeruntime.Runtime{})
 	spec := workflowTestSpec(t, service)
 	if err := service.store.StartRun(context.Background(), "step-run", "", spec.ID, spec.Steps[0].ID, 1, domain.RuntimeCodex, ""); err != nil {
 		t.Fatal(err)

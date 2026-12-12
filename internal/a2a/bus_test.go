@@ -3,9 +3,12 @@ package a2a
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeclock"
 )
 
 type memoryPersister struct {
@@ -477,5 +480,40 @@ func TestAWaitingTaskIsRestoredOnANewBus(t *testing.T) {
 	}
 	if err := again.Restore(working); err != nil {
 		t.Fatalf("a task stored before it reported waiting is restored: %v", err)
+	}
+}
+
+// A bus on a fake clock names and stamps a task the same way every time, so
+// a test's run of it can be compared with the last.
+func TestABusOnAClockGivesTheSameIDsAndTimesEachRun(t *testing.T) {
+	run := func() Task {
+		t.Helper()
+		bus := NewBus(WithClock(fakeclock.New()))
+		if err := bus.RegisterAgent(echoCard("echo"), func(ctx context.Context, bus *Bus, task Task, message Message) error {
+			return bus.AddArtifact(ctx, task.ID, Artifact{Name: "reply", Parts: []Part{TextPart("echo: " + message.Text())}})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		task, err := bus.SendMessage(ctx, "echo", MessageSendParams{Message: Message{Parts: []Part{TextPart("hello")}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		finished, err := bus.Wait(ctx, task.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return finished
+	}
+	first, second := run(), run()
+	if first.ID != second.ID || first.ContextID != second.ContextID || first.History[0].MessageID != second.History[0].MessageID || first.Artifacts[0].ArtifactID != second.Artifacts[0].ArtifactID {
+		t.Fatalf("the IDs differ between runs:\n%+v\n%+v", first, second)
+	}
+	if !first.Status.Timestamp.Equal(second.Status.Timestamp) || !first.History[0].Timestamp.Equal(second.History[0].Timestamp) {
+		t.Fatalf("the times differ between runs:\n%+v\n%+v", first, second)
+	}
+	if !strings.HasPrefix(first.ID, "task-") || !first.Status.Timestamp.After(fakeclock.Start) {
+		t.Fatalf("task %s at %v was not named and stamped by the clock", first.ID, first.Status.Timestamp)
 	}
 }

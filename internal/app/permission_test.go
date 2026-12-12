@@ -9,13 +9,14 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
 	"github.com/inkuna-ai/inkuna/internal/storage"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 // deniedUntilGranted scripts a worker whose command is refused until the run
 // carries a grant for it, and that also hits a denial no approval can lift.
-func deniedUntilGranted(t *testing.T) *workflowRuntime {
-	runtime := &workflowRuntime{}
-	runtime.handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+func deniedUntilGranted(t *testing.T) *fakeruntime.Runtime {
+	runtime := &fakeruntime.Runtime{}
+	runtime.Handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		if len(request.Grants) == 0 {
 			return agentruntime.RunResult{
 				Output: handoffJSON(t, domain.HandoffResult{Status: domain.HandoffCompleted, Summary: "Could not run the linter"}),
@@ -53,7 +54,7 @@ func TestDeniedPermissionIsApprovedFromTheInboxAndRetried(t *testing.T) {
 	if completed.Steps[0].Summary != "Linted cleanly" {
 		t.Fatalf("the step did not retry with the grant: %#v", completed.Steps[0])
 	}
-	requests := started(runtime)
+	requests := runtime.Started()
 	if len(requests) != 2 || len(requests[0].Grants) != 0 || !reflect.DeepEqual(requests[1].Grants, []domain.PermissionGrant{{Command: "golangci-lint run"}}) {
 		t.Fatalf("the retry should carry exactly the approved grant: %#v", requests)
 	}
@@ -82,15 +83,15 @@ func TestDeclinedPermissionFinishesWithTheDeniedTurn(t *testing.T) {
 	if completed.Steps[0].Summary != "Could not run the linter" {
 		t.Fatalf("a declined step should keep the denied turn's handoff: %#v", completed.Steps[0])
 	}
-	if requests := started(runtime); len(requests) != 1 {
+	if requests := runtime.Started(); len(requests) != 1 {
 		t.Fatalf("declining must not pay for another turn, got %d", len(requests))
 	}
 }
 
 func TestStillDeniedPermissionIsNotAskedTwice(t *testing.T) {
 	t.Parallel()
-	runtime := &workflowRuntime{}
-	runtime.handle = func(_ context.Context, _ agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &fakeruntime.Runtime{}
+	runtime.Handle = func(_ context.Context, _ agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		return agentruntime.RunResult{
 			Output:  handoffJSON(t, domain.HandoffResult{Status: domain.HandoffCompleted, Summary: "Still blocked"}),
 			Denials: []domain.PermissionDenial{{Tool: "Bash", Command: "make lint"}},
@@ -103,7 +104,7 @@ func TestStillDeniedPermissionIsNotAskedTwice(t *testing.T) {
 		t.Fatal(err)
 	}
 	completed := waitForWorkflowRun(t, service, run.ID, "completed")
-	if completed.Steps[0].Summary != "Still blocked" || len(started(runtime)) != 2 {
+	if completed.Steps[0].Summary != "Still blocked" || len(runtime.Started()) != 2 {
 		t.Fatalf("a grant that did not help must end the step, not loop: %#v", completed.Steps[0])
 	}
 	if inbox, err := service.Inbox(); err != nil || len(inbox) != 0 {

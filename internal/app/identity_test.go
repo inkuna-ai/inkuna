@@ -15,6 +15,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
 	"github.com/inkuna-ai/inkuna/internal/storage"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 	"github.com/inkuna-ai/inkuna/pkg/extension"
 )
 
@@ -182,7 +183,7 @@ func TestTheTaskAndRunRecordWhoActedAndNoPromptNamesThem(t *testing.T) {
 	if err := runGit(repositoryPath, "commit", "--allow-empty", "-m", "initial"); err != nil {
 		t.Fatal(err)
 	}
-	runtime := &workflowRuntime{}
+	runtime := &fakeruntime.Runtime{}
 	service := workflowTestService(t, repositoryPath, runtime)
 	// The orchestrator's calls get no usable answer and planning falls
 	// back, but their prompts were sent, and are checked below.
@@ -215,7 +216,7 @@ func TestTheTaskAndRunRecordWhoActedAndNoPromptNamesThem(t *testing.T) {
 	if creator, err := service.store.TaskCreator(ctx, plan.Task.ID); err != nil || creator != ada.ID {
 		t.Fatalf("approving keeps the task's creator: %q %v", creator, err)
 	}
-	requests := started(runtime)
+	requests := runtime.Started()
 	if len(requests) < 2 {
 		t.Fatalf("want the orchestrator's calls and the worker's, got %d requests", len(requests))
 	}
@@ -239,7 +240,7 @@ func TestAFailingProviderRefusesPlanningAndApprovingAndChangesNothing(t *testing
 	if err := runGit(repositoryPath, "commit", "--allow-empty", "-m", "initial"); err != nil {
 		t.Fatal(err)
 	}
-	runtime := &workflowRuntime{}
+	runtime := &fakeruntime.Runtime{}
 	service := workflowTestService(t, repositoryPath, runtime)
 	spec := workflowTestSpec(t, service)
 	provider := &fakeIdentity{err: errors.New("Sign in to continue")}
@@ -265,8 +266,8 @@ func TestAFailingProviderRefusesPlanningAndApprovingAndChangesNothing(t *testing
 	if state, err := service.store.WorkflowState(context.Background(), spec.ID); err != nil || state != "planned" {
 		t.Fatalf("a refused approval leaves the plan planned: %q %v", state, err)
 	}
-	if len(started(runtime)) != 0 {
-		t.Fatalf("a refused decision reached a model: %d requests", len(started(runtime)))
+	if len(runtime.Started()) != 0 {
+		t.Fatalf("a refused decision reached a model: %d requests", len(runtime.Started()))
 	}
 }
 
@@ -275,7 +276,7 @@ func TestAFailingProviderRefusesPlanningAndApprovingAndChangesNothing(t *testing
 // question they answered is still waiting.
 func TestAFailingProviderRefusesEveryDecisionOnARun(t *testing.T) {
 	t.Parallel()
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	spec := workflowTestSpec(t, service)
 	ctx := context.Background()
 	if err := service.store.SaveExecution(ctx, storage.Execution{ID: "run-1", WorkflowID: spec.ID, TaskID: spec.TaskID, ProjectID: "project", State: storage.Reviewing, Title: "Run"}); err != nil {
@@ -321,7 +322,7 @@ func TestAFailingProviderRefusesEveryDecisionOnARun(t *testing.T) {
 func TestARunAlreadyStartedGoesOnWhenTheProviderFails(t *testing.T) {
 	t.Parallel()
 	release := make(chan struct{})
-	runtime := &workflowRuntime{handle: func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &fakeruntime.Runtime{Handle: func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		select {
 		case <-release:
 		case <-ctx.Done():

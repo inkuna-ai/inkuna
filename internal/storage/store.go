@@ -30,7 +30,19 @@ var migrations embed.FS
 type Store struct {
 	db     *sql.DB
 	outbox outbox
+	// clock stamps every record the store writes; nil is clock.System.
+	clock clock.Clock
 }
+
+// Option customizes a Store.
+type Option func(*Store)
+
+// WithClock stamps the store's records with c rather than clock.System, so
+// a test's records carry the times its fake clock gave.
+func WithClock(c clock.Clock) Option { return func(store *Store) { store.clock = c } }
+
+// now is the time from the store's clock.
+func (store *Store) now() time.Time { return clock.Or(store.clock).Now() }
 
 type Project struct {
 	ID             string         `json:"id"`
@@ -49,7 +61,7 @@ type Project struct {
 // Removed reports whether the project was removed.
 func (project Project) Removed() bool { return !project.RemovedAt.IsZero() }
 
-func Open(path string) (*Store, error) {
+func Open(path string, options ...Option) (*Store, error) {
 	if path == "" {
 		return nil, errors.New("database path is required")
 	}
@@ -81,6 +93,9 @@ func Open(path string) (*Store, error) {
 	}
 	database.SetMaxOpenConns(8)
 	store := &Store{db: database}
+	for _, option := range options {
+		option(store)
+	}
 	if _, err := database.Exec("PRAGMA journal_mode=WAL"); err != nil && path != ":memory:" {
 		_ = database.Close()
 		return nil, fmt.Errorf("enable WAL: %w", err)
@@ -277,7 +292,7 @@ func (store *Store) applyMigration(ctx context.Context, name, contents string) e
 		}
 	}
 	if err == nil {
-		_, err = transaction.ExecContext(ctx, `INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)`, name, timestamp(clock.Now()))
+		_, err = transaction.ExecContext(ctx, `INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)`, name, timestamp(store.now()))
 	}
 	if err != nil {
 		_ = transaction.Rollback()
@@ -299,7 +314,7 @@ func (store *Store) UpsertProject(ctx context.Context, project Project) error {
 		return errors.New("project id, name, and repository are required")
 	}
 	if project.CreatedAt.IsZero() {
-		project.CreatedAt = clock.Now()
+		project.CreatedAt = store.now()
 	}
 	removed := ""
 	if project.Removed() {
@@ -387,7 +402,7 @@ func (store *Store) saveTask(ctx context.Context, projectID, state, createdBy st
 	if err != nil {
 		return err
 	}
-	now := timestamp(clock.Now())
+	now := timestamp(store.now())
 	_, err = store.db.ExecContext(ctx, `INSERT INTO tasks(id,project_id,state,kind,spec_json,created_at,updated_at,created_by) VALUES(?,?,?,?,?,?,?,?)
 ON CONFLICT(id) DO UPDATE SET state=excluded.state,spec_json=excluded.spec_json,updated_at=excluded.updated_at`, task.ID, projectID, state, task.Kind, data, now, now, createdBy)
 	return err
@@ -547,7 +562,7 @@ func (store *Store) ApproveWorkflow(ctx context.Context, workflow domain.Workflo
 	if err := saveWorkflow(ctx, transaction, "approved", workflow); err != nil {
 		return err
 	}
-	if _, err := transaction.ExecContext(ctx, `UPDATE workflows SET approved_at=? WHERE id=?`, timestamp(clock.Now()), workflow.ID); err != nil {
+	if _, err := transaction.ExecContext(ctx, `UPDATE workflows SET approved_at=? WHERE id=?`, timestamp(store.now()), workflow.ID); err != nil {
 		return err
 	}
 	return transaction.Commit()
@@ -556,7 +571,7 @@ func (store *Store) ApproveWorkflow(ctx context.Context, workflow domain.Workflo
 // StartRun records a step run, or a peer's, in its run's round.
 func (store *Store) StartRun(ctx context.Context, runID, executionID, workflowID, stepID string, round int, runtime domain.Runtime, worktree string) error {
 	_, err := store.db.ExecContext(ctx, `INSERT INTO runs(id,execution_id,workflow_id,step_id,round,runtime,state,worktree,started_at) VALUES(?,?,?,?,?,?,?,?,?)`,
-		runID, executionID, workflowID, stepID, max(round, 1), runtime, "running", worktree, timestamp(clock.Now()))
+		runID, executionID, workflowID, stepID, max(round, 1), runtime, "running", worktree, timestamp(store.now()))
 	return err
 }
 
@@ -565,7 +580,7 @@ func (store *Store) FinishRun(ctx context.Context, runID, state string, handoff 
 	if err != nil {
 		return err
 	}
-	_, err = store.db.ExecContext(ctx, `UPDATE runs SET state=?, finished_at=?, handoff_json=? WHERE id=?`, state, timestamp(clock.Now()), data, runID)
+	_, err = store.db.ExecContext(ctx, `UPDATE runs SET state=?, finished_at=?, handoff_json=? WHERE id=?`, state, timestamp(store.now()), data, runID)
 	return err
 }
 
@@ -601,7 +616,7 @@ func (store *Store) AppendEvent(ctx context.Context, event domain.RunEvent) erro
 	if err != nil {
 		return err
 	}
-	if err := insertOutbox(ctx, transaction, OutboxAudit, 0, record); err != nil {
+	if err := store.insertOutbox(ctx, transaction, OutboxAudit, 0, record); err != nil {
 		return fmt.Errorf("queue the audit event of step run %s: %w", event.RunID, err)
 	}
 	if err := transaction.Commit(); err != nil {

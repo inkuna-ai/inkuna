@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/inkuna-ai/inkuna/internal/domain"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 // libraryService is a workflow test service for an empty repository, which
@@ -24,7 +25,7 @@ func libraryService(t *testing.T) (*Service, string) {
 	if err := runGit(repositoryPath, "commit", "--allow-empty", "-m", "initial"); err != nil {
 		t.Fatal(err)
 	}
-	service := workflowTestService(t, repositoryPath, &workflowRuntime{})
+	service := workflowTestService(t, repositoryPath, &fakeruntime.Runtime{})
 	directory := t.TempDir()
 	service.config.StageDirectories = []string{directory}
 	return service, directory

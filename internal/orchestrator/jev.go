@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/inkuna-ai/inkuna/internal/agent"
+	"github.com/inkuna-ai/inkuna/internal/clock"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/typesafe"
 )
@@ -71,6 +72,8 @@ type Jev struct {
 	// MinConfidence is the agent floor: a stage whose agent answer is less
 	// sure than this goes to the LLM orchestrator. Zero escalates none.
 	MinConfidence float64
+	// Clock stamps when a call started and finished; nil is clock.System.
+	Clock clock.Clock
 }
 
 // JevCall is one Jev call, for the planning events and usage. It holds
@@ -295,10 +298,10 @@ func (jev Jev) Staff(ctx context.Context, request Request, registry agent.Regist
 		return JevStaffing{}, JevCall{}, errors.New("jev client is not configured")
 	}
 	asked := JevRequest(request, registry, jev.model())
-	call := JevCall{Model: asked.Model, StartedAt: time.Now().UTC()}
+	call := JevCall{Model: asked.Model, StartedAt: clock.Or(jev.Clock).Now()}
 	call.Sections = []domain.PromptSection{{Section: "state", Bytes: compactBytes(asked.State)}, {Section: "questions", Bytes: compactBytes(asked.Questions)}}
 	response, err := jev.Client.Evaluate(ctx, asked)
-	call.FinishedAt = time.Now().UTC()
+	call.FinishedAt = clock.Or(jev.Clock).Now()
 	if err != nil {
 		call.Outcome = domain.OutcomeFailed
 		if errors.Is(err, context.DeadlineExceeded) {

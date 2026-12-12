@@ -13,12 +13,13 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/orchestrator"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 // titledService plans under targetRules in a repository named by
 // roundsBranching, with an orchestrator whose title call answers with title,
 // and workers that write a file and finish.
-func titledService(t *testing.T, title func() (string, error)) (*Service, *workflowRuntime) {
+func titledService(t *testing.T, title func() (string, error)) (*Service, *fakeruntime.Runtime) {
 	t.Helper()
 	repository := branchingRepository(t, roundsBranching)
 	if err := os.WriteFile(filepath.Join(repository, ".inkuna", "rules.yaml"), []byte(targetRules), 0o644); err != nil {
@@ -29,7 +30,7 @@ func titledService(t *testing.T, title func() (string, error)) (*Service, *workf
 			t.Fatal(err)
 		}
 	}
-	runtime := &workflowRuntime{handle: func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &fakeruntime.Runtime{Handle: func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		switch {
 		case strings.HasPrefix(request.RunID, "title-"):
 			answer, err := title()
@@ -53,9 +54,9 @@ func titledService(t *testing.T, title func() (string, error)) (*Service, *workf
 	return service, runtime
 }
 
-func titleCalls(runtime *workflowRuntime) int {
+func titleCalls(runtime *fakeruntime.Runtime) int {
 	count := 0
-	for _, request := range started(runtime) {
+	for _, request := range runtime.Started() {
 		if strings.HasPrefix(request.RunID, "title-") {
 			count++
 		}

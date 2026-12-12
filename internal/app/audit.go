@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/inkuna-ai/inkuna/internal/a2a"
-	"github.com/inkuna-ai/inkuna/internal/clock"
 	"github.com/inkuna-ai/inkuna/internal/storage"
 	"github.com/inkuna-ai/inkuna/pkg/extension"
 )
@@ -107,7 +106,7 @@ func (service *Service) auditChange(kind, project, summary string, fields map[st
 	if !service.auditing() {
 		return
 	}
-	record := storage.AuditRecord{Time: clock.Now(), Kind: kind, Project: project, Actor: "user", Summary: summary, Fields: map[string]string{}}
+	record := storage.AuditRecord{Time: service.now(), Kind: kind, Project: project, Actor: "user", Summary: summary, Fields: map[string]string{}}
 	for key, value := range fields {
 		if value != "" {
 			record.Fields[key] = value

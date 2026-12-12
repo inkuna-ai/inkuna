@@ -15,7 +15,11 @@ import (
 // staffingCache keeps the orchestrator's validated staffing decisions in the
 // store, so a replan with the same inputs reuses one instead of calling the
 // model again.
-type staffingCache struct{ store *storage.Store }
+type staffingCache struct {
+	store *storage.Store
+	// now stamps when a decision was kept.
+	now func() time.Time
+}
 
 func (cache staffingCache) Recall(ctx context.Context, key string) (orchestrator.Decision, time.Time, bool, error) {
 	encoded, decidedAt, found, err := cache.store.StaffingDecision(ctx, key)
@@ -34,7 +38,7 @@ func (cache staffingCache) Remember(ctx context.Context, key string, decision or
 	if err != nil {
 		return fmt.Errorf("encode staffing decision: %w", err)
 	}
-	return cache.store.SaveStaffingDecision(ctx, key, encoded, time.Now().UTC())
+	return cache.store.SaveStaffingDecision(ctx, key, encoded, cache.now())
 }
 
 // orchestratorDir is the empty directory staffing calls run in, so that no

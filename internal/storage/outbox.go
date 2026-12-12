@@ -10,7 +10,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/inkuna-ai/inkuna/internal/clock"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 )
 
@@ -143,22 +142,22 @@ func (store *Store) QueueAudit(ctx context.Context, record AuditRecord) error {
 		return nil
 	}
 	if record.Time.IsZero() {
-		record.Time = clock.Now()
+		record.Time = store.now()
 	}
-	if err := insertOutbox(ctx, store.db, OutboxAudit, 0, record); err != nil {
+	if err := store.insertOutbox(ctx, store.db, OutboxAudit, 0, record); err != nil {
 		return fmt.Errorf("queue the %s audit event: %w", record.Kind, err)
 	}
 	store.notifyQueued(OutboxAudit)
 	return nil
 }
 
-func insertOutbox(ctx context.Context, q querier, kind OutboxKind, usageID int64, record any) error {
+func (store *Store) insertOutbox(ctx context.Context, q querier, kind OutboxKind, usageID int64, record any) error {
 	data, err := json.Marshal(record)
 	if err != nil {
 		return err
 	}
 	_, err = q.ExecContext(ctx, `INSERT INTO outbox(kind,usage_id,record_json,created_at) VALUES(?,?,?,?)`,
-		kind, sql.NullInt64{Int64: usageID, Valid: usageID != 0}, data, timestamp(clock.Now()))
+		kind, sql.NullInt64{Int64: usageID, Valid: usageID != 0}, data, timestamp(store.now()))
 	return err
 }
 
@@ -166,7 +165,7 @@ func insertOutbox(ctx context.Context, q querier, kind OutboxKind, usageID int64
 // from the row's run, or its task when it has no run yet. A task that is
 // still being planned has not been saved, so its origin comes from the
 // caller.
-func queueUsage(ctx context.Context, q querier, record domain.UsageRecord, origin UsageOrigin) error {
+func (store *Store) queueUsage(ctx context.Context, q querier, record domain.UsageRecord, origin UsageOrigin) error {
 	var project, principal string
 	var err error
 	if record.ExecutionID != "" {
@@ -185,7 +184,7 @@ func queueUsage(ctx context.Context, q querier, record domain.UsageRecord, origi
 	}
 	// Counts and figures only: what the prompt held stays on the machine.
 	record.Sections, record.PromptDigest, record.PromptBytes = nil, "", 0
-	return insertOutbox(ctx, q, OutboxUsage, record.ID, QueuedUsage{Record: record, UsageOrigin: origin})
+	return store.insertOutbox(ctx, q, OutboxUsage, record.ID, QueuedUsage{Record: record, UsageOrigin: origin})
 }
 
 // BackfillUsage queues every usage row stored before a usage sink was first
@@ -210,11 +209,11 @@ func (store *Store) BackfillUsage(ctx context.Context) (int, error) {
 		return 0, fmt.Errorf("backfill usage: %w", err)
 	}
 	for _, record := range records {
-		if err := queueUsage(ctx, transaction, record, UsageOrigin{}); err != nil {
+		if err := store.queueUsage(ctx, transaction, record, UsageOrigin{}); err != nil {
 			return 0, fmt.Errorf("backfill usage %d: %w", record.ID, err)
 		}
 	}
-	if _, err := transaction.ExecContext(ctx, `INSERT INTO outbox_backfills(kind,queued,backfilled_at) VALUES(?,?,?)`, OutboxUsage, len(records), timestamp(clock.Now())); err != nil {
+	if _, err := transaction.ExecContext(ctx, `INSERT INTO outbox_backfills(kind,queued,backfilled_at) VALUES(?,?,?)`, OutboxUsage, len(records), timestamp(store.now())); err != nil {
 		return 0, fmt.Errorf("backfill usage: %w", err)
 	}
 	if err := transaction.Commit(); err != nil {
@@ -389,7 +388,7 @@ FROM outbox_sinks `+where, args...)
 // through the one with ID through, and clears its last error.
 func (store *Store) MarkOutboxDelivered(ctx context.Context, name string, through int64) error {
 	if _, err := store.db.ExecContext(ctx, `UPDATE outbox_sinks SET delivered_through=max(delivered_through,?), delivered_at=?, last_error='', failed_at='', failures=0 WHERE name=?`,
-		through, timestamp(clock.Now()), name); err != nil {
+		through, timestamp(store.now()), name); err != nil {
 		return fmt.Errorf("record delivery to sink %s: %w", name, err)
 	}
 	return nil
@@ -398,7 +397,7 @@ func (store *Store) MarkOutboxDelivered(ctx context.Context, name string, throug
 // MarkOutboxFailed records that a sink refused the record it is stuck on.
 func (store *Store) MarkOutboxFailed(ctx context.Context, name, message string) error {
 	if _, err := store.db.ExecContext(ctx, `UPDATE outbox_sinks SET last_error=?, failed_at=?, failures=failures+1 WHERE name=?`,
-		message, timestamp(clock.Now()), name); err != nil {
+		message, timestamp(store.now()), name); err != nil {
 		return fmt.Errorf("record a failed delivery to sink %s: %w", name, err)
 	}
 	return nil

@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/inkuna-ai/inkuna/internal/a2a"
-	"github.com/inkuna-ai/inkuna/internal/clock"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 )
 
@@ -57,7 +56,7 @@ func (store *Store) AddTrackerChanges(ctx context.Context, changes []TrackerChan
 		return err
 	}
 	defer func() { _ = transaction.Rollback() }()
-	now := timestamp(clock.Now())
+	now := timestamp(store.now())
 	for _, change := range changes {
 		if _, err := transaction.ExecContext(ctx, `INSERT INTO tracker_changes(execution_id,id,round,step_id,step_run_id,a2a_task_id,position,kind,issue,change_json,state,reason,url,created_at,updated_at)
 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
@@ -122,7 +121,7 @@ func (store *Store) MoveTrackerChanges(ctx context.Context, executionID string, 
 		return nil, err
 	}
 	defer func() { _ = transaction.Rollback() }()
-	now := timestamp(clock.Now())
+	now := timestamp(store.now())
 	moved := make([]string, 0, len(ids))
 	for _, id := range ids {
 		result, err := transaction.ExecContext(ctx, `UPDATE tracker_changes SET state=?, reason=?, updated_at=? WHERE execution_id=? AND id=? AND state=?`, to, reason, now, executionID, id, from)
@@ -146,7 +145,7 @@ func (store *Store) DiscardTrackerChanges(ctx context.Context, executionID strin
 	if len(stepIDs) == 0 {
 		return 0, nil
 	}
-	args := []any{TrackerChangeDiscarded, reason, timestamp(clock.Now()), executionID, TrackerChangePending}
+	args := []any{TrackerChangeDiscarded, reason, timestamp(store.now()), executionID, TrackerChangePending}
 	for _, id := range stepIDs {
 		args = append(args, id)
 	}
@@ -163,7 +162,7 @@ func (store *Store) DiscardTrackerChanges(ctx context.Context, executionID strin
 // applied is finished.
 func (store *Store) FinishTrackerChange(ctx context.Context, executionID, id, state, reason, url string) error {
 	_, err := store.db.ExecContext(ctx, `UPDATE tracker_changes SET state=?, reason=?, url=?, updated_at=? WHERE execution_id=? AND id=? AND state=?`,
-		state, reason, url, timestamp(clock.Now()), executionID, id, TrackerChangeApplying)
+		state, reason, url, timestamp(store.now()), executionID, id, TrackerChangeApplying)
 	if err != nil {
 		return fmt.Errorf("record tracker change %s of run %s: %w", id, executionID, err)
 	}
@@ -192,7 +191,7 @@ func (store *Store) AddA2AMessage(ctx context.Context, taskID string, message a2
 		message.MessageID = a2a.NewID("msg")
 	}
 	if message.Timestamp.IsZero() {
-		message.Timestamp = clock.Now()
+		message.Timestamp = store.now()
 	}
 	message.TaskID, message.ContextID = taskID, contextID
 	encoded, err := json.Marshal(message)
@@ -204,7 +203,7 @@ VALUES(?,?,?,?,?,(SELECT COALESCE(MAX(sequence), -1) + 1 FROM a2a_messages WHERE
 		message.MessageID, taskID, contextID, agent, string(message.Role), taskID, encoded, timestamp(message.Timestamp)); err != nil {
 		return err
 	}
-	if _, err := transaction.ExecContext(ctx, `UPDATE a2a_tasks SET updated_at=? WHERE id=?`, timestamp(clock.Now()), taskID); err != nil {
+	if _, err := transaction.ExecContext(ctx, `UPDATE a2a_tasks SET updated_at=? WHERE id=?`, timestamp(store.now()), taskID); err != nil {
 		return err
 	}
 	return transaction.Commit()

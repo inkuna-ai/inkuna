@@ -217,7 +217,7 @@ func (service *Service) fetchRemoteCard(cardURL string, allowInsecure bool) (rem
 	if err != nil {
 		return remote.Card{}, remote.Pin{}, err
 	}
-	pin, err := card.Pin(time.Now().UTC().Format(time.RFC3339))
+	pin, err := card.Pin(service.now().Format(time.RFC3339))
 	if err != nil {
 		return remote.Card{}, remote.Pin{}, err
 	}

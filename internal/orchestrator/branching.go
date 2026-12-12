@@ -6,9 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"time"
 
 	"github.com/inkuna-ai/inkuna/internal/branching"
+	"github.com/inkuna-ai/inkuna/internal/clock"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
 )
@@ -82,13 +82,13 @@ func (remote RuntimeRemote) ProposeBranching(ctx context.Context, request Branch
 		return branching.Proposal{}, Call{}, err
 	}
 	defer func() { _ = os.RemoveAll(empty) }()
-	call := Call{RunID: options.RunID, Sections: sections, StartedAt: time.Now().UTC()}
+	call := Call{RunID: options.RunID, Sections: sections, StartedAt: clock.Or(options.Clock).Now()}
 	result, err := remote.Runtime.Start(ctx, agentruntime.RunRequest{
 		RunID: options.RunID, WorkingDir: empty, Prompt: []byte(prompt), Schema: []byte(BranchingSchema),
 		Permission: domain.PermissionReadOnly, Budget: domain.Budget{WallTimeSeconds: options.WallTimeSeconds, MaxTurns: options.MaxTurns, MaxOutputBytes: 1 << 20},
 		Model: options.Model, ReasoningEffort: options.ReasoningEffort, NoTools: true,
 	}, sink)
-	call.Usage, call.ModelUsed, call.AuthMode, call.Outcome, call.FinishedAt = result.Usage, result.Model, result.AuthMode, agentruntime.Outcome(err), time.Now().UTC()
+	call.Usage, call.ModelUsed, call.AuthMode, call.Outcome, call.FinishedAt = result.Usage, result.Model, result.AuthMode, agentruntime.Outcome(err), clock.Or(options.Clock).Now()
 	if err != nil {
 		return branching.Proposal{}, call, err
 	}

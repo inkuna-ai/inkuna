@@ -16,6 +16,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/notify"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
 	"github.com/inkuna-ai/inkuna/internal/storage"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 func handoffJSON(t *testing.T, handoff domain.HandoffResult) json.RawMessage {
@@ -61,8 +62,8 @@ func waitForInbox(t *testing.T, service *Service, count int) []InputView {
 
 func TestWorkerHumanInputPausesRunAndResumesWithAnswer(t *testing.T) {
 	t.Parallel()
-	runtime := &workflowRuntime{}
-	runtime.handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &fakeruntime.Runtime{}
+	runtime.Handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		if !strings.Contains(string(request.Prompt), "# Human responses") {
 			return agentruntime.RunResult{Output: handoffJSON(t, domain.HandoffResult{Status: domain.HandoffInputRequired, Summary: "Need a decision", HumanInput: &domain.HumanInputRequest{Question: "Which database?", Options: []string{"sqlite", "postgres"}}})}, nil
 		}
@@ -102,7 +103,7 @@ func TestWorkerHumanInputPausesRunAndResumesWithAnswer(t *testing.T) {
 	if completed.PendingInputs != 0 || completed.Steps[0].Summary != "Used the chosen database" {
 		t.Fatalf("run did not resume cleanly: %#v", completed)
 	}
-	requests := started(runtime)
+	requests := runtime.Started()
 	if len(requests) != 2 || !strings.Contains(string(requests[1].Prompt), "- Q: Which database?\n  A: sqlite\n") {
 		t.Fatalf("second turn did not carry the human response: %d requests, prompt=%s", len(requests), requests[len(requests)-1].Prompt)
 	}
@@ -118,8 +119,8 @@ func TestWorkerHumanInputPausesRunAndResumesWithAnswer(t *testing.T) {
 
 func TestWorkerPeerMessagesAreRelayedOverTheBus(t *testing.T) {
 	t.Parallel()
-	runtime := &workflowRuntime{}
-	runtime.handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &fakeruntime.Runtime{}
+	runtime.Handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		prompt := string(request.Prompt)
 		switch {
 		case strings.HasPrefix(prompt, "# Agent: reviewer"):
@@ -158,7 +159,7 @@ func TestWorkerPeerMessagesAreRelayedOverTheBus(t *testing.T) {
 	if completed.Steps[0].Summary != "Finished after review" {
 		t.Fatalf("worker did not finish after the peer reply: %#v", completed)
 	}
-	requests := started(runtime)
+	requests := runtime.Started()
 	if len(requests) != 4 {
 		t.Fatalf("expected worker, two peer requests to the same agent, worker turns, got %d", len(requests))
 	}
@@ -194,8 +195,8 @@ func TestWorkerPeerMessagesAreRelayedOverTheBus(t *testing.T) {
 
 func TestRuleHumanInputStepFeedsLaterSteps(t *testing.T) {
 	t.Parallel()
-	runtime := &workflowRuntime{}
-	runtime.handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &fakeruntime.Runtime{}
+	runtime.Handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		if !strings.Contains(string(request.Prompt), "Human input (Ship to staging first?): yes") {
 			t.Errorf("worker did not receive the human decision: %s", request.Prompt)
 		}
@@ -223,8 +224,8 @@ func TestRuleHumanInputStepFeedsLaterSteps(t *testing.T) {
 	if completed.Steps[0].State != "completed" || !strings.Contains(completed.Steps[0].Summary, "Human answered: yes") {
 		t.Fatalf("human step did not complete: %#v", completed.Steps)
 	}
-	if len(started(runtime)) != 1 {
-		t.Fatalf("worker should run once after the answer, got %d", len(started(runtime)))
+	if len(runtime.Started()) != 1 {
+		t.Fatalf("worker should run once after the answer, got %d", len(runtime.Started()))
 	}
 }
 
@@ -237,8 +238,8 @@ func TestWritableStepIsCommittedAndDiffIsViewable(t *testing.T) {
 	if err := runGit(repositoryPath, "commit", "--allow-empty", "-m", "initial"); err != nil {
 		t.Fatal(err)
 	}
-	runtime := &workflowRuntime{}
-	runtime.handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &fakeruntime.Runtime{}
+	runtime.Handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		if err := os.WriteFile(filepath.Join(request.WorkingDir, "feature.go"), []byte("package feature\n"), 0o644); err != nil {
 			return agentruntime.RunResult{}, err
 		}
@@ -312,10 +313,10 @@ func TestWritableStepIsCommittedAndDiffIsViewable(t *testing.T) {
 
 func TestTaskLimitQueuesAdditionalRuns(t *testing.T) {
 	t.Parallel()
-	runtime := &workflowRuntime{}
+	runtime := &fakeruntime.Runtime{}
 	release := make(chan struct{})
 	firstStarted := make(chan struct{})
-	runtime.handle = func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime.Handle = func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		if strings.Contains(string(request.Prompt), "first objective") {
 			close(firstStarted)
 			select {
@@ -375,7 +376,7 @@ func namedSpec(t *testing.T, service *Service, id, objective string) domain.Work
 
 func TestStartWorkflowRejectsUnstaffedOrUnknownAgents(t *testing.T) {
 	t.Parallel()
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	spec := workflowTestSpec(t, service)
 	spec.Steps[0].Agent = "auto"
 	if err := service.store.SaveWorkflow(context.Background(), "planned", spec); err != nil {
@@ -397,7 +398,7 @@ func TestStartWorkflowRejectsUnstaffedOrUnknownAgents(t *testing.T) {
 
 func TestSetupSavesConfigurationAndSecretsWithoutLeakingValues(t *testing.T) {
 	t.Parallel()
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	service.config.ConfigPath = filepath.Join(service.dataDir, "inkuna.yaml")
 	repo := t.TempDir()
 	file := config.DefaultFile()
@@ -460,7 +461,7 @@ func TestAgentsAndRulesBindings(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(repo, ".inkuna", "agents", "security-reviewer.md"), []byte(custom), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	service := workflowTestService(t, repo, &workflowRuntime{})
+	service := workflowTestService(t, repo, &fakeruntime.Runtime{})
 	agents, err := service.Agents("project")
 	if err != nil {
 		t.Fatal(err)
@@ -483,7 +484,7 @@ func TestAgentsAndRulesBindings(t *testing.T) {
 
 func TestSecretEnvironmentOnlyExportsDeclaredNames(t *testing.T) {
 	t.Parallel()
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	_ = service.secretStore.Set("ANTHROPIC_API_KEY", "anthropic-value")
 	_ = service.secretStore.Set("SNEAKY_TOKEN", "value-b")
 	service.config.File.Secrets = []config.SecretRef{{Name: "ANTHROPIC_API_KEY"}}
@@ -501,7 +502,7 @@ func TestSecretEnvironmentOnlyExportsDeclaredNames(t *testing.T) {
 
 func TestASecretTooShortToHideIsNotExported(t *testing.T) {
 	t.Parallel()
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	_ = service.secretStore.Set("GITHUB_TOKEN", "tiny123")
 	service.config.File.Secrets = []config.SecretRef{{Name: "GITHUB_TOKEN"}}
 	definition := agent.Definition{Name: "x", Secrets: []string{"GITHUB_TOKEN"}}
@@ -560,7 +561,7 @@ func TestRepositoryRulesOverrideFromConfiguration(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(repo, "flows.yaml"), []byte(custom), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	service := workflowTestService(t, repo, &workflowRuntime{})
+	service := workflowTestService(t, repo, &fakeruntime.Runtime{})
 	service.config.File.Repositories = []config.RepositoryConfig{{Name: "repo", Path: repo, Rules: "flows.yaml"}}
 	view, err := service.Rules("project")
 	if err != nil || !view.Exists || len(view.Document.Rules) != 1 || view.Document.Rules[0].Name != "only-docs" || view.Path != filepath.Join(repo, "flows.yaml") {
@@ -577,8 +578,8 @@ func TestWorkerMayPauseAsOftenAsItNeeds(t *testing.T) {
 	// Six question rounds before finishing: more than any fixed cap the
 	// harness used to apply per step.
 	const rounds = 6
-	runtime := &workflowRuntime{}
-	runtime.handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &fakeruntime.Runtime{}
+	runtime.Handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		answered := strings.Count(string(request.Prompt), "\n  A: yes\n")
 		if answered < rounds {
 			return agentruntime.RunResult{Output: handoffJSON(t, domain.HandoffResult{Status: domain.HandoffInputRequired, Summary: "Need a decision", HumanInput: &domain.HumanInputRequest{Question: fmt.Sprintf("Question %d?", answered+1)}})}, nil
@@ -597,7 +598,7 @@ func TestWorkerMayPauseAsOftenAsItNeeds(t *testing.T) {
 		}
 	}
 	completed := waitForWorkflowRun(t, service, run.ID, "completed")
-	if completed.Steps[0].Summary != "Finished after every answer" || len(started(runtime)) != rounds+1 {
-		t.Fatalf("worker did not get every turn: %#v, %d invocations", completed.Steps[0], len(started(runtime)))
+	if completed.Steps[0].Summary != "Finished after every answer" || len(runtime.Started()) != rounds+1 {
+		t.Fatalf("worker did not get every turn: %#v, %d invocations", completed.Steps[0], len(runtime.Started()))
 	}
 }

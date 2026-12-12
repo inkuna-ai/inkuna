@@ -120,7 +120,7 @@ func (service *Service) pauseForReview(ctx context.Context, runID string, spec d
 		service.updateStep(runID, id, func(view *StepRunView) {
 			view.A2ATaskID = task.ID
 			view.State = storage.Reviewing
-			view.StartedAt = time.Now().UTC().Format(time.RFC3339Nano)
+			view.StartedAt = service.now().Format(time.RFC3339Nano)
 		})
 		// The human agent records the question before the task reports it
 		// is waiting, so the run never shows reviewing without one.

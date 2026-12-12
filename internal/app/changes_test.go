@@ -12,6 +12,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
 	"github.com/inkuna-ai/inkuna/internal/storage"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 func TestARunsChangesAreListedFromTheCommitItStartedFrom(t *testing.T) {
@@ -30,8 +31,8 @@ func TestARunsChangesAreListedFromTheCommitItStartedFrom(t *testing.T) {
 		t.Fatal(err)
 	}
 	base := gitOutput(t, repositoryPath, "rev-parse", "HEAD")
-	runtime := &workflowRuntime{}
-	runtime.handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &fakeruntime.Runtime{}
+	runtime.Handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		if err := os.WriteFile(filepath.Join(request.WorkingDir, "greet.go"), []byte("package greet\n\nconst Greeting = \"Hello there\"\n"), 0o644); err != nil {
 			return agentruntime.RunResult{}, err
 		}
@@ -114,8 +115,8 @@ func TestARunsCommitsExcerptsAndViewedMarks(t *testing.T) {
 	if err := runGit(repositoryPath, "commit", "-m", "initial"); err != nil {
 		t.Fatal(err)
 	}
-	runtime := &workflowRuntime{}
-	runtime.handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &fakeruntime.Runtime{}
+	runtime.Handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		changed := strings.Replace(original.String(), " = 1\n", " = 2\n", 1)
 		if err := os.WriteFile(filepath.Join(request.WorkingDir, "greet.go"), []byte(changed), 0o644); err != nil {
 			return agentruntime.RunResult{}, err

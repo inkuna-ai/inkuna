@@ -14,6 +14,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/proc"
 	"github.com/inkuna-ai/inkuna/internal/storage"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 // evaluationRun stores a running run, "execution", with an evaluation step
@@ -89,7 +90,7 @@ func noInputs(t *testing.T) humanInputsFile {
 
 func TestEveryCommandsOutputIsKeptAsACheck(t *testing.T) {
 	t.Parallel()
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	step := evaluationRun(t, service)
 	step.Commands = [][]string{
 		checkCommand("print:all good", "env:FORCE_COLOR", "print:api_key=sk-live-123456"),
@@ -153,7 +154,7 @@ func TestEveryCommandsOutputIsKeptAsACheck(t *testing.T) {
 func TestAChecksEnvironmentIsAWorkersNotTheUsersShell(t *testing.T) {
 	t.Setenv("INKUNA_CHECK_TEST_API_KEY", "ambient-key-1234567")
 	t.Setenv("INKUNA_CHECK_TEST_PLAIN", "plain-value-1234567")
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	service.config.File.Secrets = append(service.config.File.Secrets, config.SecretRef{Name: "DOCS_TOKEN"})
 	if err := service.secretStore.Set("DOCS_TOKEN", "declared-secret-1234567"); err != nil {
 		t.Fatal(err)
@@ -189,7 +190,7 @@ func TestAChecksEnvironmentIsAWorkersNotTheUsersShell(t *testing.T) {
 // the next Inkuna on the data directory ends one a crash left running.
 func TestACheckCarriesItsInkunasMark(t *testing.T) {
 	t.Parallel()
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	step := evaluationRun(t, service)
 	step.Commands = [][]string{checkCommand("env:" + proc.InstanceVariable)}
 	if _, err := service.executeEvaluationStep(context.Background(), "execution", "step-run", t.TempDir(), noInputs(t), step); err != nil {
@@ -210,7 +211,7 @@ func TestACheckCarriesItsInkunasMark(t *testing.T) {
 
 func TestAnEvaluationThatContinuesOnFailureRunsEveryCommand(t *testing.T) {
 	t.Parallel()
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	step := evaluationRun(t, service)
 	step.ContinueOnFailure = true
 	step.Commands = [][]string{checkCommand("print:lint", "exit:1"), checkCommand("print:test"), checkCommand("print:build", "exit:2")}
@@ -233,7 +234,7 @@ func TestAnEvaluationThatContinuesOnFailureRunsEveryCommand(t *testing.T) {
 
 func TestOversizedOutputKeepsItsHeadAndTail(t *testing.T) {
 	t.Parallel()
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	service.config.CheckLogBytes = config.MinCheckLogBytes
 	step := evaluationRun(t, service)
 	step.Commands = [][]string{checkCommand("lines:2000")}
@@ -258,7 +259,7 @@ func TestOversizedOutputKeepsItsHeadAndTail(t *testing.T) {
 
 func TestARunningChecksLogCanBeReadAsItGrows(t *testing.T) {
 	t.Parallel()
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	step := evaluationRun(t, service)
 	release := filepath.Join(t.TempDir(), "release")
 	step.Commands = [][]string{checkCommand("print:first liné", "wait:"+release, "print:second line")}
@@ -302,7 +303,7 @@ func TestARunningChecksLogCanBeReadAsItGrows(t *testing.T) {
 
 func TestACancelledCheckStopsAndSkipsTheRest(t *testing.T) {
 	t.Parallel()
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	step := evaluationRun(t, service)
 	step.Commands = [][]string{checkCommand("print:waiting", "wait:"+filepath.Join(t.TempDir(), "never")), checkCommand("print:after")}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -331,7 +332,7 @@ func TestACancelledCheckStopsAndSkipsTheRest(t *testing.T) {
 
 func TestCheckLogRefusesWhatIsNotACheck(t *testing.T) {
 	t.Parallel()
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	for _, id := range []string{"", "../etc/passwd", "step-run"} {
 		if _, err := service.CheckLog(id, 0); err == nil {
 			t.Errorf("%q must be refused", id)
@@ -344,7 +345,7 @@ func TestCheckLogRefusesWhatIsNotACheck(t *testing.T) {
 
 func TestAStageIDWithSpacesStillNamesItsChecks(t *testing.T) {
 	t.Parallel()
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	evaluationRun(t, service)
 	id := "execution-vérifier docs-0"
 	if err := service.store.SaveCheck(context.Background(), storage.CheckRecord{ID: id, ExecutionID: "execution", StepID: "vérifier docs", StepRunID: "execution-vérifier docs", Argv: []string{"true"}, Status: storage.CheckPassed}); err != nil {

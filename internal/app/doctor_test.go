@@ -5,6 +5,7 @@ import (
 
 	"github.com/inkuna-ai/inkuna/internal/config"
 	"github.com/inkuna-ai/inkuna/internal/prereq"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 func TestPrerequisitesBecomeHealthRows(t *testing.T) {
@@ -70,7 +71,7 @@ func TestPrerequisitesBecomeHealthRows(t *testing.T) {
 // it without knowing the check.
 func TestDoctorNamesTheScreenThatFixesACheck(t *testing.T) {
 	t.Setenv(config.EnvLinearAPIKey, "")
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	service.config.ConfigExists = false
 	service.config.File.Secrets = []config.SecretRef{{Name: "DOCS_TOKEN"}}
 	for name, want := range map[string]string{"Configuration": HealthSetup, "Linear": HealthConnections, "Secret DOCS_TOKEN": HealthSetup, "Inkuna": ""} {

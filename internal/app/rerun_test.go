@@ -12,6 +12,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
 	"github.com/inkuna-ai/inkuna/internal/storage"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 // deniedOnce is a stop for stoppedBugfix: fix's first turn is refused
@@ -25,13 +26,13 @@ func deniedOnce(t *testing.T) func(context.Context, agentruntime.RunRequest) (ag
 				Denials: []domain.PermissionDenial{{Tool: "Bash", Command: "go test ./...", Detail: "go test ./..."}},
 			}, nil
 		}
-		return writingRuntime().handle(ctx, request)
+		return writingRuntime().Handle(ctx, request)
 	}
 }
 
 // failedOnADeniedCommand runs the bugfix flow until fix is refused
 // go test ./..., declines it in the inbox, and returns the failed run.
-func failedOnADeniedCommand(t *testing.T) (*Service, *workflowRuntime, WorkflowRunView) {
+func failedOnADeniedCommand(t *testing.T) (*Service, *fakeruntime.Runtime, WorkflowRunView) {
 	t.Helper()
 	service, runtime, run := stoppedBugfix(t, deniedOnce(t))
 	request := waitForInbox(t, service, 1)[0]
@@ -101,7 +102,7 @@ func TestARunThatFailedOnADeniedCommandResumesWithTheSuggestedFix(t *testing.T) 
 		t.Fatalf("the resume under the edited plan runs %s", got)
 	}
 
-	before := len(startedRuns(runtime))
+	before := len(runtime.Started())
 	resumed, err := service.RerunWorkflowRun(run.ID, RerunRequest{Round: 1, Workflow: encodeWorkflow(t, revision.Workflow)})
 	if err != nil {
 		t.Fatal(err)
@@ -173,7 +174,7 @@ func TestAnEditedStepThatCompletedRunsAgainWithWhatFollows(t *testing.T) {
 	if got := resumeStates(revision.Resume.Kept); got != "profile=completed" {
 		t.Fatalf("the resume keeps %s", got)
 	}
-	before := len(startedRuns(runtime))
+	before := len(runtime.Started())
 	if _, err := service.RerunWorkflowRun(run.ID, RerunRequest{Round: 1, Workflow: encodeWorkflow(t, revision.Workflow)}); err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +204,7 @@ func TestStartOverRunsEveryStepInAFreshWorktree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	before := len(startedRuns(runtime))
+	before := len(runtime.Started())
 	started, err := service.RerunWorkflowRun(run.ID, RerunRequest{Round: 1, Workflow: encodeWorkflow(t, rerun.Plan.Workflow), StartOver: true})
 	if err != nil {
 		t.Fatal(err)

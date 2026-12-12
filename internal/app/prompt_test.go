@@ -12,6 +12,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/agent"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 // storedPrompt reads the prompt a call stored, as the Context tab does.
@@ -179,8 +180,8 @@ func TestCodeSpanFencesBackticks(t *testing.T) {
 func TestEachCallKeepsThePromptItsRuntimeReceived(t *testing.T) {
 	t.Parallel()
 	release := make(chan struct{})
-	runtime := &workflowRuntime{}
-	runtime.handle = func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &fakeruntime.Runtime{}
+	runtime.Handle = func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		prompt := string(request.Prompt)
 		switch {
 		case strings.HasPrefix(prompt, "# Agent: reviewer"):
@@ -214,7 +215,7 @@ func TestEachCallKeepsThePromptItsRuntimeReceived(t *testing.T) {
 		if running, err = service.RunContext(run.ID, "worker"); err != nil {
 			t.Fatal(err)
 		}
-		if len(running.Usage) == 4 && len(started(runtime)) == 4 {
+		if len(running.Usage) == 4 && len(runtime.Started()) == 4 {
 			break
 		}
 		if time.Now().After(deadline) {
@@ -222,10 +223,10 @@ func TestEachCallKeepsThePromptItsRuntimeReceived(t *testing.T) {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	if last := running.Usage[3]; last.Outcome != domain.OutcomeRunning || last.Turn != 3 || last.CallID != run.ID+"-worker-turn3" || last.PromptBytes != promptBytes(started(runtime)[3]) {
+	if last := running.Usage[3]; last.Outcome != domain.OutcomeRunning || last.Turn != 3 || last.CallID != run.ID+"-worker-turn3" || last.PromptBytes != promptBytes(runtime.Started()[3]) {
 		t.Fatalf("the running call = %+v", last)
 	}
-	if prompt := storedPrompt(t, service, running.Usage[3]); prompt != string(started(runtime)[3].Prompt) {
+	if prompt := storedPrompt(t, service, running.Usage[3]); prompt != string(runtime.Started()[3].Prompt) {
 		t.Fatalf("the running call's prompt is not what its runtime received:\n%s", prompt)
 	}
 	close(release)
@@ -240,7 +241,7 @@ func TestEachCallKeepsThePromptItsRuntimeReceived(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	requests := started(runtime)
+	requests := runtime.Started()
 	if len(restored.Usage) != 4 || len(requests) != 4 {
 		t.Fatalf("want four calls, got %d rows for %d requests", len(restored.Usage), len(requests))
 	}
@@ -272,11 +273,11 @@ func TestDependentStepsAreToldTheOutputsInkunaStored(t *testing.T) {
 	if err := runGit(repositoryPath, "commit", "--allow-empty", "-m", "initial"); err != nil {
 		t.Fatal(err)
 	}
-	runtime := &workflowRuntime{}
+	runtime := &fakeruntime.Runtime{}
 	// The run's cleanup empties .inkuna/out once it completes, so the file
 	// is looked for while the reviewer works.
 	var found error
-	runtime.handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime.Handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		if strings.HasPrefix(string(request.Prompt), "# Agent: reviewer") {
 			_, found = os.Stat(filepath.Join(request.WorkingDir, ".inkuna", "out", "notes.md"))
 			return agentruntime.RunResult{Output: handoffJSON(t, domain.HandoffResult{Status: domain.HandoffCompleted, Summary: "Read the notes"})}, nil
@@ -298,7 +299,7 @@ func TestDependentStepsAreToldTheOutputsInkunaStored(t *testing.T) {
 	spec.Steps = append(spec.Steps, review)
 	run := startSpec(t, service, savePlanned(t, service, spec))
 	waitForWorkflowRun(t, service, run.ID, "completed")
-	requests := started(runtime)
+	requests := runtime.Started()
 	if len(requests) != 2 {
 		t.Fatalf("want the writer and its reviewer, got %d calls", len(requests))
 	}
@@ -388,8 +389,8 @@ func TestWorkerPromptNarrowsTheObjectiveToItsStage(t *testing.T) {
 
 func TestStagesAndConstraintsReachTheirWorkersAndPeers(t *testing.T) {
 	t.Parallel()
-	runtime := &workflowRuntime{}
-	runtime.handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &fakeruntime.Runtime{}
+	runtime.Handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		prompt := string(request.Prompt)
 		switch {
 		case strings.HasPrefix(prompt, "# Agent: reviewer"):
@@ -419,7 +420,7 @@ func TestStagesAndConstraintsReachTheirWorkersAndPeers(t *testing.T) {
 	waitForWorkflowRun(t, service, run.ID, "completed")
 
 	prompts := map[string]string{}
-	for _, request := range started(runtime) {
+	for _, request := range runtime.Started() {
 		prompt := string(request.Prompt)
 		switch {
 		case strings.HasPrefix(prompt, "# Agent: reviewer"):

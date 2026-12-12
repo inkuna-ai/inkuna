@@ -15,6 +15,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/orchestrator"
 	"github.com/inkuna-ai/inkuna/internal/secrets"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 	"github.com/inkuna-ai/inkuna/internal/typesafe"
 )
 
@@ -56,7 +57,7 @@ func TestDoctorReportsJevKeySourceAndWhetherTypeSafeAcceptsIt(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Setenv(typesafe.EnvAPIKey, test.environment)
-			service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+			service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 			service.config.HealthTimeout = 10 * time.Second
 			if test.keychain != "" {
 				if err := service.secretStore.Set(typesafe.EnvAPIKey, test.keychain); err != nil {
@@ -154,7 +155,7 @@ func TestPlanningAsksJevOnlyWithAKeyAndJevOn(t *testing.T) {
 			if err := runGit(repositoryPath, "commit", "--allow-empty", "-m", "initial"); err != nil {
 				t.Fatal(err)
 			}
-			service := workflowTestService(t, repositoryPath, &workflowRuntime{})
+			service := workflowTestService(t, repositoryPath, &fakeruntime.Runtime{})
 			service.config.Orchestrator.Disabled, service.config.Orchestrator.Jev.Disabled = test.orcOff, test.jevOff
 			if test.key {
 				if err := service.secretStore.Set(typesafe.EnvAPIKey, key); err != nil {
@@ -242,7 +243,7 @@ func TestJevStatusFollowsTheSettingsAndTheKey(t *testing.T) {
 func TestSaveTypeSafeKeyKeepsItOutOfInkunaYAMLAndChecksIt(t *testing.T) {
 	const good, bad = "ts-good-key-0123456789", "ts-bad-key-0123456789"
 	t.Setenv(typesafe.EnvAPIKey, "")
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	service.config.HealthTimeout = 10 * time.Second
 	useFakeTypeSafe(t, service, func(writer http.ResponseWriter, request *http.Request) {
 		if request.Header.Get("Authorization") != "Bearer "+good {
@@ -293,7 +294,7 @@ func TestAPlanThatTypeSafeRejectsShowsInSettingsUntilJevAnswers(t *testing.T) {
 	if err := runGit(repositoryPath, "commit", "--allow-empty", "-m", "initial"); err != nil {
 		t.Fatal(err)
 	}
-	service := workflowTestService(t, repositoryPath, &workflowRuntime{})
+	service := workflowTestService(t, repositoryPath, &fakeruntime.Runtime{})
 	if err := service.secretStore.Set(typesafe.EnvAPIKey, key); err != nil {
 		t.Fatal(err)
 	}

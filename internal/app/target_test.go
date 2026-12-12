@@ -15,6 +15,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/agent"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 // targetRules run an implementation through a stage that writes, a review
@@ -76,7 +77,7 @@ func handoffOutput(t *testing.T, handoff domain.HandoffResult) json.RawMessage {
 // targetedRun plans a task of kind under targetRules with a runtime that
 // writes a file for each writable step and answers with reply, and waits
 // for its first round to complete.
-func targetedRun(t *testing.T, kind domain.TaskKind, resume bool, reply func(request agentruntime.RunRequest) agentruntime.RunResult) (*Service, *workflowRuntime, WorkflowRunView) {
+func targetedRun(t *testing.T, kind domain.TaskKind, resume bool, reply func(request agentruntime.RunRequest) agentruntime.RunResult) (*Service, *fakeruntime.Runtime, WorkflowRunView) {
 	t.Helper()
 	repository := branchingRepository(t, roundsBranching)
 	if err := os.WriteFile(filepath.Join(repository, ".inkuna", "rules.yaml"), []byte(targetRules), 0o644); err != nil {
@@ -87,7 +88,7 @@ func targetedRun(t *testing.T, kind domain.TaskKind, resume bool, reply func(req
 			t.Fatal(err)
 		}
 	}
-	runtime := &workflowRuntime{resume: resume, handle: func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &fakeruntime.Runtime{Resume: resume, Handle: func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		if request.Permission == domain.PermissionWorktree {
 			name := filepath.Join(request.WorkingDir, "CHANGE-"+strings.ReplaceAll(request.RunID, ".", "-")+".md")
 			if err := os.WriteFile(name, []byte("change\n"), 0o644); err != nil {
@@ -106,9 +107,9 @@ func targetedRun(t *testing.T, kind domain.TaskKind, resume bool, reply func(req
 
 // requestOf is the request the runtime was given for a step run, or a
 // later turn of it.
-func requestOf(t *testing.T, runtime *workflowRuntime, runID string) agentruntime.RunRequest {
+func requestOf(t *testing.T, runtime *fakeruntime.Runtime, runID string) agentruntime.RunRequest {
 	t.Helper()
-	for _, request := range startedRuns(runtime) {
+	for _, request := range runtime.Started() {
 		if request.RunID == runID {
 			return request
 		}

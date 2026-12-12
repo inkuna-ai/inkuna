@@ -16,6 +16,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/skill"
 	"github.com/inkuna-ai/inkuna/internal/sources"
 	"github.com/inkuna-ai/inkuna/internal/storage"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 	"github.com/inkuna-ai/inkuna/pkg/extension"
 )
 
@@ -111,7 +112,7 @@ func TestANilDefinitionSourceStopsStartup(t *testing.T) {
 func TestACatalogSourcesDefinitionsAreOfferedAndAddedWithWhatTheyBring(t *testing.T) {
 	t.Parallel()
 	repository := sourceRepository(t)
-	service := workflowTestService(t, repository, &workflowRuntime{})
+	service := workflowTestService(t, repository, &fakeruntime.Runtime{})
 	source := &fakeSource{snapshot: catalogSnapshot("v1")}
 	withSource(t, service, source)
 
@@ -166,7 +167,7 @@ func TestACatalogSourcesDefinitionsAreOfferedAndAddedWithWhatTheyBring(t *testin
 func TestEachModeIsHandledSoNothingWeakerHappens(t *testing.T) {
 	t.Parallel()
 	repository := sourceRepository(t)
-	service := workflowTestService(t, repository, &workflowRuntime{})
+	service := workflowTestService(t, repository, &fakeruntime.Runtime{})
 	source := &fakeSource{}
 	withSource(t, service, source)
 	rule := map[string][]byte{"release.yaml": []byte("version: 2\nrules: []\n")}
@@ -241,7 +242,7 @@ func TestEachModeIsHandledSoNothingWeakerHappens(t *testing.T) {
 
 func TestACatalogDefinitionThatFailsItsChecksIsReportedAndNotOffered(t *testing.T) {
 	t.Parallel()
-	service := workflowTestService(t, sourceRepository(t), &workflowRuntime{})
+	service := workflowTestService(t, sourceRepository(t), &fakeruntime.Runtime{})
 	snapshot := catalogSnapshot("v1")
 	// The agent's file names another agent.
 	snapshot.Definitions[0].Files = map[string][]byte{"api-reviewer.md": []byte(strings.Replace(sharedAgent, "name: api-reviewer", "name: someone-else", 1))}
@@ -275,7 +276,7 @@ func TestAnUnreachableSourceIsReadFromItsLastSnapshot(t *testing.T) {
 	t.Cleanup(func() { sourceTimeout = previous })
 
 	t.Run("without one", func(t *testing.T) {
-		service := workflowTestService(t, sourceRepository(t), &workflowRuntime{})
+		service := workflowTestService(t, sourceRepository(t), &fakeruntime.Runtime{})
 		withSource(t, service, &fakeSource{err: errors.New("the definitions server is down")})
 		plan, err := service.PlanWorkflow(WorkflowRequestView{ProjectID: "project", Objective: "Inspect the repository", Kind: domain.TaskResearch})
 		if err != nil {
@@ -294,7 +295,7 @@ func TestAnUnreachableSourceIsReadFromItsLastSnapshot(t *testing.T) {
 
 	t.Run("with one", func(t *testing.T) {
 		repository := sourceRepository(t)
-		service := workflowTestService(t, repository, &workflowRuntime{})
+		service := workflowTestService(t, repository, &fakeruntime.Runtime{})
 		source := &fakeSource{snapshot: catalogSnapshot("v1")}
 		withSource(t, service, source)
 		if _, err := service.CatalogItems("project"); err != nil {
@@ -355,7 +356,7 @@ func TestAnUnreachableSourceIsReadFromItsLastSnapshot(t *testing.T) {
 
 func TestABuildWithoutSourcesAsksNoOne(t *testing.T) {
 	t.Parallel()
-	service := workflowTestService(t, sourceRepository(t), &workflowRuntime{})
+	service := workflowTestService(t, sourceRepository(t), &fakeruntime.Runtime{})
 	identity := &fakeIdentity{principal: ada}
 	withIdentity(t, service, identity)
 	if reading := service.readSources(context.Background(), mustProject(t, service)); len(reading.Reports) != 0 {

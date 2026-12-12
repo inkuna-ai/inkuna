@@ -74,7 +74,7 @@ func (service *Service) readSources(ctx context.Context, project storage.Project
 				states[index] = service.cachedSnapshot(source.name, project.Repository, reason)
 				return
 			}
-			states[index] = sources.State{Source: source.name, Held: true, Snapshot: snapshot, FetchedAt: time.Now().UTC()}
+			states[index] = sources.State{Source: source.name, Held: true, Snapshot: snapshot, FetchedAt: service.now()}
 			service.keepSnapshot(project.Repository, states[index])
 		}()
 	}

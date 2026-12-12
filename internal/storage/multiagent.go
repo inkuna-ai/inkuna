@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/inkuna-ai/inkuna/internal/a2a"
-	"github.com/inkuna-ai/inkuna/internal/clock"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 )
 
@@ -134,7 +133,7 @@ func (store *Store) SaveExecution(ctx context.Context, execution Execution) erro
 		return errors.New("execution id, workflow, task, and project are required")
 	}
 	if execution.StartedAt.IsZero() {
-		execution.StartedAt = clock.Now()
+		execution.StartedAt = store.now()
 	}
 	execution.Round = max(execution.Round, 1)
 	_, err := store.db.ExecContext(ctx, `INSERT INTO executions(id,workflow_id,task_id,project_id,state,title,worktree,branch,base_commit,cleanup,worktree_removed_at,round,error,started_at,finished_at,rerun_of,approved_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
@@ -235,8 +234,8 @@ func (store *Store) FinishDelivery(ctx context.Context, id string, answered bool
 	var err error
 	if answered {
 		// Answers are listed in the order they were given, so two given in a
-		// row must not share a time (clock.Now).
-		result, err = store.db.ExecContext(ctx, `UPDATE inputs SET state=?, resolved_at=? WHERE id=? AND state=?`, InputAnswered, timestamp(clock.Now()), id, InputDelivering)
+		// row must not share a time, which the store's clock never gives.
+		result, err = store.db.ExecContext(ctx, `UPDATE inputs SET state=?, resolved_at=? WHERE id=? AND state=?`, InputAnswered, timestamp(store.now()), id, InputDelivering)
 	} else {
 		result, err = store.db.ExecContext(ctx, `UPDATE inputs SET state=?, answer=NULL WHERE id=? AND state=?`, InputPending, id, InputDelivering)
 	}
@@ -252,14 +251,14 @@ func (store *Store) FinishDelivery(ctx context.Context, id string, answered bool
 
 // CancelPendingInputs cancels every unanswered question for one execution.
 func (store *Store) CancelPendingInputs(ctx context.Context, executionID string) error {
-	_, err := store.db.ExecContext(ctx, `UPDATE inputs SET state=?, resolved_at=? WHERE execution_id=? AND state IN (?, ?)`, InputCanceled, timestamp(clock.Now()), executionID, InputPending, InputDelivering)
+	_, err := store.db.ExecContext(ctx, `UPDATE inputs SET state=?, resolved_at=? WHERE execution_id=? AND state IN (?, ?)`, InputCanceled, timestamp(store.now()), executionID, InputPending, InputDelivering)
 	return err
 }
 
 // MarkInterruptedExecutions flips runs that were active when the process
 // died into a terminal state so the UI never shows phantom activity.
 func (store *Store) MarkInterruptedExecutions(ctx context.Context) error {
-	_, err := store.db.ExecContext(ctx, `UPDATE executions SET state='interrupted', error='Inkuna stopped while this run was active', finished_at=? WHERE state IN ('queued','running','waiting','cancelling')`, timestamp(clock.Now()))
+	_, err := store.db.ExecContext(ctx, `UPDATE executions SET state='interrupted', error='Inkuna stopped while this run was active', finished_at=? WHERE state IN ('queued','running','waiting','cancelling')`, timestamp(store.now()))
 	if err != nil {
 		return err
 	}
@@ -267,14 +266,14 @@ func (store *Store) MarkInterruptedExecutions(ctx context.Context) error {
 	// replayed; they are cancelled alongside unanswered questions. A run
 	// paused at a review gate is not running, and stays paused for its
 	// review.
-	_, err = store.db.ExecContext(ctx, `UPDATE inputs SET state=?, resolved_at=? WHERE state IN (?, ?) AND execution_id NOT IN (SELECT id FROM executions WHERE state='reviewing')`, InputCanceled, timestamp(clock.Now()), InputPending, InputDelivering)
+	_, err = store.db.ExecContext(ctx, `UPDATE inputs SET state=?, resolved_at=? WHERE state IN (?, ?) AND execution_id NOT IN (SELECT id FROM executions WHERE state='reviewing')`, InputCanceled, timestamp(store.now()), InputPending, InputDelivering)
 	if err != nil {
 		return err
 	}
 	// A command running when Inkuna stopped was stopped with it, and the
 	// ones after it never ran.
 	_, err = store.db.ExecContext(ctx, `UPDATE checks SET status=CASE status WHEN ? THEN ? ELSE ? END, finished_at=CASE status WHEN ? THEN ? ELSE finished_at END WHERE status IN (?, ?)`,
-		CheckRunning, CheckCancelled, CheckSkipped, CheckRunning, timestamp(clock.Now()), CheckRunning, CheckQueued)
+		CheckRunning, CheckCancelled, CheckSkipped, CheckRunning, timestamp(store.now()), CheckRunning, CheckQueued)
 	if err != nil {
 		return err
 	}
@@ -282,7 +281,7 @@ func (store *Store) MarkInterruptedExecutions(ctx context.Context) error {
 	// have reached the tracker; it is failed so a person can retry it, and
 	// a retry never makes a comment or an issue twice.
 	_, err = store.db.ExecContext(ctx, `UPDATE tracker_changes SET state=?, reason=?, updated_at=? WHERE state=?`,
-		TrackerChangeFailed, "Inkuna stopped while applying this change, so it may not have been made; retry it", timestamp(clock.Now()), TrackerChangeApplying)
+		TrackerChangeFailed, "Inkuna stopped while applying this change, so it may not have been made; retry it", timestamp(store.now()), TrackerChangeApplying)
 	return err
 }
 
@@ -302,7 +301,7 @@ func (store *Store) SaveInput(ctx context.Context, input InputRequest) error {
 		permissions = []byte("[]")
 	}
 	if input.CreatedAt.IsZero() {
-		input.CreatedAt = clock.Now()
+		input.CreatedAt = store.now()
 	}
 	resolved := sql.NullString{}
 	if !input.ResolvedAt.IsZero() {
@@ -386,7 +385,7 @@ func (store *Store) SaveA2ATask(ctx context.Context, task a2a.Task) error {
 		return err
 	}
 	defer func() { _ = transaction.Rollback() }()
-	now := clock.Now()
+	now := store.now()
 	if _, err := transaction.ExecContext(ctx, `INSERT INTO a2a_tasks(id,context_id,agent,state,task_json,updated_at) VALUES(?,?,?,?,?,?)
 ON CONFLICT(id) DO UPDATE SET state=excluded.state, task_json=excluded.task_json, updated_at=excluded.updated_at`,
 		task.ID, task.ContextID, task.Agent, string(task.Status.State), data, timestamp(now)); err != nil {
@@ -601,7 +600,7 @@ func (store *Store) PendingReviews(ctx context.Context, executionID string) ([]I
 // ResolveReviews closes every review gate a run is paused at, answered with
 // what the person decided or cancelled with the run.
 func (store *Store) ResolveReviews(ctx context.Context, executionID, state, answer string) error {
-	_, err := store.db.ExecContext(ctx, `UPDATE inputs SET state=?, answer=?, resolved_at=? WHERE execution_id=? AND review=1 AND state=?`, state, answer, timestamp(clock.Now()), executionID, InputPending)
+	_, err := store.db.ExecContext(ctx, `UPDATE inputs SET state=?, answer=?, resolved_at=? WHERE execution_id=? AND review=1 AND state=?`, state, answer, timestamp(store.now()), executionID, InputPending)
 	return err
 }
 
@@ -661,7 +660,7 @@ func (store *Store) RecordArtifact(ctx context.Context, record ArtifactRecord) e
 		return errors.New("artifact digest, task, kind, and name are required")
 	}
 	if record.CreatedAt.IsZero() {
-		record.CreatedAt = clock.Now()
+		record.CreatedAt = store.now()
 	}
 	if record.MediaType == "" {
 		record.MediaType = "application/octet-stream"
@@ -711,7 +710,7 @@ func (store *Store) SaveCommit(ctx context.Context, record CommitRecord) error {
 		return errors.New("commit execution, step, and hash are required")
 	}
 	if record.CreatedAt.IsZero() {
-		record.CreatedAt = clock.Now()
+		record.CreatedAt = store.now()
 	}
 	record.Round = max(record.Round, 1)
 	_, err := store.db.ExecContext(ctx, `INSERT INTO commits(execution_id,step_id,round,agent,hash,subject,stat,created_at) VALUES(?,?,?,?,?,?,?,?)

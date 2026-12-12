@@ -286,7 +286,7 @@ func (service *Service) detachProject(ctx context.Context, project storage.Proje
 		_, err := service.saveConfigurationLocked(file)
 		return err
 	}
-	project.RemovedAt = time.Now().UTC()
+	project.RemovedAt = service.now()
 	return service.store.UpsertProject(ctx, project)
 }
 
@@ -381,13 +381,13 @@ func (service *Service) reconcileProjects(ctx context.Context, file config.File)
 	if err != nil {
 		return nil, fmt.Errorf("list projects: %w", err)
 	}
-	now := time.Now().UTC()
+	now := service.now()
 	for _, entry := range file.Repositories {
 		runtime := entry.DefaultRuntime
 		if runtime == "" {
 			runtime = service.config.Orchestrator.Runtime
 		}
-		project := storage.Project{ID: newID("project"), CreatedAt: now}
+		project := storage.Project{ID: service.newID("project"), CreatedAt: now}
 		if index := slices.IndexFunc(projects, func(project storage.Project) bool { return samePath(project.Repository, entry.Path) }); index >= 0 {
 			project = projects[index]
 		} else {
