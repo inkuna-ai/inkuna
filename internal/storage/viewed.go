@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-
-	"github.com/inkuna-ai/inkuna/internal/clock"
 )
 
 // ViewedFile is a file marked viewed in a run's changes, at the blob it had
@@ -44,6 +42,6 @@ func (store *Store) SetViewed(ctx context.Context, executionID string, file View
 		return err
 	}
 	_, err := store.db.ExecContext(ctx, `INSERT INTO viewed_files(execution_id,path,blob,viewed_at) VALUES(?,?,?,?) ON CONFLICT DO NOTHING`,
-		executionID, file.Path, file.Blob, timestamp(clock.Now()))
+		executionID, file.Path, file.Blob, timestamp(store.now()))
 	return err
 }

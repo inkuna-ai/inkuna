@@ -362,6 +362,10 @@ func TestASecretStoreThatIgnoresItsContextStillAnswersInTime(t *testing.T) {
 	if value, source, err := resolver.Resolve("VAULT_TOKEN"); err == nil || value != "" || source != secrets.SourceMissing {
 		t.Fatalf("a stuck store resolves to %q from %s (%v)", value, source, err)
 	}
+	// A panicking store fails at once, so it gets a deadline no runner is
+	// slow enough to reach: on a loaded one, 50ms could run out while the
+	// panic was being recovered, and the call would time out instead.
+	extensionCallTimeout = time.Minute
 	panicking := extensionSecrets{extension: "vault", store: stuckStore{panics: true}}
 	if _, err := panicking.Get("VAULT_TOKEN"); err == nil || !strings.Contains(err.Error(), `extension "vault"'s secret store failed; see the log`) || strings.Contains(err.Error(), "own bug") {
 		t.Fatalf("a panicking store = %v; want a failure that keeps what it said out of the message", err)

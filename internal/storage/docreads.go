@@ -5,7 +5,6 @@ import (
 	"errors"
 	"time"
 
-	"github.com/inkuna-ai/inkuna/internal/clock"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 )
 
@@ -16,7 +15,7 @@ func (store *Store) RecordDocRead(ctx context.Context, read domain.DocRead) erro
 		return errors.New("doc read task, run, project, docs directory, and path are required")
 	}
 	if read.OpenedAt.IsZero() {
-		read.OpenedAt = clock.Now()
+		read.OpenedAt = store.now()
 	}
 	_, err := store.db.ExecContext(ctx, `INSERT INTO doc_reads(task_id,step_id,run_id,project_id,agent,runtime,docs_dir,doc_path,tool,opened_at) VALUES(?,?,?,?,?,?,?,?,?,?)`,
 		read.TaskID, read.StepID, read.RunID, read.ProjectID, read.Agent, string(read.Runtime), read.DocsDir, read.DocPath, read.Tool, timestamp(read.OpenedAt))

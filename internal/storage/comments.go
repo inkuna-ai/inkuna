@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/inkuna-ai/inkuna/internal/clock"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 )
 
@@ -92,7 +91,7 @@ func (store *Store) StartThread(ctx context.Context, thread CommentThread, comme
 		return err
 	}
 	defer func() { _ = transaction.Rollback() }()
-	now := timestamp(clock.Now())
+	now := timestamp(store.now())
 	if _, err := transaction.ExecContext(ctx, `INSERT INTO comment_threads(execution_id,id,path,side,line,end_line,base,commit_hash,round,state,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
 		thread.ExecutionID, thread.ID, thread.Path, thread.Side, thread.Line, thread.EndLine, thread.Base, thread.Commit, thread.Round, ThreadOpen, now); err != nil {
 		return fmt.Errorf("record thread: %w", err)
@@ -107,7 +106,7 @@ func (store *Store) StartThread(ctx context.Context, thread CommentThread, comme
 // AddDraft records a draft reply in a thread, refusing with ErrDraftExists
 // when the thread has one, so each thread sends at most one comment a round.
 func (store *Store) AddDraft(ctx context.Context, executionID string, comment Comment) error {
-	now := timestamp(clock.Now())
+	now := timestamp(store.now())
 	added, err := store.changed(store.db.ExecContext(ctx, `INSERT INTO comments(execution_id,id,thread_id,body,target,state,created_at,updated_at)
 SELECT ?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM comments WHERE execution_id=? AND thread_id=? AND state=?)`,
 		executionID, comment.ID, comment.ThreadID, comment.Body, comment.Target, CommentDraft, now, now, executionID, comment.ThreadID, CommentDraft))
@@ -124,7 +123,7 @@ SELECT ?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM comments WHERE execution_
 // nothing, when it is no longer a draft.
 func (store *Store) EditDraft(ctx context.Context, executionID, id, body, target string) (bool, error) {
 	return store.changed(store.db.ExecContext(ctx, `UPDATE comments SET body=?, target=?, updated_at=? WHERE execution_id=? AND id=? AND state=?`,
-		body, target, timestamp(clock.Now()), executionID, id, CommentDraft))
+		body, target, timestamp(store.now()), executionID, id, CommentDraft))
 }
 
 // DeleteDraft removes a draft, and the thread it started when it was the
@@ -243,8 +242,8 @@ func (store *Store) CommentThread(ctx context.Context, executionID, id string) (
 // transaction that records the item, and moves its thread to where the item
 // placed it, open again. It fails when the draft is gone, so a comment
 // deleted while it was being sent is never recorded as sent.
-func sendComment(ctx context.Context, transaction *sql.Tx, executionID string, round int, item FeedbackItem) error {
-	now := timestamp(clock.Now())
+func (store *Store) sendComment(ctx context.Context, transaction *sql.Tx, executionID string, round int, item FeedbackItem) error {
+	now := timestamp(store.now())
 	var thread string
 	if err := transaction.QueryRowContext(ctx, `SELECT thread_id FROM comments WHERE execution_id=? AND id=? AND state=?`, executionID, item.CommentID, CommentDraft).Scan(&thread); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {

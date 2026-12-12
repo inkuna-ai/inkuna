@@ -10,6 +10,7 @@ import (
 	"path"
 	"strings"
 
+	"github.com/inkuna-ai/inkuna/internal/clock"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/worktree"
 )
@@ -155,7 +156,7 @@ func writeOut(workingDir, file string, data []byte) error {
 	if err := root.MkdirAll(path.Dir(file), 0o755); err != nil {
 		return err
 	}
-	temporary := path.Join(path.Dir(file), "."+path.Base(file)+"."+newID("tmp"))
+	temporary := path.Join(path.Dir(file), "."+path.Base(file)+fmt.Sprintf(".tmp-%d", clock.Now().UnixNano()))
 	if err := root.WriteFile(temporary, data, 0o644); err != nil {
 		return err
 	}

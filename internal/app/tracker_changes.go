@@ -143,7 +143,7 @@ func (service *Service) keepTrackerChanges(ctx context.Context, run *liveExecuti
 	for index, change := range asked[:kept] {
 		checked, err := guard.Check(ctx, change, granted)
 		row := storage.TrackerChange{
-			ExecutionID: executionID, ID: newID("change"), Round: round, StepID: step.ID, StepRunID: stepRunID, A2ATaskID: a2aTaskID,
+			ExecutionID: executionID, ID: service.newID("change"), Round: round, StepID: step.ID, StepRunID: stepRunID, A2ATaskID: a2aTaskID,
 			Position: index, Kind: checked.Change.Kind, Issue: checked.Issue, State: storage.TrackerChangePending,
 		}
 		if err != nil {

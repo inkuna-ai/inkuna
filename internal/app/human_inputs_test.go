@@ -16,6 +16,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/agent"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/storage"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 // humanInputsSeen is what TestHumanInputsHelper reports an evaluation
@@ -40,7 +41,7 @@ func TestEvaluationStepsReadTheirUpstreamHumanInputAnswers(t *testing.T) {
 	if err := runGit(repositoryPath, "commit", "--allow-empty", "-m", "initial"); err != nil {
 		t.Fatal(err)
 	}
-	service := workflowTestService(t, repositoryPath, &workflowRuntime{})
+	service := workflowTestService(t, repositoryPath, &fakeruntime.Runtime{})
 	spec := workflowTestSpec(t, service)
 	reports := t.TempDir()
 	evaluation := func(id string, dependsOn ...string) domain.WorkflowStep {
@@ -135,7 +136,7 @@ func TestEvaluationStepsReadTheirUpstreamHumanInputAnswers(t *testing.T) {
 // so the check after it still reads it.
 func TestAnswerIsRecordedBeforeTheNextStepRuns(t *testing.T) {
 	t.Parallel()
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	spec := workflowTestSpec(t, service)
 	report := filepath.Join(t.TempDir(), "check.json")
 	spec.Steps = []domain.WorkflowStep{
@@ -228,7 +229,7 @@ func TestHumanInputsTamperHelper(t *testing.T) {
 func TestEachCommandReadsTheAnswersInkunaWrote(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	step := evaluationRun(t, service)
 	inputs := humanInputsFile{
 		path: filepath.Join(t.TempDir(), "human-inputs", "01-check.json"),
@@ -281,7 +282,7 @@ func bypassesFileModes(t *testing.T) bool {
 // were given, not by when they were asked.
 func TestAnswersAreListedInTheOrderTheyWereGiven(t *testing.T) {
 	t.Parallel()
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	spec := workflowTestSpec(t, service)
 	report := filepath.Join(t.TempDir(), "check.json")
 	question := func(id string) domain.WorkflowStep {

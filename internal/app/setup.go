@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/inkuna-ai/inkuna/internal/a2a"
 	"github.com/inkuna-ai/inkuna/internal/agent"
@@ -259,14 +258,14 @@ func (service *Service) saveConfigurationLocked(file config.File) (Configuration
 		return ConfigurationView{}, err
 	}
 	service.auditChange(auditConfigSave, "", "Saved "+path, nil, path, content)
-	configuration, err := config.FromFile(service.dataDir, path, true, file)
+	configuration, err := config.FromFileIn(service.getenv(), service.dataDir, path, true, file)
 	if err != nil {
 		return ConfigurationView{}, err
 	}
 	store := service.secretStore
 	service.applyConfig(configuration)
 	service.secretStore = store
-	service.secrets = secrets.NewResolver(store)
+	service.secrets = service.resolver(store)
 	if err := service.ready(); err != nil {
 		return ConfigurationView{}, err
 	}
@@ -743,7 +742,7 @@ func (service *Service) AnswerInput(inputID, answer string) (InputView, error) {
 	}
 	if finished {
 		input.State = storage.InputAnswered
-		input.ResolvedAt = time.Now().UTC()
+		input.ResolvedAt = service.now()
 	} else if current, loadErr := service.store.Input(service.context(), input.ID); loadErr == nil {
 		input = current
 	}

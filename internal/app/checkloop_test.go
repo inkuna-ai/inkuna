@@ -12,19 +12,20 @@ import (
 
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/storage"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 // checkLoopRun runs implement, then verify, which sends its failures back to
 // implement up to maxRounds times, then any extra steps, and waits until the
 // run ends as want.
-func checkLoopRun(t *testing.T, verify [][]string, maxRounds int, want string, extra ...domain.WorkflowStep) (*Service, *workflowRuntime, WorkflowRunView) {
+func checkLoopRun(t *testing.T, verify [][]string, maxRounds int, want string, extra ...domain.WorkflowStep) (*Service, *fakeruntime.Runtime, WorkflowRunView) {
 	t.Helper()
 	return checkLoopRunWith(t, nil, verify, maxRounds, want, extra...)
 }
 
 // checkLoopRunWith is checkLoopRun with change made to the verify step
 // first.
-func checkLoopRunWith(t *testing.T, change func(*domain.WorkflowStep), verify [][]string, maxRounds int, want string, extra ...domain.WorkflowStep) (*Service, *workflowRuntime, WorkflowRunView) {
+func checkLoopRunWith(t *testing.T, change func(*domain.WorkflowStep), verify [][]string, maxRounds int, want string, extra ...domain.WorkflowStep) (*Service, *fakeruntime.Runtime, WorkflowRunView) {
 	t.Helper()
 	repositoryPath := filepath.Join(t.TempDir(), "repository")
 	if err := runGit(repositoryPath, "init"); err != nil {
@@ -109,7 +110,7 @@ func TestAFailedCheckSendsItsOutputBackAndTheNextRoundPasses(t *testing.T) {
 		t.Fatalf("the run passed in round %d, want 2", run.Round)
 	}
 	var prompt string
-	for _, request := range startedRuns(runtime) {
+	for _, request := range runtime.Started() {
 		if request.RunID == run.ID+".r2.implement" {
 			prompt = string(request.Prompt)
 		}
@@ -160,7 +161,7 @@ func TestAlwaysFailingChecksStopTheRunAtTheCap(t *testing.T) {
 		t.Fatalf("the run stops in round 3 naming the cap: round %d, %q", run.Round, run.Error)
 	}
 	implemented := 0
-	for _, request := range startedRuns(runtime) {
+	for _, request := range runtime.Started() {
 		if strings.HasSuffix(request.RunID, "implement") {
 			implemented++
 		}
@@ -184,7 +185,7 @@ func TestACheckThatCannotStartIsSentBackToo(t *testing.T) {
 	if err != nil || len(items) != 1 || !strings.Contains(items[0].Text, missing+" could not run: ") {
 		t.Fatalf("the item says the command could not run: %+v %v", items, err)
 	}
-	for _, request := range startedRuns(runtime) {
+	for _, request := range runtime.Started() {
 		if request.RunID == run.ID+".r2.implement" && !strings.Contains(string(request.Prompt), "could not run: ") {
 			t.Fatalf("the target is told the command could not run:\n%s", request.Prompt)
 		}
@@ -241,9 +242,9 @@ func checkPause(t *testing.T, service *Service) InputView {
 }
 
 // implementRuns counts the turns implement was started for.
-func implementRuns(runtime *workflowRuntime) int {
+func implementRuns(runtime *fakeruntime.Runtime) int {
 	count := 0
-	for _, request := range startedRuns(runtime) {
+	for _, request := range runtime.Started() {
 		if strings.HasSuffix(request.RunID, "implement") {
 			count++
 		}

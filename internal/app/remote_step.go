@@ -166,7 +166,7 @@ func (service *Service) serveRemoteTask(ctx context.Context, bus *a2a.Bus, task 
 		return err
 	}
 
-	params := a2a.MessageSendParams{Message: a2a.Message{MessageID: a2a.NewID("msg"), Role: a2a.RoleUser, Parts: message.Parts, Timestamp: time.Now().UTC()}}
+	params := a2a.MessageSendParams{Message: a2a.Message{MessageID: a2a.NewID("msg"), Role: a2a.RoleUser, Parts: message.Parts, Timestamp: service.now()}}
 	payload, err := json.Marshal(params)
 	if err != nil {
 		return err

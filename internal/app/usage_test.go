@@ -12,6 +12,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/pricing"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 // promptBytes is what a call sent the model: its prompt and output schema.
@@ -25,8 +26,8 @@ func TestStepTurnsAndPeerAnswersAddUpToTheRunTotal(t *testing.T) {
 	first := domain.Usage{InputTokens: 10, CacheWriteTokens: 20000, OutputTokens: 300, Turns: 2}
 	peer := domain.Usage{InputTokens: 4, CacheWriteTokens: 8000, OutputTokens: 90, Turns: 1}
 	second := domain.Usage{InputTokens: 12, CacheReadTokens: 20000, OutputTokens: 500, Turns: 3}
-	runtime := &workflowRuntime{}
-	runtime.handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &fakeruntime.Runtime{}
+	runtime.Handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		prompt := string(request.Prompt)
 		switch {
 		case strings.HasPrefix(prompt, "# Agent: reviewer"):
@@ -45,7 +46,7 @@ func TestStepTurnsAndPeerAnswersAddUpToTheRunTotal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	requests := started(runtime)
+	requests := runtime.Started()
 	if len(usage.Calls) != 3 || len(requests) != 3 {
 		t.Fatalf("want a row per call: %d rows for %d calls", len(usage.Calls), len(requests))
 	}
@@ -103,8 +104,8 @@ func hasSection(sections []domain.PromptSection, name string) bool {
 func TestFailedWorkerRunStillRecordsItsUsage(t *testing.T) {
 	t.Parallel()
 	spent := domain.Usage{InputTokens: 40, CacheWriteTokens: 3000, CacheReadTokens: 90000, OutputTokens: 2100, Turns: 9}
-	runtime := &workflowRuntime{}
-	runtime.handle = func(context.Context, agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &fakeruntime.Runtime{}
+	runtime.Handle = func(context.Context, agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		return agentruntime.RunResult{Usage: spent}, errors.New("claude worker failed: too many turns")
 	}
 	service := workflowTestService(t, t.TempDir(), runtime)
@@ -131,8 +132,8 @@ func TestPlanningRecordsTheOrchestratorsUsage(t *testing.T) {
 	staffing := domain.Usage{InputTokens: 6, CacheWriteTokens: 12000, OutputTokens: 400, ReportedCents: 2.25, Turns: 1}
 	// The proposal timed out before Claude Code reported its cost.
 	proposing := domain.Usage{InputTokens: 3, CacheReadTokens: 12000, OutputTokens: 50, Turns: 1}
-	runtime := &workflowRuntime{}
-	runtime.handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &fakeruntime.Runtime{}
+	runtime.Handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		if strings.HasPrefix(request.RunID, "branching-") {
 			// The proposal times out; planning infers the values instead.
 			return agentruntime.RunResult{Usage: proposing}, context.DeadlineExceeded
@@ -149,7 +150,7 @@ func TestPlanningRecordsTheOrchestratorsUsage(t *testing.T) {
 	if !plan.Orchestrated || len(plan.Usage) != 2 {
 		t.Fatalf("staffing and the branching proposal are each a call: orchestrated=%v usage=%+v notes=%v", plan.Orchestrated, plan.Usage, plan.Notes)
 	}
-	requests := started(runtime)
+	requests := runtime.Started()
 	for index, want := range []struct {
 		step, callID, outcome, modelUsed, authMode string
 		usage                                      domain.Usage
@@ -187,8 +188,8 @@ func TestPlanningThatRunsOutOfTimeStillRecordsTheOrchestratorsUsage(t *testing.T
 		t.Fatal(err)
 	}
 	spent := domain.Usage{InputTokens: 4, CacheWriteTokens: 15000, OutputTokens: 900}
-	runtime := &workflowRuntime{}
-	runtime.handle = func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &fakeruntime.Runtime{}
+	runtime.Handle = func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		// The orchestrator streams what it used, then thinks past the
 		// planning deadline.
 		<-ctx.Done()
@@ -200,7 +201,7 @@ func TestPlanningThatRunsOutOfTimeStillRecordsTheOrchestratorsUsage(t *testing.T
 	if _, err := service.PlanWorkflow(WorkflowRequestView{ProjectID: "project", Title: "Record usage", Objective: "Record usage", Kind: domain.TaskImplementation}); err == nil {
 		t.Fatal("planning past its deadline must fail")
 	}
-	requests := started(runtime)
+	requests := runtime.Started()
 	if len(requests) == 0 || !strings.HasPrefix(requests[0].RunID, "orchestrator-") {
 		t.Fatalf("the orchestrator was never called: %+v", requests)
 	}
@@ -215,8 +216,8 @@ func TestUsageRecordedAfterACancelledRunEndsIsAnnounced(t *testing.T) {
 	t.Parallel()
 	spent := domain.Usage{InputTokens: 9, CacheWriteTokens: 30000, OutputTokens: 700}
 	stopping := make(chan struct{})
-	runtime := &workflowRuntime{}
-	runtime.handle = func(ctx context.Context, _ agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &fakeruntime.Runtime{}
+	runtime.Handle = func(ctx context.Context, _ agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		<-ctx.Done()
 		// The CLI is still being stopped and drained when the run ends.
 		<-stopping
@@ -233,7 +234,7 @@ func TestUsageRecordedAfterACancelledRunEndsIsAnnounced(t *testing.T) {
 	service.emitMu.Unlock()
 	run := startSpec(t, service, workflowTestSpec(t, service))
 	deadline := time.Now().Add(5 * time.Second)
-	for len(started(runtime)) == 0 {
+	for len(runtime.Started()) == 0 {
 		if time.Now().After(deadline) {
 			t.Fatal("runtime did not start")
 		}
@@ -266,9 +267,9 @@ func TestAResumedTurnIsGivenWhatItsSessionHadUsed(t *testing.T) {
 	// The CLI reports the session's totals; the runtime takes off what the
 	// session had used, which Inkuna hands back from the turn before.
 	sessionTotals := domain.Usage{InputTokens: 1000, CacheReadTokens: 900, OutputTokens: 30}
-	runtime := &workflowRuntime{resume: true}
+	runtime := &fakeruntime.Runtime{Resume: true}
 	ask := askThenFinish(t)
-	runtime.handle = func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime.Handle = func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		result, err := ask(ctx, request)
 		if request.Session == "" {
 			result.Usage, result.SessionUsage = sessionTotals, sessionTotals
@@ -280,7 +281,7 @@ func TestAResumedTurnIsGivenWhatItsSessionHadUsed(t *testing.T) {
 	service := workflowTestService(t, t.TempDir(), runtime)
 	run := startSpec(t, service, workflowTestSpec(t, service))
 	answerTheQuestion(t, service, run.ID)
-	requests := started(runtime)
+	requests := runtime.Started()
 	if len(requests) != 2 || requests[1].Session != "session-1" || requests[1].SessionUsage != sessionTotals || requests[0].SessionUsage != (domain.Usage{}) {
 		t.Fatalf("the resumed turn must be given its session's totals: %+v", requests)
 	}
@@ -290,8 +291,8 @@ func TestTaskCostCoversEachRunOfTheTask(t *testing.T) {
 	t.Parallel()
 	spent := domain.Usage{InputTokens: 40, CacheWriteTokens: 3000, OutputTokens: 200, Turns: 2}
 	var calls atomic.Int32
-	runtime := &workflowRuntime{}
-	runtime.handle = func(context.Context, agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &fakeruntime.Runtime{}
+	runtime.Handle = func(context.Context, agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		if calls.Add(1) == 1 {
 			return agentruntime.RunResult{Usage: spent}, errors.New("codex worker failed")
 		}
@@ -371,8 +372,8 @@ func TestTaskCostCoversEachRunOfTheTask(t *testing.T) {
 
 func TestTaskCostShowsARunFinishedBeforeItsRecordIsStored(t *testing.T) {
 	t.Parallel()
-	runtime := &workflowRuntime{}
-	runtime.handle = func(context.Context, agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &fakeruntime.Runtime{}
+	runtime.Handle = func(context.Context, agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		return agentruntime.RunResult{Output: handoffJSON(t, domain.HandoffResult{Status: domain.HandoffCompleted, Summary: "Done"})}, nil
 	}
 	service := workflowTestService(t, t.TempDir(), runtime)

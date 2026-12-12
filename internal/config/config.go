@@ -152,6 +152,12 @@ func DefaultDataDir() (string, error) {
 // FromFile builds the effective configuration from an already-parsed file and
 // the current environment. Tests use it to avoid touching the user's disk.
 func FromFile(dataDir, path string, exists bool, file File) (Config, error) {
+	return FromFileIn(os.Getenv, dataDir, path, exists, file)
+}
+
+// FromFileIn is FromFile with the environment read through getenv, so a test
+// can build a configuration that no variable a person set overrides.
+func FromFileIn(getenv func(string) string, dataDir, path string, exists bool, file File) (Config, error) {
 	if err := file.Validate(); err != nil {
 		return Config{}, err
 	}
@@ -161,8 +167,8 @@ func FromFile(dataDir, path string, exists bool, file File) (Config, error) {
 		ConfigPath:           path,
 		ConfigExists:         exists,
 		File:                 file,
-		LinearAPIKey:         strings.TrimSpace(os.Getenv(EnvLinearAPIKey)),
-		LinearEndpoint:       envOrDefault(EnvLinearEndpoint, firstNonEmpty(file.Linear.Endpoint, defaultLinearEndpoint)),
+		LinearAPIKey:         strings.TrimSpace(getenv(EnvLinearAPIKey)),
+		LinearEndpoint:       envOrDefault(getenv, EnvLinearEndpoint, firstNonEmpty(file.Linear.Endpoint, defaultLinearEndpoint)),
 		LinearTimeout:        defaultLinearTimeout,
 		HealthTimeout:        defaultHealthTimeout,
 		AuthTimeout:          defaultAuthTimeout,
@@ -175,17 +181,17 @@ func FromFile(dataDir, path string, exists bool, file File) (Config, error) {
 		ApprovalTimeout:      defaultApprovalTimeout,
 		Orchestrator:         file.Orchestrator,
 		DesktopNotifications: file.Notifications.Desktop,
-		GitHubHost:           envOrDefault(EnvGitHubHost, firstNonEmpty(file.GitHub.Host, "github.com")),
-		GitHubProtocol:       strings.ToLower(envOrDefault(EnvGitHubGitProtocol, firstNonEmpty(file.GitHub.Protocol, "https"))),
+		GitHubHost:           envOrDefault(getenv, EnvGitHubHost, firstNonEmpty(file.GitHub.Host, "github.com")),
+		GitHubProtocol:       strings.ToLower(envOrDefault(getenv, EnvGitHubGitProtocol, firstNonEmpty(file.GitHub.Protocol, "https"))),
 		Binaries: Binaries{
-			Codex:   envOrDefault(EnvCodexBinary, firstNonEmpty(file.Runtimes[domain.RuntimeCodex].Binary, defaults.Runtimes[domain.RuntimeCodex].Binary)),
-			Claude:  envOrDefault(EnvClaudeBinary, firstNonEmpty(file.Runtimes[domain.RuntimeClaude].Binary, defaults.Runtimes[domain.RuntimeClaude].Binary)),
-			Copilot: envOrDefault(EnvCopilotBinary, firstNonEmpty(file.Runtimes[domain.RuntimeCopilot].Binary, defaults.Runtimes[domain.RuntimeCopilot].Binary)),
-			Git:     envOrDefault(EnvGitBinary, "git"),
-			GitHub:  envOrDefault(EnvGitHubBinary, firstNonEmpty(file.GitHub.Binary, "gh")),
-			Go:      envOrDefault(EnvGoBinary, "go"),
-			Node:    envOrDefault(EnvNodeBinary, "node"),
-			NPM:     envOrDefault(EnvNPMBinary, "npm"),
+			Codex:   envOrDefault(getenv, EnvCodexBinary, firstNonEmpty(file.Runtimes[domain.RuntimeCodex].Binary, defaults.Runtimes[domain.RuntimeCodex].Binary)),
+			Claude:  envOrDefault(getenv, EnvClaudeBinary, firstNonEmpty(file.Runtimes[domain.RuntimeClaude].Binary, defaults.Runtimes[domain.RuntimeClaude].Binary)),
+			Copilot: envOrDefault(getenv, EnvCopilotBinary, firstNonEmpty(file.Runtimes[domain.RuntimeCopilot].Binary, defaults.Runtimes[domain.RuntimeCopilot].Binary)),
+			Git:     envOrDefault(getenv, EnvGitBinary, "git"),
+			GitHub:  envOrDefault(getenv, EnvGitHubBinary, firstNonEmpty(file.GitHub.Binary, "gh")),
+			Go:      envOrDefault(getenv, EnvGoBinary, "go"),
+			Node:    envOrDefault(getenv, EnvNodeBinary, "node"),
+			NPM:     envOrDefault(getenv, EnvNPMBinary, "npm"),
 		},
 		RuntimeSecrets:   make(map[domain.Runtime][]string, len(file.Runtimes)),
 		AgentDirectories: append([]string(nil), file.Agents.Directories...),
@@ -210,23 +216,23 @@ func FromFile(dataDir, path string, exists bool, file File) (Config, error) {
 	if configuration.Orchestrator.MaxTurns < 0 {
 		configuration.Orchestrator.MaxTurns = 0 // unlimited: the planning timeout bounds the call
 	}
-	if value := strings.TrimSpace(os.Getenv(EnvOrchestratorRuntime)); value != "" {
+	if value := strings.TrimSpace(getenv(EnvOrchestratorRuntime)); value != "" {
 		configuration.Orchestrator.Runtime = domain.Runtime(value)
 		if !file.DeclaresRuntime(configuration.Orchestrator.Runtime) {
 			return Config{}, fmt.Errorf("%s must name a declared runtime", EnvOrchestratorRuntime)
 		}
 	}
-	if value := strings.TrimSpace(os.Getenv(EnvOrchestratorModel)); value != "" {
+	if value := strings.TrimSpace(getenv(EnvOrchestratorModel)); value != "" {
 		configuration.Orchestrator.Model = value
 	}
-	if value := strings.TrimSpace(os.Getenv(EnvOrchestratorJevOff)); value != "" {
+	if value := strings.TrimSpace(getenv(EnvOrchestratorJevOff)); value != "" {
 		disabled, err := strconv.ParseBool(value)
 		if err != nil {
 			return Config{}, fmt.Errorf("%s must be a boolean", EnvOrchestratorJevOff)
 		}
 		configuration.Orchestrator.Jev.Disabled = disabled
 	}
-	if value := strings.TrimSpace(os.Getenv(EnvDesktopNotifications)); value != "" {
+	if value := strings.TrimSpace(getenv(EnvDesktopNotifications)); value != "" {
 		enabled, err := strconv.ParseBool(value)
 		if err != nil {
 			return Config{}, fmt.Errorf("%s must be a boolean", EnvDesktopNotifications)
@@ -236,7 +242,7 @@ func FromFile(dataDir, path string, exists bool, file File) (Config, error) {
 	if len(configuration.AgentDirectories) == 0 {
 		configuration.AgentDirectories = []string{filepath.Join(dataDir, "agents")}
 	}
-	configuration.StageDirectories = stageDirectories(dataDir, file.Stages.Directories)
+	configuration.StageDirectories = stageDirectories(getenv, dataDir, file.Stages.Directories)
 
 	var err error
 	timeouts := []struct {
@@ -260,17 +266,17 @@ func FromFile(dataDir, path string, exists bool, file File) (Config, error) {
 		} else if parsed > 0 {
 			fallback = parsed
 		}
-		if *entry.target, err = duration(entry.env, fallback); err != nil {
+		if *entry.target, err = duration(getenv, entry.env, fallback); err != nil {
 			return Config{}, err
 		}
 	}
-	if configuration.MaxConcurrency, err = positiveInt(EnvMaxConcurrency, configuration.MaxConcurrency); err != nil {
+	if configuration.MaxConcurrency, err = positiveInt(getenv, EnvMaxConcurrency, configuration.MaxConcurrency); err != nil {
 		return Config{}, err
 	}
-	if configuration.MaxTasks, err = positiveInt(EnvMaxTasks, configuration.MaxTasks); err != nil {
+	if configuration.MaxTasks, err = positiveInt(getenv, EnvMaxTasks, configuration.MaxTasks); err != nil {
 		return Config{}, err
 	}
-	if configuration.CheckLogBytes, err = positiveInt(EnvCheckLogBytes, configuration.CheckLogBytes); err != nil {
+	if configuration.CheckLogBytes, err = positiveInt(getenv, EnvCheckLogBytes, configuration.CheckLogBytes); err != nil {
 		return Config{}, err
 	}
 	if configuration.CheckLogBytes < MinCheckLogBytes || configuration.CheckLogBytes > MaxCheckLogBytes {
@@ -288,8 +294,8 @@ func FromFile(dataDir, path string, exists bool, file File) (Config, error) {
 // SecretNames lists every secret the configuration declares.
 func (configuration Config) SecretNames() []string { return configuration.File.SecretNames() }
 
-func envOrDefault(name, fallback string) string {
-	if value := strings.TrimSpace(os.Getenv(name)); value != "" {
+func envOrDefault(getenv func(string) string, name, fallback string) string {
+	if value := strings.TrimSpace(getenv(name)); value != "" {
 		return value
 	}
 	return fallback
@@ -325,8 +331,8 @@ func parseOptionalDuration(value string) (time.Duration, error) {
 	return parsed, nil
 }
 
-func duration(name string, fallback time.Duration) (time.Duration, error) {
-	value := strings.TrimSpace(os.Getenv(name))
+func duration(getenv func(string) string, name string, fallback time.Duration) (time.Duration, error) {
+	value := strings.TrimSpace(getenv(name))
 	if value == "" {
 		return fallback, nil
 	}
@@ -337,8 +343,8 @@ func duration(name string, fallback time.Duration) (time.Duration, error) {
 	return parsed, nil
 }
 
-func positiveInt(name string, fallback int) (int, error) {
-	value := strings.TrimSpace(os.Getenv(name))
+func positiveInt(getenv func(string) string, name string, fallback int) (int, error) {
+	value := strings.TrimSpace(getenv(name))
 	if value == "" {
 		return fallback, nil
 	}
@@ -352,9 +358,9 @@ func positiveInt(name string, fallback int) (int, error) {
 // stageDirectories resolves the global stage library directories. The
 // environment variable replaces the file's list, as every override does,
 // and entries it leaves blank are dropped.
-func stageDirectories(dataDir string, declared []string) []string {
+func stageDirectories(getenv func(string) string, dataDir string, declared []string) []string {
 	directories := declared
-	if value := strings.TrimSpace(os.Getenv(EnvStageDirectories)); value != "" {
+	if value := strings.TrimSpace(getenv(EnvStageDirectories)); value != "" {
 		directories = nil
 		for _, entry := range filepath.SplitList(value) {
 			if entry = strings.TrimSpace(entry); entry != "" {

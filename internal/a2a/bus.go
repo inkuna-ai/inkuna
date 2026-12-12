@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/inkuna-ai/inkuna/internal/clock"
 )
 
 var (
@@ -59,6 +61,8 @@ type Bus struct {
 	saved     map[string]uint64
 	onError   func(error)
 	clock     func() time.Time
+	// newID makes the IDs of the bus's tasks, messages, and artifacts.
+	newID func(prefix string) string
 }
 
 // Option customizes a Bus.
@@ -79,6 +83,17 @@ func WithErrorHandler(handler func(error)) Option {
 	return func(bus *Bus) { bus.onError = handler }
 }
 
+// WithClock stamps the bus's tasks, messages, and events with c, and makes
+// their IDs from its times rather than at random, as the service makes its
+// own. c never returns one time twice, so the IDs stay unique, and a test's
+// fake clock gives the same IDs on every run.
+func WithClock(c clock.Clock) Option {
+	return func(bus *Bus) {
+		bus.clock = c.Now
+		bus.newID = func(prefix string) string { return fmt.Sprintf("%s-%d", prefix, c.Now().UnixNano()) }
+	}
+}
+
 func NewBus(options ...Option) *Bus {
 	bus := &Bus{
 		agents:      make(map[string]registration),
@@ -89,6 +104,7 @@ func NewBus(options ...Option) *Bus {
 		waiters:     make(map[string][]chan struct{}),
 		subscribers: make(map[string][]*subscriber),
 		clock:       func() time.Time { return time.Now().UTC() },
+		newID:       NewID,
 		onError:     func(error) {},
 	}
 	for _, option := range options {
@@ -157,7 +173,7 @@ func (bus *Bus) SendMessage(ctx context.Context, agent string, params MessageSen
 		message.Role = RoleUser
 	}
 	if message.MessageID == "" {
-		message.MessageID = NewID("msg")
+		message.MessageID = bus.newID("msg")
 	}
 	if message.Timestamp.IsZero() {
 		message.Timestamp = bus.clock()
@@ -198,9 +214,9 @@ func (bus *Bus) SendMessage(ctx context.Context, agent string, params MessageSen
 		message.ContextID = task.ContextID
 	} else {
 		if message.ContextID == "" {
-			message.ContextID = NewID("ctx")
+			message.ContextID = bus.newID("ctx")
 		}
-		task = &Task{ID: NewID("task"), ContextID: message.ContextID, Agent: agent, Metadata: params.Metadata}
+		task = &Task{ID: bus.newID("task"), ContextID: message.ContextID, Agent: agent, Metadata: params.Metadata}
 		message.TaskID = task.ID
 		bus.tasks[task.ID] = task
 	}
@@ -268,7 +284,7 @@ func (bus *Bus) UpdateStatus(ctx context.Context, taskID string, state TaskState
 		copied := *message
 		copied.Parts = append([]Part(nil), message.Parts...)
 		if copied.MessageID == "" {
-			copied.MessageID = NewID("msg")
+			copied.MessageID = bus.newID("msg")
 		}
 		if copied.Role == "" {
 			copied.Role = RoleAgent
@@ -304,7 +320,7 @@ func (bus *Bus) UpdateStatus(ctx context.Context, taskID string, state TaskState
 // AddArtifact attaches an output to a task and streams an artifact-update.
 func (bus *Bus) AddArtifact(ctx context.Context, taskID string, artifact Artifact) error {
 	if artifact.ArtifactID == "" {
-		artifact.ArtifactID = NewID("artifact")
+		artifact.ArtifactID = bus.newID("artifact")
 	}
 	bus.mu.Lock()
 	task := bus.tasks[taskID]

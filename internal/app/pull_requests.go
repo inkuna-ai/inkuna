@@ -87,10 +87,10 @@ func (service *Service) CheckPullRequests(force bool) (PullRequestCheck, error) 
 	for _, project := range projects {
 		// A failed read waits as long as a good one, so a missing sign-in
 		// is not asked about each time the view opens.
-		if !force && time.Since(service.pullChecks[project.ID]) < pullRequestFreshness {
+		if !force && service.now().Sub(service.pullChecks[project.ID]) < pullRequestFreshness {
 			continue
 		}
-		service.pullChecks[project.ID] = time.Now()
+		service.pullChecks[project.ID] = service.now()
 		read, linked, err := service.linkPullRequests(ctx, project)
 		if err != nil {
 			check.Problems = append(check.Problems, err.Error())
@@ -129,7 +129,7 @@ func (service *Service) linkPullRequests(ctx context.Context, project storage.Pr
 	if err != nil {
 		return false, 0, fmt.Errorf("could not read the pull requests of %s: %w", project.Name, err)
 	}
-	links := pickPullRequests(pulls, branches, time.Now().UTC())
+	links := pickPullRequests(pulls, branches, service.now())
 	if err := service.store.SavePullRequests(ctx, project.ID, links); err != nil {
 		return false, 0, fmt.Errorf("could not record the pull requests of %s: %w", project.Name, err)
 	}

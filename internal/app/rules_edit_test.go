@@ -15,6 +15,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/rules"
 	"github.com/inkuna-ai/inkuna/internal/storage"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 func TestRulesAreEditedValidatedAndSavedThroughBindings(t *testing.T) {
@@ -23,7 +24,7 @@ func TestRulesAreEditedValidatedAndSavedThroughBindings(t *testing.T) {
 	if err := runGit(repo, "init"); err != nil {
 		t.Fatal(err)
 	}
-	service := workflowTestService(t, repo, &workflowRuntime{})
+	service := workflowTestService(t, repo, &fakeruntime.Runtime{})
 	view, err := service.Rules("project")
 	if err != nil || view.Exists {
 		t.Fatalf("expected built-in rules: %#v %v", view, err)
@@ -112,7 +113,7 @@ func TestDocIndexFollowsTheDeclaredDocsDirectory(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(repo, "docs", "todo.md"), []byte("no frontmatter"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	service := workflowTestService(t, repo, &workflowRuntime{})
+	service := workflowTestService(t, repo, &fakeruntime.Runtime{})
 	view, err := service.DocIndex("project")
 	if err != nil || view.Path != filepath.Join(repo, "docs") || len(view.Docs) != 2 {
 		t.Fatalf("default index = %#v, %v", view, err)
@@ -147,7 +148,7 @@ func TestDocsAndDocContentBrowseTheDeclaredDocsRoot(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	service := workflowTestService(t, repo, &workflowRuntime{})
+	service := workflowTestService(t, repo, &fakeruntime.Runtime{})
 	service.config.File.Repositories = []config.RepositoryConfig{{Name: "repo", Path: repo, Docs: "handbook"}}
 
 	view, err := service.Docs("project")
@@ -200,7 +201,7 @@ func TestDocGraphLinksRegisteredProjectsThroughTheirOrigin(t *testing.T) {
 	write(filepath.Join(handbook, "guides", "style.md"), fmt.Sprintf(doc, "Style", "[back](https://github.com/acme/bakery/blob/main/docs/a.md)"))
 	write(filepath.Join(handbook, "guides", "unrelated.md"), fmt.Sprintf(doc, "Unrelated", ""))
 
-	service := workflowTestService(t, bakery, &workflowRuntime{})
+	service := workflowTestService(t, bakery, &fakeruntime.Runtime{})
 	ctx := context.Background()
 	for _, project := range []storage.Project{
 		{ID: "handbook", Name: "Handbook", Repository: handbook, DefaultRuntime: domain.RuntimeCodex},
@@ -250,7 +251,7 @@ func TestDocGraphLinksRegisteredProjectsThroughTheirOrigin(t *testing.T) {
 func TestRepositoryPathSkipsEntriesWithoutTheOverride(t *testing.T) {
 	t.Parallel()
 	repo := t.TempDir()
-	service := workflowTestService(t, repo, &workflowRuntime{})
+	service := workflowTestService(t, repo, &fakeruntime.Runtime{})
 	service.config.File.Repositories = []config.RepositoryConfig{
 		{Name: "first", Path: repo, Docs: "handbook"},
 		{Name: "second", Path: repo, Rules: "flows.yaml"},
@@ -274,7 +275,7 @@ func TestSharedStagesSurviveTheRulesEditorAndItsChecks(t *testing.T) {
 	if err := runGit(repo, "init"); err != nil {
 		t.Fatal(err)
 	}
-	service := workflowTestService(t, repo, &workflowRuntime{})
+	service := workflowTestService(t, repo, &fakeruntime.Runtime{})
 	const content = `version: 2
 stages:
   review:

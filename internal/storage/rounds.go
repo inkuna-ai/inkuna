@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/inkuna-ai/inkuna/internal/clock"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 )
 
@@ -85,7 +84,7 @@ func (store *Store) StartRound(ctx context.Context, executionID string, round in
 	if changed, err := result.RowsAffected(); err != nil || changed != 1 {
 		return false, err
 	}
-	if err := recordFeedback(ctx, transaction, executionID, round+1, items); err != nil {
+	if err := store.recordFeedback(ctx, transaction, executionID, round+1, items); err != nil {
 		return false, err
 	}
 	return true, transaction.Commit()
@@ -143,7 +142,7 @@ func (store *Store) StartResumeRound(ctx context.Context, executionID string, ro
 	if !moved {
 		return false, nil
 	}
-	now := timestamp(clock.Now())
+	now := timestamp(store.now())
 	if _, err := transaction.ExecContext(ctx, `INSERT INTO resumes(execution_id,round,discarded,created_at,replaced_plan_json,edited_steps) VALUES(?,?,?,?,?,?)`, executionID, round+1, discarded, now, replaced, steps); err != nil {
 		return false, fmt.Errorf("record the resume: %w", err)
 	}
@@ -250,8 +249,8 @@ func placeholders(n int) string {
 
 // recordFeedback stores a round's items as part of the transaction that
 // starts the round, and marks the draft comments they were made from sent.
-func recordFeedback(ctx context.Context, transaction *sql.Tx, executionID string, round int, items []FeedbackItem) error {
-	now := timestamp(clock.Now())
+func (store *Store) recordFeedback(ctx context.Context, transaction *sql.Tx, executionID string, round int, items []FeedbackItem) error {
+	now := timestamp(store.now())
 	for _, item := range items {
 		status := item.Status
 		if status == "" {
@@ -263,7 +262,7 @@ func recordFeedback(ctx context.Context, transaction *sql.Tx, executionID string
 			return fmt.Errorf("record feedback %s: %w", item.ID, err)
 		}
 		if item.CommentID != "" {
-			if err := sendComment(ctx, transaction, executionID, round, item); err != nil {
+			if err := store.sendComment(ctx, transaction, executionID, round, item); err != nil {
 				return err
 			}
 		}
@@ -333,7 +332,7 @@ WHERE feedback.execution_id=? AND feedback.author=? AND feedback.round>? AND che
 	if started.Over != "" {
 		return started, nil
 	}
-	if err := recordFeedback(ctx, transaction, executionID, round+1, items); err != nil {
+	if err := store.recordFeedback(ctx, transaction, executionID, round+1, items); err != nil {
 		return CheckRound{}, err
 	}
 	if err := transaction.Commit(); err != nil {
@@ -357,7 +356,7 @@ func (store *Store) ResumeReview(ctx context.Context, executionID string, round 
 // CancelReview ends a run paused at a review gate as cancelled, and reports
 // false, changing nothing, when it is no longer reviewing.
 func (store *Store) CancelReview(ctx context.Context, executionID string) (bool, error) {
-	return store.changed(store.db.ExecContext(ctx, `UPDATE executions SET state='cancelled', finished_at=? WHERE id=? AND state=?`, timestamp(clock.Now()), executionID, Reviewing))
+	return store.changed(store.db.ExecContext(ctx, `UPDATE executions SET state='cancelled', finished_at=? WHERE id=? AND state=?`, timestamp(store.now()), executionID, Reviewing))
 }
 
 // SetRunState sets a step run's state without finishing it, as a review

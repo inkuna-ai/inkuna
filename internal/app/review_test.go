@@ -14,6 +14,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/notify"
 	"github.com/inkuna-ai/inkuna/internal/storage"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 // gatedRules pause an implementation at a review gate after the stage that
@@ -76,7 +77,7 @@ rules:
 
 // pausedRun plans and starts a task of kind under gatedRules and waits for
 // it to pause at its gate.
-func pausedRun(t *testing.T, kind domain.TaskKind) (*Service, *workflowRuntime, WorkflowRunView) {
+func pausedRun(t *testing.T, kind domain.TaskKind) (*Service, *fakeruntime.Runtime, WorkflowRunView) {
 	t.Helper()
 	repository := branchingRepository(t, roundsBranching)
 	path := filepath.Join(repository, ".inkuna", "rules.yaml")
@@ -183,12 +184,12 @@ func TestAReviewGatePausesTheRunUntilItIsApproved(t *testing.T) {
 	}
 	waitForWorkflowRun(t, service, other.ID, storage.Reviewing)
 
-	before := len(startedRuns(runtime))
+	before := len(runtime.Started())
 	if _, err := service.ApproveReview(run.ID); err != nil {
 		t.Fatal(err)
 	}
 	done := waitForWorkflowRun(t, service, run.ID, "completed")
-	if done.Round != 1 || len(startedRuns(runtime)) != before {
+	if done.Round != 1 || len(runtime.Started()) != before {
 		t.Fatalf("approving the last gate runs nothing more and ends round 1: %+v", done)
 	}
 	resolved, err := service.store.Input(context.Background(), gate.ID)
@@ -207,7 +208,7 @@ func TestAReplyAtAGateRunsTheNextRoundAndPausesAgain(t *testing.T) {
 	t.Parallel()
 	service, runtime, run := pausedRun(t, domain.TaskImplementation)
 	gate := review(t, service, run.ID)
-	before := len(startedRuns(runtime))
+	before := len(runtime.Started())
 	if _, err := service.AnswerInput(gate.ID, "Keep the title."); err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +216,7 @@ func TestAReplyAtAGateRunsTheNextRoundAndPausesAgain(t *testing.T) {
 	if again.State != storage.Reviewing || again.Branch != run.Branch {
 		t.Fatalf("round 2 pauses at the gate again, on the same branch: %+v", again)
 	}
-	started := startedRuns(runtime)[before:]
+	started := runtime.Started()[before:]
 	if len(started) != 1 || started[0].RunID != run.ID+".r2.implement" || !strings.Contains(string(started[0].Prompt), "[f1] Keep the title.") {
 		t.Fatalf("round 2 ran implement with the reply as its feedback: %d runs", len(started))
 	}
@@ -352,7 +353,7 @@ func TestAnApproveOnlyGateRefusesChanges(t *testing.T) {
 func TestATargetAfterTheGateGetsItsFeedbackOnceApproved(t *testing.T) {
 	t.Parallel()
 	service, runtime, run := pausedRun(t, domain.TaskDocumentation)
-	before := len(startedRuns(runtime))
+	before := len(runtime.Started())
 	if _, err := service.RequestChanges(run.ID, FeedbackRequest{Round: 1, Items: []FeedbackRequestItem{
 		{Target: "draft", Text: "Shorter intro."},
 		{Target: "polish", Text: "Fix the headings."},
@@ -366,7 +367,7 @@ func TestATargetAfterTheGateGetsItsFeedbackOnceApproved(t *testing.T) {
 	}
 	waitForWorkflowRun(t, service, run.ID, "completed")
 	prompts := make(map[string]string)
-	for _, request := range startedRuns(runtime)[before:] {
+	for _, request := range runtime.Started()[before:] {
 		prompts[request.RunID] = string(request.Prompt)
 	}
 	if !strings.Contains(prompts[run.ID+".r2.draft"], "[f1] Shorter intro.") {
@@ -404,12 +405,12 @@ func TestALateReplyToAnApprovedReviewIsRefused(t *testing.T) {
 	// The view finishes before the record is saved; the run's goroutine
 	// has saved it by the time it is done.
 	service.runsWG.Wait()
-	before := len(startedRuns(runtime))
+	before := len(runtime.Started())
 	if _, err := service.answerReview(stale, "Change it after all."); err == nil || !strings.Contains(err.Error(), "already answered") {
 		t.Fatalf("a reply to a closed review starts nothing: %v", err)
 	}
 	execution, err := service.store.Execution(context.Background(), run.ID)
-	if err != nil || execution.State != "completed" || execution.Round != 1 || len(startedRuns(runtime)) != before {
+	if err != nil || execution.State != "completed" || execution.Round != 1 || len(runtime.Started()) != before {
 		t.Fatalf("the approved run is unchanged: %+v %v", execution, err)
 	}
 }

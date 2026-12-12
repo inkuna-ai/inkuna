@@ -14,13 +14,14 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/pricing"
 	"github.com/inkuna-ai/inkuna/internal/routing"
 	"github.com/inkuna-ai/inkuna/internal/secrets"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 	"github.com/inkuna-ai/inkuna/internal/version"
 )
 
 func TestConfigurationReportsDefaultsAndEnvironmentOverrides(t *testing.T) {
 	t.Setenv(config.EnvWorkerTimeout, "45m")
 	t.Setenv(config.EnvGitBinary, "/opt/git") // no file field, so not an override
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	view, err := service.Configuration()
 	if err != nil {
 		t.Fatal(err)
@@ -37,7 +38,7 @@ func TestConfigurationReportsDefaultsAndEnvironmentOverrides(t *testing.T) {
 // the build stamps.
 func TestConfigurationAndDoctorReportTheBuild(t *testing.T) {
 	t.Parallel()
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	view, err := service.Configuration()
 	if err != nil {
 		t.Fatal(err)
@@ -53,7 +54,7 @@ func TestConfigurationAndDoctorReportTheBuild(t *testing.T) {
 
 func TestASaveWaitsWhileARunIsBeingStartedFromTheConfiguration(t *testing.T) {
 	t.Setenv(config.EnvDataDir, t.TempDir())
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	encoded, err := json.Marshal(config.DefaultFile())
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +86,7 @@ func TestASaveWaitsWhileARunIsBeingStartedFromTheConfiguration(t *testing.T) {
 
 func TestRemoveSecretDeclarationForgetsValueDeclarationAndRuntimeExports(t *testing.T) {
 	t.Setenv(config.EnvDataDir, t.TempDir())
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	file := config.DefaultFile()
 	file.Secrets = append(file.Secrets, config.SecretRef{Name: "NPM_TOKEN"}, config.SecretRef{Name: "KEEP_ME"})
 	file.Runtimes[domain.RuntimeClaude] = config.RuntimeConfig{Binary: "claude", Secrets: []string{"NPM_TOKEN", "KEEP_ME"}}
@@ -129,7 +130,7 @@ func TestRemoveSecretDeclarationForgetsValueDeclarationAndRuntimeExports(t *test
 
 func TestValidateConfigurationReportsFieldsAndSavedBandsReachRouting(t *testing.T) {
 	t.Setenv(config.EnvDataDir, t.TempDir())
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	file := config.DefaultFile()
 	file.Timeouts.Worker = "soon"
 	file.Routing.Bands = map[domain.Runtime][]routing.Band{domain.RuntimeClaude: {{Minimum: 1, Maximum: 4, Model: "sonnet"}}}
@@ -197,7 +198,7 @@ func TestSavingADataDirectoryKeepsItDiscoverable(t *testing.T) {
 		t.Skipf("the default data directory %q is outside the test root: %v", defaultDir, err)
 	}
 	launch := func(dataDir, path string) *Service {
-		service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+		service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 		service.dataDir, service.discovered, service.config.ConfigPath = dataDir, true, path
 		return service
 	}
@@ -321,7 +322,7 @@ func (lockedStore) Delete(string) error { return errors.New("keychain is locked"
 
 func TestRemoveSecretDeclarationKeepsTheDeclarationWhenTheValueCannotBeDeleted(t *testing.T) {
 	t.Setenv(config.EnvDataDir, t.TempDir())
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	file := config.DefaultFile()
 	file.Secrets = append(file.Secrets, config.SecretRef{Name: "NPM_TOKEN"})
 	encoded, err := json.Marshal(file)

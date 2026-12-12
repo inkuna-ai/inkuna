@@ -294,13 +294,11 @@ func TestTransientErrorsAreRetriedWithinBounds(t *testing.T) {
 }
 
 func TestEachAttemptHasATimeoutAndCancellationStops(t *testing.T) {
+	// The server never answers while the test runs. Had it answered when
+	// the client gave up, its empty success could reach the client before
+	// the client saw its own deadline, which then failed to decode it.
 	release := make(chan struct{})
-	client := fakeAPI(t, func(_ http.ResponseWriter, request *http.Request) {
-		select {
-		case <-release:
-		case <-request.Context().Done():
-		}
-	})
+	client := fakeAPI(t, func(http.ResponseWriter, *http.Request) { <-release })
 	t.Cleanup(func() { close(release) })
 	client.attemptTimeout = 50 * time.Millisecond
 	if _, err := client.Models(context.Background()); err == nil || !errors.Is(err, context.DeadlineExceeded) {

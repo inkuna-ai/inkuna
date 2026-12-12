@@ -13,6 +13,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/config"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 	"github.com/inkuna-ai/inkuna/pkg/extension"
 )
 
@@ -37,7 +38,7 @@ func realPath(t *testing.T, path string) string {
 
 func TestConnectingAProjectWritesInkunaYAMLAndResolvesTheRepositoryRoot(t *testing.T) {
 	t.Setenv(config.EnvDataDir, t.TempDir())
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	repository := branchingRepository(t, "")
 	inside := filepath.Join(repository, "internal", "app")
 	if err := os.MkdirAll(inside, 0o755); err != nil {
@@ -126,8 +127,8 @@ func TestRemovingAProjectIsRefusedWhileARunIsActiveAndKeepsItsHistory(t *testing
 	t.Setenv(config.EnvDataDir, t.TempDir())
 	release := make(chan struct{})
 	writer := writingRuntime()
-	write := writer.handle
-	writer.handle = func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	write := writer.Handle
+	writer.Handle = func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		select {
 		case <-release:
 		case <-ctx.Done():
@@ -243,7 +244,7 @@ func TestRemovingAProjectCanDeleteItsHistory(t *testing.T) {
 func TestStartupBringsProjectsInLineWithInkunaYAML(t *testing.T) {
 	t.Setenv(config.EnvDataDir, t.TempDir())
 	repository := branchingRepository(t, "")
-	service := workflowTestService(t, repository, &workflowRuntime{})
+	service := workflowTestService(t, repository, &fakeruntime.Runtime{})
 	ctx := context.Background()
 
 	// A project from before inkuna.yaml listed projects is written into it,
@@ -306,7 +307,7 @@ func TestRemovingAProjectKeepsItsHistoryWhenInkunaYAMLCannotBeSaved(t *testing.T
 
 func TestConcurrentConnectsAllReachInkunaYAML(t *testing.T) {
 	t.Setenv(config.EnvDataDir, t.TempDir())
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	repositories := make([]string, 6)
 	for index := range repositories {
 		repositories[index] = branchingRepository(t, "")
@@ -336,7 +337,7 @@ func TestConcurrentConnectsAllReachInkunaYAML(t *testing.T) {
 
 func TestASaveListingOneRepositoryTwiceIsRefusedBeforeWriting(t *testing.T) {
 	t.Setenv(config.EnvDataDir, t.TempDir())
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	repository := branchingRepository(t, "")
 	file := config.DefaultFile()
 	file.Repositories = []config.RepositoryConfig{

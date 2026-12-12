@@ -13,6 +13,7 @@ import (
 
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 // writeSkill adds a skill to a repository's .inkuna/skills, with a manifest
@@ -72,12 +73,12 @@ func TestBudgetsCutTheWorkerPromptAndSayWhereTheFullTextIs(t *testing.T) {
 	repository := t.TempDir()
 	writeSkill(t, repository, "big", filler("big skill", 20<<10), "")
 	writeSkill(t, repository, "lazy", "Lazy skill body that stays in its file.", "version: 1\ndelivery: on-demand\n")
-	runtime := &workflowRuntime{}
+	runtime := &fakeruntime.Runtime{}
 	service := workflowTestService(t, repository, runtime)
 	objective := "Inspect the importer\n" + filler("objective", 40<<10)
 	run := startSpec(t, service, budgetTestSpec(t, service, repository, objective, "big", "lazy"))
 	waitForWorkflowRun(t, service, run.ID, "completed")
-	requests := started(runtime)
+	requests := runtime.Started()
 	if len(requests) != 1 {
 		t.Fatalf("want one call, got %d", len(requests))
 	}
@@ -130,8 +131,8 @@ func TestBudgetsCutTheWorkerPromptAndSayWhereTheFullTextIs(t *testing.T) {
 
 func TestLaterTurnsAreHeldToTheBudgetsToo(t *testing.T) {
 	t.Parallel()
-	runtime := &workflowRuntime{}
-	runtime.handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &fakeruntime.Runtime{}
+	runtime.Handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		if !strings.Contains(string(request.Prompt), "# Human responses") {
 			return agentruntime.RunResult{Output: handoffJSON(t, domain.HandoffResult{Status: domain.HandoffInputRequired, Summary: "Need the spec", HumanInput: &domain.HumanInputRequest{Question: "Paste the spec?"}})}, nil
 		}
@@ -145,7 +146,7 @@ func TestLaterTurnsAreHeldToTheBudgetsToo(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitForWorkflowRun(t, service, run.ID, "completed")
-	requests := started(runtime)
+	requests := runtime.Started()
 	second := string(requests[len(requests)-1].Prompt)
 	section := second[strings.Index(second, "\n# Human responses\n"):]
 	// Budgets count the text; the list markup around it comes on top.
@@ -164,8 +165,8 @@ func TestLaterTurnsAreHeldToTheBudgetsToo(t *testing.T) {
 
 func TestATurnThatCutsFurtherCountsFromTheOriginalText(t *testing.T) {
 	t.Parallel()
-	runtime := &workflowRuntime{}
-	runtime.handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &fakeruntime.Runtime{}
+	runtime.Handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		if !strings.Contains(string(request.Prompt), "# Human responses") {
 			return agentruntime.RunResult{Output: handoffJSON(t, domain.HandoffResult{Status: domain.HandoffInputRequired, Summary: "Need detail", HumanInput: &domain.HumanInputRequest{Question: "More detail?"}})}, nil
 		}
@@ -182,7 +183,7 @@ func TestATurnThatCutsFurtherCountsFromTheOriginalText(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitForWorkflowRun(t, service, run.ID, "completed")
-	requests := started(runtime)
+	requests := runtime.Started()
 	if len(requests) != 2 {
 		t.Fatalf("want two turns, got %d", len(requests))
 	}
@@ -216,7 +217,7 @@ func TestAStepWhoseContextCannotFitFailsAndSaysWhatToChange(t *testing.T) {
 	t.Parallel()
 	repository := t.TempDir()
 	writeSkill(t, repository, "big", filler("big skill", 5<<10), "")
-	runtime := &workflowRuntime{}
+	runtime := &fakeruntime.Runtime{}
 	service := workflowTestService(t, repository, runtime)
 	// The objective and the skill each come down to 1 KB at the least,
 	// which together is over the envelope's 1 KB.
@@ -224,7 +225,7 @@ func TestAStepWhoseContextCannotFitFailsAndSaysWhatToChange(t *testing.T) {
 	spec := budgetTestSpec(t, service, repository, filler("objective", 5<<10), "big")
 	run := startSpec(t, service, spec)
 	failed := waitForWorkflowRun(t, service, run.ID, "failed")
-	if len(started(runtime)) != 0 {
+	if len(runtime.Started()) != 0 {
 		t.Fatal("a context over its budget must not reach the runtime")
 	}
 	if !strings.Contains(failed.Error, "budgets.envelope") && !strings.Contains(failed.Steps[0].Summary, "budgets.envelope") {
@@ -234,7 +235,7 @@ func TestAStepWhoseContextCannotFitFailsAndSaysWhatToChange(t *testing.T) {
 
 func TestAFullTextThatCannotBeStoredIsReported(t *testing.T) {
 	t.Parallel()
-	runtime := &workflowRuntime{}
+	runtime := &fakeruntime.Runtime{}
 	service := workflowTestService(t, t.TempDir(), runtime)
 	// No artifact store: nothing can be stored, and the step goes on.
 	service.artifacts = nil
@@ -247,7 +248,7 @@ func TestAFullTextThatCannotBeStoredIsReported(t *testing.T) {
 	if !warned {
 		t.Fatalf("the lost full text must be reported: %+v", completed.Events)
 	}
-	prompt := string(started(runtime)[0].Prompt)
+	prompt := string(runtime.Started()[0].Prompt)
 	if !regexp.MustCompile(`\[truncated: \d+ bytes omitted\]`).MatchString(prompt) || strings.Contains(prompt, "full text in inkuna://") {
 		t.Fatal("the note must not name an artifact that was never stored")
 	}
@@ -255,8 +256,8 @@ func TestAFullTextThatCannotBeStoredIsReported(t *testing.T) {
 
 func TestAStepGetsOnlyItsOwnPeerConversation(t *testing.T) {
 	t.Parallel()
-	runtime := &workflowRuntime{}
-	runtime.handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &fakeruntime.Runtime{}
+	runtime.Handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		if strings.HasPrefix(string(request.Prompt), "# Agent: reviewer") {
 			return agentruntime.RunResult{Output: handoffJSON(t, domain.HandoffResult{Status: domain.HandoffCompleted, Summary: "Reviewed"})}, nil
 		}
@@ -270,7 +271,7 @@ func TestAStepGetsOnlyItsOwnPeerConversation(t *testing.T) {
 	spec.Steps = append(spec.Steps, review)
 	run := startSpec(t, service, savePlanned(t, service, spec))
 	waitForWorkflowRun(t, service, run.ID, "completed")
-	for _, request := range started(runtime) {
+	for _, request := range runtime.Started() {
 		if strings.Contains(string(request.Prompt), "note left for whoever reviews") {
 			t.Fatalf("a step received another step's messages:\n%s", request.Prompt)
 		}

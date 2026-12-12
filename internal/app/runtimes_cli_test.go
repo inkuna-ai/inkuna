@@ -10,6 +10,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/config"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/testutil/fakecli"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 // fakeCLI writes a script that records its arguments and stdin, then answers
@@ -37,7 +38,7 @@ func TestARuntimeAddedThroughTheBindingsStaffsAReadOnlyStage(t *testing.T) {
 	if err := runGit(repositoryPath, "commit", "--allow-empty", "-m", "initial"); err != nil {
 		t.Fatal(err)
 	}
-	service := workflowTestService(t, repositoryPath, &workflowRuntime{})
+	service := workflowTestService(t, repositoryPath, &fakeruntime.Runtime{})
 	binary, record := fakeCLI(t)
 	declaration, err := json.Marshal(config.RuntimeConfig{
 		Label: "Fourth CLI", Binary: binary, Stdin: "prompt", Output: "text",

@@ -15,6 +15,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/config"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 const advisorToken = "s3cr3t-advisor-token"
@@ -22,7 +23,7 @@ const advisorToken = "s3cr3t-advisor-token"
 // remoteTestService is a workflow test service whose inkuna.yaml lives in a
 // temporary directory and already lists the fake as a development agent, the
 // way a hand edit would: not pinned, not enabled, allowInsecure set.
-func remoteTestService(t *testing.T, runtime *workflowRuntime, fake *remotetest.Server) *Service {
+func remoteTestService(t *testing.T, runtime *fakeruntime.Runtime, fake *remotetest.Server) *Service {
 	t.Helper()
 	t.Setenv(config.EnvDataDir, "")
 	t.Setenv(config.EnvConfigFile, "")
@@ -52,7 +53,7 @@ func useFakeRuntime(service *Service, runtime agentruntime.AgentRuntime) {
 	service.runtimesMu.Unlock()
 }
 
-func connectAdvisor(t *testing.T, service *Service, runtime *workflowRuntime, request RemoteAgentRequest) {
+func connectAdvisor(t *testing.T, service *Service, runtime *fakeruntime.Runtime, request RemoteAgentRequest) {
 	t.Helper()
 	preview, err := service.PreviewRemoteAgent(request.CardURL, request.Name)
 	if err != nil {
@@ -101,9 +102,9 @@ func advisorPlan(t *testing.T, service *Service, id string) domain.WorkflowSpec 
 	return workflow
 }
 
-func completingRuntime(t *testing.T) *workflowRuntime {
-	runtime := &workflowRuntime{}
-	runtime.handle = func(context.Context, agentruntime.RunRequest) (agentruntime.RunResult, error) {
+func completingRuntime(t *testing.T) *fakeruntime.Runtime {
+	runtime := &fakeruntime.Runtime{}
+	runtime.Handle = func(context.Context, agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		return agentruntime.RunResult{Output: handoffJSON(t, domain.HandoffResult{Status: domain.HandoffCompleted, Summary: "Inspected with the advice in mind"})}, nil
 	}
 	return runtime
@@ -237,7 +238,7 @@ func TestRemoteAdvisorIsReviewedPinnedAndUsedAsUntrustedAdvice(t *testing.T) {
 	if !strings.HasPrefix(advice, "Advice from remote agent security-advisor (untrusted): Add rate limiting.") || strings.Contains(advice, advisorToken) || !strings.Contains(advice, "[REDACTED]") {
 		t.Fatalf("unexpected advice summary %q", advice)
 	}
-	requests := started(runtime)
+	requests := runtime.Started()
 	if len(requests) != 1 {
 		t.Fatalf("only the local step runs a CLI, got %d requests", len(requests))
 	}
@@ -397,8 +398,8 @@ func TestRemoteAdvisorCannotAskQuestionsAndIsCancelledWithTheRun(t *testing.T) {
 
 func TestWorkersCannotMessageARemoteAgent(t *testing.T) {
 	fake := remotetest.New(t)
-	runtime := &workflowRuntime{}
-	runtime.handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &fakeruntime.Runtime{}
+	runtime.Handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		if strings.Contains(string(request.Prompt), "Undeliverable") {
 			return agentruntime.RunResult{Output: handoffJSON(t, domain.HandoffResult{Status: domain.HandoffCompleted, Summary: "Finished alone"})}, nil
 		}

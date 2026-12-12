@@ -17,6 +17,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/notify"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
 	"github.com/inkuna-ai/inkuna/internal/storage"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 // changeAskingRules pause an implementation at a review gate after a stage that
@@ -78,7 +79,7 @@ func changesGitHub() *scriptedGitHub {
 
 // askingRun plans and starts an implementation under changeAskingRules whose
 // implement step asks for changes, and waits for it to pause at its gate.
-func askingRun(t *testing.T, changes func() []domain.TrackerChange) (*Service, *workflowRuntime, *scriptedGitHub, WorkflowRunView) {
+func askingRun(t *testing.T, changes func() []domain.TrackerChange) (*Service, *fakeruntime.Runtime, *scriptedGitHub, WorkflowRunView) {
 	t.Helper()
 	repository := branchingRepository(t, roundsBranching)
 	for name, contents := range map[string]string{"rules.yaml": changeAskingRules, "tracker.yaml": askingTracker} {
@@ -91,7 +92,7 @@ func askingRun(t *testing.T, changes func() []domain.TrackerChange) (*Service, *
 			t.Fatal(err)
 		}
 	}
-	runtime := &workflowRuntime{handle: func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &fakeruntime.Runtime{Handle: func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		if err := os.WriteFile(filepath.Join(request.WorkingDir, "CHANGE-"+request.RunID+".md"), []byte("change"), 0o644); err != nil {
 			return agentruntime.RunResult{}, err
 		}
@@ -136,7 +137,7 @@ func TestAnAgentsTrackerChangesWaitForApprovalAndAreMadeOnApprove(t *testing.T) 
 	service, runtime, gh, run := askingRun(t, askedChanges)
 
 	// The step was told what it may ask for, in its schema and its prompt.
-	request := startedRuns(runtime)[0]
+	request := runtime.Started()[0]
 	var schema struct {
 		Properties map[string]struct {
 			Items struct {
@@ -290,7 +291,7 @@ func TestAnAgentsTrackerChangesWaitForApprovalAndAreMadeOnApprove(t *testing.T) 
 func TestAChangeThatCannotReachTheTrackerIsToldToItsStep(t *testing.T) {
 	t.Parallel()
 	root := trackerRepository(t, askingTracker)
-	service := workflowTestService(t, root, &workflowRuntime{})
+	service := workflowTestService(t, root, &fakeruntime.Runtime{})
 	ctx := context.Background()
 	spec := workflowTestSpec(t, service)
 	if err := service.store.SaveExecution(ctx, executionRecord(WorkflowRunView{ID: "run-1", WorkflowID: spec.ID, TaskID: spec.TaskID, ProjectID: "project", State: "completed"})); err != nil {
@@ -396,7 +397,7 @@ func TestTheTrackerProtocolSaysWhatTheStepMayAskFor(t *testing.T) {
 func TestARunWithoutAStoryKeepsTheSettingsItsChangesNeed(t *testing.T) {
 	t.Parallel()
 	root := trackerRepository(t, askingTracker)
-	service := workflowTestService(t, root, &workflowRuntime{})
+	service := workflowTestService(t, root, &fakeruntime.Runtime{})
 	task := domain.TaskSpec{ID: "task", Objective: "Tidy the readme"}
 	asking := domain.WorkflowSpec{Steps: []domain.WorkflowStep{{ID: "implement", Kind: domain.StepAgent, TrackerKinds: []domain.TrackerKind{domain.TrackerComment}}}}
 	story := service.approvedStory(root, task, asking)

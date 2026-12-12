@@ -19,6 +19,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
 	"github.com/inkuna-ai/inkuna/internal/storage"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 // plannedRules has a read-only stage plan the approach, then a writable
@@ -60,7 +61,7 @@ type planSeen struct {
 // stage returns planDocument and whose implement stage records the plan
 // file it finds, writes a change, and leaves a scratch file in .inkuna/out.
 // It waits for the run to pause at its gate.
-func plannedRun(t *testing.T) (*Service, *workflowRuntime, WorkflowRunView, *planSeen) {
+func plannedRun(t *testing.T) (*Service, *fakeruntime.Runtime, WorkflowRunView, *planSeen) {
 	t.Helper()
 	repository := branchingRepository(t, roundsBranching)
 	if err := os.WriteFile(filepath.Join(repository, ".inkuna", "rules.yaml"), []byte(plannedRules), 0o644); err != nil {
@@ -73,7 +74,7 @@ func plannedRun(t *testing.T) (*Service, *workflowRuntime, WorkflowRunView, *pla
 		t.Fatal(err)
 	}
 	seen := &planSeen{}
-	runtime := &workflowRuntime{handle: func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &fakeruntime.Runtime{Handle: func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		if strings.HasSuffix(request.RunID, "plan") {
 			return agentruntime.RunResult{Output: handoffJSON(t, domain.HandoffResult{Status: domain.HandoffCompleted, Summary: "Planned the change", Document: planDocument})}, nil
 		}
@@ -304,7 +305,7 @@ func archived(t *testing.T, service *Service, digest string) map[string]string {
 
 func TestOutCleanupKeepsRemovesOrArchives(t *testing.T) {
 	t.Parallel()
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	ctx := context.Background()
 	if err := service.store.SaveTask(ctx, "project", "planned", domain.TaskSpec{
 		Version: domain.ContractVersion, ID: "task", Kind: domain.TaskResearch, Objective: "Look",
@@ -366,7 +367,7 @@ func TestOutCleanupKeepsRemovesOrArchives(t *testing.T) {
 
 func TestArchivingRefusesAFileOverTheLimitByName(t *testing.T) {
 	t.Parallel()
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	ctx := context.Background()
 	directory := t.TempDir()
 	writeDocs(t, directory, map[string]string{".inkuna/out/notes.md": "kept", ".inkuna/out/big.bin": ""})
@@ -389,7 +390,7 @@ func TestArchivingRefusesAFileOverTheLimitByName(t *testing.T) {
 
 func TestADocumentOverTheLimitIsNotKept(t *testing.T) {
 	t.Parallel()
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	workingDir := t.TempDir()
 	assignment := &workerAssignment{
 		executionID: "run", stepRunID: "run-plan", step: domain.WorkflowStep{ID: "plan"}, task: domain.TaskSpec{ID: "task"}, workingDir: workingDir,

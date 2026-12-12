@@ -96,7 +96,7 @@ func (service *Service) jevStaffer() (*orchestrator.Jev, string, string) {
 	if settings.Jev.MinConfidence != nil {
 		floor = *settings.Jev.MinConfidence
 	}
-	return &orchestrator.Jev{Client: client, Model: settings.Jev.Model, MinConfidence: floor}, keyDigest(key), ""
+	return &orchestrator.Jev{Client: client, Model: settings.Jev.Model, MinConfidence: floor, Clock: service.clock}, keyDigest(key), ""
 }
 
 // recordJevCall records the Jev call that staffed a plan beside the LLM's
@@ -249,7 +249,7 @@ func (service *Service) noteJevAnswer(digest, from string, err error) {
 		}
 		return
 	}
-	trouble := &jevTrouble{digest: digest, state: JevUnreachable, at: time.Now().UTC()}
+	trouble := &jevTrouble{digest: digest, state: JevUnreachable, at: service.now()}
 	var failure *typesafe.APIError
 	switch {
 	case errors.Is(err, typesafe.ErrUnauthorized):

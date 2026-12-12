@@ -13,12 +13,13 @@ import (
 
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 // userServerRuntime is a workflow runtime opted in to some of the user's own
 // MCP servers, which reports on them as scripted and records sign-ins.
 type userServerRuntime struct {
-	*workflowRuntime
+	*fakeruntime.Runtime
 	names    []string
 	statuses map[string]agentruntime.UserServer
 	signMu   sync.Mutex
@@ -27,7 +28,7 @@ type userServerRuntime struct {
 }
 
 func (runtime *userServerRuntime) Capabilities() agentruntime.Capabilities {
-	capabilities := runtime.workflowRuntime.Capabilities()
+	capabilities := runtime.Runtime.Capabilities()
 	// A test may change names while a run reads them.
 	runtime.signMu.Lock()
 	defer runtime.signMu.Unlock()
@@ -91,7 +92,7 @@ func userServerSpec(t *testing.T, service *Service) domain.WorkflowSpec {
 func userServerService(t *testing.T, runtime *userServerRuntime) *Service {
 	t.Helper()
 	service := workflowTestService(t, t.TempDir(), runtime)
-	service.runtimes = map[domain.Runtime]agentruntime.AgentRuntime{domain.RuntimeCodex: runtime, domain.RuntimeClaude: runtime.workflowRuntime}
+	service.runtimes = map[domain.Runtime]agentruntime.AgentRuntime{domain.RuntimeCodex: runtime, domain.RuntimeClaude: runtime.Runtime}
 	return service
 }
 
@@ -101,7 +102,7 @@ func runEventsSay(view WorkflowRunView, text string) bool {
 
 func TestAStepIsGivenTheUsersOwnServersItsRuntimeOptsIn(t *testing.T) {
 	t.Parallel()
-	runtime := &userServerRuntime{workflowRuntime: &workflowRuntime{}, names: []string{"notes", "wiki", "broken", "gone"}, statuses: map[string]agentruntime.UserServer{
+	runtime := &userServerRuntime{Runtime: &fakeruntime.Runtime{}, names: []string{"notes", "wiki", "broken", "gone"}, statuses: map[string]agentruntime.UserServer{
 		"notes":  {Name: "notes", Source: "config", Transport: "stdio", Command: "notes-mcp", Status: agentruntime.UserServerReady},
 		"wiki":   {Name: "wiki", Source: "config", Transport: "http", URL: "https://wiki.example/mcp", Status: agentruntime.UserServerUnknown},
 		"broken": {Name: "broken", Source: "config", Status: agentruntime.UserServerFailed, Detail: "Failed to connect"},
@@ -113,7 +114,7 @@ func TestAStepIsGivenTheUsersOwnServersItsRuntimeOptsIn(t *testing.T) {
 	}
 	run := startSpec(t, service, spec)
 	completed := waitForWorkflowRun(t, service, run.ID, "completed")
-	requests := started(runtime.workflowRuntime)
+	requests := runtime.Started()
 	if len(requests) != 1 {
 		t.Fatalf("want one call, got %d", len(requests))
 	}
@@ -142,14 +143,14 @@ func TestAStepIsGivenTheUsersOwnServersItsRuntimeOptsIn(t *testing.T) {
 
 func TestAStepWaitsForTheUserToSignInToTheirServer(t *testing.T) {
 	t.Parallel()
-	runtime := &userServerRuntime{workflowRuntime: &workflowRuntime{}, names: []string{"linear"}, statuses: map[string]agentruntime.UserServer{
+	runtime := &userServerRuntime{Runtime: &fakeruntime.Runtime{}, names: []string{"linear"}, statuses: map[string]agentruntime.UserServer{
 		"linear": {Name: "linear", Source: "config", Transport: "http", Status: agentruntime.UserServerNeedsSignIn, SignIn: true},
 	}}
 	service := userServerService(t, runtime)
 	run := startSpec(t, service, userServerSpec(t, service))
 	request := waitForInbox(t, service, 1)[0]
 	waitForWorkflowRun(t, service, run.ID, "waiting")
-	if len(started(runtime.workflowRuntime)) != 0 {
+	if len(runtime.Started()) != 0 {
 		t.Fatal("the step must not start before the user signs in")
 	}
 	if !reflect.DeepEqual(request.Options, []string{signInAccept, signInSkip}) || !strings.Contains(request.Question, `"linear" needs you to sign in`) {
@@ -162,7 +163,7 @@ func TestAStepWaitsForTheUserToSignInToTheirServer(t *testing.T) {
 	if !reflect.DeepEqual(runtime.signedIn, []string{"linear"}) {
 		t.Fatalf("the runtime must sign in to the server: %v", runtime.signedIn)
 	}
-	requests := started(runtime.workflowRuntime)
+	requests := runtime.Started()
 	if len(requests) != 1 || len(requests[0].UserServers) != 1 || requests[0].UserServers[0].Name != "linear" {
 		t.Fatalf("the step must start with the server it signed in to: %#v", requests)
 	}
@@ -183,7 +184,7 @@ func TestAStepWaitsForTheUserToSignInToTheirServer(t *testing.T) {
 
 func TestAFailedSignInIsAskedAgainAndASkipRunsWithoutTheServer(t *testing.T) {
 	t.Parallel()
-	runtime := &userServerRuntime{workflowRuntime: &workflowRuntime{}, names: []string{"linear"}, signErr: errors.New("sign in to MCP server \"linear\": the browser was closed"), statuses: map[string]agentruntime.UserServer{
+	runtime := &userServerRuntime{Runtime: &fakeruntime.Runtime{}, names: []string{"linear"}, signErr: errors.New("sign in to MCP server \"linear\": the browser was closed"), statuses: map[string]agentruntime.UserServer{
 		"linear": {Name: "linear", Source: "config", Transport: "http", Status: agentruntime.UserServerNeedsSignIn, SignIn: true},
 	}}
 	service := userServerService(t, runtime)
@@ -214,7 +215,7 @@ func TestAFailedSignInIsAskedAgainAndASkipRunsWithoutTheServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	completed := waitForWorkflowRun(t, service, run.ID, "completed")
-	if requests := started(runtime.workflowRuntime); len(requests) != 1 || len(requests[0].UserServers) != 0 {
+	if requests := runtime.Started(); len(requests) != 1 || len(requests[0].UserServers) != 0 {
 		t.Fatalf("a skipped server must not be given: %#v", requests)
 	}
 	if !runEventsSay(completed, `Skipped your MCP server "linear"`) {
@@ -224,12 +225,12 @@ func TestAFailedSignInIsAskedAgainAndASkipRunsWithoutTheServer(t *testing.T) {
 
 func TestAUserServerTheCLISaysDidNotStartIsDroppedOrSignedIn(t *testing.T) {
 	t.Parallel()
-	runtime := &userServerRuntime{workflowRuntime: &workflowRuntime{}, names: []string{"notes", "linear"}, statuses: map[string]agentruntime.UserServer{
+	runtime := &userServerRuntime{Runtime: &fakeruntime.Runtime{}, names: []string{"notes", "linear"}, statuses: map[string]agentruntime.UserServer{
 		"notes":  {Name: "notes", Source: "config", Status: agentruntime.UserServerUnknown},
 		"linear": {Name: "linear", Source: "config", Transport: "http", Status: agentruntime.UserServerReady, SignIn: true},
 	}}
 	calls := 0
-	runtime.handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime.Handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		calls++
 		names := make([]string, 0, len(request.UserServers))
 		for _, server := range request.UserServers {
@@ -263,7 +264,7 @@ func TestAUserServerTheCLISaysDidNotStartIsDroppedOrSignedIn(t *testing.T) {
 
 func TestApprovalRefusesARuntimeOptedInToOtherServersSincePlanning(t *testing.T) {
 	t.Parallel()
-	runtime := &userServerRuntime{workflowRuntime: &workflowRuntime{}, names: []string{"notes"}}
+	runtime := &userServerRuntime{Runtime: &fakeruntime.Runtime{}, names: []string{"notes"}}
 	service := userServerService(t, runtime)
 	spec := userServerSpec(t, service)
 	if _, err := service.reviseApproval(context.Background(), spec); err != nil {
@@ -294,7 +295,7 @@ func TestApprovalRefusesARuntimeOptedInToOtherServersSincePlanning(t *testing.T)
 	}
 	run := startSpec(t, service, revised)
 	waitForWorkflowRun(t, service, run.ID, "completed")
-	if requests := started(runtime.workflowRuntime); len(requests) != 1 || len(requests[0].UserServers) != 0 {
+	if requests := runtime.Started(); len(requests) != 1 || len(requests[0].UserServers) != 0 {
 		t.Fatalf("the moved step must run without the servers: %#v", requests)
 	}
 }

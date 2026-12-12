@@ -9,6 +9,30 @@ import (
 	"time"
 )
 
+// Clock tells the time to everything that stamps a record, makes an ID from
+// the time, or decides by it. Inkuna runs on System; a test gives the
+// service, the store, and the bus a fake one (internal/testutil/fakeclock),
+// so a run's records come out the same every time. A Clock must return
+// times in UTC, each after the one before, as Now does.
+type Clock interface {
+	Now() time.Time
+}
+
+// System is the process's clock: Now.
+var System Clock = system{}
+
+type system struct{}
+
+func (system) Now() time.Time { return Now() }
+
+// Or is c, or System when c is nil, so a type's zero value tells the time.
+func Or(c Clock) Clock {
+	if c == nil {
+		return System
+	}
+	return c
+}
+
 var (
 	mu   sync.Mutex
 	last time.Time

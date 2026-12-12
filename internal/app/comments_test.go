@@ -12,6 +12,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
 	"github.com/inkuna-ai/inkuna/internal/storage"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 // numberedLines is "line 1" to "line n", one a line, with changes put in
@@ -31,7 +32,7 @@ func numberedLines(n int, changes map[int]string) string {
 // commentedRun runs an implementation under targetRules whose implement
 // step writes name.go: ten lines in round 1, and in round 2 a line on top
 // and line 3 changed. It waits for round 1 to complete.
-func commentedRun(t *testing.T, reply func(request agentruntime.RunRequest) agentruntime.RunResult) (*Service, *workflowRuntime, WorkflowRunView) {
+func commentedRun(t *testing.T, reply func(request agentruntime.RunRequest) agentruntime.RunResult) (*Service, *fakeruntime.Runtime, WorkflowRunView) {
 	t.Helper()
 	repository := branchingRepository(t, roundsBranching)
 	if err := os.WriteFile(filepath.Join(repository, ".inkuna", "rules.yaml"), []byte(targetRules), 0o644); err != nil {
@@ -42,7 +43,7 @@ func commentedRun(t *testing.T, reply func(request agentruntime.RunRequest) agen
 			t.Fatal(err)
 		}
 	}
-	runtime := &workflowRuntime{handle: func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &fakeruntime.Runtime{Handle: func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		content := ""
 		switch {
 		case strings.HasSuffix(request.RunID, "-implement"):

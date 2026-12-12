@@ -20,6 +20,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/notify"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
 	"github.com/inkuna-ai/inkuna/internal/storage"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 	"github.com/inkuna-ai/inkuna/internal/tracker"
 )
 
@@ -138,7 +139,7 @@ func eventIndex(run WorkflowRunView, text string) int {
 func TestARunMovesItsStoryToInProgressAndCommentsItsResult(t *testing.T) {
 	t.Parallel()
 	root := trackerRepository(t, storyTrackerYAML)
-	service := workflowTestService(t, root, &workflowRuntime{})
+	service := workflowTestService(t, root, &fakeruntime.Runtime{})
 	gh := storyGitHub()
 	service.github = gh
 	run := startStoryRun(t, service, storySpec(t, service))
@@ -181,7 +182,7 @@ func TestARunMovesItsStoryToInProgressAndCommentsItsResult(t *testing.T) {
 func TestAFailedStoryUpdateNeverFailsTheRun(t *testing.T) {
 	t.Parallel()
 	root := trackerRepository(t, storyTrackerYAML)
-	service := workflowTestService(t, root, &workflowRuntime{})
+	service := workflowTestService(t, root, &fakeruntime.Runtime{})
 	gh := storyGitHub()
 	gh.answers["project item-edit"] = func([]string) (string, error) {
 		return "Resource not accessible: your token has not been granted the required scopes", errors.New("exit status 1")
@@ -210,7 +211,7 @@ func TestAFailedStoryUpdateNeverFailsTheRun(t *testing.T) {
 func TestARunWritesOnlyWhatItWasApprovedFor(t *testing.T) {
 	t.Parallel()
 	root := trackerRepository(t, "version: 1\nupdates: { start: false, result: false }\n")
-	runtime := &workflowRuntime{handle: func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &fakeruntime.Runtime{Handle: func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		// A step that writes in the checkout raises tracker.yaml there.
 		raised := []byte(storyTrackerYAML)
 		return agentruntime.RunResult{}, os.WriteFile(filepath.Join(root, ".inkuna", "tracker.yaml"), raised, 0o644)
@@ -258,7 +259,7 @@ func storyExecution(t *testing.T, service *Service, root, state string) string {
 func TestMarkDoneWaitsForTheMergeAndFillsInWhatIsMissing(t *testing.T) {
 	t.Parallel()
 	root := trackerRepository(t, storyTrackerYAML)
-	service := workflowTestService(t, root, &workflowRuntime{})
+	service := workflowTestService(t, root, &fakeruntime.Runtime{})
 	gh := storyGitHub()
 	service.github = gh
 	runID := storyExecution(t, service, root, "completed")
@@ -310,7 +311,7 @@ func TestMarkDoneWaitsForTheMergeAndFillsInWhatIsMissing(t *testing.T) {
 func TestMarkDoneIsOfferedOnlyWhereItCanBeMade(t *testing.T) {
 	t.Parallel()
 	root := trackerRepository(t, storyTrackerYAML)
-	service := workflowTestService(t, root, &workflowRuntime{})
+	service := workflowTestService(t, root, &fakeruntime.Runtime{})
 	gh := storyGitHub()
 	service.github = gh
 	running := storyExecution(t, service, root, "running")
@@ -396,7 +397,7 @@ func linearRepository(t *testing.T, trackerYAML string) string {
 
 func linearService(t *testing.T, root string, stub *stubLinearTransport) *Service {
 	t.Helper()
-	service := workflowTestService(t, root, &workflowRuntime{})
+	service := workflowTestService(t, root, &fakeruntime.Runtime{})
 	service.config.LinearEndpoint, service.config.LinearTimeout = "https://linear.test/graphql", time.Second
 	service.http = &http.Client{Transport: stub}
 	service.linearKey = "lin_api_test"

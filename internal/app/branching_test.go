@@ -15,12 +15,13 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/orchestrator"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 // writingRuntime edits a file in the working directory of every writable
 // step, so each one leaves a commit behind.
-func writingRuntime() *workflowRuntime {
-	return &workflowRuntime{handle: func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+func writingRuntime() *fakeruntime.Runtime {
+	return &fakeruntime.Runtime{Handle: func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		if request.Permission == domain.PermissionWorktree {
 			name := filepath.Join(request.WorkingDir, "CHANGE-"+request.RunID+".md")
 			if err := os.WriteFile(name, []byte("change"), 0o644); err != nil {

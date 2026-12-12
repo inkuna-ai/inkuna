@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
@@ -400,7 +399,7 @@ func (service *Service) launchRound(execution storage.Execution, resumed resumpt
 	}
 	runContext, cancel := context.WithCancel(service.context())
 	run := &liveExecution{
-		view: view, started: time.Now().UTC(), ctx: runContext, cancel: cancel,
+		view: view, started: service.now(), ctx: runContext, cancel: cancel,
 		active: make(map[string]agentruntime.AgentRuntime), registry: registry, skills: skills, skillBriefs: briefs, docs: docs,
 		results: results, contexts: make(map[string]domain.ContextEnvelope), outbound: make(map[string]string), calls: make(map[string]domain.UsageRecord), sequences: make(map[string]int64),
 		project: project, task: task, spec: plan, deps: service.snapshotDependencies(), round: round, feedback: feedback, done: make(chan struct{}),

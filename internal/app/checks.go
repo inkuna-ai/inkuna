@@ -9,7 +9,6 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/inkuna-ai/inkuna/internal/domain"
@@ -169,7 +168,7 @@ func (service *Service) executeEvaluationStep(ctx context.Context, executionID, 
 		if err := inputs.write(); err != nil {
 			return domain.HandoffResult{}, fmt.Errorf("write human input answers: %w", err)
 		}
-		check.Status, check.StartedAt = storage.CheckRunning, time.Now().UTC()
+		check.Status, check.StartedAt = storage.CheckRunning, service.now()
 		service.saveCheck(executionID, stepRunID, *check)
 		log := newCheckLog(deps.checkLogBytes, secretValues, func() { service.emit(EventCheckOutput, check.ID) })
 		service.setLiveCheck(check.ID, log)
@@ -192,7 +191,7 @@ func (service *Service) executeEvaluationStep(ctx context.Context, executionID, 
 			runErr = process.Wait()
 		}
 		log.Close()
-		check.FinishedAt = time.Now().UTC()
+		check.FinishedAt = service.now()
 		text, cut, written := log.snapshot()
 		check.LogBytes, check.LogCut = written, cut
 		var exit *exec.ExitError
@@ -336,7 +335,7 @@ func (service *Service) RunChecks(runID string) ([]CheckView, error) {
 			titles[step.ID] = step.Title
 		}
 	}
-	now := time.Now().UTC()
+	now := service.now()
 	views := make([]CheckView, 0, len(records))
 	for _, record := range records {
 		view := CheckView{CheckRecord: record, StepTitle: titles[record.StepID]}

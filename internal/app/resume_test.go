@@ -12,6 +12,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
 	"github.com/inkuna-ai/inkuna/internal/storage"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 	"github.com/inkuna-ai/inkuna/internal/worktree"
 )
 
@@ -19,12 +20,12 @@ import (
 // verify, approval) with a runtime that writes a file for each writable
 // step, as writingRuntime does, except that the first run of fix is handled
 // by stop instead.
-func stoppedBugfix(t *testing.T, stop func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error)) (*Service, *workflowRuntime, WorkflowRunView) {
+func stoppedBugfix(t *testing.T, stop func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error)) (*Service, *fakeruntime.Runtime, WorkflowRunView) {
 	t.Helper()
 	repository := branchingRepository(t, roundsBranching)
 	runtime := writingRuntime()
-	write := runtime.handle
-	runtime.handle = func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	write := runtime.Handle
+	runtime.Handle = func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		if strings.HasSuffix(request.RunID, "-fix") {
 			return stop(ctx, request)
 		}
@@ -48,8 +49,8 @@ func halfDone(t *testing.T, request agentruntime.RunRequest) {
 
 // agentRunsSince lists the ids of the step runs the runtime was asked for
 // after the first before of them.
-func agentRunsSince(runtime *workflowRuntime, before int) ([]string, []agentruntime.RunRequest) {
-	requests := startedRuns(runtime)[before:]
+func agentRunsSince(runtime *fakeruntime.Runtime, before int) ([]string, []agentruntime.RunRequest) {
+	requests := runtime.Started()[before:]
 	ids := make([]string, 0, len(requests))
 	for _, request := range requests {
 		ids = append(ids, request.RunID)
@@ -91,7 +92,7 @@ func TestResumeRunsTheStoppedStepAndWhatFollowsOnTheSameWorktree(t *testing.T) {
 		t.Fatalf("the change fix left is listed: %+v", view.Changes)
 	}
 
-	before := len(startedRuns(runtime))
+	before := len(runtime.Started())
 	resumed, err := service.ResumeWorkflowRun(run.ID, ResumeRequest{Round: 1})
 	if err != nil {
 		t.Fatal(err)
@@ -183,10 +184,10 @@ func TestACancelledRunResumesWithItsLeftoversDiscarded(t *testing.T) {
 		t.Fatalf("a refusal changes nothing: %+v %v", execution, err)
 	}
 
-	before := len(startedRuns(runtime))
+	before := len(runtime.Started())
 	var leftover error
-	write := runtime.handle
-	runtime.handle = func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	write := runtime.Handle
+	runtime.Handle = func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		if request.RunID == run.ID+".r2.fix" {
 			_, leftover = os.Stat(filepath.Join(request.WorkingDir, "HALF.md"))
 		}
@@ -214,8 +215,8 @@ func TestACancelledRunResumesWithItsLeftoversDiscarded(t *testing.T) {
 func TestAResumeAfterARestartSendsTheStoppedTargetItsFeedbackAgain(t *testing.T) {
 	t.Parallel()
 	service, runtime, run := finishedBugfix(t)
-	write := runtime.handle
-	runtime.handle = func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	write := runtime.Handle
+	runtime.Handle = func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		if request.RunID == run.ID+".r2.fix" {
 			return agentruntime.RunResult{}, errors.New("the model ran out of turns")
 		}
@@ -236,7 +237,7 @@ func TestAResumeAfterARestartSendsTheStoppedTargetItsFeedbackAgain(t *testing.T)
 		t.Fatal(err)
 	}
 
-	before := len(startedRuns(runtime))
+	before := len(runtime.Started())
 	if _, err := after.ResumeWorkflowRun(run.ID, ResumeRequest{Round: 2}); err != nil {
 		t.Fatal(err)
 	}

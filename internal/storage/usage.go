@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/inkuna-ai/inkuna/internal/clock"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 )
 
@@ -46,7 +45,7 @@ func (store *Store) RecordUsageFor(ctx context.Context, record domain.UsageRecor
 		return 0, fmt.Errorf("encode prompt sections of call %s: %w", record.CallID, err)
 	}
 	if record.FinishedAt.IsZero() {
-		record.FinishedAt = clock.Now()
+		record.FinishedAt = store.now()
 	}
 	if record.StartedAt.IsZero() {
 		record.StartedAt = record.FinishedAt
@@ -81,7 +80,7 @@ func (store *Store) RecordUsageFor(ctx context.Context, record domain.UsageRecor
 		return id, nil
 	}
 	record.ID = id
-	if err := queueUsage(ctx, transaction, record, origin); err != nil {
+	if err := store.queueUsage(ctx, transaction, record, origin); err != nil {
 		return 0, fmt.Errorf("queue usage of call %s: %w", record.CallID, err)
 	}
 	if err := transaction.Commit(); err != nil {

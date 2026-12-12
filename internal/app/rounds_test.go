@@ -9,6 +9,7 @@ import (
 
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 const roundsBranching = "version: 1\ntracker: github\nbranch:\n  base: main\n  pattern: \"{type}/{story}-{slug}\"\nworktrees:\n  enabled: true\n  location: ../{repo}-worktrees\n  cleanup: manual\n"
@@ -16,7 +17,7 @@ const roundsBranching = "version: 1\ntracker: github\nbranch:\n  base: main\n  p
 // finishedBugfix runs the built-in bugfix flow (profile, reproduce, fix,
 // verify, approval) to the end with a runtime that writes a file for each
 // writable step, so each such step commits.
-func finishedBugfix(t *testing.T) (*Service, *workflowRuntime, WorkflowRunView) {
+func finishedBugfix(t *testing.T) (*Service, *fakeruntime.Runtime, WorkflowRunView) {
 	t.Helper()
 	repository := branchingRepository(t, roundsBranching)
 	runtime := writingRuntime()
@@ -26,13 +27,6 @@ func finishedBugfix(t *testing.T) (*Service, *workflowRuntime, WorkflowRunView) 
 		t.Fatal(err)
 	}
 	return service, runtime, waitForWorkflowRun(t, service, run.ID, "completed")
-}
-
-// startedRuns lists the step runs the runtime was asked to run.
-func startedRuns(runtime *workflowRuntime) []agentruntime.RunRequest {
-	runtime.mu.Lock()
-	defer runtime.mu.Unlock()
-	return append([]agentruntime.RunRequest(nil), runtime.started...)
 }
 
 // restarted is the service as the app would be after quitting and opening
@@ -57,7 +51,7 @@ func restarted(t *testing.T, before *Service) *Service {
 func TestRequestChangesRunsTheTargetAndWhatFollowsOnTheSameBranch(t *testing.T) {
 	t.Parallel()
 	service, runtime, run := finishedBugfix(t)
-	before := len(startedRuns(runtime))
+	before := len(runtime.Started())
 	// A commit made by hand on top of the run's is kept; the round builds on it.
 	if err := os.WriteFile(filepath.Join(run.Worktree, "NOTES.md"), []byte("by hand"), 0o644); err != nil {
 		t.Fatal(err)
@@ -88,7 +82,7 @@ func TestRequestChangesRunsTheTargetAndWhatFollowsOnTheSameBranch(t *testing.T) 
 
 	// Only fix ran again among the agent steps, as <run>.r2.fix, and its
 	// prompt carried the feedback.
-	again := startedRuns(runtime)[before:]
+	again := runtime.Started()[before:]
 	if len(again) != 1 || again[0].RunID != run.ID+".r2.fix" {
 		ids := make([]string, 0, len(again))
 		for _, request := range again {
@@ -121,7 +115,7 @@ func TestAnEndedRunReopensAfterARestart(t *testing.T) {
 	t.Parallel()
 	service, runtime, run := finishedBugfix(t)
 	after := restarted(t, service)
-	before := len(startedRuns(runtime))
+	before := len(runtime.Started())
 	if _, err := after.RequestChanges(run.ID, FeedbackRequest{Round: 1, Items: []FeedbackRequestItem{{Target: "fix", Text: "Log the failure."}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +123,7 @@ func TestAnEndedRunReopensAfterARestart(t *testing.T) {
 	if done.Round != 2 {
 		t.Fatalf("round %d", done.Round)
 	}
-	again := startedRuns(runtime)[before:]
+	again := runtime.Started()[before:]
 	if len(again) != 1 || again[0].RunID != run.ID+".r2.fix" || !strings.Contains(string(again[0].Prompt), "[f1] Log the failure.") {
 		t.Fatalf("after a restart, round 2 ran %d steps", len(again))
 	}
@@ -211,8 +205,8 @@ func TestAWorktreeIsNotRemovedOnceItsRunIsSentBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	release := make(chan struct{})
-	write := runtime.handle
-	runtime.handle = func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	write := runtime.Handle
+	runtime.Handle = func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		if strings.Contains(request.RunID, ".r2.") {
 			select {
 			case <-release:

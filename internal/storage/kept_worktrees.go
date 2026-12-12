@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/inkuna-ai/inkuna/internal/clock"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 )
 
@@ -34,7 +33,7 @@ func (store *Store) KeepWorktree(ctx context.Context, kept KeptWorktree) error {
 		return errors.New("record a kept worktree: the path is required")
 	}
 	if kept.KeptAt.IsZero() {
-		kept.KeptAt = clock.Now()
+		kept.KeptAt = store.now()
 	}
 	_, err := store.db.ExecContext(ctx, `INSERT OR REPLACE INTO kept_worktrees(path,project_id,branch,task_id,run_id,title,reason,kept_at) VALUES(?,?,?,?,?,?,?,?)`,
 		kept.Path, kept.ProjectID, kept.Branch, kept.TaskID, kept.RunID, kept.Title, kept.Reason, timestamp(kept.KeptAt))

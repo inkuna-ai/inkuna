@@ -9,6 +9,7 @@ import (
 
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
 // askThenFinish is a worker that explores, asks the user, and finishes once
@@ -36,14 +37,14 @@ func answerTheQuestion(t *testing.T, service *Service, runID string) WorkflowRun
 
 func TestATurnAfterAnAnswerResumesTheSessionWithOnlyTheAnswer(t *testing.T) {
 	t.Parallel()
-	runtime := &workflowRuntime{resume: true}
-	runtime.handle = askThenFinish(t)
+	runtime := &fakeruntime.Runtime{Resume: true}
+	runtime.Handle = askThenFinish(t)
 	service := workflowTestService(t, t.TempDir(), runtime)
 	run := startSpec(t, service, workflowTestSpec(t, service))
 	if completed := answerTheQuestion(t, service, run.ID); completed.Steps[0].Summary != "Used sqlite" {
 		t.Fatalf("the step did not finish: %#v", completed.Steps[0])
 	}
-	requests := started(runtime)
+	requests := runtime.Started()
 	if len(requests) != 2 || !requests[0].Resumable || requests[0].Session != "" || !requests[1].Resumable || requests[1].Session != "session-1" {
 		t.Fatalf("turn 2 must resume turn 1's session: %+v", requests)
 	}
@@ -71,12 +72,12 @@ func TestATurnAfterAnAnswerResumesTheSessionWithOnlyTheAnswer(t *testing.T) {
 
 func TestAWorkerThatCannotResumeGetsADigestOfItsLastTurn(t *testing.T) {
 	t.Parallel()
-	runtime := &workflowRuntime{}
-	runtime.handle = askThenFinish(t)
+	runtime := &fakeruntime.Runtime{}
+	runtime.Handle = askThenFinish(t)
 	service := workflowTestService(t, t.TempDir(), runtime)
 	run := startSpec(t, service, workflowTestSpec(t, service))
 	answerTheQuestion(t, service, run.ID)
-	requests := started(runtime)
+	requests := runtime.Started()
 	if len(requests) != 2 || requests[0].Resumable || requests[1].Session != "" {
 		t.Fatalf("a runtime that cannot resume keeps and resumes no session: %+v", requests)
 	}
@@ -95,8 +96,8 @@ func TestAWorkerThatCannotResumeGetsADigestOfItsLastTurn(t *testing.T) {
 
 func TestAResumedTurnIsSentOnlyTheNewPeerReplies(t *testing.T) {
 	t.Parallel()
-	runtime := &workflowRuntime{resume: true}
-	runtime.handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &fakeruntime.Runtime{Resume: true}
+	runtime.Handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		prompt := string(request.Prompt)
 		switch {
 		case strings.HasPrefix(prompt, "# Agent: reviewer"):
@@ -122,7 +123,7 @@ func TestAResumedTurnIsSentOnlyTheNewPeerReplies(t *testing.T) {
 		t.Fatalf("the step did not finish: %#v", completed.Steps[0])
 	}
 	worker := make([]agentruntime.RunRequest, 0)
-	for _, request := range started(runtime) {
+	for _, request := range runtime.Started() {
 		if !strings.HasPrefix(string(request.Prompt), "# Agent: reviewer") {
 			worker = append(worker, request)
 		}
@@ -141,8 +142,8 @@ func TestAResumedTurnIsSentOnlyTheNewPeerReplies(t *testing.T) {
 
 func TestACutAnswerOnAResumedTurnIsFlagged(t *testing.T) {
 	t.Parallel()
-	runtime := &workflowRuntime{resume: true}
-	runtime.handle = askThenFinish(t)
+	runtime := &fakeruntime.Runtime{Resume: true}
+	runtime.Handle = askThenFinish(t)
 	service := workflowTestService(t, t.TempDir(), runtime)
 	run := startSpec(t, service, workflowTestSpec(t, service))
 	question := waitForInbox(t, service, 1)[0]
@@ -150,7 +151,7 @@ func TestACutAnswerOnAResumedTurnIsFlagged(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitForWorkflowRun(t, service, run.ID, "completed")
-	requests := started(runtime)
+	requests := runtime.Started()
 	if len(requests) != 2 || requests[1].Session != "session-1" || !strings.Contains(string(requests[1].Prompt), "[truncated: ") {
 		t.Fatalf("the resumed turn must carry the answer cut to its budget: %+v", requests)
 	}
@@ -177,9 +178,9 @@ func TestAResumedTurnThatTimedOutOrActedIsNotStartedOver(t *testing.T) {
 		"acted":     {err: errors.New("claude worker failed: exit status 1"), acted: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			runtime := &workflowRuntime{resume: true}
+			runtime := &fakeruntime.Runtime{Resume: true}
 			finish := askThenFinish(t)
-			runtime.handle = func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+			runtime.Handle = func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 				if request.Session != "" {
 					return agentruntime.RunResult{Acted: fail.acted}, fail.err
 				}
@@ -192,7 +193,7 @@ func TestAResumedTurnThatTimedOutOrActedIsNotStartedOver(t *testing.T) {
 				t.Fatal(err)
 			}
 			waitForWorkflowRun(t, service, run.ID, "failed")
-			if requests := started(runtime); len(requests) != 2 {
+			if requests := runtime.Started(); len(requests) != 2 {
 				t.Fatalf("a resumed turn that %s must not run again: %d requests", name, len(requests))
 			}
 		})
@@ -201,9 +202,9 @@ func TestAResumedTurnThatTimedOutOrActedIsNotStartedOver(t *testing.T) {
 
 func TestASessionThatCannotBeResumedStartsTheTurnOver(t *testing.T) {
 	t.Parallel()
-	runtime := &workflowRuntime{resume: true}
+	runtime := &fakeruntime.Runtime{Resume: true}
 	finish := askThenFinish(t)
-	runtime.handle = func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime.Handle = func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		if request.Session != "" {
 			// The CLI refuses before the model is called, as when the
 			// session was deleted.
@@ -214,7 +215,7 @@ func TestASessionThatCannotBeResumedStartsTheTurnOver(t *testing.T) {
 	service := workflowTestService(t, t.TempDir(), runtime)
 	run := startSpec(t, service, workflowTestSpec(t, service))
 	completed := answerTheQuestion(t, service, run.ID)
-	requests := started(runtime)
+	requests := runtime.Started()
 	if len(requests) != 3 || requests[1].Session != "session-1" || requests[2].Session != "" {
 		t.Fatalf("a failed resume must be followed by a fresh turn: %+v", requests)
 	}
@@ -241,9 +242,9 @@ func TestATurnAfterTheCacheExpiredStartsOverWithTheDigest(t *testing.T) {
 		"billed by request": {cachedFor: 0, resumes: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			runtime := &workflowRuntime{resume: true}
+			runtime := &fakeruntime.Runtime{Resume: true}
 			finish := askThenFinish(t)
-			runtime.handle = func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+			runtime.Handle = func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 				result, err := finish(ctx, request)
 				if check.cachedFor != 0 {
 					result.CacheUntil = time.Now().Add(check.cachedFor)
@@ -253,7 +254,7 @@ func TestATurnAfterTheCacheExpiredStartsOverWithTheDigest(t *testing.T) {
 			service := workflowTestService(t, t.TempDir(), runtime)
 			run := startSpec(t, service, workflowTestSpec(t, service))
 			completed := answerTheQuestion(t, service, run.ID)
-			requests := started(runtime)
+			requests := runtime.Started()
 			if len(requests) != 2 {
 				t.Fatalf("expected two turns, got %d", len(requests))
 			}

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -84,7 +85,10 @@ type Service struct {
 	// holds it to replace config, and StartWorkflow holds it from checking
 	// the approval until the run has copied its dependencies, so a run
 	// starts with the configuration it was approved against.
-	configMu  sync.RWMutex
+	configMu sync.RWMutex
+	// clock stamps every record and ID the service, its store, and its bus
+	// make, and is what time-based decisions read; nil is clock.System.
+	clock     clock.Clock
 	store     *storage.Store
 	artifacts *artifact.Store
 	// runtimes holds one adapter per declared runtime, keyed by name. A save
@@ -92,6 +96,9 @@ type Service struct {
 	// every access; the map itself is never edited after it is installed.
 	runtimesMu sync.RWMutex
 	runtimes   map[domain.Runtime]agentruntime.AgentRuntime
+	// givenRuntimes are the adapters New was given (WithRuntimes), which
+	// stand in for the declared ones of the same name across saves.
+	givenRuntimes map[domain.Runtime]agentruntime.AgentRuntime
 	// built is every adapter a configuration installed, the ones a save
 	// replaced included, since a call that started under one may still be
 	// running. Shutdown closes them all.
@@ -101,6 +108,10 @@ type Service struct {
 	http        *http.Client
 	secretStore secrets.Store
 	secrets     secrets.Resolver
+	// environ is the environment secrets and inkuna.yaml's overrides are
+	// read from when New was given one (WithEnvironment); nil is the
+	// process's.
+	environ func(string) string
 	// newTypeSafe builds TypeSafe's client for a key; nil is the real API.
 	// Tests point it at a fake server, since the endpoint is not configurable.
 	newTypeSafe func(key string) (*typesafe.Client, error)
@@ -299,17 +310,23 @@ type AuthenticationView struct {
 }
 
 // New builds the service for dataDir ("" discovers it) after registering
-// extensions in order. The zero product is Inkuna's own; with it and no
-// extensions the service is exactly Inkuna's.
-func New(dataDir string, product extension.Product, extensions []extension.Extension) (*Service, error) {
+// extensions in order. The zero product is Inkuna's own; with it, no
+// extensions, and no options the service is exactly Inkuna's.
+func New(dataDir string, product extension.Product, extensions []extension.Extension, opts ...Option) (*Service, error) {
+	var chosen options
+	for _, option := range opts {
+		option(&chosen)
+	}
 	// Registering first refuses a broken build before anything on disk is
 	// read, whatever the configuration says.
 	registry, err := registerExtensions(product, extensions)
 	if err != nil {
 		return nil, fmt.Errorf("register extensions: %w", err)
 	}
-	configuration, err := config.Load()
-	if err != nil {
+	var configuration config.Config
+	if chosen.configuration != nil {
+		configuration = *chosen.configuration
+	} else if configuration, err = config.Load(); err != nil {
 		return nil, err
 	}
 	// An extension's section is wrong the way any other line of inkuna.yaml
@@ -323,14 +340,20 @@ func New(dataDir string, product extension.Product, extensions []extension.Exten
 	}
 	configuration.DataDir = dataDir
 	service := &Service{
-		dataDir:     dataDir,
-		discovered:  discovered,
-		http:        &http.Client{Timeout: configuration.LinearTimeout},
-		linearKey:   configuration.LinearAPIKey,
-		runs:        make(map[string]*liveExecution),
-		assignments: make(map[string]*workerAssignment),
-		secretStore: registry.secretStoreOr(secrets.Keyring{}),
-		extensions:  registry,
+		dataDir:       dataDir,
+		discovered:    discovered,
+		http:          &http.Client{Timeout: configuration.LinearTimeout},
+		linearKey:     configuration.LinearAPIKey,
+		runs:          make(map[string]*liveExecution),
+		assignments:   make(map[string]*workerAssignment),
+		secretStore:   registry.secretStoreOr(secrets.Keyring{}),
+		extensions:    registry,
+		clock:         chosen.clock,
+		givenRuntimes: chosen.runtimes,
+		environ:       chosen.environ,
+	}
+	if chosen.secrets != nil {
+		service.secretStore = chosen.secrets
 	}
 	service.applyConfig(configuration)
 	return service, nil
@@ -350,17 +373,22 @@ func (service *Service) applyConfig(configuration config.Config) {
 		}
 	}
 	service.runtimesMu.Lock()
-	service.runtimes = runtimes
+	// Shutdown closes what a configuration built; a given adapter is its
+	// giver's to close.
 	for _, adapter := range runtimes {
 		service.built = append(service.built, adapter)
 	}
+	for name, adapter := range service.givenRuntimes {
+		runtimes[name] = adapter
+	}
+	service.runtimes = runtimes
 	service.runtimesMu.Unlock()
 	service.claudeAuth = inkunaclaude.CLI{Binary: configuration.Binaries.Claude}
 	service.github = inkunagithub.CLI{Binary: configuration.Binaries.GitHub}
 	if service.secretStore == nil {
 		service.secretStore = secrets.NewMemory()
 	}
-	service.secrets = secrets.NewResolver(service.secretStore)
+	service.secrets = service.resolver(service.secretStore)
 	// An extension's notifiers get every notification, whether or not the
 	// desktop shows them.
 	var own notify.Notifier = notify.Noop{}
@@ -424,6 +452,30 @@ func (service *Service) Shutdown(context.Context) {
 		service.unlockData()
 		service.unlockData = nil
 	}
+}
+
+// Abandon leaves service as a crash would, for tests of what the next
+// startup on its data directory recovers. It closes the store and gives up
+// the directory before it ends anything, so each live run stays as it was
+// last stored, and only then stops the runs' work, which can no longer
+// record a thing. The service cannot be used again. It is a function rather
+// than a method, so Wails does not bind it.
+func Abandon(service *Service) {
+	if service.store != nil {
+		_ = service.store.Close()
+	}
+	if service.unlockData != nil {
+		service.unlockData()
+		service.unlockData = nil
+	}
+	service.cancelAllRuns()
+	service.runsWG.Wait()
+	service.auditWG.Wait()
+	if service.sourcesCancel != nil {
+		service.sourcesCancel()
+	}
+	service.sourcesWG.Wait()
+	service.stopSinks()
 }
 
 // closeRuntimes ends every CLI Inkuna started. A run's workers end with the
@@ -888,7 +940,7 @@ func (service *Service) initialize() error {
 	} else if ended > 0 {
 		log.Printf("inkuna: ended %d worker(s) a crash left running", ended)
 	}
-	store, err := storage.Open(filepath.Join(service.dataDir, "inkuna.db"))
+	store, err := storage.Open(filepath.Join(service.dataDir, "inkuna.db"), storage.WithClock(service.clock))
 	if err != nil {
 		unlock()
 		return err
@@ -980,6 +1032,10 @@ func (service *Service) ensureBus() {
 		return
 	}
 	options := []a2a.Option{a2a.WithErrorHandler(func(err error) { log.Printf("inkuna a2a: %v", err) }), a2a.WithObserver(service.notifyThread), a2a.WithObserver(service.auditTask)}
+	// Without a clock of its own the bus keeps its random IDs.
+	if service.clock != nil {
+		options = append(options, a2a.WithClock(service.clock))
+	}
 	if service.store != nil {
 		options = append(options, a2a.WithPersister(service.store))
 	}
@@ -998,7 +1054,7 @@ func (service *Service) ensureBus() {
 		if service.secretStore == nil {
 			service.secretStore = secrets.NewMemory()
 		}
-		service.secrets = secrets.NewResolver(service.secretStore)
+		service.secrets = service.resolver(service.secretStore)
 	}
 }
 
@@ -1030,9 +1086,30 @@ func (service *Service) emit(name string, data any) {
 	}
 }
 
-// newID is prefix and the time, which never repeats in a process (clock.Now),
-// so IDs made in a row stay unique and in order.
-func newID(prefix string) string { return fmt.Sprintf("%s-%d", prefix, clock.Now().UnixNano()) }
+// newID is prefix and the time from the service's clock, which never
+// repeats, so IDs made in a row stay unique and in order.
+func (service *Service) newID(prefix string) string {
+	return fmt.Sprintf("%s-%d", prefix, service.now().UnixNano())
+}
+
+// resolver looks secrets up in store and the service's environment.
+func (service *Service) resolver(store secrets.Store) secrets.Resolver {
+	resolver := secrets.NewResolver(store)
+	resolver.Environ = service.getenv()
+	return resolver
+}
+
+// getenv reads the service's environment: the one New was given, or the
+// process's.
+func (service *Service) getenv() func(string) string {
+	if service.environ != nil {
+		return service.environ
+	}
+	return os.Getenv
+}
+
+// now is the time from the service's clock.
+func (service *Service) now() time.Time { return clock.Or(service.clock).Now() }
 
 func projectView(project storage.Project) ProjectView {
 	view := ProjectView{ID: project.ID, Name: project.Name, Repository: project.Repository, DefaultRuntime: project.DefaultRuntime, CreatedAt: project.CreatedAt.Format(time.RFC3339Nano)}

@@ -58,10 +58,10 @@ func TestARunningOrPausedTaskIsRefusedAndNothingIsDeleted(t *testing.T) {
 	t.Parallel()
 	repository := branchingRepository(t, manualWorktrees)
 	runtime := writingRuntime()
-	writing := runtime.handle
+	writing := runtime.Handle
 	// Once hold is set, a step runs until it is cancelled.
 	var hold atomic.Bool
-	runtime.handle = func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime.Handle = func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		if hold.Load() {
 			<-ctx.Done()
 			return agentruntime.RunResult{}, ctx.Err()
@@ -353,9 +353,9 @@ func TestTheRunsListSaysWhichTasksCannotBeDeleted(t *testing.T) {
 	t.Parallel()
 	repository := branchingRepository(t, manualWorktrees)
 	runtime := writingRuntime()
-	writing := runtime.handle
+	writing := runtime.Handle
 	var hold atomic.Bool
-	runtime.handle = func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime.Handle = func(ctx context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		if hold.Load() {
 			<-ctx.Done()
 			return agentruntime.RunResult{}, ctx.Err()

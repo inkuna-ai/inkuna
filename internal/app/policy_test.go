@@ -22,6 +22,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/rules"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
 	"github.com/inkuna-ai/inkuna/internal/storage"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 	"github.com/inkuna-ai/inkuna/pkg/extension"
 )
 
@@ -253,7 +254,7 @@ func TestPlanApprovalAsksThePoliciesOnceGoAllowsIt(t *testing.T) {
 	t.Parallel()
 	for _, tc := range policyModes {
 		t.Run(tc.name, func(t *testing.T) {
-			runtime := &workflowRuntime{}
+			runtime := &fakeruntime.Runtime{}
 			service := workflowTestService(t, t.TempDir(), runtime)
 			spec := workflowTestSpec(t, service)
 			policy := withPolicy(t, service, extension.PointPlanApprove, tc.mode)
@@ -282,13 +283,13 @@ func TestPlanApprovalAsksThePoliciesOnceGoAllowsIt(t *testing.T) {
 			if state, err := service.store.WorkflowState(context.Background(), spec.ID); err != nil || state != "planned" {
 				t.Fatalf("a refused approval left the plan %q, %v", state, err)
 			}
-			if len(started(runtime)) != 0 {
+			if len(runtime.Started()) != 0 {
 				t.Fatal("a refused approval reached a model")
 			}
 		})
 	}
 	t.Run("not when Go refuses", func(t *testing.T) {
-		service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+		service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 		spec := workflowTestSpec(t, service)
 		policy := withPolicy(t, service, extension.PointPlanApprove, policyAllows)
 		spec.Steps[0].Agent = "nobody"
@@ -397,7 +398,7 @@ func TestAnMCPGrantAsksThePoliciesBeforeTheStepStarts(t *testing.T) {
 	t.Parallel()
 	for _, tc := range policyModes {
 		t.Run(tc.name, func(t *testing.T) {
-			runtime := &workflowRuntime{}
+			runtime := &fakeruntime.Runtime{}
 			service := mcpTestService(t, runtime)
 			if err := service.secretStore.Set("DOCS_TOKEN", "docs-secret"); err != nil {
 				t.Fatal(err)
@@ -406,7 +407,7 @@ func TestAnMCPGrantAsksThePoliciesBeforeTheStepStarts(t *testing.T) {
 			run := startSpec(t, service, mcpTestSpec(t, service))
 			if tc.refusal == "" {
 				waitForWorkflowRun(t, service, run.ID, "completed")
-				if requests := started(runtime); len(requests) != 1 || len(requests[0].MCPServers) != 1 {
+				if requests := runtime.Started(); len(requests) != 1 || len(requests[0].MCPServers) != 1 {
 					t.Fatalf("an allowed grant must start the step with its server: %+v", requests)
 				}
 				decision := onlyDecision(t, policy, extension.PointMCPGrant, "project", "researcher")
@@ -417,7 +418,7 @@ func TestAnMCPGrantAsksThePoliciesBeforeTheStepStarts(t *testing.T) {
 				return
 			}
 			failed := waitForWorkflowRun(t, service, run.ID, "failed")
-			if len(started(runtime)) != 0 {
+			if len(runtime.Started()) != 0 {
 				t.Fatal("a refused grant started the step")
 			}
 			if !strings.Contains(failed.Steps[0].Summary, tc.refusal) {
@@ -426,7 +427,7 @@ func TestAnMCPGrantAsksThePoliciesBeforeTheStepStarts(t *testing.T) {
 		})
 	}
 	t.Run("not when Go refuses", func(t *testing.T) {
-		runtime := &workflowRuntime{}
+		runtime := &fakeruntime.Runtime{}
 		service := mcpTestService(t, runtime)
 		policy := withPolicy(t, service, extension.PointMCPGrant, policyAllows)
 		run := startSpec(t, service, mcpTestSpec(t, service))
@@ -461,13 +462,13 @@ func TestAllowingAPermissionAsksThePolicies(t *testing.T) {
 				t.Fatalf("%d answers are still kept once the step decided", kept)
 			}
 			if tc.refusal == "" {
-				if completed.Steps[0].Summary != "Linted cleanly" || len(started(runtime)) != 2 {
+				if completed.Steps[0].Summary != "Linted cleanly" || len(runtime.Started()) != 2 {
 					t.Fatalf("an allowed permission must be retried with: %+v", completed.Steps[0])
 				}
 				return
 			}
-			if completed.Steps[0].Summary != "Could not run the linter" || len(started(runtime)) != 1 {
-				t.Fatalf("a refused permission must finish with the denied turn: %+v, %d turns", completed.Steps[0], len(started(runtime)))
+			if completed.Steps[0].Summary != "Could not run the linter" || len(runtime.Started()) != 1 {
+				t.Fatalf("a refused permission must finish with the denied turn: %+v, %d turns", completed.Steps[0], len(runtime.Started()))
 			}
 			if want := "Permission was allowed but refused, so the step finishes without it: " + tc.refusal; !eventSaid(completed, want) {
 				t.Fatalf("the run does not say %q: %+v", want, completed.Events)
@@ -522,7 +523,7 @@ func TestSavingRulesAsksThePoliciesOnceTheyAreValid(t *testing.T) {
 	for _, tc := range policyModes {
 		t.Run(tc.name, func(t *testing.T) {
 			repository := gitRepository(t)
-			service := workflowTestService(t, repository, &workflowRuntime{})
+			service := workflowTestService(t, repository, &fakeruntime.Runtime{})
 			document := docsOnlyRules(t, service, "documenter")
 			policy := withPolicy(t, service, extension.PointRulesSave, tc.mode)
 			project, err := service.store.Project(context.Background(), "project")
@@ -552,7 +553,7 @@ func TestSavingRulesAsksThePoliciesOnceTheyAreValid(t *testing.T) {
 		})
 	}
 	t.Run("not when Go refuses", func(t *testing.T) {
-		service := workflowTestService(t, gitRepository(t), &workflowRuntime{})
+		service := workflowTestService(t, gitRepository(t), &fakeruntime.Runtime{})
 		document := docsOnlyRules(t, service, "nobody")
 		policy := withPolicy(t, service, extension.PointRulesSave, policyAllows)
 		if _, err := service.SaveRules("project", document); err == nil || !strings.Contains(err.Error(), `unknown agent "nobody"`) {
@@ -580,7 +581,7 @@ func TestSavingAnAgentAsksThePoliciesOnceItIsValid(t *testing.T) {
 	for _, tc := range policyModes {
 		t.Run(tc.name, func(t *testing.T) {
 			repository := gitRepository(t)
-			service := workflowTestService(t, repository, &workflowRuntime{})
+			service := workflowTestService(t, repository, &fakeruntime.Runtime{})
 			policy := withPolicy(t, service, extension.PointAgentSave, tc.mode)
 			path := filepath.Join(repository, ".inkuna", "agents", "security-reviewer.md")
 			_, err := service.SaveAgent("project", AgentScopeRepository, "", encode(t, reviewer))
@@ -605,7 +606,7 @@ func TestSavingAnAgentAsksThePoliciesOnceItIsValid(t *testing.T) {
 		})
 	}
 	t.Run("not when Go refuses", func(t *testing.T) {
-		service := workflowTestService(t, gitRepository(t), &workflowRuntime{})
+		service := workflowTestService(t, gitRepository(t), &fakeruntime.Runtime{})
 		policy := withPolicy(t, service, extension.PointAgentSave, policyAllows)
 		undeclared := reviewer
 		undeclared.Secrets = []string{"NOT_DECLARED"}
@@ -629,7 +630,7 @@ func TestSavingTheConfigurationAsksThePoliciesOnceItIsValid(t *testing.T) {
 	for _, tc := range policyModes {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv(config.EnvDataDir, t.TempDir())
-			service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+			service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 			path := service.config.ConfigPath
 			if path == "" {
 				path = config.DefaultPath(service.dataDir)
@@ -661,7 +662,7 @@ func TestSavingTheConfigurationAsksThePoliciesOnceItIsValid(t *testing.T) {
 	}
 	t.Run("not when Go refuses", func(t *testing.T) {
 		t.Setenv(config.EnvDataDir, t.TempDir())
-		service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+		service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 		policy := withPolicy(t, service, extension.PointConfigSave, policyAllows)
 		file := service.config.File
 		file.Timeouts.Worker = "soon"
@@ -705,7 +706,7 @@ func TestAnAllowThatComesAtTheDeadlineIsRefused(t *testing.T) {
 // even when the provider would name someone else by the time they are.
 func TestAPermissionIsDecidedAsThePersonWhoAllowedIt(t *testing.T) {
 	t.Parallel()
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	spec := workflowTestSpec(t, service)
 	ctx := context.Background()
 	if err := service.store.SaveExecution(ctx, storage.Execution{ID: "run-1", WorkflowID: spec.ID, TaskID: spec.TaskID, ProjectID: "project", State: "running", Title: "Run"}); err != nil {
@@ -743,7 +744,7 @@ func TestAPermissionIsDecidedAsThePersonWhoAllowedIt(t *testing.T) {
 func TestATrackerWriteWhoseProjectCannotBeLookedUpIsRefused(t *testing.T) {
 	t.Parallel()
 	repository := gitRepository(t)
-	service := workflowTestService(t, repository, &workflowRuntime{})
+	service := workflowTestService(t, repository, &fakeruntime.Runtime{})
 	policy := withPolicy(t, service, extension.PointTrackerWrite, policyAllows)
 	write := domain.TrackerWrite{Tracker: "github", Action: "comment", Kind: domain.TrackerComment, Issue: "12"}
 	ctx := context.Background()
@@ -776,7 +777,7 @@ func TestAnMCPGrantNamesOnlyTheUsersServersTheStepWillHave(t *testing.T) {
 	t.Parallel()
 	first, release := make(chan struct{}), make(chan struct{})
 	var once sync.Once
-	runtime := &userServerRuntime{workflowRuntime: &workflowRuntime{handle: func(ctx context.Context, _ agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &userServerRuntime{Runtime: &fakeruntime.Runtime{Handle: func(ctx context.Context, _ agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		blocked := false
 		once.Do(func() { blocked = true })
 		if blocked {
@@ -832,7 +833,7 @@ func TestAnMCPGrantNamesOnlyTheUsersServersTheStepWillHave(t *testing.T) {
 func TestASecondStartIsRefusedBeforeThePoliciesAreAsked(t *testing.T) {
 	t.Parallel()
 	release := make(chan struct{})
-	runtime := &workflowRuntime{handle: func(ctx context.Context, _ agentruntime.RunRequest) (agentruntime.RunResult, error) {
+	runtime := &fakeruntime.Runtime{Handle: func(ctx context.Context, _ agentruntime.RunRequest) (agentruntime.RunResult, error) {
 		select {
 		case <-release:
 		case <-ctx.Done():
@@ -886,7 +887,7 @@ func (policy *blockingPolicy) Check(_ context.Context, decision extension.Decisi
 func TestTwoNewAgentsOfOneNameCannotBothBeSaved(t *testing.T) {
 	t.Parallel()
 	repository := gitRepository(t)
-	service := workflowTestService(t, repository, &workflowRuntime{})
+	service := workflowTestService(t, repository, &fakeruntime.Runtime{})
 	policy := &blockingPolicy{point: extension.PointAgentSave, entered: make(chan struct{}), release: make(chan struct{})}
 	registry, err := registerExtensions(extension.Product{}, []extension.Extension{&fakeExtension{name: "acme", policies: []extension.Policy{policy}}})
 	if err != nil {
@@ -930,7 +931,7 @@ func TestTwoNewAgentsOfOneNameCannotBothBeSaved(t *testing.T) {
 // first waits for its policies, which are asked once.
 func TestTwoApprovalsOfOneWorkflowAskThePoliciesOnce(t *testing.T) {
 	t.Parallel()
-	service := workflowTestService(t, t.TempDir(), &workflowRuntime{})
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
 	spec := workflowTestSpec(t, service)
 	policy := &blockingPolicy{point: extension.PointPlanApprove, entered: make(chan struct{}), release: make(chan struct{})}
 	registry, err := registerExtensions(extension.Product{}, []extension.Extension{&fakeExtension{name: "acme", policies: []extension.Policy{policy}}})

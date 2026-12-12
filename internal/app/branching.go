@@ -281,7 +281,7 @@ func (service *Service) removeWorktree(ctx context.Context, project storage.Proj
 		}
 		return err
 	}
-	removedAt := time.Now().UTC()
+	removedAt := service.now()
 	execution.WorktreeRemovedAt = removedAt
 	service.runsMu.Lock()
 	if run := service.runs[execution.ID]; run != nil {
