@@ -111,6 +111,11 @@ tasks:
         --rerun-fails=1 --rerun-fails-abort-on-data-race --rerun-fails-run-root-test
         --rerun-fails-report '{{.REPORTS_DIR}}/go-reruns.txt' --packages ./...
         -- {{.GO_TEST_FLAGS}} -cover -args -test.gocoverdir='{{.REPORTS_DIR}}/go-coverage-data'
+      # A package that failed with no failed test, such as one whose test
+      # binary was killed before a test started, leaves gotestsum nothing to
+      # run again, so it reruns the package with no test selected and counts
+      # that run's pass. This fails the task on such a package instead.
+      - go run ./cmd/testcheck -report '{{.REPORTS_DIR}}/go-test.json'
       - go tool covdata textfmt -i='{{.REPORTS_DIR}}/go-coverage-data' -o='{{.REPORTS_DIR}}/go-coverage.out'
 
   test:provider:
