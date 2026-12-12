@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Writes the test counts, every skipped test with the reason it gave, every
-# flaky test, and the coverage totals from the reports task test leaves in
+# Writes the test counts, every Go package that failed with no failed test,
+# every skipped test with the reason it gave, every flaky test, and the
+# coverage totals from the reports task test leaves in
 # reports/, as Markdown for a CI run's summary page. A skip is listed by
 # name, so one that should not have happened is seen rather than counted as a
 # pass, and so is a test that failed and then passed when it was run again,
@@ -30,8 +31,39 @@ if [ -f "$reports/go-test.json" ]; then
         | map({Package: .[0].Package, Test: .[0].Test, Action: .[-1].Action, failed: any(.[]; .Action == "fail")})) as $done
     | ($done | map(select(.Action == "skip"))) as $skips
     | ($done | map(select(.Action == "pass" and .failed and (.Test | contains("/") | not)))) as $flaky
-    | "**Go:** \($done | map(select(.Action == "pass")) | length) passed, \($skips | length) skipped, \($done | map(select(.Action == "fail")) | length) failed, \($flaky | length) flaky.",
+    # A package that failed with no failed test, such as one whose test
+    # binary was killed before a test started, leaves gotestsum no test to
+    # run again, so it reruns the package with none selected and that run
+    # passes. Such a package is named with the line of its output that says
+    # why, by the rule cmd/testcheck fails task test on. A package runs again
+    # only after its last run ended, so a run is its events since then.
+    | (reduce (.[] | select((.Package // "") != "")) as $e ({runs: {}, failed: {}};
+        $e.Package as $p
+        | if ($e.Test // "") != "" then
+            if $e.Action == "fail" then .runs[$p].testFailed = true else . end
+          elif $e.Action == "output" then
+            ($e.Output | rtrimstr("\n") | rtrimstr("\r")) as $line
+            | if $e.OutputType == "frame" or ($line | test("^\\s*$")) then .
+              elif ($line | startswith("*** Test killed")) then .runs[$p].killed = $line
+              elif .runs[$p].first == null then .runs[$p].first = $line
+              else . end
+          elif $e.Action == "fail" then
+            (if .failed[$p] == null and (.runs[$p].testFailed | not) then
+              .failed[$p] = (if ($e.FailedBuild // "") != "" then "the build of \($e.FailedBuild) failed"
+                else .runs[$p].killed // .runs[$p].first // "it printed nothing" end)
+            else . end)
+            | del(.runs[$p])
+          elif $e.Action == "pass" or $e.Action == "skip" or $e.Action == "start" then del(.runs[$p])
+          else . end)
+        | .failed | to_entries | map({Package: .key, Reason: .value})) as $broken
+    | "**Go:** \($done | map(select(.Action == "pass")) | length) passed, \($skips | length) skipped, \($done | map(select(.Action == "fail")) | length) failed, \($flaky | length) flaky\(if ($broken | length) > 0 then ", \($broken | length) packages failed with no failed test" else "" end).",
       "",
+      if ($broken | length) > 0 then
+        "| Go package that failed with no failed test, which task test fails on | Why |",
+        "| --- | --- |",
+        ($broken | sort_by(.Package)[] | "| `\(.Package | pkg)` | `\(.Reason | gsub("`"; "") | gsub("\\|"; "\\|"))` |"),
+        ""
+      else empty end,
       if ($flaky | length) > 0 then
         "| Flaky Go test: failed, then passed when run again | Package |",
         "| --- | --- |",

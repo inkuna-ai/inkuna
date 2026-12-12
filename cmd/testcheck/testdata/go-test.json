@@ -1,0 +1,54 @@
+{"Time":"2026-12-11T22:34:47.563383-05:00","Action":"start","Package":"github.com/inkuna-ai/inkuna/fixture/passing"}
+{"Time":"2026-12-11T22:34:47.573532-05:00","Action":"start","Package":"github.com/inkuna-ai/inkuna/fixture/flaky"}
+{"Time":"2026-12-11T22:34:47.573602-05:00","Action":"start","Package":"github.com/inkuna-ai/inkuna/fixture/hang"}
+{"Time":"2026-12-11T22:34:47.573689-05:00","Action":"start","Package":"github.com/inkuna-ai/inkuna/fixture/mainexit"}
+{"Time":"2026-12-11T22:34:47.649297-05:00","Action":"run","Package":"github.com/inkuna-ai/inkuna/fixture/passing","Test":"TestOK"}
+{"Time":"2026-12-11T22:34:47.649525-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/passing","Test":"TestOK","Output":"=== RUN   TestOK\n","OutputType":"frame"}
+{"Time":"2026-12-11T22:34:47.649614-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/passing","Test":"TestOK","Output":"--- PASS: TestOK (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-11T22:34:47.649622-05:00","Action":"pass","Package":"github.com/inkuna-ai/inkuna/fixture/passing","Test":"TestOK","Elapsed":0}
+{"Time":"2026-12-11T22:34:47.64963-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/passing","Output":"PASS\n","OutputType":"frame"}
+{"Time":"2026-12-11T22:34:47.650074-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/passing","Output":"coverage: [no statements]\n"}
+{"Time":"2026-12-11T22:34:47.651232-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/passing","Output":"ok  \tgithub.com/inkuna-ai/inkuna/fixture/passing\t0.086s\tcoverage: [no statements]\n"}
+{"Time":"2026-12-11T22:34:47.652813-05:00","Action":"pass","Package":"github.com/inkuna-ai/inkuna/fixture/passing","Elapsed":0.089}
+{"Time":"2026-12-11T22:34:47.662125-05:00","Action":"run","Package":"github.com/inkuna-ai/inkuna/fixture/flaky","Test":"TestFlaky"}
+{"Time":"2026-12-11T22:34:47.662186-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/flaky","Test":"TestFlaky","Output":"=== RUN   TestFlaky\n","OutputType":"frame"}
+{"Time":"2026-12-11T22:34:47.662363-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/flaky","Test":"TestFlaky","Output":"    a_test.go:11: first run fails\n","OutputType":"error"}
+{"Time":"2026-12-11T22:34:47.662481-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/flaky","Test":"TestFlaky","Output":"--- FAIL: TestFlaky (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-11T22:34:47.662493-05:00","Action":"fail","Package":"github.com/inkuna-ai/inkuna/fixture/flaky","Test":"TestFlaky","Elapsed":0}
+{"Time":"2026-12-11T22:34:47.662503-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/flaky","Output":"FAIL\n","OutputType":"frame"}
+{"Time":"2026-12-11T22:34:47.663221-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/flaky","Output":"coverage: [no statements]\n"}
+{"Time":"2026-12-11T22:34:47.664058-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/flaky","Output":"FAIL\tgithub.com/inkuna-ai/inkuna/fixture/flaky\t0.090s\n","OutputType":"frame"}
+{"Time":"2026-12-11T22:34:47.664075-05:00","Action":"fail","Package":"github.com/inkuna-ai/inkuna/fixture/flaky","Elapsed":0.091}
+{"Time":"2026-12-11T22:34:47.687757-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/mainexit","Output":"setup failed\n"}
+{"Time":"2026-12-11T22:34:47.687829-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/mainexit","Output":"program not built with -cover\n"}
+{"Time":"2026-12-11T22:34:47.688217-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/mainexit","Output":"FAIL\tgithub.com/inkuna-ai/inkuna/fixture/mainexit\t0.114s\n","OutputType":"frame"}
+{"Time":"2026-12-11T22:34:47.688249-05:00","Action":"fail","Package":"github.com/inkuna-ai/inkuna/fixture/mainexit","Elapsed":0.115}
+{"Time":"2026-12-11T22:35:48.576801-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/hang","Output":"SIGQUIT: quit\n"}
+{"Time":"2026-12-11T22:35:48.577107-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/hang","Output":"PC=0x19afcefcc m=0 sigcode=0\n"}
+{"Time":"2026-12-11T22:35:48.577363-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/hang","Output":"goroutine 1 gp=0x38f028e601e0 m=nil [sleep]:\n"}
+{"Time":"2026-12-11T22:35:48.577376-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/hang","Output":"time.Sleep(0x45d964b800)\n"}
+{"Time":"2026-12-11T22:35:48.577389-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/hang","Output":"github.com/inkuna-ai/inkuna/fixture/hang.TestMain(0x38f028f8c140)\n"}
+{"Time":"2026-12-11T22:35:48.578633-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/hang","Output":"*** Test killed with quit: ran too long (1m1s).\n"}
+{"Time":"2026-12-11T22:35:48.578662-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/hang","Output":"FAIL\tgithub.com/inkuna-ai/inkuna/fixture/hang\t61.005s\n","OutputType":"frame"}
+{"Time":"2026-12-11T22:35:48.578667-05:00","Action":"fail","Package":"github.com/inkuna-ai/inkuna/fixture/hang","Elapsed":61.005}
+{"Time":"2026-12-11T22:35:49.308148-05:00","Action":"start","Package":"github.com/inkuna-ai/inkuna/fixture/flaky"}
+{"Time":"2026-12-11T22:35:49.42897-05:00","Action":"run","Package":"github.com/inkuna-ai/inkuna/fixture/flaky","Test":"TestFlaky"}
+{"Time":"2026-12-11T22:35:49.429023-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/flaky","Test":"TestFlaky","Output":"=== RUN   TestFlaky\n","OutputType":"frame"}
+{"Time":"2026-12-11T22:35:49.429073-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/flaky","Test":"TestFlaky","Output":"--- PASS: TestFlaky (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-11T22:35:49.429076-05:00","Action":"pass","Package":"github.com/inkuna-ai/inkuna/fixture/flaky","Test":"TestFlaky","Elapsed":0}
+{"Time":"2026-12-11T22:35:49.429083-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/flaky","Output":"PASS\n","OutputType":"frame"}
+{"Time":"2026-12-11T22:35:49.429301-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/flaky","Output":"coverage: [no statements]\n"}
+{"Time":"2026-12-11T22:35:49.429834-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/flaky","Output":"ok  \tgithub.com/inkuna-ai/inkuna/fixture/flaky\t0.121s\tcoverage: [no statements]\n"}
+{"Time":"2026-12-11T22:35:49.431619-05:00","Action":"pass","Package":"github.com/inkuna-ai/inkuna/fixture/flaky","Elapsed":0.123}
+{"Time":"2026-12-11T22:35:49.662274-05:00","Action":"start","Package":"github.com/inkuna-ai/inkuna/fixture/hang"}
+{"Time":"2026-12-11T22:35:49.767005-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/hang","Output":"testing: warning: no tests to run\n"}
+{"Time":"2026-12-11T22:35:49.767127-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/hang","Output":"PASS\n","OutputType":"frame"}
+{"Time":"2026-12-11T22:35:49.767304-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/hang","Output":"coverage: [no statements]\n"}
+{"Time":"2026-12-11T22:35:49.76972-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/hang","Output":"ok  \tgithub.com/inkuna-ai/inkuna/fixture/hang\t0.107s\tcoverage: [no statements] [no tests to run]\n"}
+{"Time":"2026-12-11T22:35:49.773391-05:00","Action":"pass","Package":"github.com/inkuna-ai/inkuna/fixture/hang","Elapsed":0.111}
+{"Time":"2026-12-11T22:35:50.011004-05:00","Action":"start","Package":"github.com/inkuna-ai/inkuna/fixture/mainexit"}
+{"Time":"2026-12-11T22:35:50.107516-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/mainexit","Output":"testing: warning: no tests to run\n"}
+{"Time":"2026-12-11T22:35:50.10769-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/mainexit","Output":"PASS\n","OutputType":"frame"}
+{"Time":"2026-12-11T22:35:50.107837-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/mainexit","Output":"coverage: [no statements]\n"}
+{"Time":"2026-12-11T22:35:50.108953-05:00","Action":"output","Package":"github.com/inkuna-ai/inkuna/fixture/mainexit","Output":"ok  \tgithub.com/inkuna-ai/inkuna/fixture/mainexit\t0.097s\tcoverage: [no statements] [no tests to run]\n"}
+{"Time":"2026-12-11T22:35:50.110249-05:00","Action":"pass","Package":"github.com/inkuna-ai/inkuna/fixture/mainexit","Elapsed":0.099}
