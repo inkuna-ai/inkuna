@@ -1,0 +1,54 @@
+# Who reviews the code that keeps the promises in SECURITY.md. The default
+# branch requires a code owner's approval for a change to any path below.
+# Paths not listed have no code owner.
+#
+# Every path must exist: codeowners_test.go fails when one is moved or
+# removed without updating this file. List directories with a trailing slash.
+
+# What an agent is granted and what it can run: runtimes, permissions, MCP
+# servers, subprocesses, and the rules and agents that decide them.
+/internal/runtime/ @manning0218
+/internal/claude/ @manning0218
+/internal/proc/ @manning0218
+/internal/agent/ @manning0218
+/internal/rules/ @manning0218
+/internal/a2a/remote/ @manning0218
+/internal/app/approval.go @manning0218
+/internal/app/policy.go @manning0218
+/internal/app/usermcp.go @manning0218
+/pkg/extension/ @manning0218
+
+# Secrets, and the configuration that declares them.
+/internal/secrets/ @manning0218
+/internal/config/ @manning0218
+
+# Worktrees, branches, and what deleting history removes.
+/internal/worktree/ @manning0218
+/internal/branching/ @manning0218
+/internal/app/delete.go @manning0218
+
+# Writes that leave the machine, each behind an approval.
+/internal/tracker/ @manning0218
+/internal/github/ @manning0218
+/internal/linear/ @manning0218
+/internal/app/pull_requests.go @manning0218
+/internal/app/settings_share.go @manning0218
+/internal/app/tracker_changes.go @manning0218
+
+# Script in the app's window: rendered docs and diagrams.
+/frontend/src/views/docs/Markdown.tsx @manning0218
+/frontend/src/views/docs/Mermaid.tsx @manning0218
+
+# This repository's own rules, agents, and skills, which decide what
+# Inkuna's runs on itself may do.
+/.inkuna/ @manning0218
+
+# Building, releasing, and installing: workflows, dependencies, the installer.
+/.github/ @manning0218
+/go.mod @manning0218
+/go.sum @manning0218
+/frontend/package.json @manning0218
+/frontend/package-lock.json @manning0218
+/internal/install/ @manning0218
+
+/SECURITY.md @manning0218

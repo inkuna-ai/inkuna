@@ -42,3 +42,4 @@ The full contract is in `docs/docs-index.md`.
 
 - A new doc goes in `docs/` and is linked from the **Documentation** list in `README.md`.
 - A behaviour change updates the existing doc that describes it in the same change, rather than adding a new one.
+- An architecture decision record goes in `docs/adr/`, from `docs/adr/template.md`, as `docs/adr/README.md` describes. It is not linked from `README.md`: docs.inkuna.ai publishes only the top level of `docs/`, so a design doc links a record by its GitHub URL.
