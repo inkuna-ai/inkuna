@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -40,6 +41,9 @@ func TestNewsOptionsAreWhatTheServiceUses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The save below opens the store, and Windows cannot remove the data
+	// directory while it is open.
+	t.Cleanup(func() { service.Shutdown(context.Background()) })
 
 	if got, want := service.newID("run"), fmt.Sprintf("run-%d", fakeclock.Start.Add(fakeclock.Step).UnixNano()); got != want {
 		t.Fatalf("the first ID is %s, want %s from the clock", got, want)
