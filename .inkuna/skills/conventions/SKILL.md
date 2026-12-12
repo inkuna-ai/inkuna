@@ -22,6 +22,7 @@ These rules apply to every change in this repository. They are the single source
 - Linear and GitHub issues are intake sources, and write-back targets only as far as the repository's `.inkuna/tracker.yaml` allows. Go makes every tracker write with the project's credential; an agent only asks, and its changes wait for a person's approval. A server of the user's own that they opt a runtime in to is the one exception: it is theirs, with every tool, and the approval screen says nothing reviews what it changes. GitHub is the approval-gated execution projection. See `docs/mcp-and-trackers.md`.
 - Inkuna commits each writable step on the run's branch locally and never pushes. GitHub writes, pushes, pull requests, integration, and template saving stay approval-gated.
 - Worktrees are removed only when the repository's branching configuration chooses it (`listener`, `prune`, or `merged`, once the branch's pull request merged) or the user does it from the run view, by deleting the worktree's branch from the Branches view, or by asking for it when deleting a finished task or run, or, for one that delete kept, from Settings' Disk usage. Removal takes only a clean worktree, and cleanup never deletes a branch. Only the user deletes one, and only one without an upstream that is not the base, at the commit they confirmed.
+- `.github/CODEOWNERS` names who reviews the code that keeps the promises in `SECURITY.md`, and the default branch requires their approval. A change that moves or adds such code updates it; `codeowners_test.go` fails when a path it names no longer exists.
 - Deleting history takes only finished tasks and runs, refused in Go, and never touches GitHub or Linear. With worktrees off, a run commits in the checkout only when it is clean and not on the base branch.
 
 ## Configuration and secrets
@@ -53,6 +54,7 @@ These rules apply to every change in this repository. They are the single source
 
 - Design docs with Mermaid diagrams live in `docs/`. Every doc carries the frontmatter contract in `docs/docs-index.md`, and `internal/docs/self_test.go` fails the build when one does not.
 - A change in behaviour updates the doc that describes it in the same change.
+- A decision that later work builds on and that would be costly to reverse (a public name or format, a stored state machine, a trust boundary, a guarantee about failure or cost) gets an architecture decision record in `docs/adr/`, written in the issue that needs it and merged before or with the code that depends on it. `docs/adr/README.md` says when and how; `internal/docs/self_test.go` checks the records.
 - docs.inkuna.ai is built from `docs/` and `README.md` by `inkuna-ai/docs`. `.github/workflows/docs.yml` rebuilds it when a change to them reaches `main` and passes the docs checks.
 
 ## The `.inkuna` directory
