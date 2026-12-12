@@ -1,6 +1,6 @@
 ---
 title: Configuration
-lastUpdated: 2026-12-05
+lastUpdated: 2026-12-12
 author: Brandon Manning
 tags: [config]
 status: current
@@ -401,7 +401,17 @@ Every build of the app and `inkunactl` records the version and commit it was bui
 - `inkunactl doctor` lists them first, as the `Inkuna` check.
 - The app's **Settings** screen shows them under its title, beside the data directory.
 
-The version is `git describe --tags --always --dirty` at build time: the nearest tag, or the short commit until the repository has tags, ending in `-dirty` when the checkout had uncommitted changes. The commit is the full hash. `task build` and `task package` stamp both into `internal/version` with `-ldflags -X` (`LDFLAGS` in `Taskfile.yml`); a build without stamps, such as `go run` or a plain `go build`, reports `dev` for both.
+The version is `git describe --tags --always --dirty` at build time: the nearest tag, or the short commit until the repository has tags, ending in `-dirty` when the checkout had uncommitted changes. The commit is the full hash. `task build` and `task package` stamp both into `internal/version` with `-ldflags -X` (`LDFLAGS` in `Taskfile.yml`); a build without stamps, such as `go install`, `go run`, or a plain `go build`, reports what Go recorded in the binary's build info instead (`version.Current` in `internal/version`):
+
+| Build | Version | Commit |
+| --- | --- | --- |
+| `task build`, `task package` | `git describe`, such as `v0.2.1-3-gabc1234-dirty` | the full hash |
+| `go install github.com/inkuna-ai/inkuna/cmd/inkunactl@v0.2.1` | the module version, `v0.2.1` | `dev`: the module proxy records no commit |
+| `go build ./cmd/inkunactl` in a checkout | the pseudo-version Go derives from the nearest tag, such as `v0.2.2-0.20261212133325-e212b11056ae`, ending in `-dirty` when the checkout had changes | the full hash |
+| a build with only VCS information | the short commit, ending in `-dirty` when the checkout had changes | the full hash |
+| a build with neither, such as `go run` or a test binary, which Go records no VCS information for | `dev` | `dev` |
+
+Go marks a modified checkout's version with `+dirty`; Inkuna reports it as `-dirty`, the suffix `inkunactl update` reads. `inkunactl update` still needs the commit, so it treats an install whose commit is `dev` as built without a version.
 
 The packaged app also carries a release version, which the operating system shows: macOS in the bundle's Get Info, Windows in the executable's properties. Both take numbers only, so it is not `git describe` but `info.productVersion` in `wails.json`, kept equal to the frontend's `version` in `frontend/package.json` and bumped with it for a release. The bundle ID is `ai.inkuna.inkuna`, the service Inkuna's keychain items use; a `wails dev` build is `ai.inkuna.inkuna.dev`, so macOS does not take it for the installed app. The ID must not change once the app is released, since macOS keeps an app's preferences, WebKit storage, and permission grants under it. `package_test.go` fails the build when any of these drifts back to Wails' placeholders.
 
