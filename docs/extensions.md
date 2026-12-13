@@ -1,6 +1,6 @@
 ---
 title: Extension API
-lastUpdated: 2026-11-27
+lastUpdated: 2026-12-13
 author: Brandon Manning
 tags: [extensions, architecture, config, ui, storage, planning]
 status: current
@@ -476,7 +476,7 @@ type Notification struct {
 | --- | --- | --- |
 | Tracker provider | `domain.Tracker`, chosen by a switch on the kind in `internal/tracker/open.go` | Public mirrors of the issue, fields, and draft types; a provider keyed by kind; `tracker.yaml` accepting a registered kind. Every write still goes through `tracker.Guard`. |
 
-**Runtimes have no extension point.** `runtime.AgentRuntime` carries `RunRequest`, `RunResult`, and the whole event model, which would make most of the engine public. Self-hosted models are already reachable as runtimes declared in `inkuna.yaml` ([configuration.md](configuration.md#declaring-runtimes)).
+**Runtimes have no extension point yet.** `runtime.AgentRuntime` carries `RunRequest`, `RunResult`, and the whole event model, which would make most of the engine public. Self-hosted models are already reachable as runtimes declared in `inkuna.yaml` ([configuration.md](configuration.md#declaring-runtimes)). [ADR-001](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/001-headless-engine-api.md) allows a narrower point: a `pkg/extension` interface with public types only, read-only stages first, under the same permissions, routing, limits, and cancellation as every other runtime. It is not built.
 
 ## Storage
 
