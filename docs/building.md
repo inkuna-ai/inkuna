@@ -1,6 +1,6 @@
 ---
 title: Building Inkuna
-lastUpdated: 2026-12-11
+lastUpdated: 2026-12-13
 author: Brandon Manning
 tags: [build, ci, release, config, inkunactl]
 status: current
@@ -79,20 +79,31 @@ Change the pinned file, and the table above in the same change:
 | `task baseline` | `task build`, `task test`, and six runs of each benchmark, all on the pinned Go, then writes `baseline/baseline.json` and the run event schema ([baseline.md](baseline.md)). |
 | `task notices` | Rewrites `THIRD_PARTY_NOTICES` from the Go modules and npm packages the app ships. |
 | `task diff RUN=<id>` | `inkunactl diff`: a run's changes as an HTML page. |
-| `task build:go` | `inkunactl` into `bin/`, stamped with the version and commit, for `GOARCH` when it is set. |
+| `task build:go` | `inkunactl` into `bin/` with `-trimpath`, stamped with the version and commit, for `GOARCH` when it is set. |
 | `task build` | The frontend into `ui/dist`, then `task build:go`. No native packaging. |
-| `task package` | `wails build`: the native desktop app, with `-tags webkit2_41` on Linux. Flags after `--` go to Wails. |
-| `task ci` | The frontend build, `task lint`, `task test`, `task build:go`, and the `examples/embed` module's vet and build. It is the handoff gate. |
+| `task package` | `wails build -trimpath`: the native desktop app, with `-tags webkit2_41` on Linux. Flags after `--` go to Wails. |
+| `task ci` | The frontend build, `task lint`, `task test`, `task build:go` and the path check on what it built, and the `examples/embed` module's vet and build. It is the handoff gate. |
 
 ```mermaid
 flowchart LR
   Frontend["build:frontend<br/>ui/dist"] --> Lint["lint<br/>vet, golangci-lint,<br/>ESLint, tsc"]
   Lint --> Test["test<br/>Vitest, Go with -race,<br/>reports/"]
   Test --> Go["build:go<br/>bin/inkunactl"]
-  Go --> Example["build:example<br/>examples/embed"]
+  Go --> Paths["cmd/pathcheck<br/>no build-machine paths"]
+  Paths --> Example["build:example<br/>examples/embed"]
 ```
 
 `ui/dist` is built first because `main.go` embeds it: without it Go still compiles, but the test of the shipped page skips and the app refuses to start.
+
+### Paths in binaries
+
+Go records the absolute path of every file it compiles, for stack traces and debuggers, unless it builds with `-trimpath`. Every build in `Taskfile.yml` passes it, to `go build` and to `wails build`, so a binary records module paths such as `github.com/inkuna-ai/inkuna/internal/app/service.go` and `runtime/proc.go` instead of the build machine's directories. A download carries no CI runner's home directory, and two builds of one commit in different directories on the same machine are the same bytes. Stack traces name the same files and lines, by module path.
+
+`cmd/pathcheck` fails when a binary contains the checkout it is run from, the home directory, GOROOT, the module cache, or GOPATH, with either separator. `task ci` runs it on `bin/inkunactl` on every platform, and `release.yml` on the app and `inkunactl` it packages, so a build that drops the flag fails rather than ships:
+
+```sh
+go run ./cmd/pathcheck build/bin/Inkuna bin/inkunactl
+```
 
 ## CI workflows
 
@@ -100,7 +111,7 @@ flowchart LR
 | --- | --- | --- |
 | `ci.yml` | Every pull request push and every push to `main`, unless the change touches only `docs/`, root Markdown, or `NOTICE` | `task deps` and `task ci` on Ubuntu, and on macOS and Windows with the `ci: all platforms` label or on `main`; a run summary of Go packages that failed with no failed test, skipped and flaky tests, and coverage (`.github/scripts/test-summary.sh`); the reports as an artifact; then `inkunactl install`, `update`, and `update --rollback` into a temporary home. |
 | `docs.yml` | A change to `docs/`, root Markdown, or `NOTICE` | The docs' frontmatter and links (`go test ./internal/docs/`) and their Mermaid diagrams. On `main` it then rebuilds docs.inkuna.ai. |
-| `release.yml` | A `vX.Y.Z` tag on `main`, or a pull request that changes how downloads are made | Checks the tag, packages the app and `inkunactl` on each platform, and on a tag publishes them with `SHA256SUMS` and build attestations ([install.md](install.md#downloading-a-release)). |
+| `release.yml` | A `vX.Y.Z` tag on `main`, or a pull request that changes how downloads are made | Checks the tag, packages the app and `inkunactl` on each platform, checks that neither contains the runner's paths ([below](#paths-in-binaries)), and on a tag publishes them with `SHA256SUMS` and build attestations ([install.md](install.md#downloading-a-release)). |
 | `provider-tests.yml` | By hand, from the Actions tab | `task test:provider`, with the `TYPESAFE_API_KEY` repository secret. |
 
 ## Desktop build requirements

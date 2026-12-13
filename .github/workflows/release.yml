@@ -137,6 +137,9 @@ jobs:
               GOARCH=arm64 task build:go && mv bin/inkunactl bin/inkunactl-arm64
               GOARCH=amd64 task build:go && mv bin/inkunactl bin/inkunactl-amd64
               lipo -create -output bin/inkunactl bin/inkunactl-arm64 bin/inkunactl-amd64
+              # No download carries the runner's directories (Taskfile.yml
+              # builds with -trimpath).
+              go run ./cmd/pathcheck build/bin/Inkuna.app/Contents/MacOS/Inkuna bin/inkunactl
               # Until the app is signed with a Developer ID, an ad-hoc
               # signature lets macOS open it once the user allows it, rather
               # than call it damaged.
@@ -159,11 +162,13 @@ jobs:
               # The installer takes inkunactl.exe from bin/ (project.nsi).
               task build:go
               task package -- -nsis
+              go run ./cmd/pathcheck build/bin/Inkuna.exe bin/inkunactl.exe
               cp build/bin/Inkuna-amd64-installer.exe "dist/Inkuna-$version-windows-amd64-installer.exe"
               ;;
             Linux)
               task package
               task build:go
+              go run ./cmd/pathcheck build/bin/Inkuna bin/inkunactl
               name="inkuna-$version-linux-amd64"
               mkdir -p "$RUNNER_TEMP/$name"
               cp build/bin/Inkuna "$RUNNER_TEMP/$name/inkuna"

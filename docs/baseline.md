@@ -1,6 +1,6 @@
 ---
 title: Baseline
-lastUpdated: 2026-12-11
+lastUpdated: 2026-12-13
 author: Brandon Manning
 tags: [build, ci, storage, planning]
 status: current
@@ -102,7 +102,7 @@ Rendering a large patch is the slowest path by far. Most of it is Chroma highlig
 
 - **Migrations:** 34, the newest `035_outbox.sql`. Version `022` was removed before v0.1.0, which is why the numbers have a gap.
 - **Run events:** contract version 1, with eight kinds: `lifecycle`, `message`, `tool`, `file-change`, `usage`, `warning`, `error`, and `completion`. Most of a payload is the provider CLI's own stream event, sanitized, so its keys belong to that CLI version and the schema leaves the object open. Inkuna's own events set three keys: `line` (`internal/runtime`) and `trackerChange` and `trackerWrite` (`internal/app`).
-- **Build checksums:** `bin/inkunactl` and the 69 files of `ui/dist`, beside v0.2.1's published `SHA256SUMS`. `artifacts.reproducible` is false. Builds still contain the build machine's paths, and every build is stamped with its commit, so another machine building the same commit gets different bytes. The local checksums identify this build only until builds use `-trimpath`.
+- **Build checksums:** `bin/inkunactl` and the 69 files of `ui/dist`, beside v0.2.1's published `SHA256SUMS`. `artifacts.reproducible` is false. When this baseline was recorded, builds contained the build machine's paths, so the local checksums identify this build only. Builds have used `-trimpath` since ([building.md](building.md#paths-in-binaries)), and two builds of one commit in different directories on one machine now match. The flag stays false until a build on another machine, with its own C toolchain and SDK, is shown to match too.
 
 ### Known flaky tests
 

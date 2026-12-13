@@ -21,8 +21,9 @@ import (
 // machine, beside the checksums the newest release published.
 type Artifacts struct {
 	// Reproducible is whether another machine building the same commit
-	// would get the same bytes. It is false until builds drop the build
-	// machine's paths (-trimpath), so Local identifies this build only.
+	// would get the same bytes. Builds drop the build machine's paths
+	// (-trimpath), but no build on another machine has been compared, so it
+	// stays false and Local identifies this build only.
 	Reproducible bool       `json:"reproducible"`
 	Local        []Artifact `json:"local"`
 	Release      Release    `json:"release"`
