@@ -1705,7 +1705,7 @@ export interface ConfigurationInfo {
   stageDirectories?: string[] | null;
   /** Mistakes in the global stage library files; they never block a save. */
   libraryProblems?: LibraryProblem[] | null;
-  /** The version and commit this app was built from; "dev" when unstamped. */
+  /** The version and commit this app was built from; "dev" for either when neither the build stamps nor Go's build info say. */
   build?: BuildInfo;
   /** Whether Jev staffs plans, for Settings → Orchestrator. */
   jev?: JevStatus;

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/inkuna-ai/inkuna/internal/storage"
+	"github.com/inkuna-ai/inkuna/internal/version"
 )
 
 // The test binary has no stamps, so it reports what `go run` does.
@@ -16,7 +17,8 @@ func TestVersionPrintsDevWithoutStamps(t *testing.T) {
 	if err := run([]string{"version"}, nil, &output); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := output.String(), "version   dev\ncommit    dev\nmigration "+storage.LatestMigration()+"\n"; got != want {
+	build := version.Current()
+	if got, want := output.String(), "version   "+build.Version+"\ncommit    "+build.Commit+"\nmigration "+storage.LatestMigration()+"\n"; got != want {
 		t.Fatalf("version printed %q, want %q", got, want)
 	}
 }
@@ -31,8 +33,9 @@ func TestVersionJSON(t *testing.T) {
 	if err := json.Unmarshal(output.Bytes(), &fields); err != nil {
 		t.Fatalf("version --json printed %q: %v", output.String(), err)
 	}
-	if len(fields) != 3 || fields["version"] != "dev" || fields["commit"] != "dev" || fields["migration"] != storage.LatestMigration() {
-		t.Fatalf("version --json = %v, want exactly version and commit, both dev, and the newest migration", fields)
+	build := version.Current()
+	if len(fields) != 3 || fields["version"] != build.Version || fields["commit"] != build.Commit || fields["migration"] != storage.LatestMigration() {
+		t.Fatalf("version --json = %v, want exactly this build's version and commit (%v), and the newest migration", fields, build)
 	}
 }
 
