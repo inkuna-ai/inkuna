@@ -50,7 +50,7 @@ sequenceDiagram
 
 - **`app.New` touches no state.** It registers the extensions, loads and checks the configuration, and builds what the configuration derives (`applyConfig`): one adapter per declared runtime, the secret store (the keychain unless an extension or `WithSecrets` gives one), the notifier, and the task-slot semaphore. It opens nothing on disk except `inkuna.yaml`.
 - **`Startup` owns the data directory.** `initialize` takes the lock before anything else, because opening the store marks every live run interrupted (`MarkInterruptedExecutions`) and ends workers a crashed Inkuna left running (`proc.EndLeftOver`). Doing either beside another live Inkuna would break that Inkuna's runs.
-- **A failed startup is kept, not fatal.** `Startup` stores the error in `initErr`, and every binding returns it through `ready()`, so the view can show it. When the store could not be opened, `ready()` tries `initialize` again on the next call.
+- **A failed startup is kept, not fatal, and not retried.** `Startup` stores the error in `initErr`. Every binding returns it through `ready()`, so the view can show it, and nothing clears it: the app has to be started again. `ready()` calls `initialize` itself only when `Startup` never ran.
 - **`adoptProjects` and `refreshSources` run after `initialize`.** Adopting may save `inkuna.yaml`, which takes `configMu`. `refreshSources` starts the one background refresh of definition-source snapshots, which `sourcesCancel` stops.
 
 ## Shutdown
