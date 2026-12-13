@@ -11,6 +11,10 @@ vars:
   COMMIT:
     sh: git rev-parse HEAD 2>/dev/null || true
   LDFLAGS: -X github.com/inkuna-ai/inkuna/internal/version.version={{.VERSION}} -X github.com/inkuna-ai/inkuna/internal/version.commit={{.COMMIT}}
+  # Every build passes -trimpath, so a binary records module paths rather
+  # than the build machine's directories, and builds of one commit in two
+  # directories are the same bytes. cmd/pathcheck fails a binary that has
+  # them (task ci, release.yml).
   # task test writes its JUnit and coverage reports here, which CI keeps.
   REPORTS_DIR: '{{.ROOT_DIR}}/reports'
   # The race detector needs cgo and a C compiler. Building the app on macOS
@@ -154,7 +158,7 @@ tasks:
       # Quoted, since inkunactl install builds in a checkout under the data
       # directory, which on macOS is under Application Support.
       - mkdir -p '{{.BIN_DIR}}'
-      - go build -ldflags '{{.LDFLAGS}}' -o '{{.BIN_DIR}}/inkunactl{{exeExt}}' ./cmd/inkunactl
+      - go build -trimpath -ldflags '{{.LDFLAGS}}' -o '{{.BIN_DIR}}/inkunactl{{exeExt}}' ./cmd/inkunactl
 
   build:example:
     internal: true
@@ -180,9 +184,9 @@ tasks:
     cmds:
       # Current Linux distributions ship WebKitGTK 4.1, not the 4.0 Wails
       # builds against by default.
-      - cmd: go tool wails build -tags webkit2_41 -ldflags '{{.LDFLAGS}}' {{.CLI_ARGS}}
+      - cmd: go tool wails build -trimpath -tags webkit2_41 -ldflags '{{.LDFLAGS}}' {{.CLI_ARGS}}
         platforms: [linux]
-      - cmd: go tool wails build -ldflags '{{.LDFLAGS}}' {{.CLI_ARGS}}
+      - cmd: go tool wails build -trimpath -ldflags '{{.LDFLAGS}}' {{.CLI_ARGS}}
         platforms: [darwin, windows]
 
   ci:
@@ -194,4 +198,5 @@ tasks:
       - task: lint
       - task: test
       - task: build:go
+      - go run ./cmd/pathcheck '{{.BIN_DIR}}/inkunactl{{exeExt}}'
       - task: build:example
