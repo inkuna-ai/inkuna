@@ -25,15 +25,19 @@ vars:
 
 tasks:
   bootstrap:
-    desc: Install pinned project dependencies and development tools
+    desc: Install pinned project dependencies, and the development tools into bin/
     cmds:
       - go mod download
       - npm ci --prefix frontend
-      - go install tool
+      # wails (go.mod's tool) goes into bin/ beside the others, not the
+      # global GOBIN, where it would replace a wails the user already has.
+      # The tasks run it as go tool wails, which needs no install; this one
+      # is for running the pinned Wails by hand.
+      - GOBIN='{{.BIN_DIR}}' go install tool
       # The tools can need a newer Go than Inkuna (tools/go.mod), which go
       # fetches for this build alone, even where GOTOOLCHAIN=local is set,
       # as actions/setup-go does.
-      - GOTOOLCHAIN=auto GOBIN={{.BIN_DIR}} go -C tools install tool
+      - GOTOOLCHAIN=auto GOBIN='{{.BIN_DIR}}' go -C tools install tool
 
   deps:
     desc: Download project dependencies

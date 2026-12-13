@@ -20,7 +20,7 @@ Each version is pinned in the file its own tooling reads, so `setup-go`, `setup-
 | Node.js | `22.24.0` | `.node-version`, which every workflow's `setup-node` reads with `node-version-file` | 22, `engines` in `frontend/package.json` |
 | npm | `10.9.9` | the npm that comes with Node.js 22.24.0 | any; `npm ci` follows `frontend/package-lock.json` and never rewrites it |
 | Task | `3.52.0` | `version` of `go-task/setup-task` in each workflow that runs Task | 3, the Taskfile schema |
-| Wails | `2.13.0` | `go.mod`, run as `go tool wails` | the same; Go builds the version `go.mod` names |
+| Wails | `2.13.0` | `go.mod`, run as `go tool wails`, and installed into `bin/` by `task bootstrap` | the same; Go builds the version `go.mod` names |
 | golangci-lint, gotestsum | `2.15.0`, `1.13.0` | `tools/go.mod`, installed into `bin/` by `task lint`, `task test`, and `task bootstrap` | the same |
 | Frontend packages | exact versions | `frontend/package.json` and `frontend/package-lock.json` | the same |
 
@@ -68,7 +68,7 @@ Change the pinned file, and the table above in the same change:
 
 | Task | What it runs |
 | --- | --- |
-| `task bootstrap` | `go mod download`, `npm ci` for the frontend, and installs the tools in `go.mod` and `tools/go.mod`, the latter into `bin/`. |
+| `task bootstrap` | `go mod download`, `npm ci` for the frontend, and installs the tools in `go.mod` and `tools/go.mod` into `bin/`, never the global `GOBIN`. The tasks run Wails as `go tool wails`, which needs no install; `bin/wails` is the pinned Wails for running by hand. |
 | `task deps` | `go mod download` and `npm ci` for the frontend: what CI runs before `task ci`. |
 | `task doctor` | `inkunactl doctor`: the prerequisites, runtimes, and sign-ins, as JSON. |
 | `task dev` | `wails dev`, the app with the frontend's development server. |
