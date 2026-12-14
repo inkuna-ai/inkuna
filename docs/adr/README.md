@@ -54,7 +54,7 @@ Records are not published on docs.inkuna.ai, which builds only the top level of 
 
 | ADR | Decision | Status |
 | --- | --- | --- |
-| [ADR-001](001-headless-engine-api.md) | A headless engine in `pkg/engine`, behind a small `Engine` interface | draft |
+| [ADR-001](001-headless-engine-api.md) | A headless engine in `pkg/engine`, behind a small `Engine` interface | current |
 
 Numbers already set aside for decisions that upcoming work needs, so they keep their order whichever is written first:
 

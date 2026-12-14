@@ -3,7 +3,7 @@ title: "ADR-001: A headless engine in pkg/engine, behind a small Engine interfac
 lastUpdated: 2026-12-13
 author: Brandon Manning
 tags: [architecture, engine, extensions]
-status: draft
+status: current
 ---
 
 # ADR-001: A headless engine in pkg/engine, behind a small Engine interface
@@ -136,6 +136,7 @@ var _ Engine = (*Local)(nil)
 - **One engine owns a data directory, and the data directory lock enforces it.**
   - A second `Open` on the same directory, in this process or another, returns `ErrDataDirInUse`.
   - Before `pkg/engine` is first tagged, every process that writes `inkuna.db` takes that lock or goes through an engine.
+  - Opening the store migrates its schema, so a command that only reads history still takes the lock, or opens the store without migrating it.
 
 ### Retries and operation IDs
 
@@ -145,7 +146,7 @@ A caller can lose the answer to a request that succeeded: the connection drops a
 
 - **Recorded with the result.** The engine stores the ID with the outcome, in the same transaction as the change it made.
 - **Same ID, same request.** A repeat returns the first outcome, including the first error, and does nothing again.
-- **Same ID, different request.** It returns `ErrOperationConflict`.
+- **Same ID, different request.** It returns `ErrOperationConflict`. The public types define how two requests compare, for example a hash of the canonical request stored with the ID, so that a retry never conflicts with itself over a field the caller does not set, such as a schema version.
 - **Survives a restart.** IDs are kept as long as the objects they produced, so a caller can retry after the engine restarted.
 
 To recover from an uncertain result, the caller sends the same request with the same `OperationID`. That is both the retry and the lookup, so there is no second call to get wrong.
@@ -170,6 +171,7 @@ Both streams follow these rules:
 - **An expired cursor is an error, not an empty stream.**
   - A cursor older than `Changes`' retention returns `ErrCursorExpired`. The caller re-reads the state it needs and subscribes from now.
   - A run whose history was deleted returns `ErrNotFound` from `RunEvents`.
+- **Ending a stream frees it at once.** Cancelling the context passed to `RunEvents` or `Changes`, or closing the stream, ends the subscription and releases its buffer. An abandoned stream does not linger until its buffer fills.
 - **Order holds within a stream only.** There is no order between the two streams, or between two runs.
 
 The payload of a run event is the versioned envelope from ADR-007. Until then, the engine publishes no payload it would have to change.
@@ -244,7 +246,7 @@ The interface's shape is settled in its own issue. Until it is built, [extension
 
 1. Settle the public types, walking every caller's workflow, and fix the `Engine` method list.
 2. Extract `*Local` with lifecycle tests: open, close, a second owner refused, and no orphaned child.
-3. Move one headless caller onto it.
+3. Move one headless caller onto it. The `inkunactl` commands that read history are the natural first: today they open and migrate `inkuna.db` without the data directory lock ([lifecycle.md](../lifecycle.md#storage-ownership)).
 4. Move the desktop onto it.
 
 Runtime support follows separately.
@@ -253,7 +255,7 @@ Runtime support follows separately.
 
 | Question | Settled by |
 | --- | --- |
-| The final `Engine` method list, the request, result, and error types, the `Cursor` shapes, how long operation IDs and `Changes` are kept | the issue that defines the engine's public types |
+| The final `Engine` method list, the request, result, and error types, the `Cursor` shapes, how two requests compare under one operation ID, how a stream is closed, how long operation IDs and `Changes` are kept | the issue that defines the engine's public types |
 | A foreground process or a long-running service, and who owns the engine's lifetime when it is hosted | ADR-002 |
 | Host authentication and access control: who may connect, and what each caller may read | ADR-002, or a record it names, before any engine is served beyond its process |
 | The run state machine, recovery, and idempotency toward outside systems | ADR-006 |
@@ -281,7 +283,7 @@ Runtime support follows separately.
 
 | Rule | Where Go enforces it |
 | --- | --- |
-| `pkg/` names no `internal/` type | `pkg/inkuna/publicapi_test.go`, extended to `pkg/engine` |
+| `pkg/` names no `internal/` type | `pkg/inkuna/publicapi_test.go`, which already checks every package under `pkg/`, `pkg/engine` included |
 | `pkg/engine` does not import Wails | a dependency-graph test added when the engine is extracted |
 | `*Local` implements `Engine` | the compile-time assertion above |
 | One engine per data directory | the data directory lock, and a test that a second `Open` gets `ErrDataDirInUse` |
