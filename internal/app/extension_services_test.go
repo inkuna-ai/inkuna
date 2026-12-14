@@ -448,6 +448,9 @@ func goroutinesRunning(function string) int {
 // goroutine in the process.
 func TestShutdownStopsEveryNotifiersGoroutine(t *testing.T) {
 	dataDir, _ := writeConfiguration(t, "version: 1\n")
+	// The desktop notifier would show each notification on the machine
+	// running the test, and fails where there is no desktop, as on CI.
+	t.Setenv(config.EnvDesktopNotifications, "false")
 	previous := notifierDrain
 	notifierDrain = 100 * time.Millisecond
 	t.Cleanup(func() { notifierDrain = previous })
@@ -465,6 +468,9 @@ func TestShutdownStopsEveryNotifiersGoroutine(t *testing.T) {
 		service.Startup(context.Background())
 		if service.initErr != nil {
 			t.Fatal(service.initErr)
+		}
+		if service.config.DesktopNotifications {
+			t.Fatal("the test needs desktop notifications off")
 		}
 		for _, kind := range []string{"input-required", "review-required", "completed"} {
 			if err := service.notifier.Notify(notify.Notification{Title: "Add a cost view", Kind: kind, Reference: "run-1"}); err != nil {
