@@ -1,0 +1,194 @@
+---
+title: App lifecycle
+lastUpdated: 2026-12-13
+author: Brandon Manning
+tags: [architecture, engine, lifecycle]
+status: current
+---
+
+# App lifecycle
+
+This document follows Inkuna from launch to quit: what starts, in what order, what it owns while it runs, and what it ends on the way out. It also marks each place where that lifecycle depends on the desktop window. Today one type, `internal/app.Service`, is both the engine that plans and runs workflows and the facade Wails binds to the React view. The headless engine described in [ADR-001](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/001-headless-engine-api.md) is pulled out of it, so this map is where to look first when a change moves something across that line.
+
+## Who builds a service
+
+Three callers build a `Service` today. Only one of them has a window.
+
+| Caller | How | Data directory | Events | Wails |
+| --- | --- | --- | --- | --- |
+| The desktop app | `pkg/inkuna.Run`: `app.New`, then `wails.Run` with `OnStartup: service.Startup` and `OnShutdown: service.Shutdown` | discovered (`INKUNA_DATA_DIR`, `inkuna.yaml`, the default) or `Options.DataDir` | sent to the view | yes |
+| `inkunactl doctor` | `app.New` on a directory under the system temp directory, then `Startup` and `Shutdown` with `context.Background()` (`cmd/inkunactl/main.go`) | a throwaway one | dropped | linked, never called |
+| The offline fixture | `app.New` with `WithClock`, `WithRuntimes`, `WithConfiguration`, `WithSecrets`, `WithEnvironment`, then `Startup` (`internal/testutil/fixture`) | per test | dropped | linked, never called |
+
+The other `inkunactl` commands that read history (`tasks`, `usage`, `cost`, `diff`) build no service. They open `inkuna.db` directly with `storage.Open` (`openDatabase` in `cmd/inkunactl/usage.go`). See [Storage ownership](#storage-ownership).
+
+## Startup
+
+```mermaid
+sequenceDiagram
+    participant Root as pkg/inkuna.Run
+    participant New as app.New
+    participant Wails as wails.Run
+    participant Svc as Service.Startup
+    participant Init as initialize
+    Root->>New: dataDir, product, extensions
+    New->>New: registerExtensions (refuses a broken build first)
+    New->>New: config.Load, configureExtensions
+    New->>New: applyConfig (runtimes, secret store, notifier, task slots)
+    Root->>Wails: options.App (assets, SingleInstanceLock, Bind)
+    Wails->>Svc: OnStartup(ctx)
+    Svc->>Svc: keep ctx, set the emitter when ctx carries "frontend"
+    Svc->>Init: initialize()
+    Init->>Init: lockDataDir (inkuna.lock)
+    Init->>Init: proc.EndLeftOver (workers a crash left running)
+    Init->>Init: storage.Open (migrates), artifact.New
+    Init->>Init: MarkInterruptedExecutions
+    Init->>Init: startSinks (outbox delivery loops)
+    Init->>Init: ensureBus (A2A bus, human agent)
+    Svc->>Svc: adoptProjects, refreshSources
+```
+
+- **`app.New` touches no state.** It registers the extensions, loads and checks the configuration, and builds what the configuration derives (`applyConfig`): one adapter per declared runtime, the secret store (the keychain unless an extension or `WithSecrets` gives one), the notifier, and the task-slot semaphore. It opens nothing on disk except `inkuna.yaml`.
+- **`Startup` owns the data directory.** `initialize` takes the lock before anything else, because opening the store marks every live run interrupted (`MarkInterruptedExecutions`) and ends workers a crashed Inkuna left running (`proc.EndLeftOver`). Doing either beside another live Inkuna would break that Inkuna's runs.
+- **A failed startup is kept, not fatal, and not retried.** `Startup` stores the error in `initErr`. Every binding returns it through `ready()`, so the view can show it, and nothing clears it: the app has to be started again. `ready()` calls `initialize` itself only when `Startup` never ran.
+- **`adoptProjects` and `refreshSources` run after `initialize`.** Adopting may save `inkuna.yaml`, which takes `configMu`. `refreshSources` starts the one background refresh of definition-source snapshots, which `sourcesCancel` stops.
+
+## Shutdown
+
+```mermaid
+flowchart TD
+    Quit["window closes: Wails calls OnShutdown"] --> Cancel["cancelAllRuns: cancel each run's context, runtime.Cancel each step"]
+    Cancel --> Close["closeRuntimes: Close every adapter a configuration built, replaced ones included"]
+    Close --> Runs["runsWG.Wait: run goroutines, tracker results"]
+    Runs --> Audit["auditWG.Wait: audit events still being queued"]
+    Audit --> Sources["sourcesCancel, sourcesWG.Wait"]
+    Sources --> Sinks["stopSinks: end the outbox delivery loops"]
+    Sinks --> Store["store.Close"]
+    Store --> Unlock["unlockData: release inkuna.lock"]
+```
+
+The order matters. Runs end before the audit queue drains, so what they recorded last is queued. The audit queue drains before the store closes under the delivery loops. The lock is released last, so a second Inkuna cannot open the store while this one still writes to it.
+
+`app.Abandon` is the crash a test can cause on purpose: it closes the store and releases the lock first, and only then stops the work, so every live run stays as it was last stored for the next startup to recover ([testing.md](testing.md)).
+
+**What Shutdown does not stop.** An extension's notifier gets a delivery goroutine on its first notification (`extensionNotifier` in `internal/app/extension_services.go`), and that goroutine lives as long as the process. A call to an extension that missed its deadline keeps running until the extension returns. Neither matters to a desktop that exits after `Shutdown`. Both matter to a process that opens and closes more than one engine.
+
+## Locks
+
+There are two locks, and they do different jobs.
+
+| Lock | Held by | Scope | What a second launch gets |
+| --- | --- | --- | --- |
+| Single-instance lock | Wails (`options.SingleInstanceLock`), keyed by `app.InstanceID`, a hash of the absolute data directory | the desktop only | It exits, and the first window is unminimised and shown (`WindowUnminimise`, `WindowShow`). |
+| Data directory lock | `Service.initialize` (`lockDataDir`, `internal/filelock`), on `<data dir>/inkuna.lock` | every service | `ErrDataDirInUse`, which names the directory and `INKUNA_DATA_DIR`. |
+
+The single-instance lock is a convenience: it brings the running window forward. The data directory lock is the guarantee: it is what keeps two Inkunas from recovering each other's runs. On Linux without a session bus, Wails's lock does nothing and the data directory lock alone refuses the second launch. Inkunas on different data directories run side by side.
+
+`InstanceID` is also the mark every worker and check carries in its environment (`proc.Mark`, `INKUNA_INSTANCE`), so the next startup on the same directory can tell which leftover processes are its own.
+
+## Events
+
+The service tells the view that something changed. It does not send what changed: the view reads it again through a binding.
+
+| Event | Payload | Sent when |
+| --- | --- | --- |
+| `inkuna:runs` | a run ID, or `""` for "reload the list" | a run starts, changes state, or is deleted, a branch or worktree changes, a tracker change is applied |
+| `inkuna:inbox` | an input ID or a run ID | a question for a person is asked or answered |
+| `inkuna:config` | the path of `inkuna.yaml` | the configuration is saved |
+| `inkuna:checks` | a run ID | a run's checks start or finish |
+| `inkuna:check` | a check ID | a running check writes output |
+| `inkuna:messages` | `ThreadEvent` (task, context, agent, state) | an A2A task changes, through the bus observer `notifyThread` |
+| `inkuna:usage` | a run ID | a model call's usage is recorded |
+
+`frontend/src/events.ts` subscribes to all seven names. Without `window.runtime` it subscribes to nothing, and each view polls instead.
+
+**Events depend on the window.** `Service.emit` calls an emitter that only `Startup` sets, and only when its context carries Wails's `"frontend"` value. With it, the emitter is `wailsruntime.EventsEmit`. A service started any other way, by `inkunactl doctor`, the fixture, or a headless caller, drops every event. An event sent before `Startup` is dropped too. `Shutdown` leaves the emitter in place. There is one emitter, so there is no way for a second listener to subscribe.
+
+## Methods only the window can serve
+
+Three bindings open native dialogs. Each one checks for the `"frontend"` value first and returns an error without it:
+
+| Method | Dialog | What a caller without a window would pass instead |
+| --- | --- | --- |
+| `ChooseDirectory` (`internal/app/settings.go`) | `OpenDirectoryDialog` | the path. The view already accepts a typed one. |
+| `SaveCSV` (`internal/app/cost.go`) | `SaveFileDialog`, then `writeExport` | the path, with the content the view built |
+| `SaveCheckLog` (`internal/app/checks.go`) | `SaveFileDialog`, then the stored log | the path. `CheckLog` already returns the content. |
+
+These three methods, `Startup` and its emitter, and `pkg/inkuna` are the only code that calls Wails. Opening a URL and copying to the clipboard happen in the view (`frontend/src/bridge.ts`). Still, `internal/app` imports `github.com/wailsapp/wails/v2/pkg/runtime` in `service.go`, `checks.go`, `settings.go`, and `cost.go`, so every binary that imports `internal/app` links it. `inkunactl` is one of them.
+
+A few other bindings exist mainly for the view but are not tied to the window. `RunViewed` and `SetFileViewed` store "viewed" markers. `RulesToYAML`, `RulesFromYAML`, `CommentTarget`, `RunFileExcerpt`, and `DocGraph` shape data for an editor or a graph. The rest of the roughly 120 bindings split into engine operations (plan, start, revise, cancel, resume, rerun, answer, approve, request changes), configuration and definition edits, and read-only queries.
+
+## Secrets
+
+`secrets.Resolver` reads a name from the environment first and from the secret store second. The store is the OS keychain (`secrets.Keyring`, service `ai.inkuna.inkuna`), unless an extension registers one (`Registrar.SecretStore`, wrapped with a deadline) or `WithSecrets` gives one. Only declared secrets reach a worker (`Resolver.Environment`).
+
+The keychain is the dependency that most assumes a person at a desktop. On macOS, reading it can raise an access prompt. On Linux it needs a Secret Service on D-Bus, which a server often lacks. When a read fails, the secret is reported as unavailable rather than failing the run, and the environment still wins, so a headless host can supply every secret through the environment or a registered store.
+
+## Notifications
+
+`applyConfig` picks `notify.Desktop` when `inkuna.yaml` sets `desktopNotifications`, and `notify.Noop` otherwise, then adds every extension's notifier (`notifierWith`). `notify.Desktop` uses `beeep`, which runs a system command (`terminal-notifier` or `osascript` on macOS) and needs no window or app bundle. It runs on the goroutine that notified. An extension's notifier gets a bounded queue and a goroutine of its own, so it never holds up a run. Notifications are sent when a worker asks a person something (`input-required`), a review gate is waiting (`review-required`), a tracker write fails or is refused (`tracker-failed`), and a run ends (`completed` or `failed`).
+
+## Storage ownership
+
+One service owns a data directory at a time, and the data directory lock is what makes it the owner:
+
+| Path | What | Owner |
+| --- | --- | --- |
+| `inkuna.lock` | the data directory lock | the service, from `initialize` to `Shutdown` |
+| `inkuna.db` | SQLite: projects, tasks, runs, steps, events, inputs, usage, outbox | the service's `*storage.Store` |
+| `artifacts/` | content-addressed blobs (`artifact.Store`) | the service |
+| `inkuna.yaml` | configuration. It may sit elsewhere and be found through a locator. | written atomically by saves under `configMu` |
+| worktrees | per run, where `.inkuna/branching.yaml` puts them | the run that made them, then cleanup |
+
+**A second owner the lock does not stop.** `inkunactl tasks`, `usage`, `cost`, and `diff` open `inkuna.db` without taking the lock. `storage.Open` migrates the schema, and `tasks delete` deletes history. SQLite's own locking keeps each write whole, but nothing stops these commands from running beside a live app. A newer `inkunactl` would migrate the database under an older running app.
+
+Records leave the machine only through the outbox and the sinks. The store is not an extension point ([extensions.md](extensions.md#storage)).
+
+## Child processes
+
+Inkuna starts provider CLIs (workers, planning, `mcp list`), check commands, `git`, and `gh`. Most go through `internal/proc`:
+
+- **`proc.Command`** is `exec.CommandContext` with `Cancel` set to `Terminate` and a five-second `WaitDelay`.
+- **Unix:** each command runs in its own process group (`Setpgid`). `Terminate` sends `SIGTERM` to the group and `Kill` sends `SIGKILL`.
+- **Windows:** each command runs in a kill-on-close job object, started suspended.
+- **The mark:** every worker and check carries `INKUNA_INSTANCE`. After a crash, the next `initialize` on the same directory ends whatever still carries the mark (`proc.EndLeftOver`): `SIGTERM`, then `SIGKILL` after `leftOverGrace`.
+- **Shutdown:** `cancelAllRuns` terminates each run's steps. `closeRuntimes` then closes every adapter a configuration built, including ones a save replaced, because a call outside a run, such as planning, has no run to end it. A runtime given through `WithRuntimes` is its giver's to close.
+- **MCP servers and listeners:** Inkuna never starts an MCP server itself. A provider CLI starts the servers it was granted, inside that CLI's process group. No non-test code listens on a network port.
+
+**Commands that bypass `proc`.** Some calls use plain `exec.CommandContext`, with no process group and no mark:
+
+- `git worktree add` (`internal/worktree/manager.go`) and the branch commands in `internal/app/branch.go`
+- the interactive sign-ins: `claude auth login` (`internal/claude/auth.go`) and an MCP server's login (`internal/app/usermcp.go`)
+- the repository profile (`internal/repository/profile.go`) and the baseline's machine probe (`internal/baseline/machine.go`)
+- version probes in `service.go` and `runtimes.go`
+
+Cancelling their context kills the direct child only, and a crash leaves nothing for `EndLeftOver` to find. Most finish in moments. The sign-ins wait on a person.
+
+## Background work
+
+There are no tickers or pollers. `CheckPullRequests` runs only when the view asks, and skips a project read in the last few minutes unless forced.
+
+| Goroutine | Started by | Stopped by |
+| --- | --- | --- |
+| a run's execution | `StartWorkflow`, `launchRound` | the run's context, `runsWG` |
+| a story's tracker result, a batch of tracker changes | the run's end, an approval | `runsWG` |
+| an audit event being queued | `auditChange` | `auditWG` |
+| the definition-source refresh | `refreshSources`, from `Startup` | `sourcesCancel`, `sourcesWG` |
+| one delivery loop per sink | `startSinks`, from `initialize` | `stopSinks` |
+| an extension notifier's delivery | its first notification | nothing (see [Shutdown](#shutdown)) |
+| a call to a policy, an identity provider, a secret store, or a sink | each call | its deadline. One that overruns is abandoned. |
+
+## What a headless engine has to change
+
+These are the couplings above, listed for the work that follows ([ADR-001](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/001-headless-engine-api.md)):
+
+| Coupling | Today | The engine |
+| --- | --- | --- |
+| Events | One emitter, set only by Wails's `Startup` | Subscribers of its own, fed whether or not a window exists |
+| Wails import | `internal/app` imports the Wails runtime | No Wails in the engine's import graph. The dialogs and the emitter move to the desktop adapter. |
+| Lifecycle context | `Service.ctx` is both the parent of every call and the "has a window" flag | A context the engine owns, cancelled at `Close` |
+| Startup errors | Kept in `initErr` for the view | Returned from `Open` |
+| Second owner | `inkunactl` opens the store without the lock | Every writer goes through the lock, or through the engine |
+| Processes outside `proc` | Not grouped, not marked | Every child ends at `Close` and is found after a crash |
+| Extension notifier goroutines | Outlive `Shutdown` | End at `Close` |
+| Secrets | Keychain by default | Unchanged: the environment or a registered `SecretStore` serves a headless host |

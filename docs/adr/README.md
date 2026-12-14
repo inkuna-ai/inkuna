@@ -1,6 +1,6 @@
 ---
 title: Architecture decision records
-lastUpdated: 2026-12-12
+lastUpdated: 2026-12-13
 author: Brandon Manning
 tags: [docs, architecture]
 status: current
@@ -54,12 +54,12 @@ Records are not published on docs.inkuna.ai, which builds only the top level of 
 
 | ADR | Decision | Status |
 | --- | --- | --- |
+| [ADR-001](001-headless-engine-api.md) | A headless engine in `pkg/engine`, behind a small `Engine` interface | current |
 
 Numbers already set aside for decisions that upcoming work needs, so they keep their order whichever is written first:
 
 | ADR | Decision |
 | --- | --- |
-| 001 | Headless package and API name, and compatibility guarantees |
 | 002 | Foreground CLI or persistent service: lifecycle and ownership |
 | 003 | Scheduler failure and cancellation semantics, and resource locks |
 | 004 | Strict isolation backend, supported platforms, and trust model |
