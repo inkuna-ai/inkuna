@@ -444,6 +444,8 @@ func (service *Service) Shutdown(context.Context) {
 		service.sourcesCancel()
 	}
 	service.sourcesWG.Wait()
+	// After the runs, so what they notified last is queued.
+	service.extensions.closeNotifiers()
 	service.stopSinks()
 	if service.store != nil {
 		_ = service.store.Close()
@@ -475,6 +477,7 @@ func Abandon(service *Service) {
 		service.sourcesCancel()
 	}
 	service.sourcesWG.Wait()
+	service.extensions.closeNotifiers()
 	service.stopSinks()
 }
 
