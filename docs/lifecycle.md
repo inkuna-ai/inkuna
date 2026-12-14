@@ -62,16 +62,19 @@ flowchart TD
     Close --> Runs["runsWG.Wait: run goroutines, tracker results"]
     Runs --> Audit["auditWG.Wait: audit events still being queued"]
     Audit --> Sources["sourcesCancel, sourcesWG.Wait"]
-    Sources --> Sinks["stopSinks: end the outbox delivery loops"]
+    Sources --> Notifiers["closeNotifiers: deliver what extension notifiers have queued, for at most 5 seconds"]
+    Notifiers --> Sinks["stopSinks: end the outbox delivery loops"]
     Sinks --> Store["store.Close"]
     Store --> Unlock["unlockData: release inkuna.lock"]
 ```
 
-The order matters. Runs end before the audit queue drains, so what they recorded last is queued. The audit queue drains before the store closes under the delivery loops. The lock is released last, so a second Inkuna cannot open the store while this one still writes to it.
+The order matters. Runs end before the audit queue drains and before the extension notifiers close, so what they recorded and notified last is queued. The audit queue drains before the store closes under the delivery loops. The lock is released last, so a second Inkuna cannot open the store while this one still writes to it.
 
 `app.Abandon` is the crash a test can cause on purpose: it closes the store and releases the lock first, and only then stops the work, so every live run stays as it was last stored for the next startup to recover ([testing.md](testing.md)).
 
-**What Shutdown does not stop.** An extension's notifier gets a delivery goroutine on its first notification (`extensionNotifier` in `internal/app/extension_services.go`), and that goroutine lives as long as the process. A call to an extension that missed its deadline keeps running until the extension returns. Neither matters to a desktop that exits after `Shutdown`. Both matter to a process that opens and closes more than one engine.
+**Extension notifiers.** An extension's notifier gets a delivery goroutine on its first notification (`extensionNotifier` in `internal/app/extension_services.go`). `closeNotifiers` takes no more notifications and lets each goroutine hand over what is queued for at most `notifierDrain`, 5 seconds for all of them together. When that runs out, the call in progress is cancelled and what is left is dropped and logged. A notification only prompts someone to look, and what it points at stays in the inbox and the run, so a notifier that is down does not get to hold up the quit for its whole backlog. A notification sent after `Shutdown` is dropped and logged. `Abandon` closes the notifiers too.
+
+**What Shutdown does not stop.** A call to an extension that missed its deadline, or that `closeNotifiers` cancelled, keeps running until the extension returns, if the extension ignores its context. That does not matter to a desktop that exits after `Shutdown`. It matters to a process that opens and closes more than one engine.
 
 ## Locks
 
@@ -175,7 +178,7 @@ There are no tickers or pollers. `CheckPullRequests` runs only when the view ask
 | an audit event being queued | `auditChange` | `auditWG` |
 | the definition-source refresh | `refreshSources`, from `Startup` | `sourcesCancel`, `sourcesWG` |
 | one delivery loop per sink | `startSinks`, from `initialize` | `stopSinks` |
-| an extension notifier's delivery | its first notification | nothing (see [Shutdown](#shutdown)) |
+| an extension notifier's delivery | its first notification | `closeNotifiers`, from `Shutdown` and `Abandon`, within `notifierDrain` (see [Shutdown](#shutdown)) |
 | a call to a policy, an identity provider, a secret store, or a sink | each call | its deadline. One that overruns is abandoned. |
 
 ## What a headless engine has to change
@@ -190,5 +193,4 @@ These are the couplings above, listed for the work that follows ([ADR-001](https
 | Startup errors | Kept in `initErr` for the view | Returned from `Open` |
 | Second owner | `inkunactl` opens the store without the lock | Every writer goes through the lock, or through the engine |
 | Processes outside `proc` | Not grouped, not marked | Every child ends at `Close` and is found after a crash |
-| Extension notifier goroutines | Outlive `Shutdown` | End at `Close` |
 | Secrets | Keychain by default | Unchanged: the environment or a registered `SecretStore` serves a headless host |

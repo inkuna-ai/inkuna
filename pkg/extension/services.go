@@ -31,7 +31,9 @@ type SecretStore interface {
 // up a run: while 64 wait, a new one is dropped and logged. An error is
 // logged, never retried. A call that takes longer than 30 seconds is
 // abandoned, whether or not it watches its context, and the next
-// notification goes, so one that returns late can land after it.
+// notification goes, so one that returns late can land after it. At
+// shutdown, what is queued is delivered for at most 5 seconds; then the
+// call in progress is cancelled and the rest are dropped.
 type Notifier interface {
 	Notify(context.Context, Notification) error
 }

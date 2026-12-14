@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -404,5 +406,165 @@ func TestANotifierThatIgnoresItsContextDoesNotHoldUpTheNext(t *testing.T) {
 	}
 	if got := stuck.waitFor(t, 1); len(got) != 1 || got[0].Kind != "completed" {
 		t.Fatalf("after a notification the notifier never took, it received %+v", got)
+	}
+}
+
+// neverNotifier never answers: each call waits until its context ends.
+type neverNotifier struct {
+	calls atomic.Int32
+}
+
+func (notifier *neverNotifier) Notify(ctx context.Context, _ extension.Notification) error {
+	notifier.calls.Add(1)
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+// goroutinesRunning counts the goroutines with function on their stack.
+func goroutinesRunning(function string) int {
+	stacks := make([]byte, 1<<20)
+	for {
+		size := runtime.Stack(stacks, true)
+		if size < len(stacks) {
+			stacks = stacks[:size]
+			break
+		}
+		stacks = make([]byte, 2*len(stacks))
+	}
+	count := 0
+	for goroutine := range strings.SplitSeq(string(stacks), "\n\n") {
+		if strings.Contains(goroutine, function+"(") {
+			count++
+		}
+	}
+	return count
+}
+
+// A service opened and shut down again and again, as an engine embedded in
+// a longer process is, leaves no notifier goroutine behind, even for a
+// notifier that never answers. Shutdown waits for that one only until
+// notifierDrain runs out, not for the 30 seconds a call may take, and drops
+// what it had queued. Serial: it changes notifierDrain, and it counts every
+// goroutine in the process.
+func TestShutdownStopsEveryNotifiersGoroutine(t *testing.T) {
+	dataDir, _ := writeConfiguration(t, "version: 1\n")
+	previous := notifierDrain
+	notifierDrain = 100 * time.Millisecond
+	t.Cleanup(func() { notifierDrain = previous })
+	const (
+		delivering = "app.(*extensionNotifier).deliver"
+		waiting    = "app.(*neverNotifier).Notify"
+	)
+	deliveringBefore, waitingBefore := goroutinesRunning(delivering), goroutinesRunning(waiting)
+	for round := range 3 {
+		chat, down := &heldNotifier{}, &neverNotifier{}
+		service, err := New(dataDir, extension.Product{}, []extension.Extension{&fakeExtension{name: "chat", notifiers: []extension.Notifier{chat}}, &fakeExtension{name: "pager", notifiers: []extension.Notifier{down}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		service.Startup(context.Background())
+		if service.initErr != nil {
+			t.Fatal(service.initErr)
+		}
+		for _, kind := range []string{"input-required", "review-required", "completed"} {
+			if err := service.notifier.Notify(notify.Notification{Title: "Add a cost view", Kind: kind, Reference: "run-1"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := chat.waitFor(t, 3); len(got) != 3 {
+			t.Fatalf("round %d: the notifier that answers received %d notifications before shutdown, want 3", round, len(got))
+		}
+		started := time.Now()
+		service.Shutdown(context.Background())
+		if waited := time.Since(started); waited > 5*time.Second {
+			t.Fatalf("round %d: Shutdown waited %s for a notifier that never answers; want about %s", round, waited, notifierDrain)
+		}
+		if calls := down.calls.Load(); calls != 1 {
+			t.Fatalf("round %d: the notifier that never answers was called %d times; want the first notification only, the rest dropped at shutdown", round, calls)
+		}
+		// Sent after Shutdown, as a run's last notification could be: it
+		// is dropped, not sent on a closed queue.
+		if err := service.notifier.Notify(notify.Notification{Title: "Task failed", Kind: "failed", Reference: "run-1"}); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(20 * time.Millisecond)
+		if got := chat.waitFor(t, 0); len(got) != 3 {
+			t.Fatalf("round %d: after shutdown the notifier received %+v; want the 3 sent before it", round, got)
+		}
+		if calls := down.calls.Load(); calls != 1 {
+			t.Fatalf("round %d: after shutdown the notifier that never answers was called %d times, want 1", round, calls)
+		}
+	}
+	// The call to the notifier that never answers is cancelled by Shutdown
+	// and returns on its own goroutine just after, so it gets a moment.
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		deliveringAfter, waitingAfter := goroutinesRunning(delivering), goroutinesRunning(waiting)
+		if deliveringAfter <= deliveringBefore && waitingAfter <= waitingBefore {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("after 3 shutdowns, %d delivery goroutines and %d calls to a notifier are left; there were %d and %d before", deliveringAfter, waitingAfter, deliveringBefore, waitingBefore)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// What is queued when the service shuts down is still delivered, in order,
+// when the notifier takes it within notifierDrain.
+func TestShutdownDeliversWhatIsQueued(t *testing.T) {
+	t.Parallel()
+	slow := &heldNotifier{release: make(chan struct{})}
+	registry, err := registerExtensions(extension.Product{}, []extension.Extension{&fakeExtension{name: "chat", notifiers: []extension.Notifier{slow}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	notifier := registry.notifierWith(notify.Noop{})
+	for index := range 5 {
+		_ = notifier.Notify(notify.Notification{Title: strconv.Itoa(index), Kind: "completed", Reference: "run-1"})
+	}
+	closed := make(chan struct{})
+	go func() {
+		defer close(closed)
+		registry.closeNotifiers()
+	}()
+	close(slow.release)
+	select {
+	case <-closed:
+	case <-time.After(notifierDrain + 5*time.Second):
+		t.Fatal("closeNotifiers did not return")
+	}
+	received := slow.waitFor(t, 0)
+	if len(received) != 5 {
+		t.Fatalf("received %d of the 5 notifications queued at shutdown", len(received))
+	}
+	for index, notification := range received {
+		if notification.Title != strconv.Itoa(index) {
+			t.Fatalf("notification %d is %q: what was queued must arrive in order", index, notification.Title)
+		}
+	}
+	// Closing again is harmless.
+	registry.closeNotifiers()
+}
+
+// A notifier that was never notified has no goroutine to stop, and one
+// notified only after shutdown never starts one.
+func TestANotifierClosedBeforeItsFirstNotificationStartsNothing(t *testing.T) {
+	t.Parallel()
+	chat := &heldNotifier{}
+	registry, err := registerExtensions(extension.Product{}, []extension.Extension{&fakeExtension{name: "chat", notifiers: []extension.Notifier{chat}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	notifier := registry.notifierWith(notify.Noop{})
+	registry.closeNotifiers()
+	if err := notifier.Notify(notify.Notification{Title: "Task completed", Kind: "completed", Reference: "run-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if started := registry.notifiers[0].started; started {
+		t.Fatal("a notification after shutdown started a delivery goroutine")
+	}
+	if got := chat.waitFor(t, 0); len(got) != 0 {
+		t.Fatalf("after shutdown the notifier received %+v", got)
 	}
 }
