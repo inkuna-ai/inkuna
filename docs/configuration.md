@@ -1,6 +1,6 @@
 ---
 title: Configuration
-lastUpdated: 2026-12-12
+lastUpdated: 2026-12-15
 author: Brandon Manning
 tags: [config]
 status: current
@@ -113,6 +113,8 @@ remoteAgents:                    # optional; written by the Agents view
     auto: false
     sendArtifacts: false
     pinned: { digest: "sha256:…", url: https://advisor.example.com/a2a, protocolVersion: "0.3.0", auth: bearer }
+approvals:                       # optional
+  starters: []                   # principal IDs that may start a plan someone else approved
 mcpServers:                      # optional; MCP servers a rule stage or an agent can grant its steps
   - name: docs-search
     description: Searches the team's design archive
@@ -194,6 +196,7 @@ extensions:                      # optional; one section per extension an embedd
 | `pricing.models.<model>` | built-in [`prices.v1.json`](../internal/pricing/prices.v1.json) | A model's prices in US dollars per million tokens, by the id the runtime reports, in lower case. The entry replaces the model's built-in price or adds one. `input` and `output` are required; `cacheWrite` defaults to `input`, `longCacheWrite` to `cacheWrite`, and `cacheRead` to `input`. Calls are recorded under the built-in table's version. See [Model prices](#model-prices). |
 | `pricing.premiumRequest` | not priced | US dollars per Copilot premium request. Without it Copilot calls have no cost; with it they are estimated from the premium requests Copilot reports. `0` prices them at nothing. |
 | `mcpServers[]` | empty | MCP servers a rule stage or an agent grants its steps by name; see [MCP servers](#mcp-servers). |
+| `approvals.starters` | empty | The principal IDs that may start a run from a plan someone else approved, such as a CI job's or a service's. An approval's own approver may always start it; anyone else's start is refused unless they are listed here, and the policies may still refuse it at `run.start` ([ADR-011](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/011-approvals.md)). |
 | `extensions.<name>` | empty | Settings for an extension a binary that embeds Inkuna builds in ([extensions.md](extensions.md#configuration)). Inkuna keeps each section as written, except that aliases in it are expanded when the file is read, so a save never writes a reference to an anchor elsewhere in the file, and hands it to the extension of that name when the app starts; the extension decodes it strictly and its errors stop startup, naming `extensions.<name>`. A section for an extension that takes no configuration also stops startup. A section for an extension the build does not have, such as in Inkuna's own app or `inkunactl` reading an embedding product's file, is kept and ignored, and Doctor reports it as missing. A changed section takes effect at the next start. |
 | `remoteAgents[]` | empty | External A2A agents connected as read-only advisors; see [remote-a2a.md](remote-a2a.md). `name` cannot be a built-in agent's. `cardUrl` and the pinned endpoint must be `https` on the same origin. `secret` must be declared under `secrets` and is never exported to a worker. `auto` lets the orchestrator pick the agent for read-only `auto` stages; without it only a rule naming the agent uses it. `sendArtifacts` inlines upstream text artifacts up to `maxArtifactBytes` (default 262144, at most 1048576). `pinned`, `description`, and `skills` are written when the card is reviewed; an entry without `pinned` cannot be enabled. `allowInsecure: true` permits plain HTTP and private addresses for an agent under development and can only be set by hand. |
 

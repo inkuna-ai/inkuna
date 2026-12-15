@@ -260,12 +260,16 @@ func TestASlowAndAFailingSinkNeverHoldUpARun(t *testing.T) {
 			t.Fatalf("an agent's message was audited: %+v", event)
 		}
 	}
-	if kinds[auditApproval] != 1 || kinds[storage.AuditRunEvent] == 0 || kinds[auditA2ATask] == 0 {
-		t.Fatalf("audited kinds = %v, want one approval, run events, and A2A tasks", kinds)
+	// Approve & run records the approval and the start from it.
+	if kinds[auditApproval] != 2 || kinds[storage.AuditRunEvent] == 0 || kinds[auditA2ATask] == 0 {
+		t.Fatalf("audited kinds = %v, want the plan's approval and the start from it, run events, and A2A tasks", kinds)
 	}
 	for _, event := range audits {
 		if event.Kind == auditApproval {
-			if event.Fields["decision"] != "plan.approve" || event.Summary != "Approved the plan" || event.Principal != ada.ID || event.Run != run.ID || event.Task != run.TaskID || event.Project != "project" || event.Actor != "user" {
+			// The approval comes before its run, which the start names.
+			approved := event.Fields["decision"] == "plan.approve" && event.Summary == "Approved the plan" && event.Run == "" && event.Fields["approval"] != ""
+			started := event.Fields["decision"] == "run.start" && event.Summary == "Started the run" && event.Run == run.ID && event.Fields["approver"] == ada.ID
+			if !approved && !started || event.Principal != ada.ID || event.Task != run.TaskID || event.Project != "project" || event.Actor != "user" {
 				t.Fatalf("the approval = %+v", event)
 			}
 		}

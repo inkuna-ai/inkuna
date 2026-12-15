@@ -252,6 +252,7 @@ var taskDeletions = []deletion{
 	{"a2a_tasks", `context_id=?1`},
 	{"task_artifacts", `task_id=?1`},
 	{"approvals", `task_id=?1`},
+	{"plan_approvals", `task_id=?1`},
 	{"github_links", `task_id=?1`},
 	{"tasks", `id=?1`},
 }

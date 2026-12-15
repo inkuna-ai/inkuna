@@ -14,6 +14,7 @@ import (
 
 	"github.com/inkuna-ai/inkuna/internal/a2a"
 	"github.com/inkuna-ai/inkuna/internal/domain"
+	"github.com/inkuna-ai/inkuna/internal/storage/approval"
 )
 
 // globalTables hold nothing a task's delete removes: they are shared, or,
@@ -70,6 +71,7 @@ func fillTask(t *testing.T, store *Store, task string, runs []string, shared str
 	}}
 	check(store.SaveTask(ctx, "project", "planned", spec))
 	check(store.ApproveWorkflow(ctx, workflow))
+	check(store.SaveApproval(ctx, approval.Approval{ID: task + "-approval", WorkflowID: workflow.ID, TaskID: task, Plan: workflow, Digest: "digest", BaseDigest: "base", PolicyDigest: "policy", Approver: "ada"}))
 	exec(`INSERT INTO approvals(id,task_id,kind,payload_json,state,created_at) VALUES(?,?,'plan','{}','approved',?)`, task+"-approval", task, now)
 	exec(`INSERT INTO github_links(task_id,repository,issue_number,issue_url,marker,created_at) VALUES(?,'inkuna-ai/inkuna',64,'https://github.com/inkuna-ai/inkuna/issues/64',?,?)`, task, task+"-marker", now)
 	// Planning belongs to the task and to none of its runs.

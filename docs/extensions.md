@@ -235,7 +235,7 @@ The records, decisions, and definitions in `pkg/extension` carry JSON tags, so a
 | `run.event` | `Store.AppendEvent`, which `Service.appendRunEvent` (`internal/app/workflow.go`) calls for every run event | The event's kind, step, step run, sequence, and any artifact's digest, and the run's task, project, and approver, queued in the event's own transaction. Never the event's summary: summaries are written for the run's timeline, and every kind can hold what a worker, a command, or a person wrote, redacted of secrets but not of content. A tool event names a command or starts its output, a file change carries the tool's input, a warning a line of stderr, an error a failed check's log or the worker's failure, a completion the worker's handoff, and a lifecycle event can quote a step's prompt. A `message` event is what an agent said, part of its transcript, and a `usage` event belongs to the usage sinks, so neither is audited. The actor is the step's agent for tool calls, file changes, and completion, and `inkuna` otherwise. |
 | `tracker.write` | The run event `recordTrackerWrite` appends for a `tracker.Guard` write | Recorded with its own kind instead of `run.event`, by its structured fields: the tracker, action, kind or update, issue, outcome, and URL. Its description and reason stay out, since they can quote the comment or title it wrote. |
 | `a2a.task` | A second observer on the bus (`a2a.WithObserver`, which takes several, so `notifyThread` keeps its own) | A task when it is sent and each time its state changes, once per state: an artifact added to a task that has ended records nothing more. Its agent, state, and how many messages and artifacts it holds, never what they say. |
-| `approval` | `startApproved`, `resumeRun`, `ApproveReview`, `requestChanges`, `AnswerInput` | `Fields["decision"]` is `plan.approve`, `run.resume`, `run.rerun`, `review.approve`, `review.changes`, or `input.answer`, with the principal who decided. The summary is Inkuna's wording alone, without the run's title, and the run, task, and project are named by ID. An answer names the option chosen when it was one offered, never written text. |
+| `approval` | `approvePlan`, `startApproved`, `WithdrawApproval`, `resumeRun`, `ApproveReview`, `requestChanges`, `AnswerInput` | `Fields["decision"]` is `plan.approve`, `run.start`, `approval.withdraw`, `run.resume`, `run.rerun`, `review.approve`, `review.changes`, or `input.answer`, with the principal who decided. A plan's approval names the approval and its digest, and comes before any run; the start names the run, the approval, and its approver. The summary is Inkuna's wording alone, without the run's title, and the run, task, and project are named by ID. An answer names the option chosen when it was one offered, never written text. |
 | `config.save`, `rules.save`, `library.save`, `agent.save`, `agent.delete` | `saveConfigurationLocked`, `SaveRules`, `SaveGlobalDefinition`, `SaveAgent`, `DeleteAgent` | The file's path and the `sha256:` digest of the bytes the save wrote, never its content. The digest is of what was written, not of the file read back, which another save could have replaced by then. |
 | `history.delete` | `DeleteTasks`, `DeleteRun` | The task and the runs removed. |
 
@@ -280,7 +280,8 @@ A policy runs only after all of Go's own checks have passed, so it can refuse wh
 
 | Point | Where it is checked | Details | On refusal |
 | --- | --- | --- | --- |
-| `plan.approve` | `startApproved`, after `reviseFrom`'s checks, `checkApprovalCurrent`, and the checkout check, before a proposed `branching.yaml` is written | `workflow`, `task`, `rule`, `rerunOf`, `steps`, and the agent steps' `agents`, `runtimes`, `models`, `permissions`, `mcpServers`, `userMcpServers`, `trackerKinds` | The run does not start; the plan shows the reason. |
+| `plan.approve` | `approvePlan`, after `reviseFrom`'s checks and `checkApprovalCurrent`, before the approval is recorded | `workflow`, `task`, `rule`, `rerunOf`, `steps`, and the agent steps' `agents`, `runtimes`, `models`, `permissions`, `mcpServers`, `userMcpServers`, `trackerKinds` | The plan is not approved; it shows the reason. |
+| `run.start` | `startApproved`, after the approval's checks: still pending, a starter it allows, the plan it was revised from and the policy digest unchanged, and the checkout check; before a proposed `branching.yaml` is written | `approval`, `workflow`, `task`, `rerunOf`, `approver`, `starter` | The run does not start, and the approval stays pending. |
 | `review.approve` | `ApproveReview`, after `resumable`, before the run moves | `run`, `task`, `workflow`, `round`, `gates`, `approvedBy` | The gate stays paused. |
 | `tracker.write` | `tracker.Guard.write`, after `allow`'s checks, through `Guard.SetPolicy` | `tracker`, `action`, `kind` or `update`, `issue`; never what the write says | The write is refused like one `tracker.yaml` forbids, and recorded so. |
 | `mcp.grant` | `executeAgentStep`, once `mcpGrant` resolved the step's servers, for a step granted any server or given any of the user's own | `run`, `task`, `step`, `agent`, `runtime`, `permission`, `servers`, `userServers`; never a secret | The step fails before its CLI starts. |
@@ -293,7 +294,7 @@ A policy runs only after all of Go's own checks have passed, so it can refuse wh
 - **Only what Go would do.** A decision describes what Go is about to do, after every refusal of Go's own: a second start of a workflow with a run going or another approval under way (`reserveStart` holds the workflow from the check to the run's registration), an empty tracker edit or an untitled issue, and a user's server its runtime no longer offers never reach a policy, so a policy's reason never hides Go's. A decision whose project Inkuna could not look up is refused rather than asked without one.
 - **Failing closed.** A policy that returns an error, panics, ends its goroutine without returning (`runtime.Goexit`), or does not answer within ten seconds (`policyTimeout`) refuses. A policy runs apart, so one that ignores its context cannot hold a decision past the deadline, and the message of an error it returns is read there too, so one whose message blocks or panics refuses as well. A check given up on keeps running until the policy returns, so a policy may have eight running at once (`policyInFlight`), abandoned ones included; past that a decision is refused at once, saying the policy is still deciding earlier requests. A panic's value goes to the log, not to the person.
 - **Reasons.** A policy is named as a sink is, by its extension and its place among that extension's policies: `example/policy`, then `example/policy-2`. A refusal reads `policy "example/policy": Only release managers approve plans`, one without a reason `policy "example/policy" refuses this`, an error `policy "example/policy" could not decide, so this is refused: …`, and a timeout `policy "example/policy" did not decide within 10s, so this is refused; try again`.
-- **Locks.** `config.save` and `plan.approve` hold `configMu` while the policies answer, so the configuration cannot change between Go's checks and the write or the run's start; a slow policy holds up other saves for at most its deadline. `agent.save` holds `agentFilesMu` from the check that the name is free to the write, as an agent deletion does, so two saves cannot both find a name free. `permission.grant` asks without the step's lock.
+- **Locks.** `config.save` and `run.start` hold `configMu` while the policies answer, so the configuration cannot change between Go's checks and the write or the run's start; a slow policy holds up other saves for at most its deadline. `plan.approve` does not: a start checks the plan, and the policy digest, again ([ADR-011](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/011-approvals.md)). `agent.save` holds `agentFilesMu` from the check that the name is free to the write, as an agent deletion does, so two saves cannot both find a name free. `permission.grant` asks without the step's lock.
 - **The deadline wins.** An answer that arrives as the deadline passes refuses: `askPolicy` checks the deadline after it has an answer, since either may be taken first when both are ready.
 - **No policy, no change.** With no policy registered, `decide` returns at once and asks no one who is acting, so a build without policies decides as Go alone does.
 
@@ -303,7 +304,7 @@ sequenceDiagram
     participant S as Service
     participant G as Go checks
     participant P as Policies
-    V->>S: StartWorkflow(plan)
+    V->>S: StartWorkflow(plan): approve, then start
     S->>G: reviseFrom, ValidateWorkflow
     alt Go refuses
         G-->>V: reason
@@ -312,8 +313,19 @@ sequenceDiagram
         alt any policy refuses, errs, or times out
             P-->>V: reason, naming the policy
         else all allow
-            S->>S: run starts
-            S-->>V: run
+            S->>S: approval recorded
+            S->>G: approval pending, starter, plan and policy digests unchanged
+            alt Go refuses
+                G-->>V: reason
+            else Go allows
+                S->>P: Check(run.start)
+                alt any policy refuses, errs, or times out
+                    P-->>V: reason, and the approval stays pending
+                else all allow
+                    S->>S: approval spent, run starts
+                    S-->>V: run
+                end
+            end
         end
     end
 ```

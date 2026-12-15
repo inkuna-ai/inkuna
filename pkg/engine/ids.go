@@ -10,6 +10,7 @@ type (
 	RunID      string
 	PlanID     string
 	DecisionID string
+	ApprovalID string
 	ProjectID  string
 	TaskID     string
 	// Cursor is where a stream or a page is up to. The empty cursor is the

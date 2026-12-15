@@ -7,6 +7,7 @@ import (
 	"log"
 	"maps"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -327,4 +328,18 @@ func (service *Service) decidePermission(ctx context.Context, assignment *worker
 		return err
 	}
 	return service.decide(ctx, decision, &principal)
+}
+
+// policyNames are the registered policies' names, sorted, which the policy
+// digest of an approval covers.
+func (registry *extensionRegistry) policyNames() []string {
+	if registry == nil {
+		return nil
+	}
+	names := make([]string, 0, len(registry.policies))
+	for _, policy := range registry.policies {
+		names = append(names, policy.name)
+	}
+	sort.Strings(names)
+	return names
 }
