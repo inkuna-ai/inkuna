@@ -10,7 +10,7 @@ status: draft
 
 `pkg/engine` lets a program drive Inkuna's engine without the desktop window: plan a task, let a person look at the plan and edit it, start it, follow it, answer what it waits on, and cancel or resume it. This document walks the three callers it is built for through those steps. [ADR-001](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/001-headless-engine-api.md) decides who owns an engine and what it guarantees. [ADR-010](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/010-engine-public-types.md) decides the types used here. The run events it streams are [ADR-009](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/009-store-behind-an-interface.md)'s envelope (`pkg/event`).
 
-Today only opening and closing an engine are built (`engine.Open`, `(*Local).Close`). The rest of this document is the design that the types, and then `*Local`'s implementation of them, follow.
+`pkg/engine` defines the `Engine` interface and every type below, and an engine opens and closes (`engine.Open`, `(*Local).Close`). `*Local` does not implement `Engine` yet: that comes next, with operation IDs stored. Until then, this document is the design that implementation follows.
 
 ## The methods
 

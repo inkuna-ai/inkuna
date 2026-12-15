@@ -1,6 +1,6 @@
 ---
 title: Extension API
-lastUpdated: 2026-12-14
+lastUpdated: 2026-12-15
 author: Brandon Manning
 tags: [extensions, architecture, config, ui, storage, planning]
 status: current
@@ -81,7 +81,7 @@ Inkuna's own `main.go` checks that its frontend was built, then calls `inkuna.Ru
 
 ## `pkg/engine`: an engine with no window
 
-`pkg/engine` opens the same engine in a process with no window, and imports nothing from Wails, directly or through `internal/`. So far it only opens and closes one. The operations it will serve, such as planning, starting, and deciding, come with their public requests and results ([ADR-001](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/001-headless-engine-api.md)).
+`pkg/engine` opens the same engine in a process with no window, and imports nothing from Wails, directly or through `internal/`. It defines the `Engine` interface, with its requests, results, and errors ([ADR-010](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/010-engine-public-types.md), [engine-api.md](engine-api.md)). `*Local` only opens and closes an engine so far, and implements `Engine` next.
 
 ```go
 package engine
