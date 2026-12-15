@@ -5,13 +5,14 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/inkuna-ai/inkuna/internal/proc"
 )
 
 // Machine is what the measurements ran on. It names no host or user.
@@ -43,7 +44,7 @@ const commandTimeout = 10 * time.Second
 func output(ctx context.Context, directory string, argv ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, commandTimeout)
 	defer cancel()
-	command := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	command := proc.Command(ctx, argv[0], argv[1:]...)
 	command.Dir = directory
 	data, err := command.Output()
 	if err != nil {

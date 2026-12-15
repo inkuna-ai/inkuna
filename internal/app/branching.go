@@ -213,7 +213,7 @@ func (service *Service) cleanupAfterRun(runID string, project storage.Project) {
 	if err != nil || execution.Cleanup != domain.CleanupListener || execution.Worktree == "" || !execution.WorktreeRemovedAt.IsZero() {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := context.WithTimeout(service.context(), time.Minute)
 	defer cancel()
 	if err := service.removeWorktree(ctx, project, execution); err != nil {
 		service.noteWorkspace(runID, "Kept the worktree: "+err.Error())

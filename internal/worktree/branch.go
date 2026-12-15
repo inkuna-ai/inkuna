@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/inkuna-ai/inkuna/internal/branching"
+	"github.com/inkuna-ai/inkuna/internal/proc"
 )
 
 // ErrDirty means a worktree has uncommitted or untracked changes, so it is
@@ -111,7 +112,9 @@ func AddBranch(ctx context.Context, repository, branch, path, start string) (Wor
 	// upstream, or a plain `git push` from the worktree would land on base.
 	if _, err := git(ctx, repository, "worktree", "add", "--quiet", "--no-track", "-b", branch, "--", path, start); err != nil {
 		if refExists(ctx, repository, "refs/heads/"+branch) {
-			_, _ = git(context.Background(), repository, "branch", "-D", "--", branch)
+			// Not cancelled with ctx, which may be why the add failed, but
+			// still started as ctx's owner starts it.
+			_, _ = git(context.WithoutCancel(ctx), repository, "branch", "-D", "--", branch)
 		}
 		return Worktree{}, fmt.Errorf("create git worktree: %w", err)
 	}
@@ -174,7 +177,7 @@ func Prune(ctx context.Context, repository string) error {
 // CurrentBranch returns the branch checked out at path, or "" when HEAD is
 // detached.
 func CurrentBranch(ctx context.Context, path string) (string, error) {
-	command := exec.CommandContext(ctx, "git", "symbolic-ref", "--short", "-q", "HEAD")
+	command := proc.Command(ctx, "git", "symbolic-ref", "--short", "-q", "HEAD")
 	command.Dir = path
 	output, err := command.Output()
 	var exit *exec.ExitError
@@ -190,7 +193,7 @@ func CurrentBranch(ctx context.Context, path string) (string, error) {
 // Contains reports whether commit is revision or one of its ancestors. A
 // commit git does not have is an error, for the caller to explain.
 func Contains(ctx context.Context, path, commit, revision string) (bool, error) {
-	command := exec.CommandContext(ctx, "git", "merge-base", "--is-ancestor", commit, revision)
+	command := proc.Command(ctx, "git", "merge-base", "--is-ancestor", commit, revision)
 	command.Dir = path
 	err := command.Run()
 	var exit *exec.ExitError
@@ -220,7 +223,7 @@ func Changes(ctx context.Context, path string) (string, error) {
 // OutIgnored reports whether git ignores the files Inkuna writes in OutDir
 // of the checkout or worktree at path.
 func OutIgnored(ctx context.Context, path string) (bool, error) {
-	command := exec.CommandContext(ctx, "git", "check-ignore", "-q", "--no-index", OutDir+"/inkuna")
+	command := proc.Command(ctx, "git", "check-ignore", "-q", "--no-index", OutDir+"/inkuna")
 	command.Dir = path
 	err := command.Run()
 	var exit *exec.ExitError

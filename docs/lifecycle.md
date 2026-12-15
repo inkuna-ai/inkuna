@@ -61,7 +61,8 @@ flowchart TD
     Cancel --> Close["closeRuntimes: Close every adapter a configuration built, replaced ones included"]
     Close --> Runs["runsWG.Wait: run goroutines, tracker results"]
     Runs --> Audit["auditWG.Wait: audit events still being queued"]
-    Audit --> Sources["sourcesCancel, sourcesWG.Wait"]
+    Audit --> Procs["endProcesses: end the service's lifetime, wait for the processes still running"]
+    Procs --> Sources["sourcesCancel, sourcesWG.Wait"]
     Sources --> Notifiers["closeNotifiers: deliver what extension notifiers have queued, for at most 5 seconds"]
     Notifiers --> Sinks["stopSinks: end the outbox delivery loops"]
     Sinks --> Store["store.Close"]
@@ -73,6 +74,8 @@ The order matters. Runs end before the audit queue drains and before the extensi
 `app.Abandon` is the crash a test can cause on purpose: it closes the store and releases the lock first, and only then stops the work, so every live run stays as it was last stored for the next startup to recover ([testing.md](testing.md)).
 
 **Extension notifiers.** An extension's notifier gets a delivery goroutine on its first notification (`extensionNotifier` in `internal/app/extension_services.go`). `closeNotifiers` takes no more notifications and lets each goroutine hand over what is queued for at most `notifierDrain`, 5 seconds for all of them together. When that runs out, the call in progress is cancelled and what is left is dropped and logged. A notification only prompts someone to look, and what it points at stays in the inbox and the run, so a notifier that is down does not get to hold up the quit for its whole backlog. A notification sent after `Shutdown` is dropped and logged. `Abandon` closes the notifiers too.
+
+**Processes outside a run.** Every call the service makes runs under one context, its lifetime, which `New` creates and which carries the service's `proc.Owner`. `endProcesses` cancels it, which ends whatever a run did not start, such as a sign-in waiting for the person, a version probe, or a `git` command the view asked for. It then waits for them, at most `processGrace` (10 seconds), and logs any still running. A process started after that is refused with `proc.ErrClosed`. `Abandon` does the same.
 
 **What Shutdown does not stop.** A call to an extension that missed its deadline, or that `closeNotifiers` cancelled, keeps running until the extension returns, if the extension ignores its context. That does not matter to a desktop that exits after `Shutdown`. It matters to a process that opens and closes more than one engine.
 
@@ -87,7 +90,7 @@ There are two locks, and they do different jobs.
 
 The single-instance lock is a convenience: it brings the running window forward. The data directory lock is the guarantee: it is what keeps two Inkunas from recovering each other's runs. On Linux without a session bus, Wails's lock does nothing and the data directory lock alone refuses the second launch. Inkunas on different data directories run side by side.
 
-`InstanceID` is also the mark every worker and check carries in its environment (`proc.Mark`, `INKUNA_INSTANCE`), so the next startup on the same directory can tell which leftover processes are its own.
+`InstanceID` is also the mark every process the service starts, but a sign-in, carries in its environment (`proc.Mark`, `INKUNA_INSTANCE`), so the next startup on the same directory can tell which leftover processes are its own.
 
 ## Events
 
@@ -152,23 +155,22 @@ Records leave the machine only through the outbox and the sinks. The store is no
 
 ## Child processes
 
-Inkuna starts provider CLIs (workers, planning, `mcp list`), check commands, `git`, and `gh`. Most go through `internal/proc`:
+Inkuna starts provider CLIs (workers, planning, `mcp list`, version probes), check commands, `git`, and `gh`. Every one goes through `internal/proc`:
 
-- **`proc.Command`** is `exec.CommandContext` with `Cancel` set to `Terminate` and a five-second `WaitDelay`.
+- **`proc.Command`** is `exec.CommandContext` with `Cancel` set to `Terminate` and a five-second `WaitDelay`. It returns a `proc.Cmd`, whose `Start`, `Run`, `Output`, and `CombinedOutput` all start the process the same way: in its process group or job, with its mark, and counted by its owner.
 - **Unix:** each command runs in its own process group (`Setpgid`). `Terminate` sends `SIGTERM` to the group and `Kill` sends `SIGKILL`.
 - **Windows:** each command runs in a kill-on-close job object, started suspended.
-- **The mark:** every worker and check carries `INKUNA_INSTANCE`. After a crash, the next `initialize` on the same directory ends whatever still carries the mark (`proc.EndLeftOver`): `SIGTERM`, then `SIGKILL` after `leftOverGrace`.
-- **Shutdown:** `cancelAllRuns` terminates each run's steps. `closeRuntimes` then closes every adapter a configuration built, including ones a save replaced, because a call outside a run, such as planning, has no run to end it. A runtime given through `WithRuntimes` is its giver's to close.
+- **The owner:** a context carries a `proc.Owner` (`proc.WithOwner`). The service's lifetime carries one, so every call derived from `service.context()` has it. A command started under it carries the owner's mark and is counted until it is waited on, so `Shutdown` can wait for it.
+- **The mark:** every process the service starts carries `INKUNA_INSTANCE`, set last so it wins over an inherited one. Workers carry it through their runtime's `Spec.Instance` too, and checks through `service.instance()`. After a crash, the next `initialize` on the same directory ends whatever still carries the mark (`proc.EndLeftOver`): `SIGTERM`, then `SIGKILL` after `leftOverGrace`.
+- **Sign-ins:** `claude auth login`, `gh auth login`, and an MCP server's login (`internal/runtime/usermcp.go`) open the person's browser and wait for them. They start with `proc.Interactive`. The browser may be their child, when it was not already running, so a cancel ends the sign-in alone, they carry no mark, and on Windows they join no job. The browser stays open when Inkuna quits or crashes. A sign-in that a crash left running bills nothing, and waits out its own timeout. `Shutdown` still ends and waits for one in progress.
+- **Shutdown:** `cancelAllRuns` terminates each run's steps. `closeRuntimes` then closes every adapter a configuration built, including ones a save replaced, because a call outside a run, such as planning, has no run to end it. A runtime given through `WithRuntimes` is its giver's to close. `endProcesses` ends the rest.
 - **MCP servers and listeners:** Inkuna never starts an MCP server itself. A provider CLI starts the servers it was granted, inside that CLI's process group. No non-test code listens on a network port.
 
-**Commands that bypass `proc`.** Some calls use plain `exec.CommandContext`, with no process group and no mark:
+**What starts a process another way.** `TestOnlyProcStartsProcesses` (`internal/proc/boundary_test.go`) fails when code outside `internal/proc` calls `exec.Command`, `exec.CommandContext`, `os.StartProcess`, or `syscall.ForkExec`, or builds an `exec.Cmd`. The exceptions are listed there, each with its reason:
 
-- `git worktree add` (`internal/worktree/manager.go`) and the branch commands in `internal/app/branch.go`
-- the interactive sign-ins: `claude auth login` (`internal/claude/auth.go`) and an MCP server's login (`internal/app/usermcp.go`)
-- the repository profile (`internal/repository/profile.go`) and the baseline's machine probe (`internal/baseline/machine.go`)
-- version probes in `service.go` and `runtimes.go`
-
-Cancelling their context kills the direct child only, and a crash leaves nothing for `EndLeftOver` to find. Most finish in moments. The sign-ins wait on a person.
+- `inkunactl` opening a page or the installed app, which must outlive it
+- `inkunactl` running an installer attached to the terminal, which a process group of its own would stop
+- the build tools (`cmd/pathcheck`, `internal/notices`) and test support (`internal/testutil`)
 
 ## Background work
 
@@ -192,8 +194,7 @@ These are the couplings above, listed for the work that follows ([ADR-001](https
 | --- | --- | --- |
 | Events | One emitter, set only by Wails's `Startup` | Subscribers of its own, fed whether or not a window exists |
 | Wails import | `internal/app` imports the Wails runtime | No Wails in the engine's import graph. The dialogs and the emitter move to the desktop adapter. |
-| Lifecycle context | `Service.ctx` is both the parent of every call and the "has a window" flag | A context the engine owns, cancelled at `Close` |
+| Lifecycle context | `Service.ctx` is the "has a window" flag. Calls run under the service's lifetime, which `Shutdown` cancels | A context the engine owns, cancelled at `Close` |
 | Startup errors | Kept in `initErr` for the view | Returned from `Open` |
 | Second owner | `inkunactl` opens the store without the lock | Every writer goes through the lock, or through the engine |
-| Processes outside `proc` | Not grouped, not marked | Every child ends at `Close` and is found after a crash |
 | Secrets | Keychain by default | Unchanged: the environment or a registered `SecretStore` serves a headless host |

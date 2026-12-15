@@ -7,10 +7,17 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
+
+	"github.com/inkuna-ai/inkuna/internal/proc"
 )
 
 type Runner interface {
 	Run(context.Context, ...string) ([]byte, error)
+}
+
+// signInRunner is a Runner with its own way to run a sign-in, as CLI has.
+type signInRunner interface {
+	SignIn(context.Context, ...string) ([]byte, error)
 }
 
 type CLI struct{ Binary string }
@@ -22,6 +29,16 @@ type AuthStatus struct {
 }
 
 func (cli CLI) Run(ctx context.Context, args ...string) ([]byte, error) {
+	return cli.run(ctx, proc.Command, args)
+}
+
+// SignIn runs a command that opens the browser and waits for the person,
+// so that ending it leaves the browser open (proc.Interactive).
+func (cli CLI) SignIn(ctx context.Context, args ...string) ([]byte, error) {
+	return cli.run(ctx, proc.Interactive, args)
+}
+
+func (cli CLI) run(ctx context.Context, command func(context.Context, string, ...string) *proc.Cmd, args []string) ([]byte, error) {
 	binary := strings.TrimSpace(cli.Binary)
 	if binary == "" {
 		binary = "claude"
@@ -30,7 +47,7 @@ func (cli CLI) Run(ctx context.Context, args ...string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("find Claude Code: %w", err)
 	}
-	output, err := exec.CommandContext(ctx, path, args...).CombinedOutput()
+	output, err := command(ctx, path, args...).CombinedOutput()
 	if err != nil {
 		return output, fmt.Errorf("claude %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(string(output)))
 	}
@@ -60,7 +77,11 @@ func Authenticate(ctx context.Context, runner Runner) (AuthStatus, error) {
 	if runner == nil {
 		return AuthStatus{}, errors.New("runner is required")
 	}
-	if _, err := runner.Run(ctx, "auth", "login"); err != nil {
+	login := runner.Run
+	if signer, ok := runner.(signInRunner); ok {
+		login = signer.SignIn
+	}
+	if _, err := login(ctx, "auth", "login"); err != nil {
 		return AuthStatus{}, fmt.Errorf("authenticate Claude Code: %w", err)
 	}
 	status, err := AuthenticationStatus(ctx, runner)

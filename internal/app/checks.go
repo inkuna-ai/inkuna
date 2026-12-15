@@ -186,7 +186,7 @@ func (service *Service) executeEvaluationStep(ctx context.Context, executionID, 
 		}
 		process.Stdout = log
 		process.Stderr = log
-		runErr := proc.Start(process)
+		runErr := process.Start()
 		if runErr == nil {
 			runErr = process.Wait()
 		}
