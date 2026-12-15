@@ -3,10 +3,12 @@ title: "ADR-007: Run events are a facts-only envelope in pkg/event, numbered per
 lastUpdated: 2026-12-14
 author: Brandon Manning
 tags: [architecture, engine, events]
-status: current
+status: deprecated
 ---
 
 # ADR-007: Run events are a facts-only envelope in pkg/event, numbered per run
+
+Superseded by [ADR-009](009-store-behind-an-interface.md).
 
 The issue that needs this decision: #80.
 

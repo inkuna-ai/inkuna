@@ -221,6 +221,8 @@ When that record exists, it must keep one rule. A layer in front of an engine ma
 
 ### Storage
 
+Superseded by [ADR-009](009-store-behind-an-interface.md), which puts the store behind an interface and lets another database be the real store.
+
 **Records only.**
 
 - Another module can store the records it receives through the sinks, and may need more kinds of record than audit events and usage to show a run.
@@ -262,7 +264,7 @@ Runtime support follows separately.
 | The event envelope | ADR-007 |
 | The runtime interface | its own issue |
 | Configuration and definition edits, and the read-only queries the view uses: on `*Local`, or in `Engine` | the issue that moves the desktop onto the engine |
-| Whether the store becomes an extension point, and what that would make public | its own record, when a caller needs run state somewhere other than local SQLite |
+| Whether the store becomes an extension point, and what that would make public | [ADR-009](009-store-behind-an-interface.md) |
 
 ## Consequences
 

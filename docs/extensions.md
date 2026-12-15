@@ -17,7 +17,7 @@ Another Go module can embed Inkuna and plug extensions into it: sinks that recei
 | Seam | A narrow `pkg/` API, never an opened `internal/` | `internal/` can keep changing freely. Only `pkg/` is a promise to another module. |
 | Public types | `pkg/extension` defines its own types, and `internal/app` converts at each call | Exposing `domain` structs would make every field of every internal type public API. |
 | Validation | Go's checks always run, and an extension can only refuse | Go stays the only validator ([architecture.md](architecture.md#trust-boundaries)). |
-| Storage | SQLite stays the store, and the store is not an extension point | Most of what it holds (worktrees, sessions, runs in flight) belongs to one machine, and a pluggable store would make nearly every domain type public. Records leave through sinks instead. See [Storage](#storage). |
+| Storage | The store moves behind an internal interface, with backends built into Inkuna and SQLite the default. It is not an extension point yet. | An organization may want its engines' state in a database it governs, as the real store. A public point would make the store's types public before the interface has settled. Records leave through sinks meanwhile. See [Storage](#storage). |
 | Modes | Every shared definition carries a mode, and a mode a build does not apply fails closed | A mode can be applied in a later build without changing the API, and none is ever applied as something weaker. |
 
 ## Embedding Inkuna
@@ -509,7 +509,9 @@ type Notification struct {
 
 ## Storage
 
-Each machine keeps its own SQLite database, whatever extensions are registered. `internal/app` holds a concrete `*storage.Store` and calls more than a hundred of its methods. Its SQL is SQLite's (`json_each`, pragmas, and a migration history of its own), and much of what it holds only means something on the machine that made it: worktrees, CLI sessions, runs in flight, kept worktrees, viewed markers. A pluggable store would make nearly every domain type public API and put a network between every step and its state.
+Each machine keeps its own SQLite database today, whatever extensions are registered. `internal/app` holds a concrete `*storage.Store` and calls more than a hundred of its methods. Its SQL is SQLite's (`json_each`, pragmas, and a migration history of its own), and much of what it holds only means something on the machine that made it: worktrees, CLI sessions, runs in flight, kept worktrees, viewed markers.
+
+[ADR-009](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/009-store-behind-an-interface.md) moves the store behind an internal interface, one area at a time, starting with the run event log. Backends are built into Inkuna, `inkuna.yaml` chooses one, and SQLite stays the default. Another database may then be the real store. The store is not an extension point: a module that embeds Inkuna cannot register a backend until a later record makes the interface public.
 
 What leaves the machine is records, through the outbox, and nothing else:
 
