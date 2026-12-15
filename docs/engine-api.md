@@ -1,0 +1,91 @@
+---
+title: The engine API
+lastUpdated: 2026-12-15
+author: Brandon Manning
+tags: [architecture, engine, api]
+status: draft
+---
+
+# The engine API
+
+`pkg/engine` lets a program drive Inkuna's engine without the desktop window: plan a task, let a person look at the plan and edit it, start it, follow it, answer what it waits on, and cancel or resume it. This document walks the three callers it is built for through those steps. [ADR-001](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/001-headless-engine-api.md) decides who owns an engine and what it guarantees. [ADR-010](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/010-engine-public-types.md) decides the types used here. The run events it streams are [ADR-009](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/009-store-behind-an-interface.md)'s envelope (`pkg/event`).
+
+Today only opening and closing an engine are built (`engine.Open`, `(*Local).Close`). The rest of this document is the design that the types, and then `*Local`'s implementation of them, follow.
+
+## The methods
+
+| Step | Method | Changes state |
+| --- | --- | --- |
+| Plan a task, or a rerun of a stopped run | `Plan` | yes: it calls the orchestrator |
+| Edit the plan | `Revise` | yes |
+| Start the plan a person approved | `Start` | yes |
+| Read a run, or list runs | `Run`, `Runs` | no |
+| Follow a run's events | `RunEvents` | no |
+| Learn that something changed anywhere | `Changes` | no |
+| List what runs wait on, and answer it | `Decisions`, `Decide` | `Decide` does |
+| Stop a run, or start a stopped one again | `Cancel`, `Resume` | yes |
+
+Every method that changes state takes an `OperationID` that the caller picks. Sending the same request again with the same ID returns what the first one did and does nothing twice. That is how a caller recovers from an answer it never received.
+
+## The CLI
+
+A command such as `inkunactl run` opens an engine on the data directory, drives one task to its end, and closes it.
+
+```mermaid
+sequenceDiagram
+    participant CLI as inkunactl
+    participant E as engine.Local
+    participant P as person
+    CLI->>E: Plan(OperationID, project, task)
+    E-->>CLI: Plan (ID, Digest, Stages, Document)
+    CLI->>P: show the stages
+    P-->>CLI: edits the document (optional)
+    CLI->>E: Revise(OperationID, ID, Digest, Document)
+    E-->>CLI: Plan (same ID, new Digest)
+    P-->>CLI: approves
+    CLI->>E: Start(OperationID, ID, Digest)
+    E-->>CLI: Run
+    CLI->>E: RunEvents(run, after "")
+    loop until io.EOF
+        E-->>CLI: event.Event
+        Note over CLI: on run.waiting, Decisions(run), ask the person, Decide(OperationID, ...)
+    end
+```
+
+1. **Plan.** `Plan` takes the project and the task: title, objective, acceptance criteria, constraints, and kind. It returns the plan's stage summary for the CLI to print, and the document for an editor.
+2. **Edit.** The CLI writes the document to a file, opens the person's editor, and sends the result to `Revise` with the digest it started from. A document Go cannot validate is refused with the reason, which the CLI prints so the person can fix it. If the plan changed since the CLI read it, the result is `ErrPlanChanged`.
+3. **Start.** `Start` names the plan and the digest the person approved. A plan that changed after they saw it is not started.
+4. **Follow.** `RunEvents` streams the run's events until it ends. With `--jsonl`, the CLI prints each event as it is. Otherwise it prints a line per event from its kind and facts. It never needs the content, which `(*Local).Timeline` serves when the person asks for it.
+5. **Answer.** On `run.waiting`, the CLI reads `Decisions` for the run, shows the question and its options, and sends the answer with `Decide`. A policy that refuses is shown with its reason.
+6. **Retry.** The CLI makes each operation ID from its invocation and the step, such as `cli:<pid>:<start time>:start`. If the CLI is interrupted and runs again with `--resume`, it sends the same requests and gets the same plan and run back.
+
+## The desktop
+
+The desktop is the same workflow with more screens, and it learns of changes it did not make.
+
+- **One stream for every view.** The desktop subscribes to `Changes` once. Each notice says what changed and names it, and the view open on that object reads it again through `Run`, `Runs`, or `Decisions`. This replaces the seven Wails events the view listens for today ([lifecycle.md](lifecycle.md#events)).
+- **The plan editor edits the document.** The approval screen shows the summary, edits the document, and sends each change to `Revise`. The reason Go gives for refusing an edit is shown beside the field, as it is today.
+- **The inbox is `Decisions`.** Each kind of item is answered with its own control: a text box, Allow or Deny, Sign in or Skip, a check's options, or Approve and Request changes with the items to send.
+- **Local things stay local.** Run diffs, worktrees, the timeline's content, history deletion, and settings use `*Local`'s own methods, never `Engine`.
+
+## A client of a remote engine
+
+A program on another machine drives an engine it does not own. The calls are the same. What differs is the connection.
+
+- **It never closes the engine.** A client closes only its own connection. The engine's host decides when the engine stops ([ADR-001](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/001-headless-engine-api.md#ownership-and-lifecycle)).
+- **It reconnects from cursors.** After a dropped connection, it calls `RunEvents` again from the last cursor it was given, and gets every event after it once. `ErrSubscriberBehind` means it read too slowly: it resubscribes from the cursor the error carries. `ErrCursorExpired` means it was away too long: it reads the run or the decisions again, and subscribes from now.
+- **It retries by operation ID.** A request whose answer was lost is sent again unchanged. A different request under the same ID gets `ErrOperationConflict`, so a client that changes a request makes a new ID for it.
+- **It sees no local paths.** A `Run` carries no worktree or file path. The content of a run stays on the machine that ran it.
+
+Who may connect to a hosted engine, and which runs each caller may read, is ADR-002's decision. Until then, no engine is served outside its own process.
+
+## Errors a caller handles
+
+| Error | What the caller does |
+| --- | --- |
+| `*Refusal` | Show `Reason`. Its `Code` says whether the request was malformed (`invalid`), came at the wrong time (`state`), was refused by a policy (`policy`), is for a plan that changed under its approval (`approval`), or is over a budget (`budget`). |
+| `ErrPlanChanged` | Read the plan again, show it, and ask again. |
+| `ErrNotFound` | The run, plan, or decision does not exist, or its history was deleted. |
+| `ErrOperationConflict` | A bug in the caller: the same operation ID was used for two different requests. |
+| `ErrSubscriberBehind`, `ErrCursorExpired` | Resubscribe, as above. |
+| `ErrClosed`, `ErrDataDirInUse` | The engine is gone, or another one owns the data directory. |
