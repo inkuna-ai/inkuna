@@ -165,8 +165,8 @@ var closeGrace = proc.WaitDelay
 // SIGTERM, or a process it started that did, which would otherwise outlive
 // the call where neither Cancel nor Close could reach it, as Close kills
 // what a group still holds (proc.Alive).
-func stopAndReap(command *exec.Cmd) {
-	_ = proc.Terminate(command)
+func stopAndReap(command *proc.Cmd) {
+	_ = proc.Terminate(command.Cmd)
 	ended := make(chan struct{})
 	go func() {
 		_ = command.Wait()
@@ -177,14 +177,14 @@ func stopAndReap(command *exec.Cmd) {
 	select {
 	case <-ended:
 	case <-grace.C:
-		_ = proc.Kill(command)
+		_ = proc.Kill(command.Cmd)
 		<-ended
 		return
 	}
-	for proc.Alive(command) {
+	for proc.Alive(command.Cmd) {
 		select {
 		case <-grace.C:
-			_ = proc.Kill(command)
+			_ = proc.Kill(command.Cmd)
 			return
 		case <-time.After(50 * time.Millisecond):
 		}
@@ -332,7 +332,7 @@ type commandRuntime struct {
 	kind      domain.Runtime
 	binary    string
 	mu        sync.Mutex
-	processes map[string]*exec.Cmd
+	processes map[string]*proc.Cmd
 	// closed refuses new calls once Close began, running counts the calls
 	// in Start, for Close to wait on, and closing ends when Close begins,
 	// cancelling every call.
@@ -391,7 +391,7 @@ func (runtime *commandRuntime) copilotServerArgs(ctx context.Context, workingDir
 	command.Env = environment
 	var stdout, stderr bytes.Buffer
 	command.Stdout, command.Stderr = &stdout, &stderr
-	err := proc.Start(command)
+	err := command.Start()
 	if err == nil {
 		err = command.Wait()
 	}
@@ -426,7 +426,7 @@ func (runtime *commandRuntime) Probe(ctx context.Context) (Capabilities, error) 
 	if err != nil {
 		return capabilities, nil
 	}
-	command := exec.CommandContext(ctx, path, runtime.spec.VersionArgs...)
+	command := proc.Command(ctx, path, runtime.spec.VersionArgs...)
 	output, err := command.Output()
 	if err != nil {
 		return capabilities, fmt.Errorf("probe %s: %w", runtime.spec.Name, err)
@@ -540,7 +540,7 @@ func (runtime *commandRuntime) Start(parent context.Context, request RunRequest,
 	if err != nil {
 		return RunResult{}, err
 	}
-	if err := proc.Start(command); err != nil {
+	if err := command.Start(); err != nil {
 		return RunResult{}, fmt.Errorf("start %s: %w", runtime.spec.Name, err)
 	}
 	runtime.mu.Lock()
@@ -550,7 +550,7 @@ func (runtime *commandRuntime) Start(parent context.Context, request RunRequest,
 	// outlive Close.
 	if runtime.closed {
 		runtime.mu.Unlock()
-		_ = proc.Kill(command)
+		_ = proc.Kill(command.Cmd)
 		_ = command.Wait()
 		return RunResult{}, ErrClosed
 	}
@@ -570,7 +570,7 @@ func (runtime *commandRuntime) Start(parent context.Context, request RunRequest,
 	_ = sink(event(request.RunID, 0, domain.EventLifecycle, "worker started", nil))
 	streamEvents := make(chan domain.RunEvent, 32)
 	scanResults := make(chan error, 2)
-	state := &runState{requested: time.Now(), sent: time.Now(), granted: granted, given: userServerNames(request), stop: func() { _ = proc.Terminate(command) }}
+	state := &runState{requested: time.Now(), sent: time.Now(), granted: granted, given: userServerNames(request), stop: func() { _ = proc.Terminate(command.Cmd) }}
 	if request.Session != "" {
 		state.before = request.SessionUsage
 	}
@@ -631,7 +631,7 @@ func (runtime *commandRuntime) Start(parent context.Context, request RunRequest,
 				sequence++
 			}
 		case <-ctx.Done():
-			_ = proc.Terminate(command)
+			_ = proc.Terminate(command.Cmd)
 			_ = sink(event(request.RunID, sequence, domain.EventError, ctx.Err().Error(), nil))
 			// Waited on before the streams are drained: Wait closes the
 			// pipes once the CLI's own process has ended, so a process it
@@ -746,7 +746,7 @@ func (runtime *commandRuntime) Close() {
 	// Asked before the calls are cancelled, while each tree's root is
 	// still running, since Windows finds a tree through its root.
 	for _, command := range asked {
-		_ = proc.Terminate(command)
+		_ = proc.Terminate(command.Cmd)
 	}
 	runtime.close()
 	ended := make(chan struct{})
@@ -763,9 +763,9 @@ func (runtime *commandRuntime) Close() {
 		return
 	}
 	for {
-		remaining := make([]*exec.Cmd, 0, len(asked))
+		remaining := make([]*proc.Cmd, 0, len(asked))
 		for _, command := range asked {
-			if proc.Alive(command) {
+			if proc.Alive(command.Cmd) {
 				remaining = append(remaining, command)
 			}
 		}
@@ -781,15 +781,15 @@ func (runtime *commandRuntime) Close() {
 	}
 }
 
-func killAll(commands []*exec.Cmd) {
+func killAll(commands []*proc.Cmd) {
 	for _, command := range commands {
-		_ = proc.Kill(command)
+		_ = proc.Kill(command.Cmd)
 	}
 }
 
 // liveProcesses lists the processes running; the caller holds mu.
-func (runtime *commandRuntime) liveProcesses() []*exec.Cmd {
-	running := make([]*exec.Cmd, 0, len(runtime.processes))
+func (runtime *commandRuntime) liveProcesses() []*proc.Cmd {
+	running := make([]*proc.Cmd, 0, len(runtime.processes))
 	for _, command := range runtime.processes {
 		running = append(running, command)
 	}
@@ -803,7 +803,7 @@ func (runtime *commandRuntime) Cancel(runID string) error {
 	if command == nil {
 		return fmt.Errorf("run %q is not active", runID)
 	}
-	return proc.Terminate(command)
+	return proc.Terminate(command.Cmd)
 }
 
 // MaxArgumentBytes is the longest single command-line argument Inkuna
