@@ -44,19 +44,8 @@ import (
 // Service is the Wails-bound application facade. Every exported method is a
 // binding callable from the React view.
 type Service struct {
-	// ctx is the context Wails started the app with, for its dialogs. Work
-	// runs under lifetime instead (context()).
-	ctx context.Context
-	// lifetime is the context everything the service does runs under, and
-	// carries processes, so every process it starts carries its mark.
-	// Shutdown ends it, and with it every process still running, such as a
-	// sign-in waiting for the person.
-	lifetime    context.Context
-	endLifetime context.CancelFunc
-	// processes counts what the service started that is still running, for
-	// Shutdown to wait for.
-	processes *proc.Owner
-	dataDir   string
+	ctx     context.Context
+	dataDir string
 	// discovered is set when startup found the data directory itself (default
 	// location, locator, or environment) rather than being handed one. Only
 	// then may a save touch the files startup reads to find it.
@@ -366,8 +355,6 @@ func New(dataDir string, product extension.Product, extensions []extension.Exten
 	if chosen.secrets != nil {
 		service.secretStore = chosen.secrets
 	}
-	service.processes = proc.NewOwner(service.instance())
-	service.lifetime, service.endLifetime = context.WithCancel(proc.WithOwner(context.Background(), service.processes))
 	service.applyConfig(configuration)
 	return service, nil
 }
@@ -453,8 +440,6 @@ func (service *Service) Shutdown(context.Context) {
 	// After the runs and the changes still being audited, so what they
 	// recorded last is queued, and before the store closes under the loops.
 	service.auditWG.Wait()
-	// After the runs, whose tracker results run under the lifetime too.
-	service.endProcesses()
 	if service.sourcesCancel != nil {
 		service.sourcesCancel()
 	}
@@ -488,7 +473,6 @@ func Abandon(service *Service) {
 	service.cancelAllRuns()
 	service.runsWG.Wait()
 	service.auditWG.Wait()
-	service.endProcesses()
 	if service.sourcesCancel != nil {
 		service.sourcesCancel()
 	}
@@ -683,7 +667,7 @@ func (service *Service) runtimeHealth(spec agentruntime.Spec) HealthCheck {
 	}
 	ctx, cancel := context.WithTimeout(service.context(), service.config.HealthTimeout)
 	defer cancel()
-	output, err := proc.Command(ctx, path, versionArgs...).CombinedOutput()
+	output, err := exec.CommandContext(ctx, path, versionArgs...).CombinedOutput()
 	check.Status, check.Detail = "ready", string(output)
 	if err != nil {
 		check.Status = "error"
@@ -1089,32 +1073,11 @@ func (service *Service) ready() error {
 	return service.initErr
 }
 
-// context is the service's lifetime (lifetime), or the background for a
-// service that New did not build, as some tests build.
 func (service *Service) context() context.Context {
-	if service.lifetime != nil {
-		return service.lifetime
+	if service.ctx != nil {
+		return service.ctx
 	}
 	return context.Background()
-}
-
-// processGrace bounds how long Shutdown waits for processes once their
-// context has ended. Terminate asks them to stop and exec kills what is
-// left after proc.WaitDelay, so this only guards against one never waited on.
-const processGrace = 2 * proc.WaitDelay
-
-// endProcesses ends the service's lifetime, which ends every process still
-// running under it, and waits for them. A run's are ended already, as is a
-// runtime's; what is left was started outside a run, such as a sign-in, a
-// version probe, or a git command the view asked for.
-func (service *Service) endProcesses() {
-	if service.endLifetime == nil {
-		return
-	}
-	service.endLifetime()
-	if running := service.processes.Close(processGrace); running > 0 {
-		log.Printf("inkuna: %d process(es) still running at shutdown", running)
-	}
 }
 
 // emit pushes a change notification to the desktop view when Wails is

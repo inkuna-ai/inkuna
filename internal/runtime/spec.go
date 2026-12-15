@@ -3,11 +3,11 @@ package runtime
 import (
 	"context"
 	"fmt"
+	"os/exec"
 	"regexp"
 	"strings"
 
 	"github.com/inkuna-ai/inkuna/internal/domain"
-	"github.com/inkuna-ai/inkuna/internal/proc"
 )
 
 // Output formats a runtime's stdout can be read as. The three JSON formats
@@ -239,7 +239,7 @@ func New(spec Spec) (AgentRuntime, error) {
 		spec.VersionArgs = []string{"--version"}
 	}
 	closing, close := context.WithCancel(context.Background())
-	return &commandRuntime{spec: spec, kind: spec.Format(), binary: spec.Binary, processes: make(map[string]*proc.Cmd), closing: closing, close: close}, nil
+	return &commandRuntime{spec: spec, kind: spec.Format(), binary: spec.Binary, processes: make(map[string]*exec.Cmd), closing: closing, close: close}, nil
 }
 
 // expand fills a template for one run. An argument whose placeholder has no

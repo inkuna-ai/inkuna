@@ -34,25 +34,12 @@ type Runner interface {
 type CLI struct{ Binary string }
 
 func (cli CLI) Run(ctx context.Context, args ...string) ([]byte, error) {
-	return proc.Command(ctx, cli.binary(), args...).CombinedOutput()
-}
-
-// SignIn runs a command that opens the browser and waits for the person,
-// so that ending it leaves the browser open (proc.Interactive).
-func (cli CLI) SignIn(ctx context.Context, args ...string) ([]byte, error) {
-	return proc.Interactive(ctx, cli.binary(), args...).CombinedOutput()
-}
-
-func (cli CLI) binary() string {
-	if cli.Binary == "" {
-		return "gh"
+	binary := cli.Binary
+	if binary == "" {
+		binary = "gh"
 	}
-	return cli.Binary
-}
-
-// signInRunner is a Runner with its own way to run a sign-in, as CLI has.
-type signInRunner interface {
-	SignIn(context.Context, ...string) ([]byte, error)
+	command := proc.Command(ctx, binary, args...)
+	return command.CombinedOutput()
 }
 
 func Marker(taskID string) string { return "<!-- inkuna-task-id:" + taskID + " -->" }

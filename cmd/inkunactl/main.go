@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -218,7 +219,7 @@ func runSkill(pkg skill.Package, name string, stdin io.Reader, stdout io.Writer)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(action.Timeout)*time.Second)
 	defer cancel()
 	script := filepath.Join(pkg.Directory, filepath.Clean(action.Script))
-	command := proc.Command(ctx, action.Interpreter, script)
+	command := exec.CommandContext(ctx, action.Interpreter, script)
 	command.Dir = pkg.Directory
 	command.Stdin = bytes.NewReader(input)
 	var output bytes.Buffer
@@ -251,7 +252,7 @@ func limit(value string, size int) string {
 	}
 	return value[:size] + "…"
 }
-func execGit(ctx context.Context, directory string, args ...string) *proc.Cmd {
+func execGit(ctx context.Context, directory string, args ...string) *exec.Cmd {
 	command := proc.Command(ctx, "git", args...)
 	command.Dir = directory
 	return command

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"os"
 	"os/exec"
 	"sync"
 	"syscall"
@@ -15,17 +14,14 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// start starts command, and with inJob in Inkuna's job, which Windows ends,
-// with everything in it, once Inkuna ends, however it ends: Windows offers
-// no cheap way to read another process's environment, so the next Inkuna
-// could not find what a crash left running by its mark (EndLeftOver). What
-// command starts joins the job with it. It starts suspended and runs once
-// it is in the job, so it cannot start a child that escapes first. One that
-// cannot join still runs, and the reason is logged.
-func start(command *exec.Cmd, inJob bool) error {
-	if !inJob {
-		return command.Start()
-	}
+// Start starts command in Inkuna's job, which Windows ends, with everything
+// in it, once Inkuna ends, however it ends: Windows offers no cheap way to
+// read another process's environment, so the next Inkuna could not find
+// what a crash left running by its mark (EndLeftOver). What command starts
+// joins the job with it. It starts suspended and runs once it is in the
+// job, so it cannot start a child that escapes first. One that cannot join
+// still runs, and the reason is logged.
+func Start(command *exec.Cmd) error {
 	if command.SysProcAttr == nil {
 		command.SysProcAttr = &syscall.SysProcAttr{}
 	}
@@ -51,20 +47,7 @@ var (
 	jobErr  error
 )
 
-// terminateOne ends the command's own process, and nothing it started. A
-// process that has already ended is not an error.
-func terminateOne(command *exec.Cmd) error {
-	if command.Process == nil {
-		return nil
-	}
-	err := command.Process.Kill()
-	if errors.Is(err, os.ErrProcessDone) {
-		return nil
-	}
-	return err
-}
-
-// inkunaJob is the job every process start joins. Its handle is
+// inkunaJob is the job every process Start starts joins. Its handle is
 // never closed: Windows closes it when Inkuna ends, and the job's limit
 // then ends what is still in it.
 func inkunaJob() (windows.Handle, error) {

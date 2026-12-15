@@ -13,7 +13,6 @@ import (
 
 	"github.com/inkuna-ai/inkuna/internal/config"
 	"github.com/inkuna-ai/inkuna/internal/domain"
-	"github.com/inkuna-ai/inkuna/internal/proc"
 	"github.com/inkuna-ai/inkuna/internal/routing"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
 )
@@ -163,7 +162,7 @@ func (service *Service) TestRuntime(name string) (RuntimeTestView, error) {
 	}
 	ctx, cancel := context.WithTimeout(service.context(), timeout)
 	defer cancel()
-	output, err := proc.Command(ctx, path, versionArgs...).CombinedOutput()
+	output, err := exec.CommandContext(ctx, path, versionArgs...).CombinedOutput()
 	version := strings.TrimSpace(string(output))
 	if len(version) > 400 {
 		version = version[:400]

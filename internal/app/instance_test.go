@@ -107,7 +107,7 @@ func startLeftOver(t *testing.T, mark string) (ended <-chan struct{}) {
 		close(done)
 	}()
 	t.Cleanup(func() {
-		_ = proc.Kill(command.Cmd)
+		_ = proc.Kill(command)
 		<-done
 	})
 	return done

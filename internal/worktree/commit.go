@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"strings"
 
 	"github.com/inkuna-ai/inkuna/internal/proc"
@@ -142,7 +143,7 @@ func gitEnv(ctx context.Context, directory string, env []string, args ...string)
 
 // gitCommand prepares git in directory with variables added to Inkuna's own
 // environment, for a caller that tunes the command before running it.
-func gitCommand(ctx context.Context, directory string, env []string, args ...string) *proc.Cmd {
+func gitCommand(ctx context.Context, directory string, env []string, args ...string) *exec.Cmd {
 	command := proc.Command(ctx, "git", args...)
 	command.Dir = directory
 	if len(env) > 0 {
@@ -152,7 +153,7 @@ func gitCommand(ctx context.Context, directory string, env []string, args ...str
 }
 
 // runCommand runs a prepared git command and returns its stdout.
-func runCommand(command *proc.Cmd, args []string) (string, error) {
+func runCommand(command *exec.Cmd, args []string) (string, error) {
 	var stdout, stderr bytes.Buffer
 	command.Stdout = &stdout
 	command.Stderr = &stderr

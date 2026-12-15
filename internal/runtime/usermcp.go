@@ -7,13 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"regexp"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/inkuna-ai/inkuna/internal/domain"
-	"github.com/inkuna-ai/inkuna/internal/proc"
 )
 
 // UserServer is one of the user's own MCP servers, as its CLI reports it:
@@ -262,9 +262,7 @@ func (runtime *commandRuntime) SignInUserServer(ctx context.Context, dir, name s
 	defer cancel()
 	// The name is one argument after the subcommand, so a name that starts
 	// with a dash is still a name.
-	// Interactive: the CLI opens the person's browser, which must outlive
-	// the sign-in and Inkuna (proc.Interactive).
-	command := proc.Interactive(ctx, runtime.binary, "mcp", "login", "--", name)
+	command := exec.CommandContext(ctx, runtime.binary, "mcp", "login", "--", name)
 	command.Dir = dir
 	command.Env = runtime.environment(RunRequest{})
 	var output bytes.Buffer
@@ -280,7 +278,7 @@ func (runtime *commandRuntime) SignInUserServer(ctx context.Context, dir, name s
 func (runtime *commandRuntime) userServerCommand(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, userServerTimeout)
 	defer cancel()
-	command := proc.Command(ctx, runtime.binary, args...)
+	command := exec.CommandContext(ctx, runtime.binary, args...)
 	command.Dir = dir
 	command.Env = runtime.environment(RunRequest{})
 	var stderr bytes.Buffer

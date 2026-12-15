@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -22,11 +23,11 @@ type worker struct {
 	ended <-chan struct{}
 }
 
-// startWorker starts command in a process group of its own, as Inkuna starts a
+// start starts command in a process group of its own, as Inkuna starts a
 // worker, and waits for the test binary in it to be ready (leftOver in
 // proc_test.go). Waiting on it in the background reaps it, as launchd or
 // init would once its Inkuna was gone.
-func startWorker(t *testing.T, command *Cmd, ready string) worker {
+func start(t *testing.T, command *exec.Cmd, ready string) worker {
 	t.Helper()
 	if err := command.Start(); err != nil {
 		t.Fatal(err)
@@ -37,7 +38,7 @@ func startWorker(t *testing.T, command *Cmd, ready string) worker {
 		close(done)
 	}()
 	t.Cleanup(func() {
-		_ = Kill(command.Cmd)
+		_ = Kill(command)
 		<-done
 	})
 	readyPID(t, ready)
@@ -54,7 +55,7 @@ func startMarked(t *testing.T, id string, options ...string) worker {
 	if id != "" {
 		command.Env = append(command.Env, Mark(id))
 	}
-	return startWorker(t, command, ready)
+	return start(t, command, ready)
 }
 
 // readyPID waits for the process writing ready to be ready, and returns
@@ -203,7 +204,7 @@ func TestEndLeftOverEndsAGroupWhoseLeaderHidesItsEnvironment(t *testing.T) {
 	// The shell outlives the worker, as make outlives a command that failed.
 	command := Command(context.Background(), "/bin/sh", "-c", `"$0" & wait; sleep 300`, os.Args[0])
 	command.Env = append(os.Environ(), "PROC_TEST_ROLE=leftover", "PROC_TEST_READY="+ready, Mark(id))
-	shell := startWorker(t, command, ready)
+	shell := start(t, command, ready)
 	count, err := EndLeftOver(id, time.Second)
 	if err != nil || count == 0 {
 		t.Fatalf("EndLeftOver = %d, %v", count, err)
