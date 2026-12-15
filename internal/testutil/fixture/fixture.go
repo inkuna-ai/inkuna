@@ -10,7 +10,6 @@
 package fixture
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -141,7 +140,7 @@ func New(t testing.TB, options Options) *Fixture {
 	fixture.ProjectID = project.ID
 	t.Cleanup(func() {
 		if fixture.Service != nil {
-			fixture.Service.Shutdown(context.Background())
+			app.Shutdown(fixture.Service)
 		}
 	})
 	return fixture
@@ -167,8 +166,7 @@ func (fixture *Fixture) open() {
 	if err != nil {
 		fixture.t.Fatalf("fixture: build the service: %v", err)
 	}
-	service.Startup(context.Background())
-	if _, err := service.Dashboard(); err != nil {
+	if err := app.Startup(service); err != nil {
 		fixture.t.Fatalf("fixture: start the service: %v", err)
 	}
 	fixture.Service = service
@@ -198,7 +196,7 @@ func noEnvironment(string) string { return "" }
 // cancels its live runs, and starts it again on the same data directory.
 func (fixture *Fixture) Restart() {
 	fixture.t.Helper()
-	fixture.Service.Shutdown(context.Background())
+	app.Shutdown(fixture.Service)
 	fixture.Service = nil
 	fixture.open()
 }

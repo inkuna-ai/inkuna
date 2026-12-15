@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 
 	"github.com/inkuna-ai/inkuna/internal/app"
+	internalengine "github.com/inkuna-ai/inkuna/internal/engine"
 	"github.com/inkuna-ai/inkuna/pkg/extension"
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -47,45 +48,56 @@ type Options struct {
 	Extensions []extension.Extension
 }
 
-// Run starts the desktop app and returns when it quits. It registers the
-// extensions, builds the service, and runs the window with the service bound.
+// Run starts the desktop app and returns when it quits. It builds the engine,
+// runs the window with the engine's service bound, starts the engine once
+// the window starts, and closes it when the window closes.
 func Run(opts Options) error {
 	if opts.Assets == nil {
 		return errors.New("run inkuna: no frontend assets: pass the built frontend as Options.Assets")
 	}
-	service, err := app.New(opts.DataDir, opts.Product, opts.Extensions)
+	desktop := &window{}
+	engine, err := internalengine.New(internalengine.Options{
+		DataDir:    opts.DataDir,
+		Product:    opts.Product,
+		Extensions: opts.Extensions,
+		App:        []app.Option{app.WithDialogs(desktop), app.WithEmitter(desktop.emit)},
+	})
 	if err != nil {
 		return fmt.Errorf("run inkuna: %w", err)
 	}
+	service := engine.Service()
 	bind := append([]any{service}, opts.Bind...)
 	// The window's context, set once its page loaded: a second launch is
 	// reported on another goroutine.
-	var window atomic.Pointer[context.Context]
+	var loaded atomic.Pointer[context.Context]
 	err = wails.Run(&options.App{
 		Title: service.Capabilities().Product.Name, Width: 1360, Height: 860, MinWidth: 960, MinHeight: 640,
 		AssetServer:      &assetserver.Options{Assets: opts.Assets},
 		BackgroundColour: &options.RGBA{R: 13, G: 18, B: 21, A: 1},
 		// A second launch on the same data directory exits and brings this
-		// window forward. The service's own lock on the directory refuses
+		// window forward. The engine's own lock on the directory refuses
 		// one this misses, such as on Linux without a session bus.
 		SingleInstanceLock: &options.SingleInstanceLock{
 			UniqueId: app.InstanceID(service),
 			OnSecondInstanceLaunch: func(options.SecondInstanceData) {
-				if ctx := window.Load(); ctx != nil {
+				if ctx := loaded.Load(); ctx != nil {
 					wailsruntime.WindowUnminimise(*ctx)
 					wailsruntime.WindowShow(*ctx)
 				}
 			},
 		},
-		// The lifecycle callbacks are the methods themselves, which Wails
-		// then leaves out of the bindings: a closure would let the page call
-		// Startup or Shutdown.
-		OnStartup: service.Startup,
+		// The engine starts here, after Wails turned away a second launch,
+		// which would otherwise find the data directory taken. A failed
+		// start is not returned: the service keeps it and the view shows it.
+		OnStartup: func(ctx context.Context) {
+			desktop.ctx.Store(&ctx)
+			_ = engine.Start(ctx)
+		},
 		OnDomReady: func(ctx context.Context) {
-			window.Store(&ctx)
+			loaded.Store(&ctx)
 			setDockIcon(opts.Icon)
 		},
-		OnShutdown: service.Shutdown,
+		OnShutdown: func(ctx context.Context) { _ = engine.Close(ctx) },
 		Bind:       bind,
 	})
 	if err != nil {

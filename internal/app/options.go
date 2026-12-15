@@ -10,9 +10,10 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/secrets"
 )
 
-// Option changes how New builds the service. Inkuna itself passes none.
-// Tests pass them to run a whole workflow offline, through the same startup
-// a person's Inkuna goes through (internal/testutil/fixture).
+// Option changes how New builds the service. The desktop passes its window's
+// dialogs and events (WithDialogs, WithEmitter). Tests pass the rest to run a
+// whole workflow offline, through the same startup a person's Inkuna goes
+// through (internal/testutil/fixture).
 type Option func(*options)
 
 type options struct {
@@ -21,6 +22,8 @@ type options struct {
 	configuration *config.Config
 	secrets       secrets.Store
 	environ       func(string) string
+	dialogs       Dialogs
+	emitter       func(name string, data any)
 }
 
 // WithClock makes c the clock that stamps the service's records and IDs, its
@@ -63,4 +66,17 @@ func WithEnvironment(getenv func(string) string) Option {
 		getenv = func(string) string { return "" }
 	}
 	return func(options *options) { options.environ = getenv }
+}
+
+// WithDialogs opens the bindings' native dialogs through dialogs. Without it
+// they return ErrNoWindow.
+func WithDialogs(dialogs Dialogs) Option {
+	return func(options *options) { options.dialogs = dialogs }
+}
+
+// WithEmitter sends the change events the view listens for through emit.
+// Without it they are dropped. emit is called from any goroutine, and may be
+// called before Startup, when the window cannot receive them yet.
+func WithEmitter(emit func(name string, data any)) Option {
+	return func(options *options) { options.emitter = emit }
 }

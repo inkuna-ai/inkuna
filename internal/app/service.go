@@ -38,15 +38,15 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/typesafe"
 	"github.com/inkuna-ai/inkuna/internal/version"
 	"github.com/inkuna-ai/inkuna/pkg/extension"
-	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // Service is the Wails-bound application facade. Every exported method is a
-// binding callable from the React view.
+// binding callable from the React view, which is why its lifecycle is the
+// functions Startup, Shutdown, and Abandon rather than methods.
 type Service struct {
-	// ctx is the context Wails started the app with, for its dialogs. Work
-	// runs under lifetime instead (context()).
-	ctx context.Context
+	// dialogs opens the native dialogs, when there is a window to open them
+	// in (WithDialogs).
+	dialogs Dialogs
 	// lifetime is the context everything the service does runs under, and
 	// carries processes, so every process it starts carries its mark.
 	// Shutdown ends it, and with it every process still running, such as a
@@ -362,6 +362,8 @@ func New(dataDir string, product extension.Product, extensions []extension.Exten
 		clock:         chosen.clock,
 		givenRuntimes: chosen.runtimes,
 		environ:       chosen.environ,
+		dialogs:       chosen.dialogs,
+		emitter:       chosen.emitter,
 	}
 	if chosen.secrets != nil {
 		service.secretStore = chosen.secrets
@@ -429,13 +431,12 @@ func (service *Service) applyConfig(configuration config.Config) {
 	service.runsMu.Unlock()
 }
 
-func (service *Service) Startup(ctx context.Context) {
-	service.ctx = ctx
-	if ctx != nil && ctx.Value("frontend") != nil {
-		service.emitMu.Lock()
-		service.emitter = func(name string, data any) { wailsruntime.EventsEmit(ctx, name, data) }
-		service.emitMu.Unlock()
-	}
+// Startup takes the data directory, opens the store, and starts the sinks,
+// the bus, and the definition-source refresh. It returns the error that
+// stopped it, which the service also keeps: every binding returns it
+// (ready), so the desktop's view shows it. Nothing clears it, so a service
+// whose startup failed has to be built again. Call it once.
+func Startup(service *Service) error {
 	service.initErr = service.initialize()
 	// Adopting may save inkuna.yaml, which takes configMu. It runs here, not
 	// in initialize, because a save can be what opens the store, and it
@@ -444,9 +445,13 @@ func (service *Service) Startup(ctx context.Context) {
 		service.adoptProjects(service.context())
 		service.refreshSources()
 	}
+	return service.initErr
 }
 
-func (service *Service) Shutdown(context.Context) {
+// Shutdown ends every run and every process the service started, waits for
+// them, and gives up the store and the data directory. It is safe on a
+// service whose Startup failed or never ran.
+func Shutdown(service *Service) {
 	service.cancelAllRuns()
 	service.closeRuntimes()
 	service.runsWG.Wait()
@@ -1117,8 +1122,8 @@ func (service *Service) endProcesses() {
 	}
 }
 
-// emit pushes a change notification to the desktop view when Wails is
-// running; tests and inkunactl have no frontend and skip it.
+// emit pushes a change notification to the desktop view through the emitter
+// it gave (WithEmitter); without one, as in inkunactl, it is dropped.
 func (service *Service) emit(name string, data any) {
 	service.emitMu.RLock()
 	emitter := service.emitter

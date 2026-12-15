@@ -1,0 +1,68 @@
+// Package engine opens Inkuna's engine in this process, with no window: the
+// runs, the store, and the processes Inkuna starts for them. It imports
+// nothing from Wails, directly or through internal/.
+//
+// Only opening and closing are here for now. The operations an engine
+// serves, such as planning, starting, and deciding, come with their public
+// requests and results (docs/adr/001-headless-engine-api.md). While the
+// module is v0, a change here may break a caller, and the release notes say
+// so (docs/extensions.md).
+package engine
+
+import (
+	"context"
+
+	"github.com/inkuna-ai/inkuna/internal/app"
+	internalengine "github.com/inkuna-ai/inkuna/internal/engine"
+	"github.com/inkuna-ai/inkuna/pkg/extension"
+)
+
+// Options is what Open opens an engine with. It is pkg/inkuna.Options
+// without the view.
+type Options struct {
+	// DataDir is the data directory the engine owns. Empty means the one the
+	// desktop app would use: INKUNA_DATA_DIR, then inkuna.yaml's, then the
+	// default.
+	DataDir string
+	// Product is the name and version the engine reports. The zero Product
+	// is Inkuna's own.
+	Product extension.Product
+	// Extensions are registered in order before anything on disk is read.
+	// Open refuses when two share a name, one's Register returns an error,
+	// or Inkuna refuses what one registered.
+	Extensions []extension.Extension
+}
+
+// ErrDataDirInUse is what Open returns, wrapped, while another engine or
+// Inkuna app holds the data directory. Test for it with errors.Is.
+var ErrDataDirInUse = app.ErrDataDirInUse
+
+// Local is an engine running in this process. Only the code that opened it
+// closes it.
+type Local struct {
+	engine *internalengine.Engine
+}
+
+// Open starts an engine on a data directory: it registers the extensions,
+// loads the configuration, takes the data directory, ends workers a crash
+// left running, opens the store, marks runs a crash interrupted, and starts
+// the sinks. It returns an engine that has done all of that, or an error
+// and no engine. ctx bounds opening only.
+func Open(ctx context.Context, options Options) (*Local, error) {
+	engine, err := internalengine.Open(ctx, internalengine.Options{
+		DataDir:    options.DataDir,
+		Product:    options.Product,
+		Extensions: options.Extensions,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &Local{engine: engine}, nil
+}
+
+// Close shuts the engine down. It cancels every run, and returns once every
+// process the engine started has ended and it has given up the data
+// directory. Calling it again does nothing.
+func (local *Local) Close(ctx context.Context) error {
+	return local.engine.Close(ctx)
+}

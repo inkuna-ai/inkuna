@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -244,7 +243,7 @@ func TestNewConfiguresEachExtensionFromItsSection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { service.Shutdown(context.Background()) })
+	t.Cleanup(func() { Shutdown(service) })
 	if example.configured != 1 || example.endpoint != "https://records.example.com" {
 		t.Fatalf("example configured %d times with endpoint %q", example.configured, example.endpoint)
 	}

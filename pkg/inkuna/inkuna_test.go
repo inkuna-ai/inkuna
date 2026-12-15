@@ -22,9 +22,9 @@ func TestRunRefusesWithoutAssets(t *testing.T) {
 
 // TestThePageCannotCallTheLifecycleMethods reads the bindings Wails
 // generated, which CI regenerates and compares, so they are what the page
-// gets. Wails leaves out a method passed to it as a lifecycle callback, and
-// Run passes Startup and Shutdown so: from the page, Shutdown would end every
-// run and close the store with the window still open.
+// gets. Wails binds every exported method of the service, so its lifecycle
+// is functions instead: from the page, Shutdown would end every run and
+// close the store with the window still open.
 func TestThePageCannotCallTheLifecycleMethods(t *testing.T) {
 	bindings, err := os.ReadFile("../../frontend/wailsjs/go/app/Service.d.ts")
 	if err != nil {

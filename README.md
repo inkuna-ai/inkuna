@@ -21,7 +21,7 @@ Inkuna is a local-first AI agent harness: a cross-platform desktop app for runni
 - [The .inkuna directory](docs/inkuna-directory.md): what a repository's `.inkuna/` holds, how its conventions reach every runtime, and Inkuna's own
 - [Branching and worktrees](docs/branching.md): `.inkuna/branching.yaml`, branch naming per tracker, worktree location and cleanup, `inkunactl branch`
 - [Docs index](docs/docs-index.md): the frontmatter contract for project documentation and how Inkuna discovers it
-- [Extension API](docs/extensions.md): how another Go module embeds Inkuna and plugs in sinks, policies, identity, and definition sources through `pkg/inkuna` and `pkg/extension`
+- [Extension API](docs/extensions.md): how another Go module embeds Inkuna and plugs in sinks, policies, identity, and definition sources through `pkg/inkuna` and `pkg/extension`, or opens an engine with no window through `pkg/engine`
 - [Staffing with Jev](docs/jev.md): how TypeSafe's Jev staffs `auto` stages first, the questions it is asked, and what was measured against the LLM orchestrator
 
 ## Install

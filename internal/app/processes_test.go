@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -27,7 +26,7 @@ func processTestService(t *testing.T, configuration config.Config) *Service {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { service.Shutdown(context.Background()) })
+	t.Cleanup(func() { Shutdown(service) })
 	return service
 }
 
@@ -65,7 +64,7 @@ func TestQuittingEndsASignInWaitingForThePerson(t *testing.T) {
 		t.Fatal("the sign-in did not start")
 	}
 
-	service.Shutdown(context.Background())
+	Shutdown(service)
 	// The shell's process ID is not Windows', which the shim hides.
 	if runtime.GOOS != "windows" {
 		process, err := os.FindProcess(pid)

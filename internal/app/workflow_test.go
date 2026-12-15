@@ -491,7 +491,7 @@ func workflowTestService(t *testing.T, repositoryPath string, runtime agentrunti
 	}
 	service.secrets = secrets.NewResolver(service.secretStore)
 	service.ensureBus()
-	t.Cleanup(func() { service.Shutdown(context.Background()) })
+	t.Cleanup(func() { Shutdown(service) })
 	return service
 }
 

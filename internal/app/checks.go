@@ -15,7 +15,6 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/proc"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
 	"github.com/inkuna-ai/inkuna/internal/storage"
-	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // EventChecks names a run whose checks changed: one was queued, started, or
@@ -402,8 +401,9 @@ func (service *Service) readCheckLog(check storage.CheckRecord) (string, error) 
 // SaveCheckLog writes a finished check's stored log to a file the user
 // picks; it returns the path, or "" when they cancel.
 func (service *Service) SaveCheckLog(checkID string) (string, error) {
-	if service.ctx == nil || service.ctx.Value("frontend") == nil {
-		return "", errors.New("saving a file is available in the Inkuna desktop app")
+	dialogs, err := service.dialogsOrRefuse()
+	if err != nil {
+		return "", err
 	}
 	check, err := service.store.Check(service.context(), checkID)
 	if err != nil {
@@ -416,9 +416,9 @@ func (service *Service) SaveCheckLog(checkID string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	path, err := wailsruntime.SaveFileDialog(service.ctx, wailsruntime.SaveDialogOptions{
-		Title: "Save check log", DefaultFilename: checkLogName(check.StepID, check.Position), CanCreateDirectories: true,
-		Filters: []wailsruntime.FileFilter{{DisplayName: "Logs (*.log, *.txt)", Pattern: "*.log;*.txt"}},
+	path, err := dialogs.SaveFile(SaveFileRequest{
+		Title: "Save check log", DefaultFilename: checkLogName(check.StepID, check.Position),
+		Filters: []FileFilter{{DisplayName: "Logs (*.log, *.txt)", Pattern: "*.log;*.txt"}},
 	})
 	if err != nil || path == "" {
 		return "", err

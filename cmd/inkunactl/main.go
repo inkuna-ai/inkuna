@@ -12,13 +12,12 @@ import (
 	"strings"
 	"time"
 
-	inkuna "github.com/inkuna-ai/inkuna/internal/app"
 	"github.com/inkuna-ai/inkuna/internal/artifact"
 	"github.com/inkuna-ai/inkuna/internal/domain"
+	"github.com/inkuna-ai/inkuna/internal/engine"
 	"github.com/inkuna-ai/inkuna/internal/proc"
 	"github.com/inkuna-ai/inkuna/internal/secrets"
 	"github.com/inkuna-ai/inkuna/internal/skill"
-	"github.com/inkuna-ai/inkuna/pkg/extension"
 )
 
 func main() {
@@ -127,13 +126,7 @@ func run(args []string, stdin io.Reader, stdout io.Writer) error {
 	case "tasks":
 		return runTasks(args[1:], stdin, stdout)
 	case "doctor":
-		service, err := inkuna.New(filepath.Join(os.TempDir(), "inkuna-doctor"), extension.Product{}, nil)
-		if err != nil {
-			return err
-		}
-		service.Startup(context.Background())
-		defer service.Shutdown(context.Background())
-		return writeJSON(stdout, service.Doctor())
+		return runDoctor(stdout)
 	case "version":
 		return runVersion(args[1:], stdout)
 	case "skill":
@@ -261,4 +254,19 @@ func writeJSON(writer io.Writer, value any) error {
 	encoder := json.NewEncoder(writer)
 	encoder.SetIndent("", "  ")
 	return encoder.Encode(value)
+}
+
+// runDoctor reports what the desktop's setup screen checks, from an engine
+// on a throwaway data directory. A failed start is reported by the checks
+// rather than returned, as the setup screen shows it: the doctor is what a
+// person runs when something is wrong.
+func runDoctor(stdout io.Writer) error {
+	ctx := context.Background()
+	doctor, err := engine.New(engine.Options{DataDir: filepath.Join(os.TempDir(), "inkuna-doctor")})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = doctor.Close(ctx) }()
+	_ = doctor.Start(ctx)
+	return writeJSON(stdout, doctor.Service().Doctor())
 }

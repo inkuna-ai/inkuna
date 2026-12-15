@@ -364,7 +364,7 @@ func TestASaveThatOpensTheStoreDoesNotWaitOnItself(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { service.Shutdown(context.Background()) })
+	t.Cleanup(func() { Shutdown(service) })
 	file := config.DefaultFile()
 	file.Repositories = []config.RepositoryConfig{{Name: "bakery", Path: branchingRepository(t, ""), DefaultRuntime: domain.RuntimeCodex}}
 	encoded, err := json.Marshal(file)

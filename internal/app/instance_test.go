@@ -69,14 +69,14 @@ func TestASecondInkunaLeavesTheFirstOnesRunsAlone(t *testing.T) {
 		t.Fatalf("an Inkuna on another directory starts: %v", err)
 	}
 	// Before the directory is removed: Windows removes no open database.
-	other.Shutdown(ctx)
+	Shutdown(other)
 
-	first.Shutdown(ctx)
+	Shutdown(first)
 	third, err := openedService(t, dataDir)
 	if err != nil {
 		t.Fatalf("the directory opens once the first Inkuna quit: %v", err)
 	}
-	third.Shutdown(ctx)
+	Shutdown(third)
 }
 
 func TestInstancesAreNamedByTheirDataDirectory(t *testing.T) {
@@ -130,7 +130,7 @@ func TestStartingEndsTheWorkersACrashLeftRunning(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer service.Shutdown(context.Background())
+	defer Shutdown(service)
 	select {
 	case <-left:
 	case <-time.After(5 * time.Second):
