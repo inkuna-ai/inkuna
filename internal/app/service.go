@@ -931,7 +931,7 @@ func (service *Service) initialize() error {
 	}
 	// Before the store opens: opening it marks every live run interrupted,
 	// and another Inkuna on this data directory is still running its own.
-	unlock, err := lockDataDir(service.dataDir)
+	unlock, err := LockDataDir(service.dataDir)
 	if err != nil {
 		return err
 	}
@@ -1012,11 +1012,13 @@ func (service *Service) instance() string {
 	return InstanceID(service)
 }
 
-// lockDataDir takes the data directory's lock, so only one Inkuna at a time
+// LockDataDir takes the data directory's lock, so only one Inkuna at a time
 // opens its store. The second would mark the first one's live runs
 // interrupted and cancel the questions waiting in its inbox, with the first
-// one's workers still running.
-func lockDataDir(dataDir string) (func(), error) {
+// one's workers still running. Any process that writes the store, such as
+// inkunactl deleting history, takes it too. While another holds it, the
+// error is ErrDataDirInUse and names the directory.
+func LockDataDir(dataDir string) (func(), error) {
 	unlock, err := filelock.Lock(filepath.Join(dataDir, DataDirLockFile))
 	if errors.Is(err, filelock.ErrLocked) {
 		return nil, fmt.Errorf("%w (%s): quit it first, or point this one at another directory with %s", ErrDataDirInUse, dataDir, config.EnvDataDir)

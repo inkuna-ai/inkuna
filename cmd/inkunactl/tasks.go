@@ -19,11 +19,11 @@ import (
 
 const tasksUsage = "usage: inkunactl tasks list [--finished] | inkunactl tasks delete [--remove-worktrees] [--delete-branches] TASK [TASK...]"
 
-// runTasks lists Inkuna's tasks or deletes finished ones. It reads and
-// writes the database and artifact store as the app does, so it can run
-// beside the app: the delete reads each run's state again under SQLite's
-// write lock, and the app may go on listing a deleted run it holds in
-// memory until it restarts.
+// runTasks lists Inkuna's tasks or deletes finished ones. The list reads
+// the database read-only, so it runs beside the app. The delete writes the
+// database and artifact store as the app does, so it first takes the data
+// directory lock, and refuses while the app runs: the app would go on
+// showing a deleted run it holds in memory.
 func runTasks(args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) == 0 {
 		return errors.New(tasksUsage)
@@ -46,7 +46,7 @@ func listTasks(args []string, stdout io.Writer) error {
 	if err := flags.Parse(args); err != nil || flags.NArg() > 0 {
 		return errors.New(tasksUsage)
 	}
-	store, _, err := openDatabase()
+	store, _, err := readDatabase()
 	if err != nil {
 		return err
 	}
@@ -104,11 +104,11 @@ func deleteTasks(args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(ids) == 0 {
 		return errors.New(tasksUsage)
 	}
-	store, path, err := openDatabase()
+	store, path, done, err := writeDatabase()
 	if err != nil {
 		return err
 	}
-	defer func() { _ = store.Close() }()
+	defer done()
 	artifacts, err := artifact.New(filepath.Join(filepath.Dir(path), "artifacts"))
 	if err != nil {
 		return err

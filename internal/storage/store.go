@@ -164,24 +164,11 @@ func (store *Store) Migrate(ctx context.Context) error {
 		return err
 	}
 	names := Migrations()
-	known := make(map[string]bool, len(names)+len(retiredMigrations))
-	for _, name := range names {
-		known[name] = true
-	}
-	for _, name := range retiredMigrations {
-		known[name] = true
-	}
 	applied, err := appliedMigrations(ctx, store.db)
 	if err != nil {
 		return err
 	}
-	var unknown []string
-	for _, name := range applied {
-		if !known[name] {
-			unknown = append(unknown, name)
-		}
-	}
-	if len(unknown) > 0 {
+	if unknown := unknownMigrations(applied); len(unknown) > 0 {
 		return NewerDatabaseError{Unknown: unknown}
 	}
 	done := make(map[string]bool, len(applied))
@@ -201,6 +188,25 @@ func (store *Store) Migrate(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// unknownMigrations are those of applied that this build neither has nor
+// retired: a newer build applied them.
+func unknownMigrations(applied []string) []string {
+	known := make(map[string]bool)
+	for _, name := range Migrations() {
+		known[name] = true
+	}
+	for _, name := range retiredMigrations {
+		known[name] = true
+	}
+	var unknown []string
+	for _, name := range applied {
+		if !known[name] {
+			unknown = append(unknown, name)
+		}
+	}
+	return unknown
 }
 
 // appliedMigrations lists the migrations the database records, oldest
@@ -233,23 +239,29 @@ func AppliedMigrations(path string) ([]string, error) {
 	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
-	database, err := sql.Open("sqlite", "file:"+url.PathEscape(path)+"?mode=ro&_pragma=busy_timeout(5000)")
+	database, err := sql.Open("sqlite", readOnlyDSN(path))
 	if err != nil {
 		return nil, fmt.Errorf("open %s: %w", path, err)
 	}
 	defer func() { _ = database.Close() }()
-	var tables int
-	if err := database.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'`).Scan(&tables); err != nil {
-		return nil, fmt.Errorf("read %s: %w", path, err)
-	}
-	if tables == 0 {
-		return nil, nil
-	}
-	names, err := appliedMigrations(context.Background(), database)
+	names, err := recordedMigrations(context.Background(), database)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return names, nil
+}
+
+// recordedMigrations is appliedMigrations for a database that may have no
+// migrations table yet, which has applied none.
+func recordedMigrations(ctx context.Context, database *sql.DB) ([]string, error) {
+	var tables int
+	if err := database.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'`).Scan(&tables); err != nil {
+		return nil, fmt.Errorf("read the applied migrations: %w", err)
+	}
+	if tables == 0 {
+		return nil, nil
+	}
+	return appliedMigrations(ctx, database)
 }
 
 func (store *Store) applyMigration(ctx context.Context, name, contents string) error {
@@ -267,9 +279,11 @@ func (store *Store) applyMigration(ctx context.Context, name, contents string) e
 		defer func() { _, _ = connection.ExecContext(context.Background(), `PRAGMA foreign_keys=ON`) }()
 	}
 	// The transaction begins IMMEDIATE (Open's _txlock), so it holds the
-	// write lock: another process opening the database, as inkunactl does
-	// beside the app, may have applied this migration since Migrate looked,
-	// and is the only one to.
+	// write lock: another process opening the database may have applied
+	// this migration since Migrate looked, and is the only one to. The data
+	// directory lock keeps a second Inkuna from migrating; this keeps the
+	// migration whole for one that takes no lock, such as an inkunactl from
+	// before inkunactl took it.
 	transaction, err := connection.BeginTx(ctx, nil)
 	if err != nil {
 		return err

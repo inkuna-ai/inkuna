@@ -6,23 +6,19 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"text/tabwriter"
 
-	"github.com/inkuna-ai/inkuna/internal/config"
 	"github.com/inkuna-ai/inkuna/internal/domain"
-	"github.com/inkuna-ai/inkuna/internal/storage"
 )
 
 const usageUsage = "usage: inkunactl usage [--sections] RUN_ID | inkunactl usage export [--since DATE] [--format csv|jsonl]"
 
 // runUsage prints what a run's model calls consumed, one row per call as the
 // run view lists them, so a change to prompts can be measured before and
-// after. It opens Inkuna's database as the app does but starts nothing, so
-// it can run beside the app.
+// after. It opens Inkuna's database read-only (readDatabase) and starts
+// nothing, so it can run beside the app.
 func runUsage(args []string, stdout io.Writer) error {
 	if len(args) > 0 && args[0] == "export" {
 		return runUsageExport(args[1:], stdout)
@@ -37,7 +33,7 @@ func runUsage(args []string, stdout io.Writer) error {
 		return errors.New(usageUsage)
 	}
 	runID := flags.Arg(0)
-	store, path, err := openDatabase()
+	store, path, err := readDatabase()
 	if err != nil {
 		return err
 	}
@@ -50,26 +46,6 @@ func runUsage(args []string, stdout io.Writer) error {
 		return fmt.Errorf("load run usage: %w", err)
 	}
 	return writeUsage(stdout, calls, *sections)
-}
-
-// openDatabase opens Inkuna's database as the app does, from the configured
-// data directory, and returns its path for messages.
-func openDatabase() (*storage.Store, string, error) {
-	configuration, err := config.Load()
-	if err != nil {
-		return nil, "", fmt.Errorf("load configuration: %w", err)
-	}
-	path := filepath.Join(configuration.DataDir, "inkuna.db")
-	// Opening creates a missing database, which would hide a wrong data
-	// directory behind an empty answer.
-	if _, err := os.Stat(path); err != nil {
-		return nil, "", fmt.Errorf("no Inkuna database at %s: %w", path, err)
-	}
-	store, err := storage.Open(path)
-	if err != nil {
-		return nil, "", fmt.Errorf("open %s: %w", path, err)
-	}
-	return store, path, nil
 }
 
 // writeUsage prints the calls as a table with the run's total last. Token
