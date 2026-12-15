@@ -6,8 +6,14 @@ import "context"
 // them. Later versions add points, and a policy allows a point it does not
 // know unless it means to refuse everything it does not understand.
 const (
-	// PointPlanApprove is a person approving a plan, which starts a run.
+	// PointPlanApprove is a person approving a plan. A run starts from the
+	// approval later, at PointRunStart.
 	PointPlanApprove = "plan.approve"
+	// PointRunStart is a run starting from an approval: its approver's, or
+	// someone inkuna.yaml lets start others' approvals. Details name the
+	// approver and the starter. It is asked again because what governs a
+	// run may have changed since its plan was approved.
+	PointRunStart = "run.start"
 	// PointReviewApprove is a person approving a run paused at review.
 	PointReviewApprove = "review.approve"
 	// PointTrackerWrite is a write to the repository's tracker: a change an

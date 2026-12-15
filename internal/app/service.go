@@ -186,6 +186,10 @@ type Service struct {
 	// an active run and registering its run, so two approvals of one
 	// workflow cannot both ask the policies. Guarded by runsMu.
 	starting map[string]bool
+	// claimed holds the approvals a start or a withdrawal is acting on, so
+	// a withdrawal never lands while a start from the same approval writes.
+	// Guarded by runsMu.
+	claimed map[string]bool
 	// checkouts maps a project checkout to the run writing in it when
 	// worktrees are off; one run at a time may.
 	checkouts map[string]string

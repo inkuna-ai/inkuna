@@ -22,6 +22,10 @@ export function AnswerInput(arg1, arg2) {
   return window['go']['app']['Service']['AnswerInput'](arg1, arg2);
 }
 
+export function ApprovePlan(arg1) {
+  return window['go']['app']['Service']['ApprovePlan'](arg1);
+}
+
 export function ApproveReview(arg1) {
   return window['go']['app']['Service']['ApproveReview'](arg1);
 }
@@ -434,6 +438,10 @@ export function StageLibrary(arg1, arg2) {
   return window['go']['app']['Service']['StageLibrary'](arg1, arg2);
 }
 
+export function StartApproval(arg1) {
+  return window['go']['app']['Service']['StartApproval'](arg1);
+}
+
 export function StartWorkflow(arg1) {
   return window['go']['app']['Service']['StartWorkflow'](arg1);
 }
@@ -472,6 +480,10 @@ export function ValidateConfiguration(arg1) {
 
 export function ValidateWorkflow(arg1) {
   return window['go']['app']['Service']['ValidateWorkflow'](arg1);
+}
+
+export function WithdrawApproval(arg1) {
+  return window['go']['app']['Service']['WithdrawApproval'](arg1);
 }
 
 export function WorkflowRun(arg1) {

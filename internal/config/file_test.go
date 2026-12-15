@@ -408,7 +408,8 @@ func TestEveryFileFieldRoundTrips(t *testing.T) {
 			{Name: "docs-search", Description: "Searches the design archive", Command: []string{"npx", "-y", "@example/docs-mcp@2.1.0"}, Env: map[string]string{"DOCS_TOKEN": "NPM_TOKEN"}, Tools: []string{"search"}},
 			{Name: "linear", URL: "https://mcp.linear.app/mcp", Bearer: "NPM_TOKEN", Tracker: "linear", Tools: []string{"get_issue"}},
 		},
-		Budgets: domain.Budgets{Objective: 32 << 10, AcceptanceCriteria: 3 << 10, DependencySummary: 2 << 10, Decisions: 4 << 10, Risks: 4 << 10, Skill: 20 << 10, HumanResponses: 6 << 10, PeerMessages: 8 << 10, Envelope: 120 << 10},
+		Approvals: ApprovalsConfig{Starters: []string{"ci-bot"}},
+		Budgets:   domain.Budgets{Objective: 32 << 10, AcceptanceCriteria: 3 << 10, DependencySummary: 2 << 10, Decisions: 4 << 10, Risks: 4 << 10, Skill: 20 << 10, HumanResponses: 6 << 10, PeerMessages: 8 << 10, Envelope: 120 << 10},
 		Pricing: pricing.Overrides{
 			Models:         map[string]pricing.Rates{"house-model": {Input: amount(0.5), CacheWrite: amount(0.625), LongCacheWrite: amount(1), CacheRead: amount(0.05), Output: amount(2)}},
 			PremiumRequest: amount(0.04),

@@ -15,7 +15,8 @@ const SchemaVersion = 1
 
 // Engine drives runs: it plans a task, lets a person revise the plan,
 // starts it, follows it, answers what it waits on, and cancels or resumes
-// it. It holds only operations that mean the same thing to an engine in
+// it. A person approves a plan before it starts (docs/adr/011-approvals.md).
+// It holds only operations that mean the same thing to an engine in
 // this process and to a client of one in another
 // (docs/adr/001-headless-engine-api.md); the rest are on *Local.
 //
@@ -30,8 +31,14 @@ type Engine interface {
 	// digest the caller edited. It returns the plan under the same ID with
 	// a new digest, or ErrPlanChanged when the plan moved on since.
 	Revise(ctx context.Context, request ReviseRequest) (Plan, error)
-	// Start runs the plan at the digest a person approved, or returns
-	// ErrPlanChanged when that is no longer the plan's.
+	// Approve records a person's approval of the plan at the digest they
+	// saw, after asking the policies. It starts nothing: Start does, from
+	// the approval.
+	Approve(ctx context.Context, request ApproveRequest) (Approval, error)
+	// Start runs a plan from a pending approval, which it spends. It is
+	// refused when the plan, or what governs it, changed since the approval
+	// (ErrPlanChanged, or a Refusal with code approval), when the approval
+	// was used or withdrawn, or when the caller may not start it.
 	Start(ctx context.Context, request StartRequest) (Run, error)
 	// Run reads one run.
 	Run(ctx context.Context, id RunID) (Run, error)
@@ -140,12 +147,50 @@ type ReviseRequest struct {
 	Document json.RawMessage `json:"document"`
 }
 
-// StartRequest starts the plan at the digest a person approved.
-type StartRequest struct {
+// ApproveRequest approves a plan at the digest the person saw.
+type ApproveRequest struct {
 	SchemaVersion int         `json:"schemaVersion,omitempty"`
 	OperationID   OperationID `json:"operationId"`
 	Plan          PlanID      `json:"plan"`
 	Digest        string      `json:"digest"`
+}
+
+// Approval is a person's approval of one version of a plan, bound to that
+// version, to a digest of what else governs a run of it, and to the person.
+// It starts one run.
+type Approval struct {
+	SchemaVersion int        `json:"schemaVersion"`
+	ID            ApprovalID `json:"id"`
+	Plan          PlanID     `json:"plan"`
+	Digest        string     `json:"digest"`
+	// PolicyDigest digests what else governed a run of the plan when it was
+	// approved: the repository's rules and tracker settings, the declared
+	// runtimes and MCP servers, the plan's stage and server digests, and
+	// the registered policies.
+	PolicyDigest string `json:"policyDigest"`
+	// Approver is the approving person's principal ID.
+	Approver   string        `json:"approver"`
+	ApprovedAt time.Time     `json:"approvedAt"`
+	State      ApprovalState `json:"state"`
+	// Run is the run the approval started, once used.
+	Run RunID `json:"run,omitempty"`
+}
+
+// ApprovalState is where an approval is. It is a closed set.
+type ApprovalState string
+
+const (
+	ApprovalPending   ApprovalState = "pending"
+	ApprovalUsed      ApprovalState = "used"
+	ApprovalWithdrawn ApprovalState = "withdrawn"
+)
+
+// StartRequest starts a run from a pending approval. Only its approver, or
+// a caller the engine's configuration names, may.
+type StartRequest struct {
+	SchemaVersion int         `json:"schemaVersion,omitempty"`
+	OperationID   OperationID `json:"operationId"`
+	Approval      ApprovalID  `json:"approval"`
 	// Resume says how a plan made from a stopped run goes on. It is left
 	// out for any other plan.
 	Resume *ResumeFrom `json:"resume,omitempty"`

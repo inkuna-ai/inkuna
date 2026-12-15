@@ -51,6 +51,9 @@ type File struct {
 	// MCPServers declares the MCP servers this machine offers workers; a
 	// rule stage or an agent grants them by name.
 	MCPServers []MCPServerConfig `yaml:"mcpServers,omitempty" json:"mcpServers,omitempty"`
+	// Approvals says who, besides its approver, may start a run from a
+	// person's approval of a plan.
+	Approvals ApprovalsConfig `yaml:"approvals,omitempty" json:"approvals"`
 	// Budgets caps, in bytes, what each part of a worker's context envelope
 	// may carry; an unset budget takes its default (domain.DefaultBudgets).
 	Budgets domain.Budgets `yaml:"budgets,omitempty" json:"budgets"`
@@ -85,6 +88,14 @@ const (
 	MinCheckLogBytes     = 4 << 10
 	MaxCheckLogBytes     = 64 << 20
 )
+
+// ApprovalsConfig governs plan approvals (docs/adr/011-approvals.md).
+type ApprovalsConfig struct {
+	// Starters are the principal IDs that may start a run from an approval
+	// someone else gave, such as a CI job's or a service's. An approval's
+	// own approver may always start it. Policies may still refuse a start.
+	Starters []string `yaml:"starters,omitempty" json:"starters,omitempty"`
+}
 
 type OrchestratorConfig struct {
 	Runtime         domain.Runtime `yaml:"runtime" json:"runtime"`

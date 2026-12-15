@@ -21,6 +21,8 @@ export function Agents(arg1:string):Promise<Array<app.AgentView>>;
 
 export function AnswerInput(arg1:string,arg2:string):Promise<app.InputView>;
 
+export function ApprovePlan(arg1:string):Promise<app.ApprovalView>;
+
 export function ApproveReview(arg1:string):Promise<app.WorkflowRunView>;
 
 export function AuthenticateClaude():Promise<app.ProviderAuthenticationView>;
@@ -227,6 +229,8 @@ export function Skills(arg1:string):Promise<Array<app.SkillView>>;
 
 export function StageLibrary(arg1:string,arg2:string):Promise<app.StageLibraryView>;
 
+export function StartApproval(arg1:string):Promise<app.WorkflowRunView>;
+
 export function StartWorkflow(arg1:string):Promise<app.WorkflowRunView>;
 
 export function StorageUsage():Promise<app.StorageUsage>;
@@ -246,6 +250,8 @@ export function UpdateBranch(arg1:string,arg2:string):Promise<app.BranchSyncView
 export function ValidateConfiguration(arg1:string):Promise<Array<config.FieldError>>;
 
 export function ValidateWorkflow(arg1:string):Promise<void>;
+
+export function WithdrawApproval(arg1:string):Promise<app.ApprovalView>;
 
 export function WorkflowRun(arg1:string):Promise<app.WorkflowRunView>;
 

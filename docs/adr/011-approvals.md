@@ -123,7 +123,7 @@ The run records both principals: the approver (`approved_by`, as today) and the 
 
 The policy digest is one SHA-256 over what decides what a run may do, besides the plan, in a fixed order:
 
-1. the repository's `.inkuna/rules.yaml` and `.inkuna/tracker.yaml`, as their bytes, or their absence;
+1. the repository's rules file, the one planning reads (`.inkuna/rules.yaml`, or the file `inkuna.yaml`'s `repositories[].rules` names), as its path and bytes, or its absence; and its tracker settings as a run resolves them (`.inkuna/tracker.yaml`, the tracker `branching.yaml` names, and `inkuna.yaml`'s tracker override for the repository);
 2. `inkuna.yaml`'s runtime and MCP server declarations, in canonical form;
 3. the plan's `StageDigests` and `MCPServerDigests`;
 4. the registered policies' names, sorted.

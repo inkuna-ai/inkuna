@@ -9,6 +9,7 @@ import (
 
 	"github.com/inkuna-ai/inkuna/internal/a2a"
 	"github.com/inkuna-ai/inkuna/internal/storage"
+	"github.com/inkuna-ai/inkuna/internal/storage/approval"
 	"github.com/inkuna-ai/inkuna/pkg/extension"
 )
 
@@ -167,4 +168,10 @@ func renamedFrom(renaming bool, originalName string) string {
 		return originalName
 	}
 	return ""
+}
+
+// executionForAudit is what an audit record of a decision names before the
+// run exists: the project and the task.
+func executionForAudit(projectID string, given approval.Approval) storage.Execution {
+	return storage.Execution{ProjectID: projectID, TaskID: given.TaskID}
 }

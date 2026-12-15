@@ -27,8 +27,10 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/secrets"
 	"github.com/inkuna-ai/inkuna/internal/skill"
 	"github.com/inkuna-ai/inkuna/internal/storage"
+	"github.com/inkuna-ai/inkuna/internal/storage/approval"
 	workflowengine "github.com/inkuna-ai/inkuna/internal/workflow"
 	"github.com/inkuna-ai/inkuna/internal/worktree"
+	"github.com/inkuna-ai/inkuna/pkg/extension"
 )
 
 // WorkflowRequestView is a task as the composer sends it. Title names the
@@ -575,7 +577,13 @@ func (service *Service) StartWorkflow(workflowJSON string) (WorkflowRunView, err
 	if err := json.Unmarshal([]byte(workflowJSON), &approved); err != nil {
 		return WorkflowRunView{}, fmt.Errorf("decode workflow: %w", err)
 	}
-	return service.startApproved(approved, nil, "")
+	// Approve & run: an approval, then a start from it, as any caller makes
+	// them (docs/adr/011-approvals.md).
+	given, err := service.approvePlan(approved, nil, "")
+	if err != nil {
+		return WorkflowRunView{}, err
+	}
+	return service.startApproval(given)
 }
 
 // reserveStart claims workflowID for one approval, refusing when it has a
@@ -603,17 +611,15 @@ func (service *Service) reserveStart(workflowID string) (func(), error) {
 	}, nil
 }
 
-// startApproved is StartWorkflow for an approval made against base: the
-// persisted plan when base is nil, else the plan of the run rerunOf, which
-// the new run starts over from and records.
-func (service *Service) startApproved(approved domain.WorkflowSpec, base *domain.WorkflowSpec, rerunOf string) (WorkflowRunView, error) {
+// startApproved starts a run from an approval starter may use, made
+// against base: the persisted plan when base is nil, else the plan of the
+// run the approval reruns, which the new run starts over from and records.
+// It checks the approved plan again, as Go rebuilds it now, and the policy
+// digest, asks the policies at run.start, and spends the approval in the
+// transaction that records the run.
+func (service *Service) startApproved(given approval.Approval, base domain.WorkflowSpec, starter extension.Principal) (WorkflowRunView, error) {
+	approved, rerunOf := given.Plan, given.RerunOf
 	if err := domain.ValidateRoutedWorkflow(approved); err != nil {
-		return WorkflowRunView{}, err
-	}
-	// Asked before configMu is taken, so a slow provider holds up no save;
-	// the run records who approved it.
-	principal, err := service.principal(service.context())
-	if err != nil {
 		return WorkflowRunView{}, err
 	}
 	// Asked again, as before a plan, since a source may have come to
@@ -638,17 +644,24 @@ func (service *Service) startApproved(approved domain.WorkflowSpec, base *domain
 	}
 	defer unlock()
 	ctx := service.context()
-	var revision approvalRevision
-	if base == nil {
-		revision, err = service.reviseApproval(ctx, approved)
-	} else {
-		revision, err = service.reviseFrom(ctx, *base, approved)
+	// Only a first approval is held to the definitions as they are now; a
+	// rerun keeps the expansion its plan was approved with.
+	if rerunOf == "" {
+		if err := service.checkStagesUnchanged(ctx, base); err != nil {
+			return WorkflowRunView{}, err
+		}
 	}
+	revision, err := service.reviseFrom(ctx, base, approved)
 	if err != nil {
 		return WorkflowRunView{}, err
 	}
 	if err := checkApprovalCurrent(revision.spec, approved); err != nil {
 		return WorkflowRunView{}, err
+	}
+	// checkApprovalCurrent compares staffing and access; the branch the run
+	// gets is the approval's too.
+	if !reflect.DeepEqual(revision.spec.Branching, approved.Branching) {
+		return WorkflowRunView{}, ErrPlanChanged
 	}
 	spec, task, registry := revision.spec, revision.task, revision.registry
 	project, err := service.store.ProjectForTask(ctx, spec.TaskID)
@@ -657,6 +670,13 @@ func (service *Service) startApproved(approved domain.WorkflowSpec, base *domain
 	}
 	if err := refuseRemoved(project); err != nil {
 		return WorkflowRunView{}, err
+	}
+	// What governs the run must be what it was when the plan was approved.
+	if policy, parts, err := service.policyDigest(project, spec); err != nil {
+		return WorkflowRunView{}, err
+	} else if policy != given.PolicyDigest {
+		changed := changedParts(given.PolicyParts, parts)
+		return WorkflowRunView{}, fmt.Errorf("what governs this run changed after the plan was approved (%s); review it and approve it again", strings.Join(changed, ", "))
 	}
 	checkout := false
 	if plan := spec.Branching; plan != nil {
@@ -675,8 +695,34 @@ func (service *Service) startApproved(approved domain.WorkflowSpec, base *domain
 		return WorkflowRunView{}, err
 	}
 	defer release()
-	// Every check of Go's has passed, and nothing is written yet.
-	if err := service.decide(ctx, planDecision(project.ID, spec, rerunOf), &principal); err != nil {
+	// Claimed until it is spent, and read again under the claim: a
+	// withdrawal either landed before, and nothing is written, or waits for
+	// the claim and is refused.
+	unclaim, err := service.claimApproval(given.ID)
+	if err != nil {
+		return WorkflowRunView{}, err
+	}
+	defer unclaim()
+	if current, err := service.store.Approval(ctx, given.ID); err != nil {
+		return WorkflowRunView{}, err
+	} else if current.State != approval.Pending {
+		return WorkflowRunView{}, errors.New("this approval was used or withdrawn meanwhile; approve the plan again to run it")
+	}
+	// The persisted plan once more, now that the reservation keeps
+	// SetPlanTitle from changing it until the run is recorded: a title
+	// saved after the snapshot was taken names another branch.
+	if rerunOf == "" {
+		persisted, err := service.store.Workflow(ctx, spec.ID)
+		if err != nil {
+			return WorkflowRunView{}, fmt.Errorf("load planned workflow: %w", err)
+		}
+		if err := checkBase(given, persisted); err != nil {
+			return WorkflowRunView{}, err
+		}
+	}
+	// Every check of Go's has passed, and nothing is written yet. The plan
+	// was approved at plan.approve; the start is asked about at run.start.
+	if err := service.decide(ctx, startDecision(project.ID, given, starter), &starter); err != nil {
 		return WorkflowRunView{}, err
 	}
 	if plan := spec.Branching; plan != nil {
@@ -751,13 +797,18 @@ func (service *Service) startApproved(approved domain.WorkflowSpec, base *domain
 	slots := service.taskSlots
 	view := copyRunView(run.view)
 	record := executionRecord(run.view)
-	record.ApprovedBy = principal.ID
+	record.ApprovedBy, record.StartedBy = given.Approver, starter.ID
 	service.runsMu.Unlock()
 	// Only now, with the run registered, may a project removal, which takes
 	// configMu and then reads the runs, go ahead: it sees this run and
 	// refuses, or it ran before refuseRemoved above and this start refused.
 	unlock()
-	err = service.store.SaveExecution(ctx, record)
+	// The approval is spent with the run's first record, so two starts from
+	// it record one run.
+	err = service.store.SaveExecutionFromApproval(ctx, record, given.ID)
+	if errors.Is(err, approval.ErrNotPending) {
+		err = errors.New("this approval was used or withdrawn meanwhile; approve the plan again to run it")
+	}
 	if err == nil {
 		err = service.store.SaveExecutionPlan(ctx, runID, spec)
 	}
@@ -771,7 +822,7 @@ func (service *Service) startApproved(approved domain.WorkflowSpec, base *domain
 		service.runsMu.Unlock()
 		return WorkflowRunView{}, fmt.Errorf("record execution: %w", err)
 	}
-	service.auditDecision("plan.approve", principal, record, "Approved the plan", map[string]string{"workflow": spec.ID, "rule": spec.RuleName, "rerunOf": rerunOf})
+	service.auditDecision("run.start", starter, record, "Started the run", map[string]string{"workflow": spec.ID, "rule": spec.RuleName, "rerunOf": rerunOf, "approval": given.ID, "approver": given.Approver})
 	service.runsWG.Add(1)
 	go func() {
 		defer service.runsWG.Done()

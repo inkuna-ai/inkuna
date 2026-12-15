@@ -37,7 +37,9 @@ func samples() []any {
 			Stages: []Stage{{ID: "implement", Title: "Implement", Kind: "agent", Agent: "implementer", Runtime: "claude", Model: "sonnet", Permission: "worktree", DependsOn: []string{"plan"}}},
 			Notes:  []string{"Staffed by the orchestrator."}, Cost: usage, Document: json.RawMessage(`{"documentVersion":1,"task":{},"workflow":{}}`)},
 		ReviseRequest{SchemaVersion: SchemaVersion, OperationID: "cli:host:3", Plan: "plan-1", Digest: "ab12", Document: json.RawMessage(`{"documentVersion":1}`)},
-		StartRequest{SchemaVersion: SchemaVersion, OperationID: "cli:host:4", Plan: "plan-1", Digest: "cd34",
+		ApproveRequest{SchemaVersion: SchemaVersion, OperationID: "cli:host:9", Plan: "plan-1", Digest: "cd34"},
+		Approval{SchemaVersion: SchemaVersion, ID: "approval-1", Plan: "plan-1", Digest: "cd34", PolicyDigest: "ef56", Approver: "ada", ApprovedAt: at, State: ApprovalUsed, Run: "run-1"},
+		StartRequest{SchemaVersion: SchemaVersion, OperationID: "cli:host:4", Approval: "approval-1",
 			Resume: &ResumeFrom{Round: 2, StartOver: true, Discard: true, Changes: []string{"internal/app.go"}}},
 		run,
 		RunQuery{Project: "project", Task: "task-1", States: []RunState{RunRunning, RunWaiting}, Limit: 20, After: "page-2"},
@@ -137,15 +139,16 @@ func TestEveryRequestAndResultCarriesItsSchemaVersion(t *testing.T) {
 	}
 }
 
-// ADR-010 fixes the method list. Adding one to Engine breaks every
-// implementation outside this module, so it is a decision, not an edit.
-func TestTheEngineHasTheMethodsADR010Decides(t *testing.T) {
+// ADR-010 and ADR-011 fix the method list. Adding one to Engine breaks
+// every implementation outside this module, so it is a decision, not an
+// edit.
+func TestTheEngineHasTheMethodsTheRecordsDecide(t *testing.T) {
 	t.Parallel()
 	var got []string
 	for method := range reflect.TypeFor[Engine]().Methods() {
 		got = append(got, method.Name)
 	}
-	want := []string{"Cancel", "Changes", "Decide", "Decisions", "Plan", "Resume", "Revise", "Run", "RunEvents", "Runs", "Start"}
+	want := []string{"Approve", "Cancel", "Changes", "Decide", "Decisions", "Plan", "Resume", "Revise", "Run", "RunEvents", "Runs", "Start"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("Engine has %v, want %v", got, want)
 	}

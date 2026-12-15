@@ -452,6 +452,34 @@ export namespace app {
 		    return a;
 		}
 	}
+	export class ApprovalView {
+	    id: string;
+	    workflowId: string;
+	    taskId: string;
+	    rerunOf?: string;
+	    digest: string;
+	    approver: string;
+	    approvedAt: string;
+	    state: string;
+	    runId?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ApprovalView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.workflowId = source["workflowId"];
+	        this.taskId = source["taskId"];
+	        this.rerunOf = source["rerunOf"];
+	        this.digest = source["digest"];
+	        this.approver = source["approver"];
+	        this.approvedAt = source["approvedAt"];
+	        this.state = source["state"];
+	        this.runId = source["runId"];
+	    }
+	}
 	export class ArtifactView {
 	    digest: string;
 	    taskId: string;
@@ -3858,6 +3886,18 @@ export namespace config {
 	        this.directories = source["directories"];
 	    }
 	}
+	export class ApprovalsConfig {
+	    starters?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ApprovalsConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.starters = source["starters"];
+	    }
+	}
 	export class ChecksConfig {
 	    logBytes?: number;
 	
@@ -4293,6 +4333,7 @@ export namespace config {
 	    routing: RoutingConfig;
 	    remoteAgents?: RemoteAgentConfig[];
 	    mcpServers?: MCPServerConfig[];
+	    approvals: ApprovalsConfig;
 	    budgets: domain.Budgets;
 	    pricing: pricing.Overrides;
 	    checks: ChecksConfig;
@@ -4319,6 +4360,7 @@ export namespace config {
 	        this.routing = this.convertValues(source["routing"], RoutingConfig);
 	        this.remoteAgents = this.convertValues(source["remoteAgents"], RemoteAgentConfig);
 	        this.mcpServers = this.convertValues(source["mcpServers"], MCPServerConfig);
+	        this.approvals = this.convertValues(source["approvals"], ApprovalsConfig);
 	        this.budgets = this.convertValues(source["budgets"], domain.Budgets);
 	        this.pricing = this.convertValues(source["pricing"], pricing.Overrides);
 	        this.checks = this.convertValues(source["checks"], ChecksConfig);

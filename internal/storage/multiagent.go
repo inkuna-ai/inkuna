@@ -44,6 +44,10 @@ type Execution struct {
 	// empty for runs from before it was recorded. It is set when the run is
 	// first saved and never changes, so a resume keeps it.
 	ApprovedBy string `json:"approvedBy,omitempty"`
+	// StartedBy is the principal ID of who started the run from its
+	// approval: the approver, or a starter inkuna.yaml names. Empty for runs
+	// from before approvals were recorded.
+	StartedBy string `json:"startedBy,omitempty"`
 }
 
 // InputRequest is a question waiting for, or answered by, the user.
@@ -145,21 +149,29 @@ func (store *Store) SaveExecution(ctx context.Context, execution Execution) erro
 		return err
 	}
 	defer func() { _ = transaction.Rollback() }()
-	from, err := runStateOf(ctx, transaction, execution.ID)
-	if err != nil {
+	if err := store.saveExecution(ctx, transaction, execution); err != nil {
 		return err
-	}
-	_, err = transaction.ExecContext(ctx, `INSERT INTO executions(id,workflow_id,task_id,project_id,state,title,worktree,branch,base_commit,cleanup,worktree_removed_at,round,error,started_at,finished_at,rerun_of,approved_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-ON CONFLICT(id) DO UPDATE SET state=excluded.state, title=excluded.title, worktree=excluded.worktree, branch=excluded.branch, base_commit=excluded.base_commit, cleanup=excluded.cleanup, worktree_removed_at=excluded.worktree_removed_at, round=excluded.round, error=excluded.error, finished_at=excluded.finished_at`,
-		execution.ID, execution.WorkflowID, execution.TaskID, execution.ProjectID, execution.State, execution.Title, execution.Worktree, execution.Branch, execution.BaseCommit, execution.Cleanup,
-		nullTime(execution.WorktreeRemovedAt), execution.Round, execution.Error, timestamp(execution.StartedAt), nullTime(execution.FinishedAt), execution.RerunOf, execution.ApprovedBy)
-	if err != nil {
-		return err
-	}
-	if err := recordMove(ctx, transaction, execution.ID, from, store.now()); err != nil {
-		return fmt.Errorf("log the move of run %s: %w", execution.ID, err)
 	}
 	return transaction.Commit()
+}
+
+// saveExecution writes execution in q, and logs the move of its state.
+func (store *Store) saveExecution(ctx context.Context, q querier, execution Execution) error {
+	from, err := runStateOf(ctx, q, execution.ID)
+	if err != nil {
+		return err
+	}
+	_, err = q.ExecContext(ctx, `INSERT INTO executions(id,workflow_id,task_id,project_id,state,title,worktree,branch,base_commit,cleanup,worktree_removed_at,round,error,started_at,finished_at,rerun_of,approved_by,started_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+ON CONFLICT(id) DO UPDATE SET state=excluded.state, title=excluded.title, worktree=excluded.worktree, branch=excluded.branch, base_commit=excluded.base_commit, cleanup=excluded.cleanup, worktree_removed_at=excluded.worktree_removed_at, round=excluded.round, error=excluded.error, finished_at=excluded.finished_at`,
+		execution.ID, execution.WorkflowID, execution.TaskID, execution.ProjectID, execution.State, execution.Title, execution.Worktree, execution.Branch, execution.BaseCommit, execution.Cleanup,
+		nullTime(execution.WorktreeRemovedAt), execution.Round, execution.Error, timestamp(execution.StartedAt), nullTime(execution.FinishedAt), execution.RerunOf, execution.ApprovedBy, execution.StartedBy)
+	if err != nil {
+		return err
+	}
+	if err := recordMove(ctx, q, execution.ID, from, store.now()); err != nil {
+		return fmt.Errorf("log the move of run %s: %w", execution.ID, err)
+	}
+	return nil
 }
 
 func nullTime(value time.Time) sql.NullString {
@@ -169,7 +181,7 @@ func nullTime(value time.Time) sql.NullString {
 	return sql.NullString{String: timestamp(value), Valid: true}
 }
 
-const executionColumns = `id,workflow_id,task_id,project_id,state,title,COALESCE(worktree,''),branch,base_commit,cleanup,COALESCE(worktree_removed_at,''),round,COALESCE(error,''),started_at,COALESCE(finished_at,''),rerun_of,approved_by`
+const executionColumns = `id,workflow_id,task_id,project_id,state,title,COALESCE(worktree,''),branch,base_commit,cleanup,COALESCE(worktree_removed_at,''),round,COALESCE(error,''),started_at,COALESCE(finished_at,''),rerun_of,approved_by,started_by`
 
 type rowScanner interface{ Scan(...any) error }
 
@@ -177,7 +189,7 @@ func scanExecution(row rowScanner) (Execution, error) {
 	var execution Execution
 	var removed, started, finished string
 	if err := row.Scan(&execution.ID, &execution.WorkflowID, &execution.TaskID, &execution.ProjectID, &execution.State, &execution.Title, &execution.Worktree,
-		&execution.Branch, &execution.BaseCommit, &execution.Cleanup, &removed, &execution.Round, &execution.Error, &started, &finished, &execution.RerunOf, &execution.ApprovedBy); err != nil {
+		&execution.Branch, &execution.BaseCommit, &execution.Cleanup, &removed, &execution.Round, &execution.Error, &started, &finished, &execution.RerunOf, &execution.ApprovedBy, &execution.StartedBy); err != nil {
 		return Execution{}, err
 	}
 	execution.StartedAt, _ = time.Parse(time.RFC3339Nano, started)

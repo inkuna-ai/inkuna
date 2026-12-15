@@ -86,6 +86,13 @@ func (service *Service) SetPlanTitle(workflowID, title string) (PlanTitleView, e
 	if err := service.ready(); err != nil {
 		return PlanTitleView{}, err
 	}
+	// The reservation a start takes: approving the plan and starting a run
+	// from it both read the branch this renames, so neither may overlap it.
+	release, err := service.reserveStart(workflowID)
+	if err != nil {
+		return PlanTitleView{}, fmt.Errorf("the plan is being approved or started, so its title cannot change now: %w", err)
+	}
+	defer release()
 	ctx := service.context()
 	state, err := service.store.WorkflowState(ctx, workflowID)
 	if err != nil {
