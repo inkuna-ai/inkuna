@@ -44,6 +44,13 @@ func recordMove(ctx context.Context, q querier, run string, from eventlog.RunSta
 	if err != nil || !to.Exists {
 		return err
 	}
+	// Most saves of a run change neither its state nor its round: the app
+	// saves the run each time its view changes. Such a save records
+	// nothing, since an item asked or answered meanwhile was logged when it
+	// was saved (reconcileGates), so it costs no more than the read.
+	if from.Exists && from.State == to.State && from.Round == to.Round {
+		return nil
+	}
 	info, err := runInfoOf(ctx, q, run)
 	if err != nil {
 		return err
