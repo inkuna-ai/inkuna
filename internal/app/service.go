@@ -460,6 +460,15 @@ func Shutdown(service *Service) {
 	service.auditWG.Wait()
 	// After the runs, whose tracker results run under the lifetime too.
 	service.endProcesses()
+	// Every A2A turn's context is a run's or the lifetime, both ended now.
+	// A turn's last update is stored, and audited, after its handler
+	// returns: one still writing when the store closed would lose that
+	// write, and on Windows keep inkuna.db open. What those updates audited
+	// is queued before the store closes too.
+	if service.bus != nil && !service.bus.WaitServed(processGrace) {
+		log.Printf("inkuna: A2A turns still running %s after shutdown began", processGrace)
+	}
+	service.auditWG.Wait()
 	if service.sourcesCancel != nil {
 		service.sourcesCancel()
 	}

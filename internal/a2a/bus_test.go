@@ -517,3 +517,57 @@ func TestABusOnAClockGivesTheSameIDsAndTimesEachRun(t *testing.T) {
 		t.Fatalf("task %s at %v was not named and stamped by the clock", first.ID, first.Status.Timestamp)
 	}
 }
+
+// A turn's last update, which records how it ended, is written after its
+// handler returns. WaitServed returns only once it is, so the bus's owner
+// can close the store after it.
+func TestWaitServedWaitsForEachTurnsLastUpdate(t *testing.T) {
+	t.Parallel()
+	persister := &memoryPersister{}
+	bus := NewBus(WithPersister(persister))
+	if err := bus.RegisterAgent(echoCard("waiter"), func(ctx context.Context, bus *Bus, task Task, message Message) error {
+		<-ctx.Done()
+		return ctx.Err()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	task, err := bus.SendMessage(ctx, "waiter", MessageSendParams{Message: Message{Parts: []Part{TextPart("wait")}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	if !bus.WaitServed(5 * time.Second) {
+		t.Fatal("the turn did not end once its context was cancelled")
+	}
+	persister.mu.Lock()
+	stored := persister.tasks[task.ID]
+	persister.mu.Unlock()
+	if stored.Status.State != StateCanceled {
+		t.Fatalf("once WaitServed returned, the stored task is %s, want its last update, canceled", stored.Status.State)
+	}
+}
+
+// A handler that ignores its context keeps its turn running; WaitServed
+// gives up at its timeout and says so.
+func TestWaitServedGivesUpOnATurnThatDoesNotEnd(t *testing.T) {
+	t.Parallel()
+	release := make(chan struct{})
+	bus := NewBus()
+	if err := bus.RegisterAgent(echoCard("stubborn"), func(context.Context, *Bus, Task, Message) error {
+		<-release
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := bus.SendMessage(context.Background(), "stubborn", MessageSendParams{Message: Message{Parts: []Part{TextPart("wait")}}}); err != nil {
+		t.Fatal(err)
+	}
+	if bus.WaitServed(20 * time.Millisecond) {
+		t.Fatal("WaitServed reported a turn still running as ended")
+	}
+	close(release)
+	if !bus.WaitServed(5 * time.Second) {
+		t.Fatal("the turn did not end once released")
+	}
+}
