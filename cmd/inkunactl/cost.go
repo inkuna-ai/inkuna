@@ -24,7 +24,8 @@ const planningKey = "(planning)"
 
 // runCost prints what tasks cost: every task, the most expensive first, or
 // one task's breakdown by run and by step, agent, runtime, or model. It
-// reads Inkuna's database as the app does, so it can run beside the app.
+// reads Inkuna's database read-only (readDatabase), so it can run beside
+// the app.
 func runCost(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("cost", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
@@ -61,7 +62,7 @@ func runCost(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	store, path, err := openDatabase()
+	store, path, err := readDatabase()
 	if err != nil {
 		return err
 	}

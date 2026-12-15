@@ -39,7 +39,7 @@ func runUsageExport(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	store, _, err := openDatabase()
+	store, _, err := readDatabase()
 	if err != nil {
 		return err
 	}

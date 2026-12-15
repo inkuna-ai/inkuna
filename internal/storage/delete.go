@@ -584,8 +584,7 @@ func deleteRows(ctx context.Context, connection *sql.Conn, deletions []deletion,
 // before its first statement. A deferred transaction that reads and then
 // writes fails if another connection wrote in between, which happens all
 // the time while runs are active; this one waits for the lock (busy_timeout)
-// and then reads what nobody else can change until it commits, including
-// inkunactl beside the app.
+// and then reads what nobody else can change until it commits.
 func (store *Store) immediately(ctx context.Context, work func(*sql.Conn) error) error {
 	connection, err := store.db.Conn(ctx)
 	if err != nil {

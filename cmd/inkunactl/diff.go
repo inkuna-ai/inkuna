@@ -42,8 +42,8 @@ var openPage = func(path string) error {
 
 // runDiff writes a run's changes as one HTML page, like a pull request's:
 // all of the branch's changes, or one commit's, with its commits and
-// checks. It reads Inkuna's database and artifacts as the app does but
-// starts nothing, so it can run beside the app.
+// checks. It reads Inkuna's database read-only (readDatabase) and its
+// artifacts, and starts nothing, so it can run beside the app.
 func runDiff(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("diff", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
@@ -67,7 +67,7 @@ func runDiff(args []string, stdout io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("load configuration: %w", err)
 	}
-	store, path, err := openDatabase()
+	store, path, err := readDatabase()
 	if err != nil {
 		return err
 	}

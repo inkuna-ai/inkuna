@@ -1,6 +1,6 @@
 ---
 title: App lifecycle
-lastUpdated: 2026-12-13
+lastUpdated: 2026-12-14
 author: Brandon Manning
 tags: [architecture, engine, lifecycle]
 status: current
@@ -20,7 +20,7 @@ Three callers build a `Service` today. Only one of them has a window.
 | `inkunactl doctor` | `app.New` on a directory under the system temp directory, then `Startup` and `Shutdown` with `context.Background()` (`cmd/inkunactl/main.go`) | a throwaway one | dropped | linked, never called |
 | The offline fixture | `app.New` with `WithClock`, `WithRuntimes`, `WithConfiguration`, `WithSecrets`, `WithEnvironment`, then `Startup` (`internal/testutil/fixture`) | per test | dropped | linked, never called |
 
-The other `inkunactl` commands that read history (`tasks`, `usage`, `cost`, `diff`) build no service. They open `inkuna.db` directly with `storage.Open` (`openDatabase` in `cmd/inkunactl/usage.go`). See [Storage ownership](#storage-ownership).
+The `inkunactl` history commands (`tasks`, `usage`, `cost`, `diff`) build no service. They open `inkuna.db` directly (`cmd/inkunactl/database.go`): the commands that only read open it read-only, and `tasks delete` takes the data directory lock first. See [Storage ownership](#storage-ownership).
 
 ## Startup
 
@@ -143,7 +143,10 @@ One service owns a data directory at a time, and the data directory lock is what
 | `inkuna.yaml` | configuration. It may sit elsewhere and be found through a locator. | written atomically by saves under `configMu` |
 | worktrees | per run, where `.inkuna/branching.yaml` puts them | the run that made them, then cleanup |
 
-**A second owner the lock does not stop.** `inkunactl tasks`, `usage`, `cost`, and `diff` open `inkuna.db` without taking the lock. `storage.Open` migrates the schema, and `tasks delete` deletes history. SQLite's own locking keeps each write whole, but nothing stops these commands from running beside a live app. A newer `inkunactl` would migrate the database under an older running app.
+**Every writer takes the lock.** Opening the store with `storage.Open` migrates its schema, so only the lock holder does it. `inkunactl` follows the same rule:
+
+- **`tasks delete`** deletes history, so it takes the lock (`app.LockDataDir`) before it opens the store. While the app runs it fails with `ErrDataDirInUse`, names the directory, and opens nothing.
+- **`tasks list`, `usage`, `usage export`, `cost`, and `diff`** only read, so they take no lock and run beside the app. They open the database with `storage.OpenReadOnly`, which uses SQLite's `mode=ro`: the driver refuses every write, and nothing is migrated. WAL lets them read while the app writes. A database whose migrations are not exactly this build's is refused (`NewerDatabaseError` or `OlderDatabaseError`) instead of being migrated under the app.
 
 Records leave the machine only through the outbox and the sinks. The store is not an extension point ([extensions.md](extensions.md#storage)).
 

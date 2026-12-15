@@ -139,9 +139,9 @@ type DroppedLink struct {
 
 // TaskHistory deletes finished tasks from Inkuna's database and artifact
 // store. The app uses it under its own locks, after checking the runs it
-// holds in memory; inkunactl uses it on its own, beside the app or without
-// it, and relies on the stored states, which a delete reads again under
-// SQLite's write lock.
+// holds in memory. inkunactl uses it on its own, holding the data directory
+// lock, so no app is running, and relies on the stored states, which a
+// delete reads again under SQLite's write lock.
 type TaskHistory struct {
 	Store     *storage.Store
 	Artifacts *artifact.Store
