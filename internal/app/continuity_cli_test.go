@@ -64,7 +64,7 @@ func TestAResumeThatFailsAtWorkIsNotStartedOverThroughTheRealParser(t *testing.T
 	service := workflowTestService(t, t.TempDir(), agentruntime.NewClaude(fakeClaude(t, true)))
 	run := startSpec(t, service, workflowTestSpec(t, service))
 	question := waitForInbox(t, service, 1)[0]
-	if _, err := service.AnswerInput(question.ID, "sqlite"); err != nil {
+	if _, err := answerAsShown(service, question.ID, "sqlite"); err != nil {
 		t.Fatal(err)
 	}
 	waitForWorkflowRun(t, service, run.ID, "failed")

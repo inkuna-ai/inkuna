@@ -18,16 +18,16 @@ export function Agents(arg1) {
   return window['go']['app']['Service']['Agents'](arg1);
 }
 
-export function AnswerInput(arg1, arg2) {
-  return window['go']['app']['Service']['AnswerInput'](arg1, arg2);
+export function AnswerInput(arg1) {
+  return window['go']['app']['Service']['AnswerInput'](arg1);
 }
 
 export function ApprovePlan(arg1) {
   return window['go']['app']['Service']['ApprovePlan'](arg1);
 }
 
-export function ApproveReview(arg1) {
-  return window['go']['app']['Service']['ApproveReview'](arg1);
+export function ApproveReview(arg1, arg2) {
+  return window['go']['app']['Service']['ApproveReview'](arg1, arg2);
 }
 
 export function AuthenticateClaude() {

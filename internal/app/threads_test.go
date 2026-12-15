@@ -52,7 +52,7 @@ func TestThreadsKeepAnsweredQuestionsAndAnnounceChanges(t *testing.T) {
 		t.Fatalf("no %s event for thread %s: %v", EventMessages, first.TaskID, announced)
 	}
 
-	if _, err := service.AnswerInput(question.ID, "sqlite"); err != nil {
+	if _, err := answerAsShown(service, question.ID, "sqlite"); err != nil {
 		t.Fatal(err)
 	}
 	waitForWorkflowRun(t, service, run.ID, "completed")
@@ -99,7 +99,7 @@ func TestPendingQuestionExpiresWhenItsRunIsGoneOrFinished(t *testing.T) {
 	if view := service.inputView(stale); !view.Expired || view.RunTitle == "" {
 		t.Fatalf("a pending question on a finished run must be expired: %#v", view)
 	}
-	if _, err := service.AnswerInput(stale.ID, "yes"); err == nil || !strings.Contains(err.Error(), "no longer active") {
+	if _, err := answerAsShown(service, stale.ID, "yes"); err == nil || !strings.Contains(err.Error(), "no longer active") {
 		t.Fatalf("a finished run must not receive input: %v", err)
 	}
 	if current, err := service.store.Input(context.Background(), stale.ID); err != nil || current.State != storage.InputPending || current.Answer != "" {

@@ -667,13 +667,27 @@ func (service *Service) Inbox() ([]InputView, error) {
 	return views, nil
 }
 
+// InputAnswer answers one inbox item. It names the decision as the person
+// saw it: the item, its run, its stage, and the round it was asked in
+// (docs/adr/011-approvals.md).
+type InputAnswer struct {
+	InputID string `json:"inputId"`
+	RunID   string `json:"runId"`
+	StepID  string `json:"stepId"`
+	Round   int    `json:"round"`
+	Answer  string `json:"answer"`
+}
+
 // AnswerInput delivers the user's answer over the A2A bus, resuming the
-// paused task.
-func (service *Service) AnswerInput(inputID, answer string) (InputView, error) {
+// paused task. It is refused unless the item is still pending for the run
+// and stage the answer names, in the round it names, and the run is still
+// in that round; the answer is recorded with who gave it.
+func (service *Service) AnswerInput(request InputAnswer) (InputView, error) {
 	if err := service.ready(); err != nil {
 		return InputView{}, err
 	}
-	answer = strings.TrimSpace(answer)
+	inputID := request.InputID
+	answer := strings.TrimSpace(request.Answer)
 	if answer == "" {
 		return InputView{}, errors.New("an answer is required")
 	}
@@ -681,8 +695,8 @@ func (service *Service) AnswerInput(inputID, answer string) (InputView, error) {
 	if err != nil {
 		return InputView{}, err
 	}
-	if input.State != storage.InputPending {
-		return InputView{}, fmt.Errorf("input %s is already %s", inputID, input.State)
+	if err := service.checkDecision(input, request); err != nil {
+		return InputView{}, err
 	}
 	// A reply to a review asks for the principal as sending changes does.
 	if input.Review {
@@ -709,7 +723,7 @@ func (service *Service) AnswerInput(inputID, answer string) (InputView, error) {
 	// row as delivering with the answer, send once, then confirm. Concurrent
 	// answers race on the conditional update and only one proceeds; a failed
 	// send restores pending so the user can retry.
-	claimed, err := service.store.ClaimInput(service.context(), input.ID, answer)
+	claimed, err := service.store.ClaimInput(service.context(), input.ID, answer, principal.ID)
 	if err != nil {
 		return InputView{}, err
 	}
@@ -717,7 +731,7 @@ func (service *Service) AnswerInput(inputID, answer string) (InputView, error) {
 		return InputView{}, fmt.Errorf("input %s was answered concurrently", inputID)
 	}
 	input.State = storage.InputDelivering
-	input.Answer = answer
+	input.Answer, input.AnsweredBy = answer, principal.ID
 	// Kept before sending, since the worker may ask its policies about it
 	// before SendMessage returns. Only an answer that allows is ever asked
 	// about.
@@ -1024,4 +1038,29 @@ func (service *Service) RunMessages(runID string) ([]RunTaskView, error) {
 func textual(mediaType string) bool {
 	mediaType = strings.ToLower(mediaType)
 	return strings.HasPrefix(mediaType, "text/") || strings.Contains(mediaType, "json") || strings.Contains(mediaType, "yaml") || strings.Contains(mediaType, "xml") || strings.Contains(mediaType, "markdown") || strings.Contains(mediaType, "diff")
+}
+
+// checkDecision refuses an answer that is not for the decision as it is
+// now: one for another run or stage, one already answered or cancelled, one
+// meant for another round, or one asked in a round the run has moved on
+// from.
+func (service *Service) checkDecision(input storage.InputRequest, request InputAnswer) error {
+	switch {
+	case request.RunID != input.ExecutionID:
+		return fmt.Errorf("this question belongs to run %s, not run %s; reload the inbox", input.ExecutionID, request.RunID)
+	case request.StepID != input.StepID:
+		return fmt.Errorf("this question belongs to stage %s, not %s; reload the inbox", input.StepID, request.StepID)
+	case input.State != storage.InputPending:
+		return fmt.Errorf("input %s is already %s", input.ID, input.State)
+	case input.Round != 0 && request.Round != input.Round:
+		return fmt.Errorf("this question was asked in round %d, and the answer was for round %d; reload the inbox", input.Round, request.Round)
+	}
+	execution, err := service.store.Execution(service.context(), input.ExecutionID)
+	if err != nil {
+		return fmt.Errorf("load the run that asked this: %w", err)
+	}
+	if input.Round != 0 && execution.Round != input.Round {
+		return fmt.Errorf("this question was asked in round %d, and the run is in round %d now", input.Round, execution.Round)
+	}
+	return nil
 }

@@ -89,14 +89,14 @@ func TestWorkerHumanInputPausesRunAndResumesWithAnswer(t *testing.T) {
 	if sent := recorder.Sent(); len(sent) != 1 || sent[0].Kind != "input-required" || sent[0].Reference != question.ID {
 		t.Fatalf("desktop notification missing: %#v", sent)
 	}
-	if _, err := service.AnswerInput(question.ID, "   "); err == nil {
+	if _, err := answerAsShown(service, question.ID, "   "); err == nil {
 		t.Fatal("empty answers must be rejected")
 	}
-	answered, err := service.AnswerInput(question.ID, "sqlite")
+	answered, err := answerAsShown(service, question.ID, "sqlite")
 	if err != nil || answered.State != storage.InputAnswered {
 		t.Fatalf("answer failed: %#v %v", answered, err)
 	}
-	if _, err := service.AnswerInput(question.ID, "again"); err == nil {
+	if _, err := answerAsShown(service, question.ID, "again"); err == nil {
 		t.Fatal("answering twice must fail")
 	}
 	completed := waitForWorkflowRun(t, service, run.ID, "completed")
@@ -217,7 +217,7 @@ func TestRuleHumanInputStepFeedsLaterSteps(t *testing.T) {
 	if inbox[0].Agent != agent.Human || inbox[0].AskedBy != "rule:custom" || inbox[0].Question != "Ship to staging first?" {
 		t.Fatalf("unexpected inbox item %#v", inbox[0])
 	}
-	if _, err := service.AnswerInput(inbox[0].ID, "yes"); err != nil {
+	if _, err := answerAsShown(service, inbox[0].ID, "yes"); err != nil {
 		t.Fatal(err)
 	}
 	completed := waitForWorkflowRun(t, service, run.ID, "completed")
@@ -593,7 +593,7 @@ func TestWorkerMayPauseAsOftenAsItNeeds(t *testing.T) {
 		if inbox[0].Question != fmt.Sprintf("Question %d?", round) {
 			t.Fatalf("round %d asked %q", round, inbox[0].Question)
 		}
-		if _, err := service.AnswerInput(inbox[0].ID, "yes"); err != nil {
+		if _, err := answerAsShown(service, inbox[0].ID, "yes"); err != nil {
 			t.Fatalf("round %d: %v", round, err)
 		}
 	}

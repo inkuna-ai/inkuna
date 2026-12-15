@@ -75,10 +75,10 @@ func TestEvaluationStepsReadTheirUpstreamHumanInputAnswers(t *testing.T) {
 	for _, input := range waitForInbox(t, service, 2) {
 		questions[input.StepID] = input.ID
 	}
-	if _, err := service.AnswerInput(questions["colour"], "teal"); err != nil {
+	if _, err := answerAsShown(service, questions["colour"], "teal"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.AnswerInput(questions["approver"], "Ada Lovelace"); err != nil {
+	if _, err := answerAsShown(service, questions["approver"], "Ada Lovelace"); err != nil {
 		t.Fatal(err)
 	}
 	completed := waitForWorkflowRun(t, service, run.ID, "completed")
@@ -148,7 +148,7 @@ func TestAnswerIsRecordedBeforeTheNextStepRuns(t *testing.T) {
 	run := startSpec(t, service, spec)
 	input := waitForInbox(t, service, 1)[0]
 	ctx := context.Background()
-	if claimed, err := service.store.ClaimInput(ctx, input.ID, "Ada Lovelace"); err != nil || !claimed {
+	if claimed, err := service.store.ClaimInput(ctx, input.ID, "Ada Lovelace", "ada"); err != nil || !claimed {
 		t.Fatalf("claim the answer: %v, %v", claimed, err)
 	}
 	service.runsMu.RLock()
@@ -300,7 +300,7 @@ func TestAnswersAreListedInTheOrderTheyWereGiven(t *testing.T) {
 	inbox := waitForInbox(t, service, 2)
 	sort.Slice(inbox, func(i, j int) bool { return inbox[i].CreatedAt.After(inbox[j].CreatedAt) })
 	for _, input := range inbox {
-		if _, err := service.AnswerInput(input.ID, "answer to "+input.StepID); err != nil {
+		if _, err := answerAsShown(service, input.ID, "answer to "+input.StepID); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -406,4 +406,24 @@ func resolved(t *testing.T, path string) string {
 		return real
 	}
 	return filepath.Clean(path)
+}
+
+// answerAsShown answers an inbox item as the inbox shows it: naming its
+// run, stage, and round as they are now.
+func answerAsShown(service *Service, inputID, text string) (InputView, error) {
+	input, err := service.store.Input(context.Background(), inputID)
+	if err != nil {
+		return InputView{}, err
+	}
+	return service.AnswerInput(InputAnswer{InputID: inputID, RunID: input.ExecutionID, StepID: input.StepID, Round: input.Round, Answer: text})
+}
+
+// approveAsShown approves a run's review in the round the run is in now,
+// as the review bar shows it.
+func approveAsShown(service *Service, runID string) (WorkflowRunView, error) {
+	execution, err := service.store.Execution(context.Background(), runID)
+	if err != nil {
+		return service.ApproveReview(runID, 0)
+	}
+	return service.ApproveReview(runID, execution.Round)
 }

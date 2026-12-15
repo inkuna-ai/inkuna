@@ -285,10 +285,10 @@ func TestASystemFailurePausesAndReRunningTheChecksPassesTheRun(t *testing.T) {
 	if implementRuns(runtime) != 1 {
 		t.Fatal("no writer round starts while the run is paused")
 	}
-	if _, err := service.AnswerInput(pause.ID, "just fix it"); err == nil || !strings.Contains(err.Error(), "answer with one of: "+pauseRerun) {
+	if _, err := answerAsShown(service, pause.ID, "just fix it"); err == nil || !strings.Contains(err.Error(), "answer with one of: "+pauseRerun) {
 		t.Fatalf("a pause takes only one of its choices: %v", err)
 	}
-	if _, err := service.AnswerInput(pause.ID, pauseRerun); err != nil {
+	if _, err := answerAsShown(service, pause.ID, pauseRerun); err != nil {
 		t.Fatal(err)
 	}
 	run = waitForWorkflowRun(t, service, run.ID, "completed")
@@ -331,7 +331,7 @@ func TestACheckThatCannotStartPausesWhenSystemCodesAreNamed(t *testing.T) {
 	if !strings.Contains(pause.Context, missing+" could not run: ") {
 		t.Fatalf("the pause says the command could not run:\n%s", pause.Context)
 	}
-	if _, err := service.AnswerInput(pause.ID, pauseFail); err != nil {
+	if _, err := answerAsShown(service, pause.ID, pauseFail); err != nil {
 		t.Fatal(err)
 	}
 	run = waitForWorkflowRun(t, service, run.ID, "failed")
@@ -345,7 +345,7 @@ func TestACheckThatCannotStartPausesWhenSystemCodesAreNamed(t *testing.T) {
 func TestSendingASystemFailureToTheWriterStartsAnAutomaticRound(t *testing.T) {
 	t.Parallel()
 	service, runtime, run := checkLoopRunWith(t, systemCodes, [][]string{checkHelper(t, "once")}, 1, "waiting")
-	if _, err := service.AnswerInput(checkPause(t, service).ID, pauseSend); err != nil {
+	if _, err := answerAsShown(service, checkPause(t, service).ID, pauseSend); err != nil {
 		t.Fatal(err)
 	}
 	run = waitForWorkflowRun(t, service, run.ID, "completed")
@@ -369,7 +369,7 @@ func TestAMixedRoundPausesThenSendsItsCodeFailuresAfterTheReRun(t *testing.T) {
 	if !strings.Contains(pause.Context, "Waiting for your answer") || !strings.Contains(pause.Context, "exited with code 1") || implementRuns(runtime) != 1 {
 		t.Fatalf("the code failure waits with the pause:\n%s", pause.Context)
 	}
-	if _, err := service.AnswerInput(pause.ID, pauseRerun); err != nil {
+	if _, err := answerAsShown(service, pause.ID, pauseRerun); err != nil {
 		t.Fatal(err)
 	}
 	// Round 2 re-runs the checks; the code failure alone goes back in round
@@ -427,7 +427,7 @@ func TestAReRunDoesNotResetTheAutomaticRoundCount(t *testing.T) {
 	if run.Round != 2 || implementRuns(runtime) != 2 {
 		t.Fatalf("the pause comes after one automatic round: round %d, implement ran %d times", run.Round, implementRuns(runtime))
 	}
-	if _, err := service.AnswerInput(checkPause(t, service).ID, pauseRerun); err != nil {
+	if _, err := answerAsShown(service, checkPause(t, service).ID, pauseRerun); err != nil {
 		t.Fatal(err)
 	}
 	run = waitForWorkflowRun(t, service, run.ID, "failed")
@@ -456,7 +456,7 @@ func TestACheckStoppedBySignalPausesWithNoExitCode(t *testing.T) {
 	if !strings.Contains(pause.Context, "could not run: signal") || implementRuns(runtime) != 1 {
 		t.Fatalf("the run pauses with no writer round:\n%s\nimplement ran %d times", pause.Context, implementRuns(runtime))
 	}
-	if _, err := service.AnswerInput(pause.ID, pauseFail); err != nil {
+	if _, err := answerAsShown(service, pause.ID, pauseFail); err != nil {
 		t.Fatal(err)
 	}
 	waitForWorkflowRun(t, service, run.ID, "failed")

@@ -19,11 +19,11 @@ export function AgentLocations(arg1:string):Promise<app.AgentLocationsView>;
 
 export function Agents(arg1:string):Promise<Array<app.AgentView>>;
 
-export function AnswerInput(arg1:string,arg2:string):Promise<app.InputView>;
+export function AnswerInput(arg1:app.InputAnswer):Promise<app.InputView>;
 
 export function ApprovePlan(arg1:string):Promise<app.ApprovalView>;
 
-export function ApproveReview(arg1:string):Promise<app.WorkflowRunView>;
+export function ApproveReview(arg1:string,arg2:number):Promise<app.WorkflowRunView>;
 
 export function AuthenticateClaude():Promise<app.ProviderAuthenticationView>;
 

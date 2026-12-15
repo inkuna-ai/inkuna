@@ -345,8 +345,10 @@ type Decision struct {
 	Options  []string `json:"options,omitempty"`
 	// Asks are the commands or tools a permission asks to allow.
 	Asks []string `json:"asks,omitempty"`
-	// Verdict is set once the decision is answered.
-	Verdict event.Verdict `json:"verdict,omitempty"`
+	// Verdict is set once the decision is answered, and AnsweredBy names
+	// the principal who answered it.
+	Verdict    event.Verdict `json:"verdict,omitempty"`
+	AnsweredBy string        `json:"answeredBy,omitempty"`
 }
 
 // DecisionState is where a decision is. It is a closed set.
@@ -362,10 +364,18 @@ const (
 // kind is set: Text for an input, or for a check, one of its Options;
 // Allow for a permission or a sign-in; Review for a review. Any other
 // answer is refused.
+//
+// It names the decision as the person saw it: its run, its stage, and the
+// round it was asked in (docs/adr/011-approvals.md). It is refused unless
+// the decision is still pending for that run and stage, in that round, and
+// the run is still in it.
 type DecideRequest struct {
 	SchemaVersion int         `json:"schemaVersion,omitempty"`
 	OperationID   OperationID `json:"operationId"`
 	Decision      DecisionID  `json:"decision"`
+	Run           RunID       `json:"run"`
+	Stage         string      `json:"stage"`
+	Round         int         `json:"round"`
 	Text          string      `json:"text,omitempty"`
 	Allow         *bool       `json:"allow,omitempty"`
 	Review        *Review     `json:"review,omitempty"`

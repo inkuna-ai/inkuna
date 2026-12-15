@@ -29,7 +29,7 @@ func askThenFinish(t *testing.T) func(context.Context, agentruntime.RunRequest) 
 func answerTheQuestion(t *testing.T, service *Service, runID string) WorkflowRunView {
 	t.Helper()
 	question := waitForInbox(t, service, 1)[0]
-	if _, err := service.AnswerInput(question.ID, "sqlite"); err != nil {
+	if _, err := answerAsShown(service, question.ID, "sqlite"); err != nil {
 		t.Fatal(err)
 	}
 	return waitForWorkflowRun(t, service, runID, "completed")
@@ -147,7 +147,7 @@ func TestACutAnswerOnAResumedTurnIsFlagged(t *testing.T) {
 	service := workflowTestService(t, t.TempDir(), runtime)
 	run := startSpec(t, service, workflowTestSpec(t, service))
 	question := waitForInbox(t, service, 1)[0]
-	if _, err := service.AnswerInput(question.ID, strings.Repeat("Use sqlite, and here is why. ", 1000)); err != nil {
+	if _, err := answerAsShown(service, question.ID, strings.Repeat("Use sqlite, and here is why. ", 1000)); err != nil {
 		t.Fatal(err)
 	}
 	waitForWorkflowRun(t, service, run.ID, "completed")
@@ -189,7 +189,7 @@ func TestAResumedTurnThatTimedOutOrActedIsNotStartedOver(t *testing.T) {
 			service := workflowTestService(t, t.TempDir(), runtime)
 			run := startSpec(t, service, workflowTestSpec(t, service))
 			question := waitForInbox(t, service, 1)[0]
-			if _, err := service.AnswerInput(question.ID, "sqlite"); err != nil {
+			if _, err := answerAsShown(service, question.ID, "sqlite"); err != nil {
 				t.Fatal(err)
 			}
 			waitForWorkflowRun(t, service, run.ID, "failed")

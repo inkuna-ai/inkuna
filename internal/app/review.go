@@ -88,7 +88,7 @@ func (service *Service) pauseForReview(ctx context.Context, runID string, spec d
 		for _, id := range raised {
 			_, _ = service.bus.CancelTask(context.Background(), id)
 		}
-		if resolveErr := service.store.ResolveReviews(context.Background(), runID, storage.InputCanceled, ""); resolveErr != nil {
+		if resolveErr := service.store.ResolveReviews(context.Background(), runID, storage.InputCanceled, "", ""); resolveErr != nil {
 			return fmt.Errorf("%w (and its questions could not be withdrawn: %w)", err, resolveErr)
 		}
 		return err
@@ -155,9 +155,11 @@ func reviewQuestion(step domain.WorkflowStep, round int) string {
 }
 
 // ApproveReview approves a run paused at review gates, every gate it is
-// paused at, and carries it on past them in the same round. A run that is
-// not reviewing is refused with the reason, and nothing changes.
-func (service *Service) ApproveReview(runID string) (WorkflowRunView, error) {
+// paused at, and carries it on past them in the same round. round is the
+// round the person saw the run paused in (docs/adr/011-approvals.md): an
+// approval meant for another round, or of a run that is not reviewing, is
+// refused with the reason, and nothing changes.
+func (service *Service) ApproveReview(runID string, round int) (WorkflowRunView, error) {
 	if err := service.ready(); err != nil {
 		return WorkflowRunView{}, err
 	}
@@ -182,6 +184,9 @@ func (service *Service) ApproveReview(runID string) (WorkflowRunView, error) {
 	}
 	if execution.State != storage.Reviewing {
 		return WorkflowRunView{}, fmt.Errorf("this run is %s, not waiting for review", execution.State)
+	}
+	if round != execution.Round {
+		return WorkflowRunView{}, fmt.Errorf("this run is paused for review in round %d, and the approval was for round %d; reload it", execution.Round, round)
 	}
 	plan, err := service.store.ExecutionPlan(ctx, runID)
 	if err != nil {
@@ -226,7 +231,7 @@ func (service *Service) ApproveReview(runID string) (WorkflowRunView, error) {
 		service.releaseCheckout(runID)
 		return WorkflowRunView{}, err
 	}
-	service.closeReviews(ctx, execution, gates, storage.InputAnswered, "Approved", domain.HandoffCompleted, approved)
+	service.closeReviews(ctx, execution, gates, storage.InputAnswered, principal.ID, "Approved", domain.HandoffCompleted, approved)
 	// The tracker changes of the steps before the gates are what the person
 	// saw beside Approve; they are made apart from the round.
 	service.applyApproved(ctx, execution, plan, gates)
@@ -347,7 +352,7 @@ func (service *Service) checkRunnable(execution storage.Execution, plan domain.W
 // result, its A2A task ends, and its question in the inbox is resolved as
 // inputState with answer. The run has already changed state, so a failure
 // here is logged rather than undoing it.
-func (service *Service) closeReviews(ctx context.Context, execution storage.Execution, gates []storage.InputRequest, inputState, answer, stepState string, result domain.HandoffResult) {
+func (service *Service) closeReviews(ctx context.Context, execution storage.Execution, gates []storage.InputRequest, inputState, answeredBy, answer, stepState string, result domain.HandoffResult) {
 	for _, gate := range gates {
 		gateRunID := stepRunID(execution.ID, execution.Round, gate.StepID)
 		if err := service.store.FinishRun(ctx, gateRunID, stepState, result); err != nil {
@@ -361,7 +366,7 @@ func (service *Service) closeReviews(ctx context.Context, execution storage.Exec
 			log.Printf("inkuna: close review task %s of run %s: %v", gate.A2ATaskID, execution.ID, err)
 		}
 	}
-	if err := service.store.ResolveReviews(ctx, execution.ID, inputState, answer); err != nil {
+	if err := service.store.ResolveReviews(ctx, execution.ID, inputState, answer, answeredBy); err != nil {
 		log.Printf("inkuna: resolve reviews of run %s: %v", execution.ID, err)
 	}
 	service.emit("inkuna:inbox", execution.ID)
@@ -428,7 +433,7 @@ func (service *Service) cancelReview(runID string) (WorkflowRunView, error) {
 	if err != nil {
 		log.Printf("inkuna: load reviews of cancelled run %s: %v", runID, err)
 	}
-	service.closeReviews(ctx, execution, gates, storage.InputCanceled, "", "cancelled", domain.HandoffResult{Version: domain.ContractVersion, Status: "cancelled", Summary: "Review cancelled"})
+	service.closeReviews(ctx, execution, gates, storage.InputCanceled, "", "", "cancelled", domain.HandoffResult{Version: domain.ContractVersion, Status: "cancelled", Summary: "Review cancelled"})
 	service.finishRun(runID, "cancelled", "")
 	service.reportStory(runID)
 	// Cleanup removes the worktree under the listener policy, and takes

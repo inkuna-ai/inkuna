@@ -336,7 +336,7 @@ func TestAReviewingRunKeepsItsReviewAcrossARestart(t *testing.T) {
 	if started, err := store.StartRound(ctx, "run-1", 1, nil); err != nil || !started {
 		t.Fatalf("a reviewing run is sent back: %v %v", started, err)
 	}
-	if err := store.ResolveReviews(ctx, "run-1", InputAnswered, "implement: Again."); err != nil {
+	if err := store.ResolveReviews(ctx, "run-1", InputAnswered, "implement: Again.", "ada"); err != nil {
 		t.Fatal(err)
 	}
 	if reviews, err := store.PendingReviews(ctx, "run-1"); err != nil || len(reviews) != 0 {

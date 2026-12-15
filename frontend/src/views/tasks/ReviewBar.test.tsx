@@ -219,7 +219,7 @@ describe("ReviewBar", () => {
     );
     fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
     await waitFor(() => expect(onChanged).toHaveBeenCalledWith(approved));
-    expect(bridge.approveReview).toHaveBeenCalledWith("run-1");
+    expect(bridge.approveReview).toHaveBeenCalledWith("run-1", 1);
 
     // An ended run can be sent back, from a button, but never approved.
     offer({ approve: false });

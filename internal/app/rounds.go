@@ -99,7 +99,12 @@ func (service *Service) requestChanges(runID string, request FeedbackRequest, re
 		if !reviewing || input.ExecutionID != runID || input.State != storage.InputPending {
 			return WorkflowRunView{}, errors.New("this review was already answered or the run moved on; reload it")
 		}
-		request.Round = execution.Round
+		// The round the review was asked in, which the reply answers; a
+		// review asked before rounds were recorded answers the current one.
+		request.Round = input.Round
+		if request.Round == 0 {
+			request.Round = execution.Round
+		}
 	}
 	switch {
 	case execution.State == "cancelled":
@@ -170,7 +175,7 @@ func (service *Service) requestChanges(runID string, request FeedbackRequest, re
 	}
 	round := execution.Round + 1
 	if reviewing {
-		service.closeReviews(ctx, execution, gates, storage.InputAnswered, reviewAnswer(items), stepChangesRequested,
+		service.closeReviews(ctx, execution, gates, storage.InputAnswered, principal.ID, reviewAnswer(items), stepChangesRequested,
 			domain.HandoffResult{Version: domain.ContractVersion, Status: stepChangesRequested, Summary: fmt.Sprintf("Changes requested for round %d", round)})
 	}
 	feedback := make(map[string][]storage.FeedbackItem, len(targets))

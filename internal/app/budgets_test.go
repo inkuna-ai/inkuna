@@ -142,7 +142,7 @@ func TestLaterTurnsAreHeldToTheBudgetsToo(t *testing.T) {
 	run := startSpec(t, service, workflowTestSpec(t, service))
 	inbox := waitForInbox(t, service, 1)
 	answer := filler("spec", 30<<10)
-	if _, err := service.AnswerInput(inbox[0].ID, answer); err != nil {
+	if _, err := answerAsShown(service, inbox[0].ID, answer); err != nil {
 		t.Fatal(err)
 	}
 	waitForWorkflowRun(t, service, run.ID, "completed")
@@ -179,7 +179,7 @@ func TestATurnThatCutsFurtherCountsFromTheOriginalText(t *testing.T) {
 	objective := "Inspect the importer\n" + filler("objective", 20<<10)
 	run := startSpec(t, service, budgetTestSpec(t, service, t.TempDir(), objective))
 	inbox := waitForInbox(t, service, 1)
-	if _, err := service.AnswerInput(inbox[0].ID, filler("detail", 5<<10)); err != nil {
+	if _, err := answerAsShown(service, inbox[0].ID, filler("detail", 5<<10)); err != nil {
 		t.Fatal(err)
 	}
 	waitForWorkflowRun(t, service, run.ID, "completed")

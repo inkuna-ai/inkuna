@@ -185,7 +185,7 @@ func TestAReviewGatePausesTheRunUntilItIsApproved(t *testing.T) {
 	waitForWorkflowRun(t, service, other.ID, storage.Reviewing)
 
 	before := len(runtime.Started())
-	if _, err := service.ApproveReview(run.ID); err != nil {
+	if _, err := approveAsShown(service, run.ID); err != nil {
 		t.Fatal(err)
 	}
 	done := waitForWorkflowRun(t, service, run.ID, "completed")
@@ -199,7 +199,7 @@ func TestAReviewGatePausesTheRunUntilItIsApproved(t *testing.T) {
 	if gateRunState(t, service, run.ID+"-approval") != "completed" || taskState(t, service, gate.A2ATaskID) != a2a.StateCompleted {
 		t.Fatal("the gate and its thread complete")
 	}
-	if _, err := service.ApproveReview(run.ID); err == nil || !strings.Contains(err.Error(), "not waiting for review") {
+	if _, err := approveAsShown(service, run.ID); err == nil || !strings.Contains(err.Error(), "not waiting for review") {
 		t.Fatalf("a run approved once is not approved again: %v", err)
 	}
 }
@@ -209,7 +209,7 @@ func TestAReplyAtAGateRunsTheNextRoundAndPausesAgain(t *testing.T) {
 	service, runtime, run := pausedRun(t, domain.TaskImplementation)
 	gate := review(t, service, run.ID)
 	before := len(runtime.Started())
-	if _, err := service.AnswerInput(gate.ID, "Keep the title."); err != nil {
+	if _, err := answerAsShown(service, gate.ID, "Keep the title."); err != nil {
 		t.Fatal(err)
 	}
 	again := waitForRound(t, service, run.ID, 2)
@@ -235,10 +235,10 @@ func TestAReplyAtAGateRunsTheNextRoundAndPausesAgain(t *testing.T) {
 	if next.ID == gate.ID || !strings.Contains(next.Question, "round 2: approve") {
 		t.Fatalf("round 2 asks again: %+v", next)
 	}
-	if _, err := service.AnswerInput(gate.ID, "Again."); err == nil {
+	if _, err := answerAsShown(service, gate.ID, "Again."); err == nil {
 		t.Fatal("the round 1 review cannot be answered twice")
 	}
-	if _, err := service.ApproveReview(run.ID); err != nil {
+	if _, err := approveAsShown(service, run.ID); err != nil {
 		t.Fatal(err)
 	}
 	if done := waitForWorkflowRun(t, service, run.ID, "completed"); done.Round != 2 {
@@ -279,7 +279,7 @@ func TestAReviewSurvivesARestart(t *testing.T) {
 		if err != nil || thread.PendingInput == nil || thread.PendingInput.Expired {
 			t.Fatalf("its review can still be answered: %+v %v", thread.PendingInput, err)
 		}
-		if _, err := after.ApproveReview(run.ID); err != nil {
+		if _, err := approveAsShown(after, run.ID); err != nil {
 			t.Fatal(err)
 		}
 		waitForWorkflowRun(t, after, run.ID, "completed")
@@ -301,7 +301,7 @@ func TestAReviewSurvivesARestart(t *testing.T) {
 		if gateRunState(t, after, run.ID+"-approval") != "cancelled" || taskState(t, after, gate.A2ATaskID) != a2a.StateCanceled {
 			t.Fatal("the gate and its thread are cancelled")
 		}
-		if _, err := after.ApproveReview(run.ID); err == nil {
+		if _, err := approveAsShown(after, run.ID); err == nil {
 			t.Fatal("a cancelled run is not approved")
 		}
 	})
@@ -335,7 +335,7 @@ func TestAnApproveOnlyGateRefusesChanges(t *testing.T) {
 	if gate.ReviewTarget != "" || !strings.Contains(gate.Question, "can only be approved") {
 		t.Fatalf("the gate has no target and says so: %+v", gate)
 	}
-	if _, err := service.AnswerInput(gate.ID, "Look deeper."); err == nil || !strings.Contains(err.Error(), "can only be approved") {
+	if _, err := answerAsShown(service, gate.ID, "Look deeper."); err == nil || !strings.Contains(err.Error(), "can only be approved") {
 		t.Fatalf("a reply to an approve-only gate is refused: %v", err)
 	}
 	if _, err := service.RequestChanges(run.ID, FeedbackRequest{Round: 1, Items: []FeedbackRequestItem{{Target: "look", Text: "Look deeper."}}}); err == nil {
@@ -344,7 +344,7 @@ func TestAnApproveOnlyGateRefusesChanges(t *testing.T) {
 	if pending := review(t, service, run.ID); pending.State != storage.InputPending {
 		t.Fatalf("a refusal leaves the review open: %+v", pending)
 	}
-	if _, err := service.ApproveReview(run.ID); err != nil {
+	if _, err := approveAsShown(service, run.ID); err != nil {
 		t.Fatal(err)
 	}
 	waitForWorkflowRun(t, service, run.ID, "completed")
@@ -362,7 +362,7 @@ func TestATargetAfterTheGateGetsItsFeedbackOnceApproved(t *testing.T) {
 	}
 	// Round 2 redrafts and pauses at the gate again, before polish.
 	waitForRound(t, service, run.ID, 2)
-	if _, err := service.ApproveReview(run.ID); err != nil {
+	if _, err := approveAsShown(service, run.ID); err != nil {
 		t.Fatal(err)
 	}
 	waitForWorkflowRun(t, service, run.ID, "completed")
@@ -398,7 +398,7 @@ func TestALateReplyToAnApprovedReviewIsRefused(t *testing.T) {
 	// The reply read the review while it was open; the approval lands
 	// first and ends the run.
 	stale := review(t, service, run.ID)
-	if _, err := service.ApproveReview(run.ID); err != nil {
+	if _, err := approveAsShown(service, run.ID); err != nil {
 		t.Fatal(err)
 	}
 	waitForWorkflowRun(t, service, run.ID, "completed")
@@ -422,7 +422,7 @@ func TestApprovalWithoutItsRoundsFeedbackChangesNothing(t *testing.T) {
 	if _, err := service.store.DB().Exec(`ALTER TABLE feedback RENAME TO feedback_gone`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.ApproveReview(run.ID); err == nil || !strings.Contains(err.Error(), "load the feedback") {
+	if _, err := approveAsShown(service, run.ID); err == nil || !strings.Contains(err.Error(), "load the feedback") {
 		t.Fatalf("the approval is refused with the read error: %v", err)
 	}
 	execution, err := service.store.Execution(context.Background(), run.ID)
@@ -458,7 +458,7 @@ func TestAnEventStoredWhileAnApprovalLoadsTheTimelineIsShown(t *testing.T) {
 		case <-time.After(200 * time.Millisecond):
 		}
 	}
-	if _, err := service.ApproveReview(run.ID); err != nil {
+	if _, err := approveAsShown(service, run.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-stored; err != nil {

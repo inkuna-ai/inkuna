@@ -312,7 +312,7 @@ func TestReviewApprovalAsksThePoliciesOnceGoAllowsIt(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			service, _, run := pausedRun(t, domain.TaskResearch)
 			policy := withPolicy(t, service, extension.PointReviewApprove, tc.mode)
-			_, err := service.ApproveReview(run.ID)
+			_, err := approveAsShown(service, run.ID)
 			if tc.refusal == "" {
 				if err != nil {
 					t.Fatal(err)
@@ -322,7 +322,7 @@ func TestReviewApprovalAsksThePoliciesOnceGoAllowsIt(t *testing.T) {
 				wantDetails(t, decision, map[string]string{"run": run.ID, "task": run.TaskID, "gates": "approval", "round": "1"})
 				// Approving a run that is no longer reviewing is Go's to
 				// refuse, and the policy is not asked again.
-				if _, err := service.ApproveReview(run.ID); err == nil || strings.Contains(err.Error(), "policy") {
+				if _, err := approveAsShown(service, run.ID); err == nil || strings.Contains(err.Error(), "policy") {
 					t.Fatalf("approving a completed run = %v, want Go's own refusal", err)
 				}
 				if asked := policy.decisions(extension.PointReviewApprove); len(asked) != 1 {
@@ -349,7 +349,7 @@ func TestTrackerWritesAskThePoliciesOnceTheSettingsAllowThem(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			service, _, gh, run := askingRun(t, askedChanges)
 			policy := withPolicy(t, service, extension.PointTrackerWrite, tc.mode)
-			if _, err := service.ApproveReview(run.ID); err != nil {
+			if _, err := approveAsShown(service, run.ID); err != nil {
 				t.Fatal(err)
 			}
 			var byState map[string][]TrackerChangeView
@@ -450,7 +450,7 @@ func TestAllowingAPermissionAsksThePolicies(t *testing.T) {
 			policy := withPolicy(t, service, extension.PointPermissionGrant, tc.mode)
 			run := startSpec(t, service, workflowTestSpec(t, service))
 			request := waitForInbox(t, service, 1)[0]
-			if _, err := service.AnswerInput(request.ID, permissionAllow); err != nil {
+			if _, err := answerAsShown(service, request.ID, permissionAllow); err != nil {
 				t.Fatal(err)
 			}
 			completed := waitForWorkflowRun(t, service, run.ID, "completed")
@@ -481,7 +481,7 @@ func TestAllowingAPermissionAsksThePolicies(t *testing.T) {
 		policy := withPolicy(t, service, extension.PointPermissionGrant, policyAllows)
 		run := startSpec(t, service, workflowTestSpec(t, service))
 		request := waitForInbox(t, service, 1)[0]
-		if _, err := service.AnswerInput(request.ID, permissionDeny); err != nil {
+		if _, err := answerAsShown(service, request.ID, permissionDeny); err != nil {
 			t.Fatal(err)
 		}
 		waitForWorkflowRun(t, service, run.ID, "completed")

@@ -101,7 +101,7 @@ func TestRunRoundsKeepEachRoundsStepsEventsAndFeedback(t *testing.T) {
 func TestAnApprovedRoundKeepsItsTimeline(t *testing.T) {
 	t.Parallel()
 	service, _, run := pausedRun(t, domain.TaskImplementation)
-	if _, err := service.ApproveReview(run.ID); err != nil {
+	if _, err := approveAsShown(service, run.ID); err != nil {
 		t.Fatal(err)
 	}
 	done := waitForWorkflowRun(t, service, run.ID, "completed")
@@ -206,7 +206,7 @@ func TestARoundAsksAgainOfferingThePreviousAnswer(t *testing.T) {
 	if first.PreviousAnswer != "" {
 		t.Fatalf("a first question offers no previous answer: %+v", first)
 	}
-	if _, err := service.AnswerInput(first.ID, "JSON"); err != nil {
+	if _, err := answerAsShown(service, first.ID, "JSON"); err != nil {
 		t.Fatal(err)
 	}
 	waitForWorkflowRun(t, service, run.ID, "completed")
@@ -217,7 +217,7 @@ func TestARoundAsksAgainOfferingThePreviousAnswer(t *testing.T) {
 	if again.ID == first.ID || again.PreviousAnswer != "JSON" {
 		t.Fatalf("round 2 asks again, offering round 1's answer: %+v", again)
 	}
-	if _, err := service.AnswerInput(again.ID, again.PreviousAnswer); err != nil {
+	if _, err := answerAsShown(service, again.ID, again.PreviousAnswer); err != nil {
 		t.Fatal(err)
 	}
 	waitForWorkflowRun(t, service, run.ID, "completed")
@@ -305,7 +305,7 @@ func TestMessagesHearOfTheRepliesOnceTheyAreStored(t *testing.T) {
 func TestApprovingALaterRoundRunsWhatFollowsTheGateAgain(t *testing.T) {
 	t.Parallel()
 	service, runtime, run := pausedRun(t, domain.TaskDocumentation)
-	if _, err := service.ApproveReview(run.ID); err != nil {
+	if _, err := approveAsShown(service, run.ID); err != nil {
 		t.Fatal(err)
 	}
 	waitForWorkflowRun(t, service, run.ID, "completed")
@@ -316,7 +316,7 @@ func TestApprovingALaterRoundRunsWhatFollowsTheGateAgain(t *testing.T) {
 	// polish completed in round 1, but on round 1's draft; round 2 was to
 	// run it again once its gate is approved.
 	before := len(runtime.Started())
-	if _, err := service.ApproveReview(run.ID); err != nil {
+	if _, err := approveAsShown(service, run.ID); err != nil {
 		t.Fatal(err)
 	}
 	waitForWorkflowRun(t, service, run.ID, "completed")

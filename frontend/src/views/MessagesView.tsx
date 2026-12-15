@@ -426,7 +426,7 @@ function Reply({
       setSending(false);
     }
   }
-  const send = (value: string) => act(() => answerInput(input.id, value));
+  const send = (value: string) => act(() => answerInput(input, value));
 
   return (
     <form
@@ -442,7 +442,9 @@ function Reply({
           <Button
             variant="primary"
             disabled={sending}
-            onClick={() => void act(() => approveReview(input.executionId))}
+            onClick={() =>
+              void act(() => approveReview(input.executionId, input.round ?? 0))
+            }
           >
             Approve
           </Button>

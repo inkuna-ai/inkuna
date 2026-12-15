@@ -36,7 +36,7 @@ func failedOnADeniedCommand(t *testing.T) (*Service, *fakeruntime.Runtime, Workf
 	t.Helper()
 	service, runtime, run := stoppedBugfix(t, deniedOnce(t))
 	request := waitForInbox(t, service, 1)[0]
-	if _, err := service.AnswerInput(request.ID, permissionDeny); err != nil {
+	if _, err := answerAsShown(service, request.ID, permissionDeny); err != nil {
 		t.Fatal(err)
 	}
 	return service, runtime, settledRun(t, service, run.ID, "failed")
