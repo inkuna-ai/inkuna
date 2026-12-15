@@ -111,10 +111,11 @@ func AddBranch(ctx context.Context, repository, branch, path, start string) (Wor
 	// --no-track: a run's branch must not adopt origin/<base> as its
 	// upstream, or a plain `git push` from the worktree would land on base.
 	if _, err := git(ctx, repository, "worktree", "add", "--quiet", "--no-track", "-b", branch, "--", path, start); err != nil {
-		if refExists(ctx, repository, "refs/heads/"+branch) {
-			// Not cancelled with ctx, which may be why the add failed, but
-			// still started as ctx's owner starts it.
-			_, _ = git(context.WithoutCancel(ctx), repository, "branch", "-D", "--", branch)
+		// Under proc.Cleanup: ctx may have ended, which may be why the add
+		// failed, and the branch must not be left behind.
+		cleanup := proc.Cleanup(ctx)
+		if refExists(cleanup, repository, "refs/heads/"+branch) {
+			_, _ = git(cleanup, repository, "branch", "-D", "--", branch)
 		}
 		return Worktree{}, fmt.Errorf("create git worktree: %w", err)
 	}

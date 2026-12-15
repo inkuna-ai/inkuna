@@ -33,6 +33,7 @@ type Cmd struct {
 	*exec.Cmd
 	owner       *Owner
 	interactive bool
+	cleanup     bool
 	counted     bool
 }
 
@@ -44,7 +45,23 @@ func Command(ctx context.Context, name string, args ...string) *Cmd {
 	Configure(command)
 	command.Cancel = func() error { return Terminate(command) }
 	command.WaitDelay = WaitDelay
-	return &Cmd{Cmd: command, owner: ownerOf(ctx)}
+	return &Cmd{Cmd: command, owner: ownerOf(ctx), cleanup: isCleanup(ctx)}
+}
+
+type cleanupKey struct{}
+
+// Cleanup is ctx for a command that puts back what a failed or cancelled
+// one left half done, such as restoring the index after a merge that
+// shutdown interrupted. It is not cancelled with ctx, and it starts even
+// once ctx's Owner has closed, so the rollback still runs. It still
+// carries the owner's mark, and the owner still counts it.
+func Cleanup(ctx context.Context) context.Context {
+	return context.WithValue(context.WithoutCancel(ctx), cleanupKey{}, true)
+}
+
+func isCleanup(ctx context.Context) bool {
+	cleanup, _ := ctx.Value(cleanupKey{}).(bool)
+	return cleanup
 }
 
 // Interactive is Command for a sign-in, which opens the person's browser
@@ -62,10 +79,11 @@ func Interactive(ctx context.Context, name string, args ...string) *Cmd {
 }
 
 // Start starts the command as exec.Cmd's Start does, but as Command
-// describes. Once its Owner has closed, it refuses with ErrClosed.
+// describes. Once its Owner has closed, it refuses with ErrClosed, unless
+// it was made under Cleanup.
 func (command *Cmd) Start() error {
 	if command.owner != nil {
-		if !command.owner.add() {
+		if !command.owner.add(command.cleanup) {
 			return ErrClosed
 		}
 		command.counted = true
@@ -235,10 +253,12 @@ func (owner *Owner) Close(grace time.Duration) int {
 	}
 }
 
-func (owner *Owner) add() bool {
+// add counts one more process, and refuses once the owner has closed
+// unless force is set, for a cleanup.
+func (owner *Owner) add(force bool) bool {
 	owner.mu.Lock()
 	defer owner.mu.Unlock()
-	if owner.closed {
+	if owner.closed && !force {
 		return false
 	}
 	owner.running++
@@ -260,12 +280,18 @@ func (owner *Owner) remove() {
 const stderrCap = 32 << 10
 
 // cappedBuffer keeps the first stderrCap bytes written to it and discards
-// the rest, still reporting them as written.
-type cappedBuffer struct{ bytes.Buffer }
+// the rest, still reporting them as written. The buffer is a named field,
+// not embedded: an embedded bytes.Buffer would promote ReadFrom, which
+// io.Copy, and so exec's copy from the pipe, prefers over Write, and which
+// would keep everything.
+type cappedBuffer struct{ kept bytes.Buffer }
 
 func (buffer *cappedBuffer) Write(data []byte) (int, error) {
-	if room := stderrCap - buffer.Len(); room > 0 {
-		buffer.Buffer.Write(data[:min(room, len(data))])
+	if room := stderrCap - buffer.kept.Len(); room > 0 {
+		buffer.kept.Write(data[:min(room, len(data))])
 	}
 	return len(data), nil
 }
+
+// Bytes is what the buffer kept.
+func (buffer *cappedBuffer) Bytes() []byte { return buffer.kept.Bytes() }

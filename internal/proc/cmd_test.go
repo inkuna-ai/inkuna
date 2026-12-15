@@ -87,6 +87,45 @@ func TestOutputKeepsStandardErrorForTheExitError(t *testing.T) {
 	}
 }
 
+func TestOutputKeepsOnlyTheStartOfStandardError(t *testing.T) {
+	t.Parallel()
+	command := Command(context.Background(), os.Args[0])
+	command.Env = environment("noisy")
+	_, err := command.Output()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		t.Fatalf("Output error = %v, want an exit error", err)
+	}
+	if len(exit.Stderr) != stderrCap {
+		t.Fatalf("kept %d bytes of standard error, want the first %d", len(exit.Stderr), stderrCap)
+	}
+}
+
+// TestCleanupStartsAfterItsOwnerClosed puts back what a command shutdown
+// interrupted, as a rollback does: its context has ended and its owner has
+// closed, and it still runs, marked.
+func TestCleanupStartsAfterItsOwnerClosed(t *testing.T) {
+	t.Parallel()
+	owner := NewOwner("inkuna-test")
+	ctx, cancel := context.WithCancel(WithOwner(context.Background(), owner))
+	cancel()
+	owner.Close(time.Second)
+
+	refused := Command(ctx, os.Args[0])
+	refused.Env = environment("mark")
+	if err := refused.Start(); !errors.Is(err, ErrClosed) {
+		t.Fatalf("Start after Close = %v, want ErrClosed", err)
+	}
+	rollback := Command(Cleanup(ctx), os.Args[0])
+	rollback.Env = environment("mark")
+	if output, err := rollback.Output(); err != nil || string(output) != "inkuna-test" {
+		t.Fatalf("cleanup Output = %q, %v; want it to run with the owner's mark", output, err)
+	}
+	if running := owner.Close(time.Second); running != 0 {
+		t.Fatalf("the cleanup is still counted: %d running", running)
+	}
+}
+
 func TestOwnerCloseWaitsForWhatIsRunningAndRefusesNewStarts(t *testing.T) {
 	t.Parallel()
 	owner := NewOwner("inkuna-test")

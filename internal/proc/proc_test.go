@@ -49,6 +49,13 @@ func TestMain(m *testing.M) {
 		fmt.Print("partial")
 		fmt.Fprint(os.Stderr, "it broke")
 		os.Exit(3)
+	case "noisy":
+		// Four times what Output keeps, in writes no bigger than a pipe's.
+		chunk := strings.Repeat("e", 4096)
+		for range 4 * stderrCap / len(chunk) {
+			fmt.Fprint(os.Stderr, chunk)
+		}
+		os.Exit(1)
 	case "signin":
 		signIn()
 	case "leftover":
