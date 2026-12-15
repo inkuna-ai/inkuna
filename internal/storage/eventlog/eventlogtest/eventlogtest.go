@@ -62,6 +62,7 @@ func Run(t *testing.T, open func(t *testing.T) Backend) {
 		{"NumbersEventsAcrossTheRun", numbersEventsAcrossTheRun},
 		{"NumbersAttemptsSideBySideWithoutAGapOrARepeat", numbersAttemptsSideBySide},
 		{"KeepsFactsAndNoContent", keepsFactsAndNoContent},
+		{"LogsAnAttemptsEndOnceWhenItFinishes", logsAnAttemptsEndOnce},
 		{"NumbersAttemptsWithinARound", numbersAttemptsWithinARound},
 		{"ReadsAfterACursor", readsAfterACursor},
 		{"RefusesARunItDoesNotHold", refusesARunItDoesNotHold},
@@ -197,7 +198,7 @@ func keepsFactsAndNoContent(t *testing.T, backend Backend) {
 	file.Artifact = &domain.ArtifactRef{Digest: "sha256:abc", Name: secret + ".diff"}
 	unknown := at("run-implement", 7, domain.EventWarning, 6*time.Second)
 	unknown.Code = "not-a-code"
-	failed := at("run-implement", 8, domain.EventError, 7*time.Second+500*time.Millisecond)
+	failed := at("run-implement", 8, domain.EventError, 7*time.Second)
 	failed.Code = string(event.CodeWorkerExited)
 	write := at("run-implement", 9, domain.EventLifecycle, 8*time.Second)
 	write.Payload = map[string]any{"trackerWrite": domain.TrackerWrite{Tracker: "github", Action: "comment", Issue: "#64", Change: secret, Outcome: domain.TrackerApplied, URL: "https://example.com/" + secret}}
@@ -219,14 +220,14 @@ func keepsFactsAndNoContent(t *testing.T, backend Backend) {
 	if strings.Contains(string(data), secret) || strings.Contains(string(data), "id_rsa") || strings.Contains(string(data), "other/project") {
 		t.Fatalf("a logged fact carries content or a path outside the run: %s", data)
 	}
-	started, gotTool, gotUsage, gotWarning, gotFile, gotUnknown, finished, gotWrite := events[0], events[2], events[3], events[4], events[5], events[6], events[7], events[8]
+	started, gotTool, gotUsage, gotWarning, gotFile, gotUnknown, gotError, gotWrite := events[0], events[2], events[3], events[4], events[5], events[6], events[7], events[8]
 	if started.Kind != event.KindStageStarted || started.Parent != 0 || started.Time != "2026-12-15T09:00:00.000000000Z" {
 		t.Errorf("stage.started: %+v", started)
 	}
 	if gotTool.Kind != event.KindStageTool || gotTool.Tool != "Read" || gotTool.Parent != started.Sequence || gotTool.Refs == nil || !slices.Equal(gotTool.Refs.Paths, []string{"internal/app.go", "README.md"}) {
 		t.Errorf("stage.tool: %+v %+v", gotTool, gotTool.Refs)
 	}
-	if gotUsage.Kind != event.KindStageUsage || gotUsage.Usage == nil || gotUsage.Usage.InputTokens != 100 || gotUsage.Usage.CacheWriteTokens != 15 || gotUsage.Usage.CacheReadTokens != 50 ||
+	if gotUsage.Kind != event.KindStageUsage || gotUsage.Usage == nil || gotUsage.Usage.InputTokens != 100 || gotUsage.Usage.CacheWriteTokens != 10 || gotUsage.Usage.CacheReadTokens != 50 ||
 		gotUsage.Usage.OutputTokens != 20 || gotUsage.Usage.Turns != 2 || gotUsage.Usage.CostMicros == nil || *gotUsage.Usage.CostMicros != 12_500 || gotUsage.Usage.CostSource != event.CostReported {
 		t.Errorf("stage.usage: %+v %+v", gotUsage, gotUsage.Usage)
 	}
@@ -239,9 +240,9 @@ func keepsFactsAndNoContent(t *testing.T, backend Backend) {
 	if gotUnknown.Error == nil || gotUnknown.Error.Code != event.CodeUnknown {
 		t.Errorf("a code outside the closed set is logged as unknown: %+v", gotUnknown)
 	}
-	if finished.Kind != event.KindStageFinished || finished.Outcome != event.OutcomeFailed || finished.Error == nil || finished.Error.Code != event.CodeWorkerExited ||
-		finished.DurationMs == nil || *finished.DurationMs != 7500 || finished.Parent != started.Sequence {
-		t.Errorf("stage.finished: %+v", finished)
+	// An error does not end the attempt: its finish does.
+	if gotError.Kind != event.KindStageError || gotError.Outcome != "" || gotError.Error == nil || gotError.Error.Code != event.CodeWorkerExited || gotError.Parent != started.Sequence {
+		t.Errorf("stage.error: %+v", gotError)
 	}
 	if gotWrite.Kind != event.KindTrackerWrite || gotWrite.Tracker == nil || *gotWrite.Tracker != (event.Tracker{Tracker: "github", Action: "comment", Issue: "#64", Outcome: domain.TrackerApplied}) {
 		t.Errorf("tracker.write: %+v", gotWrite)
@@ -330,5 +331,84 @@ func aFailedAppendKeepsNeither(t *testing.T, backend Backend) {
 	events := read(t, backend, "run")
 	if len(events) != 2 || events[1].Sequence != 2 || events[1].Kind != event.KindStageMessage {
 		t.Fatalf("the refused event took no number and left no facts: %+v", events)
+	}
+}
+
+func finish(t *testing.T, backend Backend, attempt, state string) {
+	t.Helper()
+	if err := backend.FinishRun(context.Background(), attempt, state, domain.HandoffResult{Version: 1, Status: state, Summary: secret}); err != nil {
+		t.Fatalf("finish %s: %v", attempt, err)
+	}
+}
+
+func logsAnAttemptsEndOnce(t *testing.T, backend Backend) {
+	setUp(t, backend, RunSpec{ID: "run", Project: "project", Task: "task", Stages: []string{"implement", "verify", "review"}},
+		AttemptSpec{ID: "run-implement", Run: "run", Stage: "implement", Round: 1, Runtime: domain.RuntimeClaude},
+		AttemptSpec{ID: "run-verify", Run: "run", Stage: "verify", Round: 1, Runtime: domain.RuntimeClaude},
+		AttemptSpec{ID: "run-review", Run: "run", Stage: "review", Round: 1, Runtime: domain.RuntimeClaude},
+		AttemptSpec{ID: "planning", Stage: "implement", Round: 1, Runtime: domain.RuntimeClaude})
+	// A runtime's result and the worker's own completion are results along
+	// the way; the attempt ends once, when it finishes.
+	appendEvent(t, backend, at("run-implement", 1, domain.EventLifecycle, 0))
+	appendEvent(t, backend, at("run-implement", 2, domain.EventComplete, time.Second))
+	appendEvent(t, backend, at("run-implement", 3, domain.EventComplete, 2*time.Second))
+	finish(t, backend, "run-implement", "completed")
+	// A check that passed, then one that failed without a code.
+	appendEvent(t, backend, at("run-verify", 1, domain.EventTool, 3*time.Second))
+	appendEvent(t, backend, at("run-verify", 2, domain.EventComplete, 4*time.Second))
+	appendEvent(t, backend, at("run-verify", 3, domain.EventError, 5*time.Second))
+	finish(t, backend, "run-verify", "failed")
+	// Finishing again changes nothing in the log.
+	finish(t, backend, "run-verify", "failed")
+	// A worker that exited, whose code the finish carries.
+	appendEvent(t, backend, at("run-review", 1, domain.EventLifecycle, 6*time.Second))
+	exited := at("run-review", 2, domain.EventError, 7*time.Second)
+	exited.Code = string(event.CodeWorkerExited)
+	appendEvent(t, backend, exited)
+	finish(t, backend, "run-review", "failed")
+	// An attempt outside the run finishes without being logged.
+	finish(t, backend, "planning", "completed")
+
+	finished := map[string][]event.Event{}
+	results := 0
+	for _, logged := range read(t, backend, "run") {
+		switch logged.Kind {
+		case event.KindStageFinished:
+			finished[logged.Attempt] = append(finished[logged.Attempt], logged)
+		case event.KindStageResult:
+			results++
+		}
+	}
+	if results != 3 {
+		t.Errorf("logged %d results, want the three completions", results)
+	}
+	want := map[string]struct {
+		outcome event.Outcome
+		code    event.ErrorCode
+	}{
+		"run-implement": {event.OutcomeSucceeded, ""},
+		"run-verify":    {event.OutcomeFailed, event.CodeUnknown},
+		"run-review":    {event.OutcomeFailed, event.CodeWorkerExited},
+	}
+	if len(finished) != len(want) {
+		t.Fatalf("finished attempts %v, want %v", finished, want)
+	}
+	for attempt, expected := range want {
+		ends := finished[attempt]
+		if len(ends) != 1 {
+			t.Errorf("%s finished %d times, want once", attempt, len(ends))
+			continue
+		}
+		end := ends[0]
+		var code event.ErrorCode
+		if end.Error != nil {
+			code = end.Error.Code
+		}
+		if end.Outcome != expected.outcome || code != expected.code || end.AttemptSequence != 0 {
+			t.Errorf("%s ended %s with %q: %+v", attempt, end.Outcome, code, end)
+		}
+	}
+	if end := finished["run-implement"][0]; end.Parent != 1 || end.DurationMs == nil {
+		t.Errorf("the end names its attempt's start and its duration: %+v", end)
 	}
 }

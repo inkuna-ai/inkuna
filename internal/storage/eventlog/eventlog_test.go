@@ -13,38 +13,59 @@ import (
 func TestEveryStoredKindMapsToAnEnvelopeKind(t *testing.T) {
 	t.Parallel()
 	for _, kind := range domain.EventKinds() {
-		facts := Facts(domain.RunEvent{Kind: kind, Timestamp: time.Now()}, Attempt{Run: "run"}, Prior{}, false)
+		facts := Facts(domain.RunEvent{Kind: kind, Timestamp: time.Now()}, Attempt{Run: "run"}, Prior{})
 		if facts.Kind == event.KindStageOther || facts.Kind == "" {
 			t.Errorf("stored kind %q has no envelope kind", kind)
 		}
 	}
 }
 
-func TestAnErrorEndsTheAttemptOnlyWhenItsCodeDoes(t *testing.T) {
+// A runtime reports results and errors along the way, and so do a step's
+// checks, so no stored event ends an attempt: one that did would let an
+// attempt finish twice, or fail after it succeeded.
+func TestNoStoredEventEndsAnAttempt(t *testing.T) {
+	t.Parallel()
+	for _, kind := range domain.EventKinds() {
+		for _, code := range append([]event.ErrorCode{""}, event.ErrorCodes()...) {
+			facts := Facts(domain.RunEvent{Kind: kind, Code: string(code), Timestamp: time.Now()}, Attempt{Run: "run"}, Prior{Started: 1})
+			if facts.Kind == event.KindStageFinished || facts.Outcome != "" {
+				t.Errorf("a stored %s event with code %q ended the attempt: %+v", kind, code, facts)
+			}
+		}
+	}
+}
+
+func TestAnAttemptFinishesWithItsStatesOutcome(t *testing.T) {
 	t.Parallel()
 	started := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
 	prior := Prior{Started: 1, StartedAt: started}
 	cases := []struct {
-		name    string
-		code    string
 		state   string
-		last    bool
-		kind    event.Kind
+		code    event.ErrorCode
 		outcome event.Outcome
+		error   event.ErrorCode
 	}{
-		{"cancelled", string(event.CodeCancelled), "", false, event.KindStageFinished, event.OutcomeCancelled},
-		{"exited", string(event.CodeWorkerExited), "", false, event.KindStageFinished, event.OutcomeFailed},
-		{"reported failure", string(event.CodeWorkerFailed), "", false, event.KindStageFinished, event.OutcomeFailed},
-		{"from the provider's stream", string(event.CodeRuntimeError), "", false, event.KindStageError, ""},
-		{"stored before codes, last of a failed attempt", "", "failed", true, event.KindStageFinished, event.OutcomeFailed},
-		{"stored before codes, last of an interrupted attempt", "", "interrupted", true, event.KindStageFinished, event.OutcomeInterrupted},
-		{"stored before codes, not the last", "", "failed", false, event.KindStageError, ""},
-		{"stored before codes, last of a completed attempt", "", "completed", true, event.KindStageError, ""},
+		{"completed", "", event.OutcomeSucceeded, ""},
+		{"completed", event.CodeRuntimeError, event.OutcomeSucceeded, ""},
+		{"failed", event.CodeWorkerExited, event.OutcomeFailed, event.CodeWorkerExited},
+		// A failed check records an error without a code.
+		{"failed", "", event.OutcomeFailed, event.CodeUnknown},
+		{"cancelled", "", event.OutcomeCancelled, event.CodeCancelled},
+		{"interrupted", "", event.OutcomeInterrupted, event.CodeUnknown},
 	}
 	for _, tc := range cases {
-		facts := Facts(domain.RunEvent{Kind: domain.EventError, Code: tc.code, Timestamp: started.Add(time.Second)}, Attempt{Run: "run", State: tc.state}, prior, tc.last)
-		if facts.Kind != tc.kind || facts.Outcome != tc.outcome || facts.Error == nil {
-			t.Errorf("%s: %s %s %+v, want %s %s with a code", tc.name, facts.Kind, facts.Outcome, facts.Error, tc.kind, tc.outcome)
+		facts, ok := Finished(Attempt{Run: "run", ID: "attempt"}, prior, tc.state, tc.code, started.Add(1500*time.Millisecond))
+		var code event.ErrorCode
+		if facts.Error != nil {
+			code = facts.Error.Code
+		}
+		if !ok || facts.Kind != event.KindStageFinished || facts.Outcome != tc.outcome || code != tc.error || facts.Parent != 1 || facts.DurationMs == nil || *facts.DurationMs != 1500 {
+			t.Errorf("%s after %q: %+v %v", tc.state, tc.code, facts, ok)
+		}
+	}
+	for _, state := range []string{"running", "reviewing", ""} {
+		if _, ok := Finished(Attempt{Run: "run"}, prior, state, "", started); ok {
+			t.Errorf("%q is not an end", state)
 		}
 	}
 }
@@ -64,7 +85,7 @@ func TestOnlyRelativePathsInsideTheRunAreKept(t *testing.T) {
 
 func TestALaterLifecycleEventIsNotASecondStart(t *testing.T) {
 	t.Parallel()
-	facts := Facts(domain.RunEvent{Kind: domain.EventLifecycle}, Attempt{Run: "run"}, Prior{Started: 3}, false)
+	facts := Facts(domain.RunEvent{Kind: domain.EventLifecycle}, Attempt{Run: "run"}, Prior{Started: 3})
 	if facts.Kind != event.KindStageOther || facts.Parent != 3 {
 		t.Fatalf("a lifecycle event after the attempt started: %+v", facts)
 	}

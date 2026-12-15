@@ -48,7 +48,9 @@ func goldenEvents() []Event {
 	write.Parent, write.Tracker = 1, &Tracker{Tracker: "github", Action: "comment", Issue: "#64", Outcome: "applied"}
 	other := base(9, KindStageOther)
 	other.Parent = 1
-	return []Event{started, tool, usage, warning, file, finished, succeeded, write, other}
+	result := base(10, KindStageResult)
+	result.Parent = 1
+	return []Event{started, tool, usage, warning, file, finished, succeeded, write, other, result}
 }
 
 func TestTheEnvelopeMatchesItsGoldenFixture(t *testing.T) {

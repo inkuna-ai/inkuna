@@ -84,13 +84,19 @@ const (
 	KindRunCancelling Kind = "run.cancelling"
 	KindRunFinished   Kind = "run.finished"
 
-	KindStageStarted  Kind = "stage.started"
-	KindStageMessage  Kind = "stage.message"
-	KindStageTool     Kind = "stage.tool"
-	KindStageFile     Kind = "stage.file"
-	KindStageUsage    Kind = "stage.usage"
-	KindStageWarning  Kind = "stage.warning"
-	KindStageError    Kind = "stage.error"
+	KindStageStarted Kind = "stage.started"
+	KindStageMessage Kind = "stage.message"
+	KindStageTool    Kind = "stage.tool"
+	KindStageFile    Kind = "stage.file"
+	KindStageUsage   Kind = "stage.usage"
+	KindStageWarning Kind = "stage.warning"
+	KindStageError   Kind = "stage.error"
+	// KindStageResult is a result reported before the attempt ended, such
+	// as a runtime's result or a passing check. It does not end the
+	// attempt: only KindStageFinished does, once per attempt.
+	KindStageResult Kind = "stage.result"
+	// KindStageFinished is the attempt's end, with its outcome. Each
+	// attempt has at most one.
 	KindStageFinished Kind = "stage.finished"
 	// KindStageOther is an event of a kind this version does not map. Only
 	// its kind is published, so nothing is lost and nothing leaks.

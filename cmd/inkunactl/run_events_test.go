@@ -61,7 +61,7 @@ func TestRunEventsPrintsTheLogAsJSONLines(t *testing.T) {
 		}
 		kinds = append(kinds, logged.Kind)
 	}
-	if want := []event.Kind{event.KindStageStarted, event.KindStageMessage, event.KindStageFinished}; !slices.Equal(kinds, want) {
+	if want := []event.Kind{event.KindStageStarted, event.KindStageMessage, event.KindStageResult}; !slices.Equal(kinds, want) {
 		t.Fatalf("printed %v, want %v", kinds, want)
 	}
 

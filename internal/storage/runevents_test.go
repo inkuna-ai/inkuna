@@ -97,8 +97,9 @@ func TestEventsStoredBeforeTheLogAreBackfilledOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Stored as a build from before codes would have: the review's last
-	// event is an error with no code, and the review failed.
+	// Stored as a build from before codes would have: the implementer's
+	// error was along the way, and the review failed with an error that
+	// has no code.
 	stored := []domain.RunEvent{
 		{Version: 1, RunID: "run-implement", Sequence: 1, Timestamp: start, Kind: domain.EventLifecycle, Summary: "worker started"},
 		{Version: 1, RunID: "run-review", Sequence: 1, Timestamp: start.Add(time.Second), Kind: domain.EventLifecycle, Summary: "worker started"},
@@ -111,8 +112,10 @@ func TestEventsStoredBeforeTheLogAreBackfilledOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := store.FinishRun(ctx, "run-review", "failed", domain.HandoffResult{}); err != nil {
-		t.Fatal(err)
+	for attempt, state := range map[string]string{"run-implement": "completed", "run-review": "failed"} {
+		if err := store.FinishRun(ctx, attempt, state, domain.HandoffResult{}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	// Back to the schema before the log, as an older build left it.
 	for _, statement := range []string{
@@ -155,11 +158,12 @@ func TestEventsStoredBeforeTheLogAreBackfilledOnce(t *testing.T) {
 	want := []logged{
 		{1, "run-implement", event.KindStageStarted, "", ""},
 		{2, "run-review", event.KindStageStarted, "", ""},
-		// Not its attempt's last event: the attempt went on to complete.
 		{3, "run-implement", event.KindStageError, "", event.CodeUnknown},
-		{4, "run-implement", event.KindStageFinished, event.OutcomeSucceeded, ""},
-		// The failed attempt's last event ended it.
-		{5, "run-review", event.KindStageFinished, event.OutcomeFailed, event.CodeUnknown},
+		{4, "run-implement", event.KindStageResult, "", ""},
+		// Each finished attempt ends after its last stored event.
+		{5, "run-implement", event.KindStageFinished, event.OutcomeSucceeded, ""},
+		{6, "run-review", event.KindStageError, "", event.CodeUnknown},
+		{7, "run-review", event.KindStageFinished, event.OutcomeFailed, event.CodeUnknown},
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("backfilled\n%+v\nwant\n%+v", got, want)
@@ -171,8 +175,8 @@ func TestEventsStoredBeforeTheLogAreBackfilledOnce(t *testing.T) {
 	if err := store.AppendEvent(ctx, domain.RunEvent{Version: 1, RunID: "run-implement", Sequence: 4, Timestamp: start.Add(5 * time.Second), Kind: domain.EventMessage}); err != nil {
 		t.Fatal(err)
 	}
-	if events, err := store.RunEvents(ctx, "run", 5, 10); err != nil || len(events) != 1 || events[0].Sequence != 6 {
-		t.Fatalf("the next event is number 6: %+v %v", events, err)
+	if events, err := store.RunEvents(ctx, "run", 7, 10); err != nil || len(events) != 1 || events[0].Sequence != 8 {
+		t.Fatalf("the next event is number 8: %+v %v", events, err)
 	}
 }
 

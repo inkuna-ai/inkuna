@@ -600,15 +600,6 @@ func (store *Store) StartRun(ctx context.Context, runID, executionID, workflowID
 	return err
 }
 
-func (store *Store) FinishRun(ctx context.Context, runID, state string, handoff domain.HandoffResult) error {
-	data, err := json.Marshal(handoff)
-	if err != nil {
-		return err
-	}
-	_, err = store.db.ExecContext(ctx, `UPDATE runs SET state=?, finished_at=?, handoff_json=? WHERE id=?`, state, timestamp(store.now()), data, runID)
-	return err
-}
-
 // LastEventSequence returns the sequence of a step run's last stored event,
 // or 0 when it has none.
 func (store *Store) LastEventSequence(ctx context.Context, runID string) (int64, error) {

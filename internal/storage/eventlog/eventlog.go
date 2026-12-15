@@ -27,6 +27,10 @@ type Log interface {
 	// attempt outside any run, such as a planning call's, is kept for the
 	// view and not logged.
 	AppendEvent(ctx context.Context, stored domain.RunEvent) error
+	// FinishRun records how an attempt ended, with its handoff, and logs
+	// its stage.finished in the same transaction. An attempt's first
+	// finish is logged; a later one changes its state but logs nothing.
+	FinishRun(ctx context.Context, attempt, state string, handoff domain.HandoffResult) error
 	// RunEvents returns up to limit of a run's logged events whose Sequence
 	// is after after, in order. A run the log does not hold is an error
 	// wrapping domain.ErrNotFound.
@@ -48,10 +52,6 @@ type Attempt struct {
 	Runtime string
 	// Model is the model the runtime reported using, when known.
 	Model string
-	// State is the attempt's state when its events are backfilled, which
-	// says how an attempt stored before error codes existed ended. Empty
-	// when an event is appended live.
-	State string
 }
 
 // Prior is what the log already holds for the attempt.
@@ -68,46 +68,26 @@ const TimeLayout = "2006-01-02T15:04:05.000000000Z07:00"
 
 // Facts maps an event as the engine records it to the facts the log keeps:
 // everything but the installation and the run-wide sequence, which the
-// backend sets. last says that, when backfilled, the event is the last its
-// attempt stored, so an error stored before codes existed ends the
-// attempt if the attempt failed.
-func Facts(stored domain.RunEvent, attempt Attempt, prior Prior, last bool) event.Event {
-	facts := event.Event{
-		SchemaVersion:   event.SchemaVersion,
-		Run:             attempt.Run,
-		Time:            stored.Timestamp.UTC().Format(TimeLayout),
-		Project:         attempt.Project,
-		Task:            attempt.Task,
-		Round:           max(attempt.Round, 1),
-		Stage:           attempt.Stage,
-		Attempt:         attempt.ID,
-		AttemptNumber:   max(attempt.Number, 1),
-		AttemptSequence: stored.Sequence,
-		Runtime:         attempt.Runtime,
-		Model:           attempt.Model,
-	}
-	facts.Kind, facts.Outcome = kindOf(stored, attempt, prior, last)
+// backend sets. No stored event ends an attempt: a runtime reports results
+// and errors along the way, and so do a step's checks. The attempt ends
+// when its state is finished (Finished).
+func Facts(stored domain.RunEvent, attempt Attempt, prior Prior) event.Event {
+	facts := base(attempt, stored.Timestamp)
+	facts.AttemptSequence = stored.Sequence
+	facts.Kind = kindOf(stored, prior)
 	if facts.Kind != event.KindStageStarted {
 		facts.Parent = prior.Started
 	}
 	switch facts.Kind {
 	case event.KindStageWarning, event.KindStageError:
-		facts.Error = &event.Error{Code: codeOf(stored)}
-	case event.KindStageFinished:
-		if facts.Outcome != event.OutcomeSucceeded {
-			facts.Error = &event.Error{Code: codeOf(stored)}
-		}
-		if prior.Started > 0 {
-			duration := max(stored.Timestamp.Sub(prior.StartedAt).Milliseconds(), 0)
-			facts.DurationMs = &duration
-		}
+		facts.Error = &event.Error{Code: codeOf(stored.Code)}
 	case event.KindStageTool, event.KindStageFile:
 		facts.Tool = toolOf(stored)
 	case event.KindTrackerWrite:
 		write, _ := TrackerWrite(stored)
 		facts.Tracker = &event.Tracker{Tracker: write.Tracker, Action: write.Action, Issue: write.Issue, Outcome: write.Outcome}
 	}
-	if stored.Usage != nil && (facts.Kind == event.KindStageUsage || facts.Kind == event.KindStageFinished) {
+	if stored.Usage != nil && facts.Kind == event.KindStageUsage {
 		facts.Usage = usageOf(*stored.Usage)
 	}
 	if facts.Kind != event.KindStageOther {
@@ -116,74 +96,90 @@ func Facts(stored domain.RunEvent, attempt Attempt, prior Prior, last bool) even
 	return facts
 }
 
-// finalCodes end the attempt they are reported in.
-var finalCodes = map[event.ErrorCode]bool{
-	event.CodeCancelled:    true,
-	event.CodeWorkerExited: true,
-	event.CodeWorkerFailed: true,
+// Finished is the stage.finished of an attempt that ended in state at the
+// given time, or false for a state that is not an end. code is the code of
+// the last error the attempt logged, which a failure carries; without one
+// a failure's code is unknown.
+func Finished(attempt Attempt, prior Prior, state string, code event.ErrorCode, at time.Time) (event.Event, bool) {
+	outcome, ok := outcomes[state]
+	if !ok {
+		return event.Event{}, false
+	}
+	facts := base(attempt, at)
+	facts.Kind, facts.Outcome, facts.Parent = event.KindStageFinished, outcome, prior.Started
+	if prior.Started > 0 {
+		duration := max(at.Sub(prior.StartedAt).Milliseconds(), 0)
+		facts.DurationMs = &duration
+	}
+	switch {
+	case outcome == event.OutcomeSucceeded:
+	case outcome == event.OutcomeCancelled && code == "":
+		facts.Error = &event.Error{Code: event.CodeCancelled}
+	default:
+		facts.Error = &event.Error{Code: codeOf(string(code))}
+	}
+	return facts, true
 }
 
-func kindOf(stored domain.RunEvent, attempt Attempt, prior Prior, last bool) (event.Kind, event.Outcome) {
+// outcomes are the attempt states that end an attempt, and how.
+var outcomes = map[string]event.Outcome{
+	"completed":   event.OutcomeSucceeded,
+	"failed":      event.OutcomeFailed,
+	"cancelled":   event.OutcomeCancelled,
+	"interrupted": event.OutcomeInterrupted,
+}
+
+// base is the facts every event of the attempt shares.
+func base(attempt Attempt, at time.Time) event.Event {
+	return event.Event{
+		SchemaVersion: event.SchemaVersion,
+		Run:           attempt.Run,
+		Time:          at.UTC().Format(TimeLayout),
+		Project:       attempt.Project,
+		Task:          attempt.Task,
+		Round:         max(attempt.Round, 1),
+		Stage:         attempt.Stage,
+		Attempt:       attempt.ID,
+		AttemptNumber: max(attempt.Number, 1),
+		Runtime:       attempt.Runtime,
+		Model:         attempt.Model,
+	}
+}
+
+func kindOf(stored domain.RunEvent, prior Prior) event.Kind {
 	if _, ok := TrackerWrite(stored); ok {
-		return event.KindTrackerWrite, ""
+		return event.KindTrackerWrite
 	}
 	switch stored.Kind {
 	case domain.EventLifecycle:
 		if prior.Started == 0 {
-			return event.KindStageStarted, ""
+			return event.KindStageStarted
 		}
-		return event.KindStageOther, ""
+		return event.KindStageOther
 	case domain.EventMessage:
-		return event.KindStageMessage, ""
+		return event.KindStageMessage
 	case domain.EventTool:
-		return event.KindStageTool, ""
+		return event.KindStageTool
 	case domain.EventFile:
-		return event.KindStageFile, ""
+		return event.KindStageFile
 	case domain.EventUsage:
-		return event.KindStageUsage, ""
+		return event.KindStageUsage
 	case domain.EventWarning:
-		return event.KindStageWarning, ""
+		return event.KindStageWarning
 	case domain.EventComplete:
-		return event.KindStageFinished, event.OutcomeSucceeded
+		return event.KindStageResult
 	case domain.EventError:
-		code := event.ErrorCode(stored.Code)
-		if finalCodes[code] {
-			if code == event.CodeCancelled {
-				return event.KindStageFinished, event.OutcomeCancelled
-			}
-			return event.KindStageFinished, event.OutcomeFailed
-		}
-		// Stored before codes existed: the last event of an attempt that
-		// did not succeed is what ended it.
-		if stored.Code == "" && last {
-			if outcome, ok := endedBy(attempt.State); ok {
-				return event.KindStageFinished, outcome
-			}
-		}
-		return event.KindStageError, ""
+		return event.KindStageError
 	}
-	return event.KindStageOther, ""
+	return event.KindStageOther
 }
 
-// endedBy is the outcome of an attempt that ended in state without
-// succeeding.
-func endedBy(state string) (event.Outcome, bool) {
-	switch state {
-	case "failed":
-		return event.OutcomeFailed, true
-	case "cancelled":
-		return event.OutcomeCancelled, true
-	case "interrupted":
-		return event.OutcomeInterrupted, true
-	}
-	return "", false
-}
-
-// codeOf is the event's code, or CodeUnknown for one stored before codes
-// existed or one Inkuna does not define, so the closed set stays closed.
-func codeOf(stored domain.RunEvent) event.ErrorCode {
+// codeOf is code from the closed set, or CodeUnknown for an event stored
+// before codes existed or a code Inkuna does not define, so the set stays
+// closed.
+func codeOf(stored string) event.ErrorCode {
 	for _, code := range event.ErrorCodes() {
-		if string(code) == stored.Code {
+		if string(code) == stored {
 			return code
 		}
 	}
@@ -205,8 +201,9 @@ func toolOf(stored domain.RunEvent) string {
 
 func usageOf(usage domain.Usage) *event.Usage {
 	facts := &event.Usage{
-		InputTokens:      int64(usage.InputTokens),
-		CacheWriteTokens: int64(usage.CacheWriteTokens + usage.LongCacheWriteTokens),
+		InputTokens: int64(usage.InputTokens),
+		// LongCacheWriteTokens are part of CacheWriteTokens already.
+		CacheWriteTokens: int64(usage.CacheWriteTokens),
 		CacheReadTokens:  int64(usage.CacheReadTokens),
 		OutputTokens:     int64(usage.OutputTokens),
 		Turns:            int64(usage.Turns),
