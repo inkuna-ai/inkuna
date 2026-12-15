@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"strings"
 
-	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
-
 	"github.com/inkuna-ai/inkuna/internal/config"
 )
 
@@ -78,8 +76,9 @@ func withoutSecret[T any](items []T, name func(T) string, removed string) []T {
 // absolute path, or "" when the user cancels. It only works inside the
 // desktop app; the view falls back to typing the path.
 func (service *Service) ChooseDirectory(title string) (string, error) {
-	if service.ctx == nil || service.ctx.Value("frontend") == nil {
-		return "", errors.New("the folder picker is available in the Inkuna desktop app")
+	dialogs, err := service.dialogsOrRefuse()
+	if err != nil {
+		return "", err
 	}
-	return wailsruntime.OpenDirectoryDialog(service.ctx, wailsruntime.OpenDialogOptions{Title: title, CanCreateDirectories: true})
+	return dialogs.ChooseDirectory(title)
 }

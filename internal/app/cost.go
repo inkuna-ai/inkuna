@@ -8,8 +8,6 @@ import (
 	"strings"
 	"time"
 
-	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
-
 	"github.com/inkuna-ai/inkuna/internal/domain"
 )
 
@@ -79,12 +77,13 @@ func (service *Service) TaskCosts(projectID, from, to string) (domain.PeriodCost
 // there, replacing any file the user chose to overwrite. It returns the path
 // written, or an empty one when the user cancelled.
 func (service *Service) SaveCSV(defaultName, content string) (string, error) {
-	if service.ctx == nil || service.ctx.Value("frontend") == nil {
-		return "", errors.New("saving a file is available in the Inkuna desktop app")
+	dialogs, err := service.dialogsOrRefuse()
+	if err != nil {
+		return "", err
 	}
-	path, err := wailsruntime.SaveFileDialog(service.ctx, wailsruntime.SaveDialogOptions{
-		Title: "Export CSV", DefaultFilename: defaultName, CanCreateDirectories: true,
-		Filters: []wailsruntime.FileFilter{{DisplayName: "CSV files (*.csv)", Pattern: "*.csv"}},
+	path, err := dialogs.SaveFile(SaveFileRequest{
+		Title: "Export CSV", DefaultFilename: defaultName,
+		Filters: []FileFilter{{DisplayName: "CSV files (*.csv)", Pattern: "*.csv"}},
 	})
 	if err != nil || path == "" {
 		return "", err

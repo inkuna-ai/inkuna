@@ -1,6 +1,6 @@
 ---
 title: Extension API
-lastUpdated: 2026-12-13
+lastUpdated: 2026-12-14
 author: Brandon Manning
 tags: [extensions, architecture, config, ui, storage, planning]
 status: current
@@ -8,7 +8,7 @@ status: current
 
 # Extension API
 
-Another Go module can embed Inkuna and plug extensions into it: sinks that receive what Inkuna records, policies that can refuse what Go allowed, an identity provider, definition sources, a secret store, notifiers, and screens of its own. Everything in Inkuna lives under `internal/`, which Go does not let another module import, so without a public seam there is nothing to plug into. This document describes that seam: a composition root, `pkg/inkuna`, and a small set of extension points, `pkg/extension`. Inkuna's own binary is built through the same root with no extensions, and a point with nothing registered changes nothing. Every point `extension.Registrar` offers is built, though definition sources apply only their `catalog` mode ([Definition sources](#definition-sources)); [What is not built](#what-is-not-built) lists what is missing, a tracker extension point among it.
+Another Go module can embed Inkuna and plug extensions into it: sinks that receive what Inkuna records, policies that can refuse what Go allowed, an identity provider, definition sources, a secret store, notifiers, and screens of its own. Everything in Inkuna lives under `internal/`, which Go does not let another module import, so without a public seam there is nothing to plug into. This document describes that seam: a composition root for the desktop app, `pkg/inkuna`, an engine with no window, `pkg/engine`, and a small set of extension points, `pkg/extension`. Inkuna's own binary is built through the same root with no extensions, and a point with nothing registered changes nothing. Every point `extension.Registrar` offers is built, though definition sources apply only their `catalog` mode ([Definition sources](#definition-sources)); [What is not built](#what-is-not-built) lists what is missing, a tracker extension point among it.
 
 ## Decisions
 
@@ -28,10 +28,12 @@ flowchart LR
         Internal["internal/*<br/>domain, app, adapters"]
         Ext["pkg/extension<br/>Extension, Registrar,<br/>sinks, Policy, ..."]
         Root["pkg/inkuna<br/>Run(Options)"]
+        Engine["pkg/engine<br/>Open(ctx, Options)"]
         Main["main.go<br/>Run with no extensions"]
         Front["frontend/<br/>renderInkuna(root, views)"]
         Internal -- "imports" --> Ext
-        Root -- "app.New(dataDir, product, extensions)" --> Internal
+        Root -- "internal/engine.New, then Start in OnStartup" --> Internal
+        Engine -- "internal/engine.Open" --> Internal
         Main --> Root
     end
     subgraph Embed["An embedding module"]
@@ -50,7 +52,7 @@ flowchart LR
 
 ## `pkg/inkuna`: the composition root
 
-`pkg/inkuna.Run` builds the service with `app.New` and calls `wails.Run` with the assets and `*app.Service` bound. `app.New` (`internal/app/service.go`) creates every dependency itself: the secret store (the keychain unless an extension registers one), runtimes from `inkuna.yaml`, the notifier, the store, and the A2A bus.
+`pkg/inkuna.Run` builds the engine with `internal/engine.New`, which calls `app.New`, and calls `wails.Run` with the assets and `*app.Service` bound. It gives the engine the window's dialogs and change events, and starts it once Wails has turned away a second launch ([lifecycle.md](lifecycle.md#startup)). `app.New` (`internal/app/service.go`) creates every dependency itself: the secret store (the keychain unless an extension registers one), runtimes from `inkuna.yaml`, the notifier, the store, and the A2A bus.
 
 ```go
 package inkuna
@@ -70,12 +72,39 @@ type Options struct {
 func Run(options Options) error
 ```
 
-Inkuna's own `main.go` checks that its frontend was built, then calls `inkuna.Run(inkuna.Options{Assets: assets, Icon: appIcon})`. `Run` passes the product and the extensions to the service, `app.New(dataDir, product, extensions)`, which registers the extensions before it reads any configuration. With the zero product and no extensions it is Inkuna's own app. `inkunactl doctor` builds its service that way.
+Inkuna's own `main.go` checks that its frontend was built, then calls `inkuna.Run(inkuna.Options{Assets: assets, Icon: appIcon})`. `Run` passes the product and the extensions to the engine, which registers the extensions before it reads any configuration. With the zero product and no extensions it is Inkuna's own app. `inkunactl doctor` builds its engine that way.
 
 - **Assets.** `go:embed` reaches only files under the embedding package, and the built `ui/dist` sits beside the root package, so `pkg/inkuna` cannot embed it. Every binary passes the bundle it was built with, and `Run` refuses to start without one. Inkuna's `main.go` passes its own. An embedding binary builds its own bundle (see [The view](#the-view)) and passes that.
 - **Icon.** The Dock icon outside a bundle is set by cgo code in `pkg/inkuna` (`setDockIcon`), from the bytes the binary passes. Inkuna's `main.go` embeds `build/appicon.png` on macOS only. `pkg/inkuna` also links the `UniformTypeIdentifiers` framework on macOS, which Wails uses without linking, so every binary built through `Run` links it.
 - **Bind.** Wails generates TypeScript for every bound object, so an extension's screen calls its own Go service, bound beside `*app.Service`, rather than a method added to Inkuna's.
-- **inkunactl.** It uses internal packages directly and constructs a `Service` only for `doctor`. An embedding binary whose CLI applies its policies needs a `pkg/inkuna` entry for the CLI too. See [Open questions](#open-questions).
+- **inkunactl.** It uses internal packages directly and builds an engine only for `doctor`. An embedding binary whose CLI applies its policies needs a `pkg/inkuna` entry for the CLI too. See [Open questions](#open-questions).
+
+## `pkg/engine`: an engine with no window
+
+`pkg/engine` opens the same engine in a process with no window, and imports nothing from Wails, directly or through `internal/`. So far it only opens and closes one. The operations it will serve, such as planning, starting, and deciding, come with their public requests and results ([ADR-001](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/001-headless-engine-api.md)).
+
+```go
+package engine
+
+// Options is pkg/inkuna.Options without the view.
+type Options struct {
+	DataDir    string                // "" discovers it as the desktop does
+	Product    extension.Product     // zero is Inkuna's own
+	Extensions []extension.Extension // registered in order before anything on disk is read
+}
+
+// ErrDataDirInUse is what Open returns, wrapped, while another engine or
+// Inkuna app holds the data directory.
+var ErrDataDirInUse error
+
+// Open starts an engine on a data directory, or returns an error and no engine.
+func Open(ctx context.Context, options Options) (*Local, error)
+
+// Close shuts the engine down. Calling it again does nothing.
+func (local *Local) Close(ctx context.Context) error
+```
+
+`Open` does everything the desktop's startup does ([lifecycle.md](lifecycle.md#startup)) and returns its error. `Close` returns once every run and process the engine started has ended and it has given up the data directory.
 
 ## `pkg/extension`: extension points
 
@@ -562,7 +591,7 @@ export function renderInkuna(root: HTMLElement, views: ExtensionView[]): Root;
 
 ## Stability
 
-`pkg/inkuna` and `pkg/extension` are the only public API. While the module is `v0`, a breaking change to them is allowed but called out in the release notes. No check compares the API with the last tag: `publicapi_test.go` checks only that `pkg/` names no `internal/` type. A breaking change is removing or changing an exported identifier, or adding a method to an interface an extension implements. Adding a `Registrar` method, an `Options` field, or a new interface is not one. Neither is a new `DefinitionMode` or `DefinitionKind`, since a build that does not know one refuses rather than misreads it, nor a new field on `UsageRecord` or `AuditEvent`, which a receiver must accept as JSON it may ignore.
+`pkg/inkuna`, `pkg/engine`, and `pkg/extension` are the only public API. While the module is `v0`, a breaking change to them is allowed but called out in the release notes. No check compares the API with the last tag: `publicapi_test.go` checks only that `pkg/` names no `internal/` type. A breaking change is removing or changing an exported identifier, or adding a method to an interface an extension implements. Adding a `Registrar` method, an `Options` field, or a new interface is not one. Neither is a new `DefinitionMode` or `DefinitionKind`, since a build that does not know one refuses rather than misreads it, nor a new field on `UsageRecord` or `AuditEvent`, which a receiver must accept as JSON it may ignore.
 
 ## Open questions
 

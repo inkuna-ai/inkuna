@@ -107,7 +107,7 @@ func TestARegisteredSecretStoreKeepsTheValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { service.Shutdown(context.Background()) })
+	t.Cleanup(func() { Shutdown(service) })
 	value, source, err := service.secrets.Resolve("VAULT_TOKEN")
 	if err != nil || value != "from-vault" || source != "vault" {
 		t.Fatalf("Resolve = %q from %s (%v), want the vault's value from vault", value, source, err)
@@ -163,7 +163,7 @@ func TestTheEnvironmentWinsOverARegisteredSecretStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { service.Shutdown(context.Background()) })
+	t.Cleanup(func() { Shutdown(service) })
 	value, source, err := service.secrets.Resolve("VAULT_TOKEN")
 	if err != nil || value != "from-environment" || source != secrets.SourceEnvironment {
 		t.Fatalf("Resolve = %q from %s (%v), want the environment's", value, source, err)
@@ -255,7 +255,7 @@ func TestANotifierIsNotifiedWithDesktopNotificationsOff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { service.Shutdown(context.Background()) })
+	t.Cleanup(func() { Shutdown(service) })
 	if service.config.DesktopNotifications {
 		t.Fatal("the test needs desktop notifications off")
 	}
@@ -465,7 +465,7 @@ func TestShutdownStopsEveryNotifiersGoroutine(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		service.Startup(context.Background())
+		_ = Startup(service)
 		if service.initErr != nil {
 			t.Fatal(service.initErr)
 		}
@@ -481,7 +481,7 @@ func TestShutdownStopsEveryNotifiersGoroutine(t *testing.T) {
 			t.Fatalf("round %d: the notifier that answers received %d notifications before shutdown, want 3", round, len(got))
 		}
 		started := time.Now()
-		service.Shutdown(context.Background())
+		Shutdown(service)
 		if waited := time.Since(started); waited > 5*time.Second {
 			t.Fatalf("round %d: Shutdown waited %s for a notifier that never answers; want about %s", round, waited, notifierDrain)
 		}

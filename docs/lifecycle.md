@@ -8,17 +8,20 @@ status: current
 
 # App lifecycle
 
-This document follows Inkuna from launch to quit: what starts, in what order, what it owns while it runs, and what it ends on the way out. It also marks each place where that lifecycle depends on the desktop window. Today one type, `internal/app.Service`, is both the engine that plans and runs workflows and the facade Wails binds to the React view. The headless engine described in [ADR-001](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/001-headless-engine-api.md) is pulled out of it, so this map is where to look first when a change moves something across that line.
+This document follows Inkuna from launch to quit: what starts, in what order, what it owns while it runs, and what it ends on the way out. It also marks each place where that lifecycle depends on the desktop window. One type, `internal/app.Service`, is both the engine that plans and runs workflows and the facade Wails binds to the React view. It no longer imports Wails: `internal/engine` builds it with no window, `pkg/engine` opens that engine for a caller in another module, and the desktop gives it the window's dialogs and events. The rest of the headless engine described in [ADR-001](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/001-headless-engine-api.md) is pulled out of it in steps, so this map is where to look first when a change moves something across that line.
 
 ## Who builds a service
 
-Three callers build a `Service` today. Only one of them has a window.
+`internal/engine` is the one composition root. `engine.New` builds the service (`app.New`) and touches nothing on disk, `Start` starts it (`app.Startup`), `Open` does both and returns no engine when either fails, and `Close` shuts it down (`app.Shutdown`). Calling `Close` twice is safe, and `Start` after `Close` returns `ErrClosed`. The lifecycle is package functions, not methods, because Wails binds every exported method of the service, and from the page `Shutdown` would end every run with the window still open.
+
+Four callers build a `Service`. Only one of them has a window, and only that one links Wails.
 
 | Caller | How | Data directory | Events | Wails |
 | --- | --- | --- | --- | --- |
-| The desktop app | `pkg/inkuna.Run`: `app.New`, then `wails.Run` with `OnStartup: service.Startup` and `OnShutdown: service.Shutdown` | discovered (`INKUNA_DATA_DIR`, `inkuna.yaml`, the default) or `Options.DataDir` | sent to the view | yes |
-| `inkunactl doctor` | `app.New` on a directory under the system temp directory, then `Startup` and `Shutdown` with `context.Background()` (`cmd/inkunactl/main.go`) | a throwaway one | dropped | linked, never called |
-| The offline fixture | `app.New` with `WithClock`, `WithRuntimes`, `WithConfiguration`, `WithSecrets`, `WithEnvironment`, then `Startup` (`internal/testutil/fixture`) | per test | dropped | linked, never called |
+| The desktop app | `pkg/inkuna.Run`: `internal/engine.New` with `WithDialogs` and `WithEmitter` from the window, then `wails.Run`, whose `OnStartup` starts the engine and whose `OnShutdown` closes it | discovered (`INKUNA_DATA_DIR`, `inkuna.yaml`, the default) or `Options.DataDir` | sent to the view | yes |
+| A caller of `pkg/engine` | `engine.Open`, then `Close` | discovered, or `Options.DataDir` | dropped | no |
+| `inkunactl doctor` | `internal/engine.New` on a directory under the system temp directory, then `Start` and `Close` (`cmd/inkunactl/main.go`). A failed start is reported by the checks, not returned. | a throwaway one | dropped | no |
+| The offline fixture | `app.New` with `WithClock`, `WithRuntimes`, `WithConfiguration`, `WithSecrets`, `WithEnvironment`, then `app.Startup` (`internal/testutil/fixture`) | per test | dropped | no |
 
 The `inkunactl` history commands (`tasks`, `usage`, `cost`, `diff`) build no service. They open `inkuna.db` directly (`cmd/inkunactl/database.go`): the commands that only read open it read-only, and `tasks delete` takes the data directory lock first. See [Storage ownership](#storage-ownership).
 
@@ -27,17 +30,18 @@ The `inkunactl` history commands (`tasks`, `usage`, `cost`, `diff`) build no ser
 ```mermaid
 sequenceDiagram
     participant Root as pkg/inkuna.Run
-    participant New as app.New
+    participant New as engine.New (app.New)
     participant Wails as wails.Run
-    participant Svc as Service.Startup
+    participant Svc as engine.Start (app.Startup)
     participant Init as initialize
-    Root->>New: dataDir, product, extensions
+    Root->>New: dataDir, product, extensions, the window's dialogs and emitter
     New->>New: registerExtensions (refuses a broken build first)
     New->>New: config.Load, configureExtensions
     New->>New: applyConfig (runtimes, secret store, notifier, task slots)
     Root->>Wails: options.App (assets, SingleInstanceLock, Bind)
-    Wails->>Svc: OnStartup(ctx)
-    Svc->>Svc: keep ctx, set the emitter when ctx carries "frontend"
+    Wails->>Root: OnStartup(ctx), once a second launch was turned away
+    Root->>Root: give ctx to the window's dialogs and emitter
+    Root->>Svc: Start
     Svc->>Init: initialize()
     Init->>Init: lockDataDir (inkuna.lock)
     Init->>Init: proc.EndLeftOver (workers a crash left running)
@@ -49,15 +53,16 @@ sequenceDiagram
 ```
 
 - **`app.New` touches no state.** It registers the extensions, loads and checks the configuration, and builds what the configuration derives (`applyConfig`): one adapter per declared runtime, the secret store (the keychain unless an extension or `WithSecrets` gives one), the notifier, and the task-slot semaphore. It opens nothing on disk except `inkuna.yaml`.
+- **The desktop starts the engine in `OnStartup`.** Wails needs the service to bind before `wails.Run`, and its single-instance check runs inside `wails.Run`. Starting earlier would take the data directory first, so a second launch would fail with `ErrDataDirInUse` instead of bringing the first window forward. `engine.Open`, for a caller with no window, builds and starts in one call.
 - **`Startup` owns the data directory.** `initialize` takes the lock before anything else, because opening the store marks every live run interrupted (`MarkInterruptedExecutions`) and ends workers a crashed Inkuna left running (`proc.EndLeftOver`). Doing either beside another live Inkuna would break that Inkuna's runs.
-- **A failed startup is kept, not fatal, and not retried.** `Startup` stores the error in `initErr`. Every binding returns it through `ready()`, so the view can show it, and nothing clears it: the app has to be started again. `ready()` calls `initialize` itself only when `Startup` never ran.
+- **A failed startup is returned, and kept, not retried.** `Startup` returns the error and stores it in `initErr`. `engine.Open` returns it, and no engine. The desktop does not: every binding returns it through `ready()`, so the view can show it, and nothing clears it: the app has to be started again. `ready()` calls `initialize` itself only when `Startup` never ran.
 - **`adoptProjects` and `refreshSources` run after `initialize`.** Adopting may save `inkuna.yaml`, which takes `configMu`. `refreshSources` starts the one background refresh of definition-source snapshots, which `sourcesCancel` stops.
 
 ## Shutdown
 
 ```mermaid
 flowchart TD
-    Quit["window closes: Wails calls OnShutdown"] --> Cancel["cancelAllRuns: cancel each run's context, runtime.Cancel each step"]
+    Quit["engine.Close, which the desktop calls from OnShutdown"] --> Cancel["cancelAllRuns: cancel each run's context, runtime.Cancel each step"]
     Cancel --> Close["closeRuntimes: Close every adapter a configuration built, replaced ones included"]
     Close --> Runs["runsWG.Wait: run goroutines, tracker results"]
     Runs --> Audit["auditWG.Wait: audit events still being queued"]
@@ -108,19 +113,19 @@ The service tells the view that something changed. It does not send what changed
 
 `frontend/src/events.ts` subscribes to all seven names. Without `window.runtime` it subscribes to nothing, and each view polls instead.
 
-**Events depend on the window.** `Service.emit` calls an emitter that only `Startup` sets, and only when its context carries Wails's `"frontend"` value. With it, the emitter is `wailsruntime.EventsEmit`. A service started any other way, by `inkunactl doctor`, the fixture, or a headless caller, drops every event. An event sent before `Startup` is dropped too. `Shutdown` leaves the emitter in place. There is one emitter, so there is no way for a second listener to subscribe.
+**Events go to one emitter, and only the desktop gives one.** `Service.emit` calls the emitter `WithEmitter` gave `New`. The desktop's sends through `wailsruntime.EventsEmit`, with the context Wails starts the window with, and drops an event sent before then, which no page is listening for yet. A service built any other way, by `pkg/engine`, `inkunactl doctor`, or the fixture, drops every event. There is one emitter, so there is no way for a second listener to subscribe.
 
 ## Methods only the window can serve
 
-Three bindings open native dialogs. Each one checks for the `"frontend"` value first and returns an error without it:
+Three bindings open native dialogs, through the `app.Dialogs` the desktop gives `New` (`WithDialogs`). Without one, they return `app.ErrNoWindow`:
 
 | Method | Dialog | What a caller without a window would pass instead |
 | --- | --- | --- |
-| `ChooseDirectory` (`internal/app/settings.go`) | `OpenDirectoryDialog` | the path. The view already accepts a typed one. |
-| `SaveCSV` (`internal/app/cost.go`) | `SaveFileDialog`, then `writeExport` | the path, with the content the view built |
-| `SaveCheckLog` (`internal/app/checks.go`) | `SaveFileDialog`, then the stored log | the path. `CheckLog` already returns the content. |
+| `ChooseDirectory` (`internal/app/settings.go`) | `Dialogs.ChooseDirectory` | the path. The view already accepts a typed one. |
+| `SaveCSV` (`internal/app/cost.go`) | `Dialogs.SaveFile`, then `writeExport` | the path, with the content the view built |
+| `SaveCheckLog` (`internal/app/checks.go`) | `Dialogs.SaveFile`, then the stored log | the path. `CheckLog` already returns the content. |
 
-These three methods, `Startup` and its emitter, and `pkg/inkuna` are the only code that calls Wails. Opening a URL and copying to the clipboard happen in the view (`frontend/src/bridge.ts`). Still, `internal/app` imports `github.com/wailsapp/wails/v2/pkg/runtime` in `service.go`, `checks.go`, `settings.go`, and `cost.go`, so every binary that imports `internal/app` links it. `inkunactl` is one of them.
+`pkg/inkuna` is the only code that imports Wails: its `window` (`pkg/inkuna/window.go`) implements the dialogs and the emitter with the Wails runtime. Opening a URL and copying to the clipboard happen in the view (`frontend/src/bridge.ts`). `TestTheHeadlessPackagesDoNotDependOnWails` (`pkg/engine/nowails_test.go`) fails when `pkg/engine` or `inkunactl` depends on Wails on Linux, macOS, or Windows, and `TestInkunactlBuildsForLinuxWithoutCgo` builds `inkunactl` for Linux with cgo off, as a server without a C compiler or GUI libraries would.
 
 A few other bindings exist mainly for the view but are not tied to the window. `RunViewed` and `SetFileViewed` store "viewed" markers. `RulesToYAML`, `RulesFromYAML`, `CommentTarget`, `RunFileExcerpt`, and `DocGraph` shape data for an editor or a graph. The rest of the roughly 120 bindings split into engine operations (plan, start, revise, cancel, resume, rerun, answer, approve, request changes), configuration and definition edits, and read-only queries.
 
@@ -192,9 +197,9 @@ These are the couplings above, listed for the work that follows ([ADR-001](https
 
 | Coupling | Today | The engine |
 | --- | --- | --- |
-| Events | One emitter, set only by Wails's `Startup` | Subscribers of its own, fed whether or not a window exists |
-| Wails import | `internal/app` imports the Wails runtime | No Wails in the engine's import graph. The dialogs and the emitter move to the desktop adapter. |
-| Lifecycle context | `Service.ctx` is the "has a window" flag. Calls run under the service's lifetime, which `Shutdown` cancels | A context the engine owns, cancelled at `Close` |
-| Startup errors | Kept in `initErr` for the view | Returned from `Open` |
-| Second owner | `inkunactl` opens the store without the lock | Every writer goes through the lock, or through the engine |
+| Events | One emitter, which only the desktop gives | Subscribers of its own, fed whether or not a window exists |
+| Wails import | Done: only `pkg/inkuna` imports it, and gives the engine its dialogs and emitter | No Wails in the engine's import graph |
+| Lifecycle context | Done: no context stands for a window. Calls run under the service's lifetime, which `Shutdown` cancels | A context the engine owns, cancelled at `Close` |
+| Startup errors | Returned from `engine.Open`. The desktop keeps them in `initErr` for the view | Returned from `Open` |
+| Second owner | Done: every writer takes the lock, and `inkunactl`'s reads open the database read-only | Every writer goes through the lock, or through the engine |
 | Secrets | Keychain by default | Unchanged: the environment or a registered `SecretStore` serves a headless host |

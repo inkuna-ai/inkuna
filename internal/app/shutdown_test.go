@@ -61,7 +61,7 @@ func TestQuittingEndsACallMadeOutsideARun(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	service.Shutdown(context.Background())
+	Shutdown(service)
 	select {
 	case err := <-ended:
 		if err == nil {
