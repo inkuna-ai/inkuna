@@ -10,6 +10,8 @@ status: current
 
 The issue that needs this decision: #102. It amends [ADR-010](010-engine-public-types.md): it adds `Approve` to the `Engine`'s methods, and `Start` names an approval rather than a plan.
 
+Amended by [ADR-012](012-engine-on-local.md): an approval binds the plan document's canonical digest, the one `Plan` returns.
+
 ## Context
 
 On the desktop, a person approves a plan by pressing **Approve & run**. The view sends the plan, as they edited it, to `StartWorkflow`. Go then:
