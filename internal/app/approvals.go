@@ -300,23 +300,34 @@ func (service *Service) startApproval(given approval.Approval) (WorkflowRunView,
 		return WorkflowRunView{}, fmt.Errorf("%s approved this plan, and only they, or someone approvals.starters in inkuna.yaml names, may start it", given.Approver)
 	}
 	ctx := service.context()
-	var base *domain.WorkflowSpec
-	var current domain.WorkflowSpec
+	var base domain.WorkflowSpec
 	if given.RerunOf == "" {
-		current, err = service.store.Workflow(ctx, given.WorkflowID)
+		base, err = service.store.Workflow(ctx, given.WorkflowID)
 	} else {
-		current, err = service.store.ExecutionPlan(ctx, given.RerunOf)
-		base = &current
+		base, err = service.store.ExecutionPlan(ctx, given.RerunOf)
 	}
 	if err != nil {
 		return WorkflowRunView{}, fmt.Errorf("load the approved plan's base: %w", err)
 	}
-	if digest, err := planDigest(current); err != nil {
+	if err := checkBase(given, base); err != nil {
 		return WorkflowRunView{}, err
-	} else if digest != given.BaseDigest {
-		return WorkflowRunView{}, ErrPlanChanged
 	}
+	// The run is revised from this snapshot, the one just checked, never
+	// from the plan loaded again.
 	return service.startApproved(given, base, starter)
+}
+
+// checkBase refuses with ErrPlanChanged when base is not the plan the
+// approval was revised from.
+func checkBase(given approval.Approval, base domain.WorkflowSpec) error {
+	digest, err := planDigest(base)
+	if err != nil {
+		return err
+	}
+	if digest != given.BaseDigest {
+		return ErrPlanChanged
+	}
+	return nil
 }
 
 // startDecision is what the policies are asked at run.start.

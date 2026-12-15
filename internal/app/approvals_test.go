@@ -301,3 +301,26 @@ func TestThePolicyDigestCoversInkunaYAMLsTrackerOverride(t *testing.T) {
 		t.Fatalf("a start after the override was removed = %v, want it refused, naming the tracker settings", err)
 	}
 }
+
+// A start reads the plan's branch, which a title change names again, so the
+// title cannot change while a run starts from the plan.
+func TestATitleNeverChangesUnderAStart(t *testing.T) {
+	t.Parallel()
+	policy := &blockingPolicy{point: extension.PointRunStart, entered: make(chan struct{}), release: make(chan struct{})}
+	service, spec, _, _ := approvalsService(t, policy)
+	given := approve(t, service, spec)
+	started := make(chan WorkflowRunView, 1)
+	go func() {
+		run, err := service.StartApproval(given.ID)
+		if err != nil {
+			t.Error(err)
+		}
+		started <- run
+	}()
+	<-policy.entered
+	if _, err := service.SetPlanTitle(spec.ID, "Another title"); err == nil || !strings.Contains(err.Error(), "being approved or started") {
+		t.Fatalf("a title change during the start = %v, want it refused", err)
+	}
+	close(policy.release)
+	waitForWorkflowRun(t, service, (<-started).ID, "completed")
+}

@@ -617,7 +617,7 @@ func (service *Service) reserveStart(workflowID string) (func(), error) {
 // It checks the approved plan again, as Go rebuilds it now, and the policy
 // digest, asks the policies at run.start, and spends the approval in the
 // transaction that records the run.
-func (service *Service) startApproved(given approval.Approval, base *domain.WorkflowSpec, starter extension.Principal) (WorkflowRunView, error) {
+func (service *Service) startApproved(given approval.Approval, base domain.WorkflowSpec, starter extension.Principal) (WorkflowRunView, error) {
 	approved, rerunOf := given.Plan, given.RerunOf
 	if err := domain.ValidateRoutedWorkflow(approved); err != nil {
 		return WorkflowRunView{}, err
@@ -644,18 +644,24 @@ func (service *Service) startApproved(given approval.Approval, base *domain.Work
 	}
 	defer unlock()
 	ctx := service.context()
-	var revision approvalRevision
-	var err error
-	if base == nil {
-		revision, err = service.reviseApproval(ctx, approved)
-	} else {
-		revision, err = service.reviseFrom(ctx, *base, approved)
+	// Only a first approval is held to the definitions as they are now; a
+	// rerun keeps the expansion its plan was approved with.
+	if rerunOf == "" {
+		if err := service.checkStagesUnchanged(ctx, base); err != nil {
+			return WorkflowRunView{}, err
+		}
 	}
+	revision, err := service.reviseFrom(ctx, base, approved)
 	if err != nil {
 		return WorkflowRunView{}, err
 	}
 	if err := checkApprovalCurrent(revision.spec, approved); err != nil {
 		return WorkflowRunView{}, err
+	}
+	// checkApprovalCurrent compares staffing and access; the branch the run
+	// gets is the approval's too.
+	if !reflect.DeepEqual(revision.spec.Branching, approved.Branching) {
+		return WorkflowRunView{}, ErrPlanChanged
 	}
 	spec, task, registry := revision.spec, revision.task, revision.registry
 	project, err := service.store.ProjectForTask(ctx, spec.TaskID)
@@ -701,6 +707,18 @@ func (service *Service) startApproved(given approval.Approval, base *domain.Work
 		return WorkflowRunView{}, err
 	} else if current.State != approval.Pending {
 		return WorkflowRunView{}, errors.New("this approval was used or withdrawn meanwhile; approve the plan again to run it")
+	}
+	// The persisted plan once more, now that the reservation keeps
+	// SetPlanTitle from changing it until the run is recorded: a title
+	// saved after the snapshot was taken names another branch.
+	if rerunOf == "" {
+		persisted, err := service.store.Workflow(ctx, spec.ID)
+		if err != nil {
+			return WorkflowRunView{}, fmt.Errorf("load planned workflow: %w", err)
+		}
+		if err := checkBase(given, persisted); err != nil {
+			return WorkflowRunView{}, err
+		}
 	}
 	// Every check of Go's has passed, and nothing is written yet. The plan
 	// was approved at plan.approve; the start is asked about at run.start.
