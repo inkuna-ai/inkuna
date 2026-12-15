@@ -981,15 +981,20 @@ func (policy ignoringPolicy) Check(context.Context, extension.Decision) (extensi
 // A policy that ignores its context keeps each abandoned check running, so it
 // may have only so many: past them a decision is refused at once, and once
 // they return it is asked again.
+//
+// The test sets its own policy's deadline and limit, not the package's, so
+// it runs beside the others. Only the checks that must be abandoned get a
+// short deadline; the rest get one a loaded runner meets, so a refusal that
+// waited would hang rather than miss by a few milliseconds.
 func TestAPolicyWithTooManyChecksRunningRefusesAtOnce(t *testing.T) {
-	previousTimeout, previousInFlight := policyTimeout, policyInFlight
-	policyTimeout, policyInFlight = 5*time.Millisecond, 2
-	t.Cleanup(func() { policyTimeout, policyInFlight = previousTimeout, previousInFlight })
+	t.Parallel()
 	policy := ignoringPolicy{release: make(chan struct{})}
 	registry, err := registerExtensions(extension.Product{}, []extension.Extension{&fakeExtension{name: "acme", policies: []extension.Policy{policy}}})
 	if err != nil {
 		t.Fatal(err)
 	}
+	registry.policies[0].timeout = 5 * time.Millisecond
+	registry.policies[0].running = make(chan struct{}, 2)
 	service := &Service{extensions: registry}
 	decide := func() error {
 		return service.decide(context.Background(), extension.Decision{Point: extension.PointConfigSave}, &ada)
@@ -999,12 +1004,13 @@ func TestAPolicyWithTooManyChecksRunningRefusesAtOnce(t *testing.T) {
 			t.Fatalf("a check that is not answered = %v, want it refused at the deadline", err)
 		}
 	}
+	registry.policies[0].timeout = settleTimeout
 	started := time.Now()
 	if err := decide(); err == nil || err.Error() != `policy "acme/policy" is still deciding 2 earlier requests, so this is refused; try again` {
 		t.Fatalf("a third check = %v, want it refused at once", err)
 	}
-	if waited := time.Since(started); waited >= policyTimeout {
-		t.Fatalf("a check past the limit waited %s", waited)
+	if waited := time.Since(started); waited >= settleTimeout {
+		t.Fatalf("a check past the limit waited %s for its deadline", waited)
 	}
 	close(policy.release)
 	eventually(t, "the abandoned checks return", func() bool { return len(registry.policies[0].running) == 0 })
