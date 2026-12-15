@@ -60,7 +60,11 @@ type Bus struct {
 	persistMu sync.Mutex
 	saved     map[string]uint64
 	onError   func(error)
-	clock     func() time.Time
+	// serving counts the handler turns still running, including the update
+	// that records how each ended, so the bus's owner can wait for them
+	// before it closes what they write to.
+	serving sync.WaitGroup
+	clock   func() time.Time
 	// newID makes the IDs of the bus's tasks, messages, and artifacts.
 	newID func(prefix string) string
 }
@@ -229,8 +233,28 @@ func (bus *Bus) SendMessage(ctx context.Context, agent string, params MessageSen
 	bus.mu.Unlock()
 	bus.publish(snapshot.ID, Event{Kind: EventStatusUpdate, TaskID: snapshot.ID, ContextID: snapshot.ContextID, Status: &snapshot.Status, Timestamp: snapshot.Status.Timestamp})
 	bus.persist(ctx, snapshot, revision)
-	go bus.serve(ctx, entry.handler, snapshot, message, turn)
+	bus.serving.Go(func() { bus.serve(ctx, entry.handler, snapshot, message, turn) })
 	return snapshot, nil
+}
+
+// WaitServed waits up to timeout for every handler turn to end, the update
+// that records how it ended included, and reports whether they all did. A
+// turn ends once its handler returns, which a handler does when its context
+// is cancelled, so the owner cancels the turns' contexts first.
+func (bus *Bus) WaitServed(timeout time.Duration) bool {
+	done := make(chan struct{})
+	go func() {
+		bus.serving.Wait()
+		close(done)
+	}()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case <-done:
+		return true
+	case <-timer.C:
+		return false
+	}
 }
 
 // serve runs one handler turn. It only finalizes the task if no newer turn
