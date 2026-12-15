@@ -1,6 +1,6 @@
 ---
 title: Architecture decision records
-lastUpdated: 2026-12-13
+lastUpdated: 2026-12-14
 author: Brandon Manning
 tags: [docs, architecture]
 status: current
@@ -55,6 +55,7 @@ Records are not published on docs.inkuna.ai, which builds only the top level of 
 | ADR | Decision | Status |
 | --- | --- | --- |
 | [ADR-001](001-headless-engine-api.md) | A headless engine in `pkg/engine`, behind a small `Engine` interface | current |
+| [ADR-007](007-run-event-envelope.md) | Run events are a facts-only envelope in `pkg/event`, numbered per run | current |
 
 Numbers already set aside for decisions that upcoming work needs, so they keep their order whichever is written first:
 
@@ -65,7 +66,6 @@ Numbers already set aside for decisions that upcoming work needs, so they keep t
 | 004 | Strict isolation backend, supported platforms, and trust model |
 | 005 | Cost reservation, unknown usage, and provider billing limits |
 | 006 | Run state machine, recovery boundaries, and external idempotency |
-| 007 | Telemetry schema, redaction, and delivery semantics |
 | 008 | Benchmark protocol freeze, safety requirements, and decision thresholds |
 
 When a set-aside record is written, it moves to the index. The next new number is 009.
