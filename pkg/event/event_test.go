@@ -50,7 +50,17 @@ func goldenEvents() []Event {
 	other.Parent = 1
 	result := base(10, KindStageResult)
 	result.Parent = 1
-	return []Event{started, tool, usage, warning, file, finished, succeeded, write, other, result}
+	runEvent := func(sequence int64, kind Kind) Event {
+		return Event{SchemaVersion: SchemaVersion, Installation: "3f2a", Run: "run-1", Sequence: sequence,
+			Time: "2026-12-15T09:00:00.000000000Z", Kind: kind, Project: "project", Task: "task-1", Round: 1}
+	}
+	waiting := runEvent(11, KindRunWaiting)
+	waiting.Gate = &Gate{Kind: GatePermission, Stage: "implement", ID: "input-1"}
+	decided := runEvent(12, KindRunDecided)
+	decided.Parent, decided.Gate = 11, &Gate{Kind: GatePermission, Stage: "implement", ID: "input-1", Verdict: VerdictGranted}
+	runFinished := runEvent(13, KindRunFinished)
+	runFinished.Outcome, runFinished.DurationMs = OutcomeSucceeded, int64p(60_000)
+	return []Event{started, tool, usage, warning, file, finished, succeeded, write, other, result, waiting, decided, runFinished}
 }
 
 func TestTheEnvelopeMatchesItsGoldenFixture(t *testing.T) {
@@ -98,6 +108,7 @@ var stringFields = map[string]string{
 	"Event.Runtime": "name", "Event.Model": "name", "Event.Outcome": "code", "Event.Tool": "name",
 	"Error.Code": "code", "Usage.CostSource": "code",
 	"Refs.Artifacts": "digest", "Refs.Paths": "relative path",
+	"Gate.Kind": "code", "Gate.Stage": "name", "Gate.ID": "id", "Gate.Verdict": "code",
 	"Tracker.Tracker": "name", "Tracker.Action": "code", "Tracker.Issue": "id", "Tracker.Outcome": "code",
 	"Correlation.Operation": "id", "Correlation.A2ATask": "id", "Correlation.A2AContext": "id", "Correlation.Call": "id",
 }
@@ -155,6 +166,20 @@ func TestTheClosedSetsHaveNoRepeats(t *testing.T) {
 			t.Errorf("%s is listed twice", code)
 		}
 		codes[code] = true
+	}
+	verdicts := map[Verdict]bool{}
+	for _, verdict := range Verdicts() {
+		if verdicts[verdict] {
+			t.Errorf("%s is listed twice", verdict)
+		}
+		verdicts[verdict] = true
+	}
+	gates := map[GateKind]bool{}
+	for _, kind := range GateKinds() {
+		if gates[kind] {
+			t.Errorf("%s is listed twice", kind)
+		}
+		gates[kind] = true
 	}
 	outcomes := map[Outcome]bool{}
 	for _, outcome := range Outcomes() {

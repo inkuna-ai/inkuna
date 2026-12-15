@@ -34,6 +34,19 @@ type Backend interface {
 	// StoredEvents is how many of an attempt's events are kept for the
 	// view, with their content.
 	StoredEvents(ctx context.Context, attempt string) (int, error)
+	// SetRunState moves a run to state in round, as the engine saves it.
+	SetRunState(ctx context.Context, run, state string, round int) error
+	// Ask puts an item in the inbox for a run.
+	Ask(ctx context.Context, ask AskSpec) error
+	// Answer answers an item: allowing what it asks when allow is set, for
+	// a permission or a sign-in, and with any answer otherwise.
+	Answer(ctx context.Context, id string, allow bool) error
+}
+
+// AskSpec is an inbox item to set up.
+type AskSpec struct {
+	ID, Run, Stage string
+	Kind           event.GateKind
 }
 
 // RunSpec is a run to set up.
@@ -68,6 +81,10 @@ func Run(t *testing.T, open func(t *testing.T) Backend) {
 		{"RefusesARunItDoesNotHold", refusesARunItDoesNotHold},
 		{"KeepsButDoesNotLogAnAttemptOutsideARun", keepsButDoesNotLogAnAttemptOutsideARun},
 		{"AFailedAppendKeepsNeither", aFailedAppendKeepsNeither},
+		{"LogsARunsLife", logsARunsLife},
+		{"LogsGatesAskedAndAnsweredWhileWaiting", logsGatesWhileWaiting},
+		{"LogsAResumeACancelAndAnApproval", logsAResumeACancelAndAnApproval},
+		{"DecidesOnlyTheReviewItLeaves", decidesOnlyTheReviewItLeaves},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -103,13 +120,26 @@ func at(attempt string, sequence int64, kind domain.EventKind, offset time.Durat
 	return domain.RunEvent{Version: 1, RunID: attempt, Sequence: sequence, Timestamp: start.Add(offset), Kind: kind, Summary: secret + " in " + string(kind)}
 }
 
-func read(t *testing.T, backend Backend, run string) []event.Event {
+// readAll is every event the log holds for run.
+func readAll(t *testing.T, backend Backend, run string) []event.Event {
 	t.Helper()
 	events, err := backend.RunEvents(context.Background(), run, 0, 1000)
 	if err != nil {
 		t.Fatalf("read run %s: %v", run, err)
 	}
 	return events
+}
+
+// read is the run's events about its stages' attempts.
+func read(t *testing.T, backend Backend, run string) []event.Event {
+	t.Helper()
+	var stages []event.Event
+	for _, logged := range readAll(t, backend, run) {
+		if logged.Attempt != "" {
+			stages = append(stages, logged)
+		}
+	}
+	return stages
 }
 
 func numbersEventsAcrossTheRun(t *testing.T, backend Backend) {
@@ -137,7 +167,7 @@ func numbersEventsAcrossTheRun(t *testing.T, backend Backend) {
 	}
 	for index, got := range events {
 		expected := want[index]
-		if got.Sequence != int64(index+1) || got.Attempt != expected.attempt || got.AttemptSequence != expected.sequence || got.Kind != expected.kind || got.Runtime != expected.runtime {
+		if got.Sequence != events[0].Sequence+int64(index) || got.Attempt != expected.attempt || got.AttemptSequence != expected.sequence || got.Kind != expected.kind || got.Runtime != expected.runtime {
 			t.Errorf("event %d is %+v, want sequence %d of %+v", index, got, index+1, expected)
 		}
 		if got.SchemaVersion != event.SchemaVersion || got.Installation == "" || got.Run != "run" || got.Project != "project" || got.Task != "task" || got.Round != 1 {
@@ -173,7 +203,7 @@ func numbersAttemptsSideBySide(t *testing.T, backend Backend) {
 	}
 	last := map[string]int64{}
 	for index, got := range events {
-		if got.Sequence != int64(index+1) {
+		if got.Sequence != events[0].Sequence+int64(index) {
 			t.Fatalf("event %d has sequence %d: the run's numbers have a gap or a repeat", index, got.Sequence)
 		}
 		if got.AttemptSequence <= last[got.Attempt] {
@@ -274,14 +304,16 @@ func readsAfterACursor(t *testing.T, backend Backend) {
 	for sequence := int64(1); sequence <= 5; sequence++ {
 		appendEvent(t, backend, at("run-implement", sequence, domain.EventMessage, time.Duration(sequence)*time.Second))
 	}
-	events, err := backend.RunEvents(context.Background(), "run", 2, 2)
+	all := readAll(t, backend, "run")
+	last := all[len(all)-1].Sequence
+	events, err := backend.RunEvents(context.Background(), "run", last-3, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(events) != 2 || events[0].Sequence != 3 || events[1].Sequence != 4 {
-		t.Fatalf("after 2, two events: %+v", events)
+	if len(events) != 2 || events[0].Sequence != last-2 || events[1].Sequence != last-1 {
+		t.Fatalf("after %d, two events: %+v", last-3, events)
 	}
-	events, err = backend.RunEvents(context.Background(), "run", 5, 10)
+	events, err = backend.RunEvents(context.Background(), "run", last, 10)
 	if err != nil || len(events) != 0 {
 		t.Fatalf("after the last event, none and no error: %+v %v", events, err)
 	}
@@ -329,7 +361,7 @@ func aFailedAppendKeepsNeither(t *testing.T, backend Backend) {
 		t.Fatalf("the refused event is not kept for the view: %d %v", stored, err)
 	}
 	events := read(t, backend, "run")
-	if len(events) != 2 || events[1].Sequence != 2 || events[1].Kind != event.KindStageMessage {
+	if len(events) != 2 || events[1].Sequence != events[0].Sequence+1 || events[1].Kind != event.KindStageMessage {
 		t.Fatalf("the refused event took no number and left no facts: %+v", events)
 	}
 }
@@ -408,7 +440,207 @@ func logsAnAttemptsEndOnce(t *testing.T, backend Backend) {
 			t.Errorf("%s ended %s with %q: %+v", attempt, end.Outcome, code, end)
 		}
 	}
-	if end := finished["run-implement"][0]; end.Parent != 1 || end.DurationMs == nil {
+	var started int64
+	for _, logged := range read(t, backend, "run") {
+		if logged.Attempt == "run-implement" && logged.Kind == event.KindStageStarted {
+			started = logged.Sequence
+		}
+	}
+	if end := finished["run-implement"][0]; end.Parent != started || started == 0 || end.DurationMs == nil {
 		t.Errorf("the end names its attempt's start and its duration: %+v", end)
+	}
+}
+
+func move(t *testing.T, backend Backend, state string, round int) {
+	t.Helper()
+	if err := backend.SetRunState(context.Background(), "run", state, round); err != nil {
+		t.Fatalf("move the run to %s in round %d: %v", state, round, err)
+	}
+}
+
+func ask(t *testing.T, backend Backend, id, stage string, kind event.GateKind) {
+	t.Helper()
+	if err := backend.Ask(context.Background(), AskSpec{ID: id, Run: "run", Stage: stage, Kind: kind}); err != nil {
+		t.Fatalf("ask %s: %v", id, err)
+	}
+}
+
+func answer(t *testing.T, backend Backend, id string, allow bool) {
+	t.Helper()
+	if err := backend.Answer(context.Background(), id, allow); err != nil {
+		t.Fatalf("answer %s: %v", id, err)
+	}
+}
+
+// runLife is the run's own events, each as kind, round, and its gate's
+// kind, ID, and verdict, or its outcome.
+func runLife(t *testing.T, backend Backend) []string {
+	t.Helper()
+	var life []string
+	for _, logged := range readAll(t, backend, "run") {
+		if logged.Attempt != "" {
+			continue
+		}
+		entry := fmt.Sprintf("%s r%d", logged.Kind, logged.Round)
+		if logged.Gate != nil {
+			entry += fmt.Sprintf(" %s %s", logged.Gate.Kind, logged.Gate.ID)
+			if logged.Gate.Verdict != "" {
+				entry += " " + string(logged.Gate.Verdict)
+			}
+		}
+		if logged.Outcome != "" {
+			entry += " " + string(logged.Outcome)
+		}
+		life = append(life, entry)
+	}
+	return life
+}
+
+func logsARunsLife(t *testing.T, backend Backend) {
+	setUp(t, backend, RunSpec{ID: "run", Project: "project", Task: "task", Stages: []string{"implement", "review"}},
+		AttemptSpec{ID: "run-implement", Run: "run", Stage: "implement", Round: 1, Runtime: domain.RuntimeClaude})
+	move(t, backend, "running", 1)
+	appendEvent(t, backend, at("run-implement", 1, domain.EventLifecycle, 0))
+	// Asked while running: the gate opens when the run waits.
+	ask(t, backend, "input-permission", "implement", event.GatePermission)
+	move(t, backend, "waiting", 1)
+	answer(t, backend, "input-permission", true)
+	move(t, backend, "running", 1)
+	ask(t, backend, "input-review", "review", event.GateReview)
+	move(t, backend, "reviewing", 1)
+	// Changes requested: the next round.
+	move(t, backend, "queued", 2)
+	move(t, backend, "running", 2)
+	move(t, backend, "completed", 2)
+	want := []string{
+		"run.created r1",
+		"run.started r1",
+		"run.waiting r1 permission input-permission",
+		"run.decided r1 permission input-permission granted",
+		"run.waiting r1 review input-review",
+		"run.decided r2 review input-review changes-requested",
+		"run.started r2",
+		"run.finished r2 succeeded",
+	}
+	if got := runLife(t, backend); !slices.Equal(got, want) {
+		t.Fatalf("the run's life is\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	events := readAll(t, backend, "run")
+	sequenceOf := func(kind event.Kind, round int) int64 {
+		for _, logged := range events {
+			if logged.Kind == kind && logged.Round == round {
+				return logged.Sequence
+			}
+		}
+		return 0
+	}
+	for _, logged := range events {
+		switch logged.Kind {
+		case event.KindStageStarted:
+			if logged.Parent != sequenceOf(event.KindRunStarted, 1) {
+				t.Errorf("the attempt's start names round 1's start as its parent: %+v", logged)
+			}
+		case event.KindRunDecided:
+			waited := int64(0)
+			for _, other := range events {
+				if other.Kind == event.KindRunWaiting && other.Gate.ID == logged.Gate.ID {
+					waited = other.Sequence
+				}
+			}
+			if logged.Parent != waited || waited == 0 {
+				t.Errorf("a decision names the wait it answers: %+v", logged)
+			}
+		case event.KindRunFinished:
+			if logged.DurationMs == nil {
+				t.Errorf("the run's end has its duration: %+v", logged)
+			}
+		}
+	}
+}
+
+func logsGatesWhileWaiting(t *testing.T, backend Backend) {
+	setUp(t, backend, RunSpec{ID: "run", Project: "project", Task: "task", Stages: []string{"implement"}})
+	move(t, backend, "running", 1)
+	ask(t, backend, "input-question", "implement", event.GateInput)
+	move(t, backend, "waiting", 1)
+	// A second item while the run already waits opens at once.
+	ask(t, backend, "input-sign-in", "implement", event.GateSignIn)
+	// Answering one while the other keeps the run waiting decides it.
+	answer(t, backend, "input-question", false)
+	answer(t, backend, "input-sign-in", false)
+	move(t, backend, "running", 1)
+	ask(t, backend, "input-check", "implement", event.GateCheck)
+	move(t, backend, "waiting", 1)
+	move(t, backend, "failed", 1)
+	want := []string{
+		"run.created r1",
+		"run.started r1",
+		"run.waiting r1 input input-question",
+		"run.waiting r1 sign-in input-sign-in",
+		"run.decided r1 input input-question answered",
+		"run.decided r1 sign-in input-sign-in refused",
+		"run.waiting r1 check input-check",
+		// A run that ends at a gate is not decided there.
+		"run.finished r1 failed",
+	}
+	if got := runLife(t, backend); !slices.Equal(got, want) {
+		t.Fatalf("the run's life is\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func logsAResumeACancelAndAnApproval(t *testing.T, backend Backend) {
+	setUp(t, backend, RunSpec{ID: "run", Project: "project", Task: "task", Stages: []string{"implement", "review"}})
+	move(t, backend, "running", 1)
+	move(t, backend, "interrupted", 1)
+	move(t, backend, "queued", 2)
+	move(t, backend, "running", 2)
+	ask(t, backend, "input-review", "review", event.GateReview)
+	move(t, backend, "reviewing", 2)
+	// Approved: the run goes on in the same round, which already started.
+	move(t, backend, "queued", 2)
+	move(t, backend, "running", 2)
+	move(t, backend, "cancelling", 2)
+	move(t, backend, "cancelled", 2)
+	want := []string{
+		"run.created r1",
+		"run.started r1",
+		"run.finished r1 interrupted",
+		"run.resumed r2",
+		"run.started r2",
+		"run.waiting r2 review input-review",
+		"run.decided r2 review input-review approved",
+		"run.cancelling r2",
+		"run.finished r2 cancelled",
+	}
+	if got := runLife(t, backend); !slices.Equal(got, want) {
+		t.Fatalf("the run's life is\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// A review the run ended at stays undecided: leaving a later review decides
+// that one alone.
+func decidesOnlyTheReviewItLeaves(t *testing.T, backend Backend) {
+	setUp(t, backend, RunSpec{ID: "run", Project: "project", Task: "task", Stages: []string{"implement", "review"}})
+	move(t, backend, "running", 1)
+	ask(t, backend, "input-review-1", "review", event.GateReview)
+	move(t, backend, "reviewing", 1)
+	move(t, backend, "cancelled", 1)
+	move(t, backend, "queued", 2)
+	move(t, backend, "running", 2)
+	ask(t, backend, "input-review-2", "review", event.GateReview)
+	move(t, backend, "reviewing", 2)
+	move(t, backend, "queued", 3)
+	want := []string{
+		"run.created r1",
+		"run.started r1",
+		"run.waiting r1 review input-review-1",
+		"run.finished r1 cancelled",
+		"run.resumed r2",
+		"run.started r2",
+		"run.waiting r2 review input-review-2",
+		"run.decided r3 review input-review-2 changes-requested",
+	}
+	if got := runLife(t, backend); !slices.Equal(got, want) {
+		t.Fatalf("the run's life is\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }

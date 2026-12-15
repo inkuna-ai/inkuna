@@ -2000,6 +2000,7 @@ export namespace app {
 	    reviewTarget?: string;
 	    checkPause?: boolean;
 	    stage?: boolean;
+	    signIn?: boolean;
 	    permissions?: storage.PermissionAsk[];
 	    runTitle?: string;
 	    expired?: boolean;
@@ -2028,6 +2029,7 @@ export namespace app {
 	        this.reviewTarget = source["reviewTarget"];
 	        this.checkPause = source["checkPause"];
 	        this.stage = source["stage"];
+	        this.signIn = source["signIn"];
 	        this.permissions = this.convertValues(source["permissions"], storage.PermissionAsk);
 	        this.runTitle = source["runTitle"];
 	        this.expired = source["expired"];

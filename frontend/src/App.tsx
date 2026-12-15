@@ -2,6 +2,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -135,9 +136,11 @@ export default function App({
   const [rulesProposal, setRulesProposal] = useState<RuleEdits | null>(null);
   const [blockedView, setBlockedView] = useState<View | null>(null);
   // What is shown now, for work that finishes after an await, when the
-  // values its closure captured may be stale.
+  // values its closure captured may be stale. A layout effect updates it
+  // as the screen commits: a passive one runs later, and work that
+  // finished in between, such as a start, would read the plan replaced.
   const latest = useRef({ plan: workflowPlan, rerun, view });
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = { plan: workflowPlan, rerun, view };
   }, [workflowPlan, rerun, view]);
 

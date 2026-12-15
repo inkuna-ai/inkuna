@@ -114,10 +114,12 @@ type permissionRequest struct {
 	inputID string
 }
 
-// Inbox options for a permission request. Anything but an approval declines.
+// Inbox options for a permission request. Anything but an approval
+// declines. The store owns them, since a run's log says which a gate was
+// answered with.
 const (
-	permissionAllow = "Allow for this run"
-	permissionDeny  = "Deny"
+	permissionAllow = storage.PermissionAllow
+	permissionDeny  = storage.PermissionDeny
 )
 
 const (
