@@ -40,7 +40,7 @@ func (service *Service) cleanOut(runID string, project storage.Project) {
 	if run == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(service.context(), time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	// Nothing is removed on a guess.
 	loaded, err := branching.Load(project.Repository)

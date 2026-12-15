@@ -291,7 +291,7 @@ func PublishBranch(ctx context.Context, repository, branch, commit string) error
 	if err == nil {
 		return nil
 	}
-	_, _ = git(context.WithoutCancel(ctx), repository, "update-ref", "-d", ref, commit)
+	_, _ = git(context.Background(), repository, "update-ref", "-d", ref, commit)
 	if signInFailed(err.Error()) {
 		return fmt.Errorf("%w: %w", ErrNotSignedIn, err)
 	}

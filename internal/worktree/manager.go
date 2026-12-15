@@ -5,11 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
-
-	"github.com/inkuna-ai/inkuna/internal/proc"
 )
 
 type Manager struct {
@@ -50,7 +49,7 @@ func (manager Manager) Create(ctx context.Context, taskID, startPoint string) (W
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return Worktree{}, err
 	}
-	command := proc.Command(ctx, "git", "worktree", "add", "-b", branch, destination, startPoint)
+	command := exec.CommandContext(ctx, "git", "worktree", "add", "-b", branch, destination, startPoint)
 	command.Dir = manager.Repository
 	if output, err := command.CombinedOutput(); err != nil {
 		return Worktree{}, fmt.Errorf("create git worktree: %w: %s", err, strings.TrimSpace(string(output)))
