@@ -85,6 +85,10 @@ VALUES(?,NULL,'plan',?,1,'orchestrator','orchestrator','claude','claude-opus-5-5
 		check(store.SaveExecutionStory(ctx, run, []byte(`{"id":"64"}`)))
 		check(store.StartRun(ctx, stepRun, run, workflow.ID, "implement", 1, domain.RuntimeClaude, ""))
 		check(store.AppendEvent(ctx, domain.RunEvent{Version: 1, RunID: stepRun, Sequence: 1, Timestamp: time.Now(), Kind: domain.EventLifecycle, Summary: "started"}))
+		// An event naming an artifact, so the run event log holds a reference
+		// of the run's too.
+		check(store.AppendEvent(ctx, domain.RunEvent{Version: 1, RunID: stepRun, Sequence: 99, Timestamp: time.Now(), Kind: domain.EventFile, Summary: "wrote",
+			Artifact: &domain.ArtifactRef{Digest: digestOf(run), Name: "implement.diff"}}))
 		check(store.SaveInput(ctx, InputRequest{ID: run + "-input", ExecutionID: run, StepID: "implement", A2ATaskID: run + "-question", Agent: "implementer", Question: "Which?", State: InputAnswered}))
 		check(store.SaveA2ATask(ctx, a2a.Task{ID: run + "-worker", ContextID: task, Agent: "implementer", Status: a2a.TaskStatus{State: a2a.StateCompleted}, Metadata: map[string]any{"executionId": run},
 			History: []a2a.Message{{MessageID: run + "-worker-1", Role: a2a.RoleUser, ContextID: task, Parts: []a2a.Part{a2a.TextPart("do it")}}}}))

@@ -231,6 +231,8 @@ const (
 // workflow or, for one recorded with its run, through that.
 var taskDeletions = []deletion{
 	{"events", `run_id IN (SELECT id FROM runs WHERE workflow_id IN (` + taskWorkflows + `) OR execution_id IN (` + taskExecutions + `))`},
+	{"run_event_refs", `run_id IN (` + taskExecutions + `)`},
+	{"run_events", `run_id IN (` + taskExecutions + `)`},
 	{"runs", `workflow_id IN (` + taskWorkflows + `) OR execution_id IN (` + taskExecutions + `)`},
 	{"comments", `execution_id IN (` + taskExecutions + `)`},
 	{"comment_threads", `execution_id IN (` + taskExecutions + `)`},
@@ -265,6 +267,8 @@ var runDeletions = []deletion{
 	{"a2a_messages", `task_id IN (` + runA2ATasks + `)`},
 	{"a2a_tasks", `id IN (` + runA2ATasks + `)`},
 	{"events", `run_id IN (SELECT id FROM runs WHERE execution_id=?1)`},
+	{"run_event_refs", `run_id=?1`},
+	{"run_events", `run_id=?1`},
 	{"runs", `execution_id=?1`},
 	{"comments", `execution_id=?1`},
 	{"comment_threads", `execution_id=?1`},

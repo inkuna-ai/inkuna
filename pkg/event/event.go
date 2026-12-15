@@ -1,0 +1,224 @@
+// Package event is the run event envelope: what happened in a run, as facts
+// a reader on any machine can keep, without a transcript. It is decided in
+// docs/adr/009-store-behind-an-interface.md, which restates ADR-007.
+//
+// An event names its run, the stage and attempt it belongs to, its kind,
+// outcome, timing, usage, and references. It never carries message text, a
+// prompt, tool arguments or output, an error's message, a person's answer,
+// or a secret: no field can hold free text from a run.
+//
+// The package is a leaf. It imports nothing else from Inkuna, so the
+// engine, the CLI, a benchmark, and an extension can all use it. A reader
+// accepts a kind, a field, or a value in an open set that it does not know.
+package event
+
+// SchemaVersion is the envelope's version. Adding a kind, an optional
+// field, or a value to an open set keeps it. Removing or renaming a field,
+// changing a field's type, unit, or meaning, or adding a value to a closed
+// set (Outcome, ErrorCode) changes it.
+const SchemaVersion = 1
+
+// Event is one thing that happened in a run. Fields without omitempty are
+// always present. An optional field is left out when it does not apply,
+// never sent as null or empty.
+type Event struct {
+	SchemaVersion int `json:"schemaVersion"`
+	// Installation is the data directory's installation ID. With Run and
+	// Sequence it names the event uniquely across machines.
+	Installation string `json:"installation"`
+	Run          string `json:"run"`
+	// Sequence is the event's place in its run, from 1, across every stage,
+	// attempt, and round. It only increases; a reader must not assume there
+	// are no gaps.
+	Sequence int64 `json:"sequence"`
+	// Time is when it happened, RFC 3339 in UTC with nanoseconds.
+	Time    string `json:"time"`
+	Kind    Kind   `json:"kind"`
+	Project string `json:"project"`
+	Task    string `json:"task"`
+	// Round is the run's round, from 1. A request for changes starts the
+	// next.
+	Round int `json:"round"`
+
+	// Stage, Attempt, AttemptNumber, AttemptSequence, and Runtime are set
+	// on events about a stage's attempt.
+	Stage   string `json:"stage,omitempty"`
+	Attempt string `json:"attempt,omitempty"`
+	// AttemptNumber is which try at the stage this is in its round, from 1.
+	AttemptNumber int `json:"attemptNumber,omitempty"`
+	// AttemptSequence is the event's number within its attempt.
+	AttemptSequence int64  `json:"attemptSequence,omitempty"`
+	Runtime         string `json:"runtime,omitempty"`
+	// Model is the model the runtime reported using, when known.
+	Model string `json:"model,omitempty"`
+
+	// Parent is the Sequence of the event this one follows from, when
+	// there is one: a stage event's attempt's KindStageStarted.
+	Parent int64 `json:"parent,omitempty"`
+	// Outcome and DurationMs are set on KindStageFinished and
+	// KindRunFinished. DurationMs is whole milliseconds from the matching
+	// start, when that start is known.
+	Outcome    Outcome `json:"outcome,omitempty"`
+	DurationMs *int64  `json:"durationMs,omitempty"`
+	// Error is set on failures and warnings: a code, never the message.
+	Error *Error `json:"error,omitempty"`
+	// Tool is the name of the tool a KindStageTool event used.
+	Tool    string   `json:"tool,omitempty"`
+	Usage   *Usage   `json:"usage,omitempty"`
+	Refs    *Refs    `json:"refs,omitempty"`
+	Tracker *Tracker `json:"tracker,omitempty"`
+	// Correlation ties the event to other records, when there are any.
+	Correlation *Correlation `json:"correlation,omitempty"`
+}
+
+// Kind is what happened, as scope.what. The scope is the run, a stage's
+// attempt, or an outside system.
+type Kind string
+
+const (
+	KindRunCreated    Kind = "run.created"
+	KindRunStarted    Kind = "run.started"
+	KindRunWaiting    Kind = "run.waiting"
+	KindRunDecided    Kind = "run.decided"
+	KindRunResumed    Kind = "run.resumed"
+	KindRunCancelling Kind = "run.cancelling"
+	KindRunFinished   Kind = "run.finished"
+
+	KindStageStarted  Kind = "stage.started"
+	KindStageMessage  Kind = "stage.message"
+	KindStageTool     Kind = "stage.tool"
+	KindStageFile     Kind = "stage.file"
+	KindStageUsage    Kind = "stage.usage"
+	KindStageWarning  Kind = "stage.warning"
+	KindStageError    Kind = "stage.error"
+	KindStageFinished Kind = "stage.finished"
+	// KindStageOther is an event of a kind this version does not map. Only
+	// its kind is published, so nothing is lost and nothing leaks.
+	KindStageOther Kind = "stage.other"
+
+	KindTrackerWrite Kind = "tracker.write"
+)
+
+// Outcome is how an attempt or a run ended. It is a closed set.
+type Outcome string
+
+const (
+	OutcomeSucceeded   Outcome = "succeeded"
+	OutcomeFailed      Outcome = "failed"
+	OutcomeCancelled   Outcome = "cancelled"
+	OutcomeInterrupted Outcome = "interrupted"
+)
+
+// Outcomes lists every Outcome this version defines.
+func Outcomes() []Outcome {
+	return []Outcome{OutcomeSucceeded, OutcomeFailed, OutcomeCancelled, OutcomeInterrupted}
+}
+
+// Error names what went wrong by a code, never by its message.
+type Error struct {
+	Code ErrorCode `json:"code"`
+}
+
+// ErrorCode is a closed set of what can go wrong in an attempt.
+type ErrorCode string
+
+const (
+	// CodeCancelled: the attempt was cancelled.
+	CodeCancelled ErrorCode = "cancelled"
+	// CodeWorkerExited: the runtime's CLI exited with an error.
+	CodeWorkerExited ErrorCode = "worker-exited"
+	// CodeWorkerFailed: the CLI finished and reported a failure.
+	CodeWorkerFailed ErrorCode = "worker-failed"
+	// CodeRuntimeError: the CLI's own event stream reported an error.
+	CodeRuntimeError ErrorCode = "runtime-error"
+	// CodeMCPServer: an MCP server the stage was granted failed.
+	CodeMCPServer ErrorCode = "mcp-server"
+	// CodeOutputUnreadable: reading the CLI's output failed.
+	CodeOutputUnreadable ErrorCode = "output-unreadable"
+	// CodeMalformedOutput: a line of the CLI's output was not an event.
+	CodeMalformedOutput ErrorCode = "malformed-output"
+	// CodeOutputBudget: the CLI's output passed its budget.
+	CodeOutputBudget ErrorCode = "output-budget"
+	// CodeStderrBudget: the CLI's standard error passed its budget.
+	CodeStderrBudget ErrorCode = "stderr-budget"
+	// CodeLongLines: lines of output over the length limit were skipped.
+	CodeLongLines ErrorCode = "long-lines"
+	// CodeWorkerStderr: the CLI wrote a line to its standard error.
+	CodeWorkerStderr ErrorCode = "worker-stderr"
+	// CodeToolFailed: a tool the worker called reported a failure.
+	CodeToolFailed ErrorCode = "tool-failed"
+	// CodePermissionDenied: the runtime refused a tool the worker asked
+	// for.
+	CodePermissionDenied ErrorCode = "permission-denied"
+	// CodeUnknown: an event stored before codes existed, or one whose
+	// cause has no code.
+	CodeUnknown ErrorCode = "unknown"
+)
+
+// ErrorCodes lists every ErrorCode this version defines.
+func ErrorCodes() []ErrorCode {
+	return []ErrorCode{
+		CodeCancelled, CodeWorkerExited, CodeWorkerFailed, CodeRuntimeError, CodeMCPServer,
+		CodeOutputUnreadable, CodeMalformedOutput, CodeOutputBudget, CodeStderrBudget, CodeLongLines,
+		CodeWorkerStderr, CodeToolFailed, CodePermissionDenied, CodeUnknown,
+	}
+}
+
+// Usage is what a model call or an attempt used. The counts are always
+// present when Usage is.
+type Usage struct {
+	InputTokens      int64 `json:"inputTokens"`
+	CacheWriteTokens int64 `json:"cacheWriteTokens"`
+	CacheReadTokens  int64 `json:"cacheReadTokens"`
+	OutputTokens     int64 `json:"outputTokens"`
+	Turns            int64 `json:"turns"`
+	// CostMicros is whole millionths of a US dollar, when the cost is
+	// known, and CostSource says where it came from.
+	CostMicros *int64     `json:"costMicros,omitempty"`
+	CostSource CostSource `json:"costSource,omitempty"`
+	// PremiumRequests is a runtime's own billing unit, where it bills in
+	// one.
+	PremiumRequests float64 `json:"premiumRequests,omitempty"`
+}
+
+// CostSource says where a cost came from.
+type CostSource string
+
+const (
+	// CostReported is a cost the runtime reported.
+	CostReported CostSource = "reported"
+	// CostEstimated is a cost Inkuna priced from the tokens.
+	CostEstimated CostSource = "estimated"
+)
+
+// Refs are references a reader can follow on the machine that ran the
+// work, or match against another record. Never what they point at.
+type Refs struct {
+	// Artifacts are digests of artifacts the event produced or read.
+	Artifacts []string `json:"artifacts,omitempty"`
+	// Paths are files a tool read or changed, relative to the run's working
+	// directory, with / as the separator. A path outside it, or an
+	// absolute one, is left out.
+	Paths []string `json:"paths,omitempty"`
+}
+
+// Tracker is a write to an issue tracker, as the audit tracker.write
+// carries it.
+type Tracker struct {
+	Tracker string `json:"tracker,omitempty"`
+	Action  string `json:"action,omitempty"`
+	Issue   string `json:"issue,omitempty"`
+	Outcome string `json:"outcome,omitempty"`
+}
+
+// Correlation holds IDs that tie an event to other records. Each is set
+// only when it exists.
+type Correlation struct {
+	// Operation is the operation ID of the request that caused the event.
+	Operation  string `json:"operation,omitempty"`
+	A2ATask    string `json:"a2aTask,omitempty"`
+	A2AContext string `json:"a2aContext,omitempty"`
+	// Call is the model call, which a usage record for the same call names
+	// too.
+	Call string `json:"call,omitempty"`
+}

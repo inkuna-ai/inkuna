@@ -1,6 +1,6 @@
 ---
 title: Inkuna architecture
-lastUpdated: 2026-12-14
+lastUpdated: 2026-12-15
 author: Brandon Manning
 tags: [architecture]
 status: current
@@ -268,6 +268,28 @@ sequenceDiagram
 ```
 
 Peers always run read-only with a 600 second budget, and a peer cannot itself ask further peers (depth is limited to one). Peer tasks get their own step run rows so their events are attributable. Messages addressed to an agent that later runs in the same task are also delivered through the envelope.
+
+## Run event log
+
+Every event a run's step stores is kept twice, in one transaction: with its content in `events`, for the run's timeline, and as facts in the run event log, for every other reader ([ADR-009](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/009-store-behind-an-interface.md)). The facts are the run event envelope, `pkg/event.Event`: the run, task, project, round, stage, attempt, kind, outcome, timing, usage counts, and references. Nothing in it can hold text from a run.
+
+```mermaid
+flowchart LR
+    Worker["a runtime's event"] --> Append["Store.AppendEvent"]
+    Append -- "content" --> Events[("events")]
+    Append -- "eventlog.Facts" --> Log[("run_events, run_event_refs")]
+    Append -- "audited kinds" --> Outbox[("outbox")]
+    Log --> CLI["inkunactl run events RUN_ID"]
+```
+
+- **The interface.** `internal/storage/eventlog.Log` is what a backend implements: `AppendEvent` and `RunEvents`. `eventlog.Facts` maps an event to its facts, the same for every backend, and `eventlogtest.Run` is the contract each backend passes. `*storage.Store` is SQLite's backend.
+- **Numbering.** `executions.event_sequence` counts a run's events. Appending increments it in the event's transaction, so the run's events are numbered from 1 across every stage, attempt, and round, without a repeat, even when attempts append side by side. The number within the attempt stays as `attemptSequence`.
+- **Kinds.** A `lifecycle` event that starts an attempt is `stage.started`, and the attempt's later events name it as their `parent`. A `completion` is `stage.finished` with `succeeded`. An `error` whose code ends the attempt (`cancelled`, `worker-exited`, `worker-failed`) is `stage.finished` with its outcome and duration. Any other error is `stage.error`. A tracker write is `tracker.write`, and a kind the log does not map is `stage.other`, published by its kind alone.
+- **Codes.** The runtime gives every error and warning it records a code from the closed set in `pkg/event` (`coded` and `classify` in `internal/runtime/runtime.go`), and a tool event the tool's name. A code outside the set is logged as `unknown`.
+- **References.** An artifact's digest, and the paths a read-type tool named relative to the step's working directory. An absolute path, or one that leaves the directory, is dropped (`eventlog.RelativePath`).
+- **Backfill.** Migration 036 adds the log, and its Go step (`backfillRunEvents`) writes every event stored before it into the log, run by run in stored order, in the migration's transaction. Stored events are not changed. An error stored without a code is `unknown`, and it ends its attempt when it is the attempt's last event and the attempt did not succeed.
+- **Not logged.** A planning call's events, which belong to no run. Run-level events (`run.started`, `run.waiting`, and the rest) are not recorded yet.
+- **Reading it.** `inkunactl run events [--after N] RUN_ID` prints a run's events as JSON lines, from the database opened read-only, so it runs beside the app. Deleting a run's history deletes its log too.
 
 ## Usage accounting
 

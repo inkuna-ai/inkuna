@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/inkuna-ai/inkuna/internal/domain"
+	"github.com/inkuna-ai/inkuna/internal/storage/eventlog"
 )
 
 // OutboxKind is which sinks an outbox record is for.
@@ -264,7 +265,7 @@ WHERE r.id=?`, event.RunID).Scan(&project, &task, &execution, &approver, &step, 
 	if event.Artifact != nil {
 		record.Fields["artifact"] = event.Artifact.Digest
 	}
-	if write, ok := trackerWriteOf(event); ok {
+	if write, ok := eventlog.TrackerWrite(event); ok {
 		record.Kind = AuditTrackerWrite
 		record.Actor = "inkuna"
 		if write.Kind != "" && agent != "" {
@@ -277,27 +278,6 @@ WHERE r.id=?`, event.RunID).Scan(&project, &task, &execution, &approver, &step, 
 		}
 	}
 	return record, nil
-}
-
-// trackerWriteOf reads the tracker write a run event reports, which the app
-// puts in its payload as it was made, or as JSON once read back.
-func trackerWriteOf(event domain.RunEvent) (domain.TrackerWrite, bool) {
-	value, ok := event.Payload["trackerWrite"]
-	if !ok {
-		return domain.TrackerWrite{}, false
-	}
-	if write, ok := value.(domain.TrackerWrite); ok {
-		return write, true
-	}
-	data, err := json.Marshal(value)
-	if err != nil {
-		return domain.TrackerWrite{}, false
-	}
-	var write domain.TrackerWrite
-	if err := json.Unmarshal(data, &write); err != nil {
-		return domain.TrackerWrite{}, false
-	}
-	return write, true
 }
 
 // Outbox lists up to limit records of a kind queued after the one with ID

@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/inkuna-ai/inkuna/internal/domain"
+	inkevent "github.com/inkuna-ai/inkuna/pkg/event"
 )
 
 func TestProviderArgumentsEnforceSafety(t *testing.T) {
@@ -781,6 +782,31 @@ func TestOutcomeNamesHowACallEnded(t *testing.T) {
 	} {
 		if got := Outcome(err); got != want {
 			t.Errorf("Outcome(%v) = %q, want %q", err, got, want)
+		}
+	}
+}
+
+// What a runtime's event says goes to the timeline in its summary, which
+// can hold what the worker wrote; the published run event carries only the
+// code and the tool's name, so classify must set them.
+func TestClassifyGivesCodesAndToolNames(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		runtime domain.Runtime
+		payload map[string]any
+		code    inkevent.ErrorCode
+		tool    string
+	}{
+		{"a tool call", domain.RuntimeClaude, map[string]any{"type": "assistant", "message": map[string]any{"content": []any{map[string]any{"type": "tool_use", "name": "Edit", "input": map[string]any{"file_path": "a.go"}}}}}, "", "Edit"},
+		{"a failed tool", domain.RuntimeClaude, map[string]any{"type": "user", "message": map[string]any{"content": []any{map[string]any{"type": "tool_result", "is_error": true, "content": "no such file"}}}}, inkevent.CodeToolFailed, ""},
+		{"a denial", domain.RuntimeClaude, map[string]any{"type": "system", "subtype": "permission_denied", "message": "outside scope"}, inkevent.CodePermissionDenied, ""},
+		{"a provider error", domain.RuntimeCodex, map[string]any{"type": "error", "message": "rate limited"}, inkevent.CodeRuntimeError, ""},
+		{"a message", domain.RuntimeCodex, map[string]any{"type": "agent_message", "text": "hello"}, "", ""},
+	} {
+		got := classify(tc.runtime, tc.payload)
+		if got.code != tc.code || got.tool != tc.tool {
+			t.Errorf("%s: code %q tool %q, want %q %q", tc.name, got.code, got.tool, tc.code, tc.tool)
 		}
 	}
 }

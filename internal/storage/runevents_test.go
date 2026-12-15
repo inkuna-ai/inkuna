@@ -1,0 +1,196 @@
+package storage
+
+import (
+	"context"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/inkuna-ai/inkuna/internal/domain"
+	"github.com/inkuna-ai/inkuna/internal/storage/eventlog/eventlogtest"
+	"github.com/inkuna-ai/inkuna/pkg/event"
+)
+
+// sqliteLog is the store as the run event log's contract suite sets it up.
+type sqliteLog struct {
+	*Store
+	repository string
+	// workflows maps a run to its plan, which an attempt's stage belongs
+	// to; an attempt outside any run takes the last one.
+	workflows map[string]string
+	tasks     map[string]string
+	last      string
+}
+
+func (backend *sqliteLog) AddRun(ctx context.Context, run eventlogtest.RunSpec) error {
+	task := domain.TaskSpec{Version: 1, ID: run.Task, Kind: domain.TaskImplementation, Objective: "Test", Repository: backend.repository, Budget: domain.Budget{WallTimeSeconds: 60}}
+	workflow := domain.WorkflowSpec{Version: 1, ID: run.ID + "-plan", TaskID: task.ID, DefaultRuntime: domain.RuntimeClaude, MaxConcurrency: 2, CreatedAt: time.Now()}
+	for _, stage := range run.Stages {
+		workflow.Steps = append(workflow.Steps, domain.WorkflowStep{ID: stage, Title: stage, Kind: domain.StepAgent, Permission: domain.PermissionReadOnly, Budget: domain.Budget{WallTimeSeconds: 10}})
+	}
+	for _, err := range []error{
+		backend.UpsertProject(ctx, Project{ID: run.Project, Name: run.Project, Repository: backend.repository, DefaultRuntime: domain.RuntimeClaude}),
+		backend.SaveTask(ctx, run.Project, "approved", task),
+		backend.ApproveWorkflow(ctx, workflow),
+		backend.SaveExecution(ctx, Execution{ID: run.ID, WorkflowID: workflow.ID, TaskID: task.ID, ProjectID: run.Project, State: "completed", Title: "Run"}),
+	} {
+		if err != nil {
+			return err
+		}
+	}
+	backend.workflows[run.ID], backend.last = workflow.ID, workflow.ID
+	backend.tasks[run.ID] = task.ID
+	return nil
+}
+
+func (backend *sqliteLog) AddAttempt(ctx context.Context, attempt eventlogtest.AttemptSpec) error {
+	workflow := backend.last
+	if attempt.Run != "" {
+		workflow = backend.workflows[attempt.Run]
+	}
+	return backend.StartRun(ctx, attempt.ID, attempt.Run, workflow, attempt.Stage, attempt.Round, attempt.Runtime, "")
+}
+
+// DeleteRun deletes the run's task, since the store keeps a task's only
+// run until the task goes.
+func (backend *sqliteLog) DeleteRun(ctx context.Context, run string) error {
+	_, err := backend.DeleteTasks(ctx, []string{backend.tasks[run]})
+	return err
+}
+
+func (backend *sqliteLog) StoredEvents(ctx context.Context, attempt string) (int, error) {
+	return backend.EventCount(ctx, attempt)
+}
+
+func TestTheSQLiteRunEventLogKeepsTheContract(t *testing.T) {
+	t.Parallel()
+	eventlogtest.Run(t, func(t *testing.T) eventlogtest.Backend {
+		store, err := Open(filepath.Join(t.TempDir(), "inkuna.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = store.Close() })
+		return &sqliteLog{Store: store, repository: t.TempDir(), workflows: map[string]string{}, tasks: map[string]string{}}
+	})
+}
+
+// A database from before the run event log gets every event it stored
+// written into the log once, run by run in stored order, when the
+// migration that adds the log applies. Its stored events are unchanged.
+func TestEventsStoredBeforeTheLogAreBackfilledOnce(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "inkuna.db")
+	store, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	backend := &sqliteLog{Store: store, repository: t.TempDir(), workflows: map[string]string{}, tasks: map[string]string{}}
+	ctx := context.Background()
+	start := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	for _, err := range []error{
+		backend.AddRun(ctx, eventlogtest.RunSpec{ID: "run", Project: "project", Task: "task", Stages: []string{"implement", "review"}}),
+		backend.AddAttempt(ctx, eventlogtest.AttemptSpec{ID: "run-implement", Run: "run", Stage: "implement", Round: 1, Runtime: domain.RuntimeClaude}),
+		backend.AddAttempt(ctx, eventlogtest.AttemptSpec{ID: "run-review", Run: "run", Stage: "review", Round: 1, Runtime: domain.RuntimeClaude}),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Stored as a build from before codes would have: the review's last
+	// event is an error with no code, and the review failed.
+	stored := []domain.RunEvent{
+		{Version: 1, RunID: "run-implement", Sequence: 1, Timestamp: start, Kind: domain.EventLifecycle, Summary: "worker started"},
+		{Version: 1, RunID: "run-review", Sequence: 1, Timestamp: start.Add(time.Second), Kind: domain.EventLifecycle, Summary: "worker started"},
+		{Version: 1, RunID: "run-implement", Sequence: 2, Timestamp: start.Add(2 * time.Second), Kind: domain.EventError, Summary: "claude error: SECRET"},
+		{Version: 1, RunID: "run-implement", Sequence: 3, Timestamp: start.Add(3 * time.Second), Kind: domain.EventComplete, Summary: "worker completed"},
+		{Version: 1, RunID: "run-review", Sequence: 2, Timestamp: start.Add(4 * time.Second), Kind: domain.EventError, Summary: "exit status 1: SECRET"},
+	}
+	for _, event := range stored {
+		if err := store.AppendEvent(ctx, event); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.FinishRun(ctx, "run-review", "failed", domain.HandoffResult{}); err != nil {
+		t.Fatal(err)
+	}
+	// Back to the schema before the log, as an older build left it.
+	for _, statement := range []string{
+		`DROP TABLE run_event_refs`, `DROP TABLE run_events`, `ALTER TABLE executions DROP COLUMN event_sequence`,
+		`DELETE FROM schema_migrations WHERE version='036_run_event_log.sql'`,
+	} {
+		if _, err := store.db.ExecContext(ctx, statement); err != nil {
+			t.Fatalf("%s: %v", statement, err)
+		}
+	}
+	before := storedEvents(t, store)
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	store, err = Open(path)
+	if err != nil {
+		t.Fatalf("the migration that adds the log applies: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	events, err := store.RunEvents(ctx, "run", 0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type logged struct {
+		sequence int64
+		attempt  string
+		kind     event.Kind
+		outcome  event.Outcome
+		code     event.ErrorCode
+	}
+	got := make([]logged, 0, len(events))
+	for _, facts := range events {
+		entry := logged{facts.Sequence, facts.Attempt, facts.Kind, facts.Outcome, ""}
+		if facts.Error != nil {
+			entry.code = facts.Error.Code
+		}
+		got = append(got, entry)
+	}
+	want := []logged{
+		{1, "run-implement", event.KindStageStarted, "", ""},
+		{2, "run-review", event.KindStageStarted, "", ""},
+		// Not its attempt's last event: the attempt went on to complete.
+		{3, "run-implement", event.KindStageError, "", event.CodeUnknown},
+		{4, "run-implement", event.KindStageFinished, event.OutcomeSucceeded, ""},
+		// The failed attempt's last event ended it.
+		{5, "run-review", event.KindStageFinished, event.OutcomeFailed, event.CodeUnknown},
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("backfilled\n%+v\nwant\n%+v", got, want)
+	}
+	if after := storedEvents(t, store); !slices.Equal(before, after) {
+		t.Fatalf("the backfill changed stored events:\n%q\n%q", before, after)
+	}
+	// A new event follows the backfilled ones.
+	if err := store.AppendEvent(ctx, domain.RunEvent{Version: 1, RunID: "run-implement", Sequence: 4, Timestamp: start.Add(5 * time.Second), Kind: domain.EventMessage}); err != nil {
+		t.Fatal(err)
+	}
+	if events, err := store.RunEvents(ctx, "run", 5, 10); err != nil || len(events) != 1 || events[0].Sequence != 6 {
+		t.Fatalf("the next event is number 6: %+v %v", events, err)
+	}
+}
+
+// storedEvents is every stored event's row, as the view reads them.
+func storedEvents(t *testing.T, store *Store) []string {
+	t.Helper()
+	rows, err := store.db.Query(`SELECT run_id || ' ' || sequence || ' ' || event_json || ' ' || created_at FROM events ORDER BY rowid`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var all []string
+	for rows.Next() {
+		var row string
+		if err := rows.Scan(&row); err != nil {
+			t.Fatal(err)
+		}
+		all = append(all, row)
+	}
+	return all
+}

@@ -295,7 +295,8 @@ func eventKinds(directory string) ([]domain.EventKind, error) {
 
 // payloadKeys finds the keys Inkuna's own code puts in an event's payload:
 // a map literal set as a Payload field or passed as the payload of the
-// runtime's event helper, in the non-test Go files under internal/.
+// runtime's event helper, in the non-test Go files under internal/, test
+// support aside.
 func payloadKeys(root string) ([]PayloadKey, error) {
 	found := map[PayloadKey]bool{}
 	internal := filepath.Join(root, "internal")
@@ -304,7 +305,10 @@ func payloadKeys(root string) ([]PayloadKey, error) {
 			return err
 		}
 		if entry.IsDir() {
-			if entry.Name() == "testdata" {
+			// Test data and test support, such as internal/testutil and a
+			// contract suite named as Go names one (eventlogtest), build
+			// events no running Inkuna stores.
+			if name := entry.Name(); name == "testdata" || name == "testutil" || strings.HasSuffix(name, "test") {
 				return filepath.SkipDir
 			}
 			return nil
