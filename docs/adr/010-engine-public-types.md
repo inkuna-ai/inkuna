@@ -10,7 +10,7 @@ status: current
 
 The issue that needs this decision: #92.
 
-Amended by [ADR-011](011-approvals.md): the `Engine` also has `Approve`, and `Start` names an approval rather than a plan and its digest.
+Amended by [ADR-011](011-approvals.md): the `Engine` also has `Approve`, and `Start` names an approval rather than a plan and its digest. [ADR-012](012-engine-on-local.md) settles the plan document's fields, how operation IDs are stored and what a repeat returns, and how long `Changes` keeps notices.
 
 ## Context
 
