@@ -10,6 +10,8 @@ status: current
 
 The issue that needs this decision: #92.
 
+Amended by [ADR-011](011-approvals.md): the `Engine` also has `Approve`, and `Start` names an approval rather than a plan and its digest.
+
 ## Context
 
 [ADR-001](001-headless-engine-api.md) put the engine in `pkg/engine` behind an `Engine` interface, and settled who owns an engine, how operation IDs make a retry safe, the two event streams, and the compatibility rules. It left the method list provisional, along with the request, result, and error types, the cursors, and how two requests compare under one operation ID. The issue that defines the public types was to walk each caller's workflow before fixing them. [ADR-009](009-store-behind-an-interface.md) has since put the run event envelope in `pkg/event`, which `RunEvents` serves.
