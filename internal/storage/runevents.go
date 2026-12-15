@@ -318,9 +318,10 @@ const backfillBatch = 500
 
 // backfillRunEvents writes the facts of every event stored before the run
 // event log existed into it, run by run in the order they were stored, and
-// after each step run's last event, the step run's end if it had ended. It
-// runs once, in the transaction of the migration that adds the log, and
-// changes no stored event.
+// after each step run's last event, the step run's end if it had ended.
+// Then it logs the end of every finished step run that stored no event,
+// such as a review gate's. It runs once, in the transaction of the
+// migration that adds the log, and changes no stored event.
 func backfillRunEvents(ctx context.Context, transaction *sql.Tx) error {
 	type stored struct {
 		rowid    int64
@@ -359,7 +360,7 @@ ORDER BY r.execution_id, e.rowid LIMIT ?`, afterRun, afterRun, afterRow, backfil
 			return fmt.Errorf("read stored events: %w", err)
 		}
 		if len(batch) == 0 {
-			return nil
+			return backfillSilentFinishes(ctx, transaction)
 		}
 		for _, row := range batch {
 			if err := logRunEvent(ctx, transaction, row.event); err != nil {
@@ -378,4 +379,40 @@ ORDER BY r.execution_id, e.rowid LIMIT ?`, afterRun, afterRun, afterRow, backfil
 		}
 		afterRun, afterRow = batch[len(batch)-1].run, batch[len(batch)-1].rowid
 	}
+}
+
+// backfillSilentFinishes logs the end of every finished step run of a run
+// that the log has not seen end: one that stored no event. Each is logged
+// after its run's backfilled events, in the order the step runs started,
+// at the time it finished.
+func backfillSilentFinishes(ctx context.Context, transaction *sql.Tx) error {
+	type finished struct{ stepRun, state, at string }
+	rows, err := transaction.QueryContext(ctx, `SELECT r.id, r.state, r.finished_at FROM runs r JOIN executions x ON x.id = r.execution_id
+WHERE r.finished_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM run_events l WHERE l.attempt = r.id AND l.kind = ?)
+ORDER BY r.execution_id, r.started_at, r.id`, event.KindStageFinished)
+	if err != nil {
+		return fmt.Errorf("read finished step runs: %w", err)
+	}
+	var all []finished
+	for rows.Next() {
+		var row finished
+		if err := rows.Scan(&row.stepRun, &row.state, &row.at); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("read finished step runs: %w", err)
+		}
+		all = append(all, row)
+	}
+	if err := rows.Close(); err != nil {
+		return fmt.Errorf("read finished step runs: %w", err)
+	}
+	for _, row := range all {
+		at, err := time.Parse(time.RFC3339Nano, row.at)
+		if err != nil {
+			return fmt.Errorf("read when step run %s finished: %w", row.stepRun, err)
+		}
+		if err := logFinish(ctx, transaction, row.stepRun, row.state, at); err != nil {
+			return fmt.Errorf("backfill the end of step run %s: %w", row.stepRun, err)
+		}
+	}
+	return nil
 }

@@ -89,9 +89,11 @@ func TestEventsStoredBeforeTheLogAreBackfilledOnce(t *testing.T) {
 	ctx := context.Background()
 	start := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 	for _, err := range []error{
-		backend.AddRun(ctx, eventlogtest.RunSpec{ID: "run", Project: "project", Task: "task", Stages: []string{"implement", "review"}}),
+		backend.AddRun(ctx, eventlogtest.RunSpec{ID: "run", Project: "project", Task: "task", Stages: []string{"implement", "review", "approval"}}),
 		backend.AddAttempt(ctx, eventlogtest.AttemptSpec{ID: "run-implement", Run: "run", Stage: "implement", Round: 1, Runtime: domain.RuntimeClaude}),
 		backend.AddAttempt(ctx, eventlogtest.AttemptSpec{ID: "run-review", Run: "run", Stage: "review", Round: 1, Runtime: domain.RuntimeClaude}),
+		// A gate stores no event of its own.
+		backend.AddAttempt(ctx, eventlogtest.AttemptSpec{ID: "run-approval", Run: "run", Stage: "approval", Round: 1, Runtime: domain.RuntimeClaude}),
 	} {
 		if err != nil {
 			t.Fatal(err)
@@ -112,7 +114,7 @@ func TestEventsStoredBeforeTheLogAreBackfilledOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for attempt, state := range map[string]string{"run-implement": "completed", "run-review": "failed"} {
+	for attempt, state := range map[string]string{"run-implement": "completed", "run-review": "failed", "run-approval": "completed"} {
 		if err := store.FinishRun(ctx, attempt, state, domain.HandoffResult{}); err != nil {
 			t.Fatal(err)
 		}
@@ -164,6 +166,8 @@ func TestEventsStoredBeforeTheLogAreBackfilledOnce(t *testing.T) {
 		{5, "run-implement", event.KindStageFinished, event.OutcomeSucceeded, ""},
 		{6, "run-review", event.KindStageError, "", event.CodeUnknown},
 		{7, "run-review", event.KindStageFinished, event.OutcomeFailed, event.CodeUnknown},
+		// A finished step run that stored no event still ends.
+		{8, "run-approval", event.KindStageFinished, event.OutcomeSucceeded, ""},
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("backfilled\n%+v\nwant\n%+v", got, want)
@@ -175,8 +179,8 @@ func TestEventsStoredBeforeTheLogAreBackfilledOnce(t *testing.T) {
 	if err := store.AppendEvent(ctx, domain.RunEvent{Version: 1, RunID: "run-implement", Sequence: 4, Timestamp: start.Add(5 * time.Second), Kind: domain.EventMessage}); err != nil {
 		t.Fatal(err)
 	}
-	if events, err := store.RunEvents(ctx, "run", 7, 10); err != nil || len(events) != 1 || events[0].Sequence != 8 {
-		t.Fatalf("the next event is number 8: %+v %v", events, err)
+	if events, err := store.RunEvents(ctx, "run", 8, 10); err != nil || len(events) != 1 || events[0].Sequence != 9 {
+		t.Fatalf("the next event is number 9: %+v %v", events, err)
 	}
 }
 
