@@ -1,6 +1,6 @@
 ---
 title: "ADR-009: The store sits behind an interface, and the run event log is its first part"
-lastUpdated: 2026-12-14
+lastUpdated: 2026-12-15
 author: Brandon Manning
 tags: [architecture, engine, storage, events]
 status: current
@@ -9,6 +9,8 @@ status: current
 # ADR-009: The store sits behind an interface, and the run event log is its first part
 
 The issue that needs this decision: #83. It supersedes [ADR-007](007-run-event-envelope.md), and replaces the Storage section of [ADR-001](001-headless-engine-api.md#storage).
+
+Corrected in place in #96, with no decision changed. A stage's `completion` or `error` does not end its attempt: `stage.finished` is logged once, when the attempt's final state is stored, and a completion is `stage.result`. The kinds and fields below say so.
 
 ## Context
 
@@ -117,7 +119,8 @@ An event is a JSON object. This is version 1:
 | `outcome` | string | on `*.finished` | `succeeded`, `failed`, `cancelled`, or `interrupted` |
 | `durationMs` | integer | on `*.finished` | milliseconds from the matching start to this event |
 | `error` | object | on failures and warnings | `{"code": "..."}`, a code from a closed set Inkuna defines. Never the message. |
-| `usage` | object | on `stage.usage` and `stage.finished` | token counts and cost ([Units](#units)) |
+| `tool` | string | on `stage.tool` and `stage.file`, when known | the name of the tool the runtime reported |
+| `usage` | object | on `stage.usage` | token counts and cost ([Units](#units)) |
 | `refs` | object | when there are any | references, never content ([Refs](#refs)) |
 | `gate` | object | on `run.waiting` and `run.decided` | what the run waits on ([Run events](#run-events)) |
 | `tracker` | object | on `tracker.write` | `tracker`, `action`, `issue`, and `outcome`, as the audit `tracker.write` carries them |
@@ -138,8 +141,9 @@ A kind is `scope.what`. The scope says what the event is about: the run, a stage
 | `stage.file` | a `file-change` event: in `refs`, the paths it changed |
 | `stage.usage` | a `usage` event: the counts it reported |
 | `stage.warning` | a `warning` event: its code |
-| `stage.error` | an `error` event that did not end the attempt: its code |
-| `stage.finished` | the attempt's end: a `completion` event, or the `error` that ended it, with the attempt's outcome |
+| `stage.error` | an `error` event: its code |
+| `stage.result` | a `completion` event: a result the runtime or a check reported, which does not end the attempt |
+| `stage.finished` | the attempt's end, once per attempt: logged when its final state is stored, with its outcome and, on a failure, the code of its last error |
 | `tracker.write` | an event that reports a tracker write |
 | `stage.other` | an event of a kind this version does not map. Its kind alone, so nothing is lost and nothing leaks. |
 
