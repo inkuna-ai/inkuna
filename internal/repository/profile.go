@@ -5,10 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/inkuna-ai/inkuna/internal/proc"
 )
 
 type Profile struct {
@@ -84,7 +85,7 @@ func Inspect(ctx context.Context, directory string) (Profile, error) {
 func (profile Profile) Compact() ([]byte, error) { return json.Marshal(profile) }
 
 func git(ctx context.Context, directory string, args ...string) (string, error) {
-	command := exec.CommandContext(ctx, "git", args...)
+	command := proc.Command(ctx, "git", args...)
 	command.Dir = directory
 	output, err := command.CombinedOutput()
 	if err != nil {

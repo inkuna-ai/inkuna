@@ -13,6 +13,8 @@ import (
 	"sort"
 	"strings"
 	"syscall"
+
+	"github.com/inkuna-ai/inkuna/internal/proc"
 )
 
 // SettingsTrailer is the commit trailer a settings share carries, holding
@@ -291,7 +293,7 @@ func PublishBranch(ctx context.Context, repository, branch, commit string) error
 	if err == nil {
 		return nil
 	}
-	_, _ = git(context.Background(), repository, "update-ref", "-d", ref, commit)
+	_, _ = git(proc.Cleanup(ctx), repository, "update-ref", "-d", ref, commit)
 	if signInFailed(err.Error()) {
 		return fmt.Errorf("%w: %w", ErrNotSignedIn, err)
 	}

@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/inkuna-ai/inkuna/internal/proc"
 )
 
 // A local branch's standing against its upstream, as Branches reports it.
@@ -313,7 +315,7 @@ func UpdateBranch(ctx context.Context, repository, branch string, settings Setti
 	if _, err := git(ctx, checkout, "merge", "--ff-only", "--quiet", update.To); err != nil {
 		if len(plan.unstage) > 0 {
 			// Put the index back as the user left it; the files never moved.
-			if _, resetErr := git(context.Background(), checkout, append([]string{"--literal-pathspecs", "reset", "-q", "--"}, plan.unstage...)...); resetErr != nil {
+			if _, resetErr := git(proc.Cleanup(ctx), checkout, append([]string{"--literal-pathspecs", "reset", "-q", "--"}, plan.unstage...)...); resetErr != nil {
 				err = errors.Join(err, fmt.Errorf("%s is still staged: %w", listPaths(plan.unstage), resetErr))
 			}
 		}

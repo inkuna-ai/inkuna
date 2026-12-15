@@ -38,6 +38,26 @@ func TestMain(m *testing.M) {
 			}
 			time.Sleep(20 * time.Millisecond)
 		}
+	case "mark":
+		value, marked := os.LookupEnv(InstanceVariable)
+		if !marked {
+			value = "unmarked"
+		}
+		fmt.Print(value)
+		os.Exit(0)
+	case "fail":
+		fmt.Print("partial")
+		fmt.Fprint(os.Stderr, "it broke")
+		os.Exit(3)
+	case "noisy":
+		// Four times what Output keeps, in writes no bigger than a pipe's.
+		chunk := strings.Repeat("e", 4096)
+		for range 4 * stderrCap / len(chunk) {
+			fmt.Fprint(os.Stderr, chunk)
+		}
+		os.Exit(1)
+	case "signin":
+		signIn()
 	case "leftover":
 		leftOver()
 	case "inkuna":
@@ -46,7 +66,22 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// standIn plays an Inkuna that starts a worker with Start, for
+// signIn plays a sign-in that opens a browser: it starts a child that
+// appends to PROC_TEST_FILE until it is ended, as a browser would run,
+// prints the child's process ID, and waits for the person.
+func signIn() {
+	browser := exec.Command(os.Args[0])
+	browser.Env = append(os.Environ(), "PROC_TEST_ROLE=child")
+	if err := browser.Start(); err != nil {
+		os.Exit(2)
+	}
+	fmt.Println(browser.Process.Pid)
+	for {
+		time.Sleep(time.Hour)
+	}
+}
+
+// standIn plays an Inkuna that starts a worker with start, for
 // start_windows_test.go: the worker starts a child of its own (leftOver),
 // and once both are running the stand-in writes "ready" to PROC_TEST_READY
 // and runs until it is ended. The worker writes to PROC_TEST_READY.worker,
@@ -60,7 +95,7 @@ func standIn() {
 		}
 	}
 	worker.Env = append(worker.Env, "PROC_TEST_ROLE=leftover", "PROC_TEST_READY="+ready+".worker", "PROC_TEST_CHILD=1")
-	if err := Start(worker); err != nil {
+	if err := start(worker, true); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}

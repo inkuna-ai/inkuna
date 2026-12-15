@@ -96,7 +96,11 @@ func Authenticate(ctx context.Context, runner Runner, host, gitProtocol string) 
 		args = append(args, "--skip-ssh-key")
 	}
 	args = append(args, "--web", "--clipboard")
-	if _, loginErr := runner.Run(ctx, args...); loginErr != nil {
+	login := runner.Run
+	if signer, ok := runner.(signInRunner); ok {
+		login = signer.SignIn
+	}
+	if _, loginErr := login(ctx, args...); loginErr != nil {
 		return AuthStatus{Host: host}, fmt.Errorf("authenticate GitHub: %w", loginErr)
 	}
 	status, err = AuthenticationStatus(ctx, runner, host)
