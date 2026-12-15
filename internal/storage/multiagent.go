@@ -11,6 +11,7 @@ import (
 
 	"github.com/inkuna-ai/inkuna/internal/a2a"
 	"github.com/inkuna-ai/inkuna/internal/domain"
+	"github.com/inkuna-ai/inkuna/internal/storage/eventlog"
 )
 
 // Execution is the durable header of one workflow run.
@@ -78,6 +79,9 @@ type InputRequest struct {
 	// Stage marks the question a human-input stage asks. Its thread lists
 	// the documents of the steps the stage follows, as a review gate's does.
 	Stage bool `json:"stage,omitempty"`
+	// SignIn marks a request to sign in to an MCP server of the person's
+	// own, answered SignInAccept or SignInSkip.
+	SignIn bool `json:"signIn,omitempty"`
 }
 
 // PermissionAsk is one thing a permission request asks the user to allow:
@@ -136,11 +140,26 @@ func (store *Store) SaveExecution(ctx context.Context, execution Execution) erro
 		execution.StartedAt = store.now()
 	}
 	execution.Round = max(execution.Round, 1)
-	_, err := store.db.ExecContext(ctx, `INSERT INTO executions(id,workflow_id,task_id,project_id,state,title,worktree,branch,base_commit,cleanup,worktree_removed_at,round,error,started_at,finished_at,rerun_of,approved_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+	transaction, err := store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = transaction.Rollback() }()
+	from, err := runStateOf(ctx, transaction, execution.ID)
+	if err != nil {
+		return err
+	}
+	_, err = transaction.ExecContext(ctx, `INSERT INTO executions(id,workflow_id,task_id,project_id,state,title,worktree,branch,base_commit,cleanup,worktree_removed_at,round,error,started_at,finished_at,rerun_of,approved_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(id) DO UPDATE SET state=excluded.state, title=excluded.title, worktree=excluded.worktree, branch=excluded.branch, base_commit=excluded.base_commit, cleanup=excluded.cleanup, worktree_removed_at=excluded.worktree_removed_at, round=excluded.round, error=excluded.error, finished_at=excluded.finished_at`,
 		execution.ID, execution.WorkflowID, execution.TaskID, execution.ProjectID, execution.State, execution.Title, execution.Worktree, execution.Branch, execution.BaseCommit, execution.Cleanup,
 		nullTime(execution.WorktreeRemovedAt), execution.Round, execution.Error, timestamp(execution.StartedAt), nullTime(execution.FinishedAt), execution.RerunOf, execution.ApprovedBy)
-	return err
+	if err != nil {
+		return err
+	}
+	if err := recordMove(ctx, transaction, execution.ID, from, store.now()); err != nil {
+		return fmt.Errorf("log the move of run %s: %w", execution.ID, err)
+	}
+	return transaction.Commit()
 }
 
 func nullTime(value time.Time) sql.NullString {
@@ -230,23 +249,30 @@ func (store *Store) ClaimInput(ctx context.Context, id, answer string) (bool, er
 // answered=true records the answer as delivered; false restores pending and
 // clears the answer. It reports whether a row changed.
 func (store *Store) FinishDelivery(ctx context.Context, id string, answered bool) (bool, error) {
-	var result sql.Result
-	var err error
-	if answered {
-		// Answers are listed in the order they were given, so two given in a
-		// row must not share a time, which the store's clock never gives.
-		result, err = store.db.ExecContext(ctx, `UPDATE inputs SET state=?, resolved_at=? WHERE id=? AND state=?`, InputAnswered, timestamp(store.now()), id, InputDelivering)
-	} else {
-		result, err = store.db.ExecContext(ctx, `UPDATE inputs SET state=?, answer=NULL WHERE id=? AND state=?`, InputPending, id, InputDelivering)
+	if !answered {
+		return store.changed(store.db.ExecContext(ctx, `UPDATE inputs SET state=?, answer=NULL WHERE id=? AND state=?`, InputPending, id, InputDelivering))
 	}
+	transaction, err := store.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err
 	}
-	affected, err := result.RowsAffected()
-	if err != nil {
+	defer func() { _ = transaction.Rollback() }()
+	// Answers are listed in the order they were given, so two given in a
+	// row must not share a time, which the store's clock never gives.
+	now := store.now()
+	moved, err := store.changed(transaction.ExecContext(ctx, `UPDATE inputs SET state=?, resolved_at=? WHERE id=? AND state=?`, InputAnswered, timestamp(now), id, InputDelivering))
+	if err != nil || !moved {
 		return false, err
 	}
-	return affected == 1, nil
+	// The answer decides the gate, in the same transaction.
+	var run string
+	if err := transaction.QueryRowContext(ctx, `SELECT execution_id FROM inputs WHERE id=?`, id).Scan(&run); err != nil {
+		return false, fmt.Errorf("read the run of input %s: %w", id, err)
+	}
+	if err := reconcileGates(ctx, transaction, run, now); err != nil {
+		return false, fmt.Errorf("log the gates of run %s: %w", run, err)
+	}
+	return true, transaction.Commit()
 }
 
 // CancelPendingInputs cancels every unanswered question for one execution.
@@ -258,15 +284,14 @@ func (store *Store) CancelPendingInputs(ctx context.Context, executionID string)
 // MarkInterruptedExecutions flips runs that were active when the process
 // died into a terminal state so the UI never shows phantom activity.
 func (store *Store) MarkInterruptedExecutions(ctx context.Context) error {
-	_, err := store.db.ExecContext(ctx, `UPDATE executions SET state='interrupted', error='Inkuna stopped while this run was active', finished_at=? WHERE state IN ('queued','running','waiting','cancelling')`, timestamp(store.now()))
-	if err != nil {
+	if err := store.interruptExecutions(ctx); err != nil {
 		return err
 	}
 	// Runs do not survive a restart, so answers caught mid-delivery cannot be
 	// replayed; they are cancelled alongside unanswered questions. A run
 	// paused at a review gate is not running, and stays paused for its
 	// review.
-	_, err = store.db.ExecContext(ctx, `UPDATE inputs SET state=?, resolved_at=? WHERE state IN (?, ?) AND execution_id NOT IN (SELECT id FROM executions WHERE state='reviewing')`, InputCanceled, timestamp(store.now()), InputPending, InputDelivering)
+	_, err := store.db.ExecContext(ctx, `UPDATE inputs SET state=?, resolved_at=? WHERE state IN (?, ?) AND execution_id NOT IN (SELECT id FROM executions WHERE state='reviewing')`, InputCanceled, timestamp(store.now()), InputPending, InputDelivering)
 	if err != nil {
 		return err
 	}
@@ -307,17 +332,31 @@ func (store *Store) SaveInput(ctx context.Context, input InputRequest) error {
 	if !input.ResolvedAt.IsZero() {
 		resolved = sql.NullString{String: timestamp(input.ResolvedAt), Valid: true}
 	}
-	_, err = store.db.ExecContext(ctx, `INSERT INTO inputs(id,execution_id,step_id,a2a_task_id,agent,asked_by,question,options_json,context,state,answer,created_at,resolved_at,review,review_target,check_pause,permissions_json,stage) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+	transaction, err := store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = transaction.Rollback() }()
+	_, err = transaction.ExecContext(ctx, `INSERT INTO inputs(id,execution_id,step_id,a2a_task_id,agent,asked_by,question,options_json,context,state,answer,created_at,resolved_at,review,review_target,check_pause,permissions_json,stage,sign_in) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(id) DO UPDATE SET state=excluded.state, answer=excluded.answer, resolved_at=excluded.resolved_at`,
-		input.ID, input.ExecutionID, input.StepID, input.A2ATaskID, input.Agent, input.AskedBy, input.Question, string(options), input.Context, input.State, input.Answer, timestamp(input.CreatedAt), resolved, input.Review, input.ReviewTarget, input.CheckPause, string(permissions), input.Stage)
-	return err
+		input.ID, input.ExecutionID, input.StepID, input.A2ATaskID, input.Agent, input.AskedBy, input.Question, string(options), input.Context, input.State, input.Answer, timestamp(input.CreatedAt), resolved, input.Review, input.ReviewTarget, input.CheckPause, string(permissions), input.Stage, input.SignIn)
+	if err != nil {
+		return err
+	}
+	// A question asked while the run already waits, or one answered while
+	// another keeps it waiting, changes no state, so its gate is logged
+	// here.
+	if err := reconcileGates(ctx, transaction, input.ExecutionID, store.now()); err != nil {
+		return fmt.Errorf("log the gates of run %s: %w", input.ExecutionID, err)
+	}
+	return transaction.Commit()
 }
 
 func (store *Store) Inputs(ctx context.Context, state string, limit int) ([]InputRequest, error) {
 	if limit <= 0 {
 		limit = 100
 	}
-	query := `SELECT id,execution_id,step_id,COALESCE(a2a_task_id,''),agent,asked_by,question,options_json,COALESCE(context,''),state,COALESCE(answer,''),created_at,COALESCE(resolved_at,''),review,review_target,check_pause,permissions_json,stage FROM inputs`
+	query := `SELECT id,execution_id,step_id,COALESCE(a2a_task_id,''),agent,asked_by,question,options_json,COALESCE(context,''),state,COALESCE(answer,''),created_at,COALESCE(resolved_at,''),review,review_target,check_pause,permissions_json,stage,sign_in FROM inputs`
 	args := []any{}
 	if state != "" {
 		query += ` WHERE state=?`
@@ -334,7 +373,7 @@ func (store *Store) Inputs(ctx context.Context, state string, limit int) ([]Inpu
 	for rows.Next() {
 		var input InputRequest
 		var options, permissions, created, resolved string
-		if err := rows.Scan(&input.ID, &input.ExecutionID, &input.StepID, &input.A2ATaskID, &input.Agent, &input.AskedBy, &input.Question, &options, &input.Context, &input.State, &input.Answer, &created, &resolved, &input.Review, &input.ReviewTarget, &input.CheckPause, &permissions, &input.Stage); err != nil {
+		if err := rows.Scan(&input.ID, &input.ExecutionID, &input.StepID, &input.A2ATaskID, &input.Agent, &input.AskedBy, &input.Question, &options, &input.Context, &input.State, &input.Answer, &created, &resolved, &input.Review, &input.ReviewTarget, &input.CheckPause, &permissions, &input.Stage, &input.SignIn); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal([]byte(options), &input.Options)
@@ -351,8 +390,8 @@ func (store *Store) Inputs(ctx context.Context, state string, limit int) ([]Inpu
 func (store *Store) Input(ctx context.Context, id string) (InputRequest, error) {
 	var input InputRequest
 	var options, permissions, created, resolved string
-	err := store.db.QueryRowContext(ctx, `SELECT id,execution_id,step_id,COALESCE(a2a_task_id,''),agent,asked_by,question,options_json,COALESCE(context,''),state,COALESCE(answer,''),created_at,COALESCE(resolved_at,''),review,review_target,check_pause,permissions_json,stage FROM inputs WHERE id=?`, id).
-		Scan(&input.ID, &input.ExecutionID, &input.StepID, &input.A2ATaskID, &input.Agent, &input.AskedBy, &input.Question, &options, &input.Context, &input.State, &input.Answer, &created, &resolved, &input.Review, &input.ReviewTarget, &input.CheckPause, &permissions, &input.Stage)
+	err := store.db.QueryRowContext(ctx, `SELECT id,execution_id,step_id,COALESCE(a2a_task_id,''),agent,asked_by,question,options_json,COALESCE(context,''),state,COALESCE(answer,''),created_at,COALESCE(resolved_at,''),review,review_target,check_pause,permissions_json,stage,sign_in FROM inputs WHERE id=?`, id).
+		Scan(&input.ID, &input.ExecutionID, &input.StepID, &input.A2ATaskID, &input.Agent, &input.AskedBy, &input.Question, &options, &input.Context, &input.State, &input.Answer, &created, &resolved, &input.Review, &input.ReviewTarget, &input.CheckPause, &permissions, &input.Stage, &input.SignIn)
 	if errors.Is(err, sql.ErrNoRows) {
 		return InputRequest{}, fmt.Errorf("%w: input %s", domain.ErrNotFound, id)
 	}
@@ -736,4 +775,44 @@ func (store *Store) Commits(ctx context.Context, executionID string) ([]CommitRe
 		records = append(records, record)
 	}
 	return records, rows.Err()
+}
+
+// interruptExecutions ends every run that was active as interrupted, each
+// with its run.finished, in one transaction.
+func (store *Store) interruptExecutions(ctx context.Context) error {
+	transaction, err := store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = transaction.Rollback() }()
+	rows, err := transaction.QueryContext(ctx, `SELECT id, state, round FROM executions WHERE state IN ('queued','running','waiting','cancelling') ORDER BY id`)
+	if err != nil {
+		return err
+	}
+	type active struct {
+		id   string
+		from eventlog.RunState
+	}
+	var runs []active
+	for rows.Next() {
+		run := active{from: eventlog.RunState{Exists: true}}
+		if err := rows.Scan(&run.id, &run.from.State, &run.from.Round); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		runs = append(runs, run)
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	now := store.now()
+	for _, run := range runs {
+		if _, err := transaction.ExecContext(ctx, `UPDATE executions SET state='interrupted', error='Inkuna stopped while this run was active', finished_at=? WHERE id=?`, timestamp(now), run.id); err != nil {
+			return err
+		}
+		if err := recordMove(ctx, transaction, run.id, run.from, now); err != nil {
+			return fmt.Errorf("log the move of run %s: %w", run.id, err)
+		}
+	}
+	return transaction.Commit()
 }

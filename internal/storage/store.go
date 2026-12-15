@@ -138,6 +138,9 @@ func LatestMigration() string {
 
 // migrationSteps are Go that a migration runs after its SQL, in the same
 // transaction, for what SQL alone cannot do. Like the SQL, each runs once.
+// A step runs against the schema as its migration left it, also when later
+// migrations wait to apply, so the code it calls writes no column a later
+// migration adds.
 var migrationSteps = map[string]func(context.Context, *sql.Tx) error{
 	// Maps every event stored before the run event log into it.
 	"036_run_event_log.sql": backfillRunEvents,

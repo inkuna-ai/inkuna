@@ -15,7 +15,7 @@ package event
 // SchemaVersion is the envelope's version. Adding a kind, an optional
 // field, or a value to an open set keeps it. Removing or renaming a field,
 // changing a field's type, unit, or meaning, or adding a value to a closed
-// set (Outcome, ErrorCode) changes it.
+// set (Outcome, ErrorCode, GateKind, Verdict) changes it.
 const SchemaVersion = 1
 
 // Event is one thing that happened in a run. Fields without omitempty are
@@ -63,9 +63,12 @@ type Event struct {
 	// Error is set on failures and warnings: a code, never the message.
 	Error *Error `json:"error,omitempty"`
 	// Tool is the name of the tool a KindStageTool event used.
-	Tool    string   `json:"tool,omitempty"`
-	Usage   *Usage   `json:"usage,omitempty"`
-	Refs    *Refs    `json:"refs,omitempty"`
+	Tool  string `json:"tool,omitempty"`
+	Usage *Usage `json:"usage,omitempty"`
+	Refs  *Refs  `json:"refs,omitempty"`
+	// Gate is what the run waits on, set on KindRunWaiting and
+	// KindRunDecided.
+	Gate    *Gate    `json:"gate,omitempty"`
 	Tracker *Tracker `json:"tracker,omitempty"`
 	// Correlation ties the event to other records, when there are any.
 	Correlation *Correlation `json:"correlation,omitempty"`
@@ -118,6 +121,63 @@ const (
 // Outcomes lists every Outcome this version defines.
 func Outcomes() []Outcome {
 	return []Outcome{OutcomeSucceeded, OutcomeFailed, OutcomeCancelled, OutcomeInterrupted}
+}
+
+// Gate is something a run waits on a person for: a question, a permission,
+// a sign-in, a check that failed, or a review. Never what was asked or
+// answered.
+type Gate struct {
+	Kind GateKind `json:"kind"`
+	// Stage is the stage the gate belongs to.
+	Stage string `json:"stage,omitempty"`
+	// ID names the decision: the inbox item that asks it.
+	ID string `json:"id"`
+	// Verdict is set on KindRunDecided.
+	Verdict Verdict `json:"verdict,omitempty"`
+}
+
+// GateKind is what a gate asks for. It is a closed set.
+type GateKind string
+
+const (
+	// GateInput is a question for a person, from a worker or a stage.
+	GateInput GateKind = "input"
+	// GatePermission asks to allow a command or a tool for the run.
+	GatePermission GateKind = "permission"
+	// GateSignIn asks a person to sign in to an MCP server of their own.
+	GateSignIn GateKind = "sign-in"
+	// GateCheck is a run paused because its checks failed in a way the
+	// worker cannot fix.
+	GateCheck GateKind = "check"
+	// GateReview is a review gate.
+	GateReview GateKind = "review"
+)
+
+// GateKinds lists every GateKind this version defines.
+func GateKinds() []GateKind {
+	return []GateKind{GateInput, GatePermission, GateSignIn, GateCheck, GateReview}
+}
+
+// Verdict is how a person answered a gate, never what they wrote. It is a
+// closed set.
+type Verdict string
+
+const (
+	// VerdictAnswered: a question or a paused check was answered.
+	VerdictAnswered Verdict = "answered"
+	// VerdictGranted: a permission or a sign-in was allowed.
+	VerdictGranted Verdict = "granted"
+	// VerdictRefused: a permission was denied or a sign-in skipped.
+	VerdictRefused Verdict = "refused"
+	// VerdictApproved: a review was approved.
+	VerdictApproved Verdict = "approved"
+	// VerdictChangesRequested: a review sent changes back.
+	VerdictChangesRequested Verdict = "changes-requested"
+)
+
+// Verdicts lists every Verdict this version defines.
+func Verdicts() []Verdict {
+	return []Verdict{VerdictAnswered, VerdictGranted, VerdictRefused, VerdictApproved, VerdictChangesRequested}
 }
 
 // Error names what went wrong by a code, never by its message.

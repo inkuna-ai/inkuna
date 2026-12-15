@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -33,7 +34,7 @@ func (backend *sqliteLog) AddRun(ctx context.Context, run eventlogtest.RunSpec) 
 		backend.UpsertProject(ctx, Project{ID: run.Project, Name: run.Project, Repository: backend.repository, DefaultRuntime: domain.RuntimeClaude}),
 		backend.SaveTask(ctx, run.Project, "approved", task),
 		backend.ApproveWorkflow(ctx, workflow),
-		backend.SaveExecution(ctx, Execution{ID: run.ID, WorkflowID: workflow.ID, TaskID: task.ID, ProjectID: run.Project, State: "completed", Title: "Run"}),
+		backend.SaveExecution(ctx, Execution{ID: run.ID, WorkflowID: workflow.ID, TaskID: task.ID, ProjectID: run.Project, State: "queued", Title: "Run"}),
 	} {
 		if err != nil {
 			return err
@@ -55,12 +56,68 @@ func (backend *sqliteLog) AddAttempt(ctx context.Context, attempt eventlogtest.A
 // DeleteRun deletes the run's task, since the store keeps a task's only
 // run until the task goes.
 func (backend *sqliteLog) DeleteRun(ctx context.Context, run string) error {
-	_, err := backend.DeleteTasks(ctx, []string{backend.tasks[run]})
+	// Only an ended run's history is deleted.
+	execution, err := backend.Execution(ctx, run)
+	if err != nil {
+		return err
+	}
+	execution.State = "completed"
+	if err := backend.SaveExecution(ctx, execution); err != nil {
+		return err
+	}
+	_, err = backend.DeleteTasks(ctx, []string{backend.tasks[run]})
 	return err
 }
 
 func (backend *sqliteLog) StoredEvents(ctx context.Context, attempt string) (int, error) {
 	return backend.EventCount(ctx, attempt)
+}
+
+func (backend *sqliteLog) SetRunState(ctx context.Context, run, state string, round int) error {
+	execution, err := backend.Execution(ctx, run)
+	if err != nil {
+		return err
+	}
+	execution.State, execution.Round = state, round
+	return backend.SaveExecution(ctx, execution)
+}
+
+func (backend *sqliteLog) Ask(ctx context.Context, ask eventlogtest.AskSpec) error {
+	input := InputRequest{ID: ask.ID, ExecutionID: ask.Run, StepID: ask.Stage, Agent: "human", AskedBy: "rule:test", Question: "Which?", State: InputPending}
+	switch ask.Kind {
+	case event.GateReview:
+		input.Review = true
+	case event.GateCheck:
+		input.CheckPause, input.Options = true, []string{"Stop"}
+	case event.GatePermission:
+		input.Permissions, input.Options = []PermissionAsk{{Command: "go test ./..."}}, []string{PermissionAllow, PermissionDeny}
+	case event.GateSignIn:
+		input.SignIn, input.Options = true, []string{SignInAccept, SignInSkip}
+	}
+	return backend.SaveInput(ctx, input)
+}
+
+func (backend *sqliteLog) Answer(ctx context.Context, id string, allow bool) error {
+	input, err := backend.Input(ctx, id)
+	if err != nil {
+		return err
+	}
+	answer := "Because."
+	switch {
+	case input.SignIn && allow:
+		answer = SignInAccept
+	case input.SignIn:
+		answer = SignInSkip
+	case len(input.Permissions) > 0 && allow:
+		answer = PermissionAllow
+	case len(input.Permissions) > 0:
+		answer = PermissionDeny
+	}
+	if claimed, err := backend.ClaimInput(ctx, id, answer); err != nil || !claimed {
+		return fmt.Errorf("claim %s: %v %w", id, claimed, err)
+	}
+	_, err = backend.FinishDelivery(ctx, id, true)
+	return err
 }
 
 func TestTheSQLiteRunEventLogKeepsTheContract(t *testing.T) {
@@ -122,7 +179,8 @@ func TestEventsStoredBeforeTheLogAreBackfilledOnce(t *testing.T) {
 	// Back to the schema before the log, as an older build left it.
 	for _, statement := range []string{
 		`DROP TABLE run_event_refs`, `DROP TABLE run_events`, `ALTER TABLE executions DROP COLUMN event_sequence`,
-		`DELETE FROM schema_migrations WHERE version='036_run_event_log.sql'`,
+		`ALTER TABLE inputs DROP COLUMN sign_in`,
+		`DELETE FROM schema_migrations WHERE version IN ('036_run_event_log.sql', '037_run_transitions.sql')`,
 	} {
 		if _, err := store.db.ExecContext(ctx, statement); err != nil {
 			t.Fatalf("%s: %v", statement, err)

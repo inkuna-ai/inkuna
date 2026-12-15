@@ -290,7 +290,16 @@ flowchart LR
 - **Codes.** The runtime gives every error and warning it records a code from the closed set in `pkg/event` (`coded` and `classify` in `internal/runtime/runtime.go`), and a tool event the tool's name. A code outside the set is logged as `unknown`.
 - **References.** An artifact's digest, and the paths a read-type tool named relative to the step's working directory. An absolute path, or one that leaves the directory, is dropped (`eventlog.RelativePath`).
 - **Backfill.** Migration 036 adds the log, and its Go step (`backfillRunEvents`) writes every event stored before it into the log, run by run in stored order, in the migration's transaction. After each step run's last event it logs the step run's end, when it had ended, at the time it finished. A finished step run that stored no event, such as a review gate's, gets its end after its run's backfilled events. Stored events are not changed, and an error stored without a code is `unknown`.
-- **Not logged.** A planning call's events, which belong to no run. Run-level events (`run.started`, `run.waiting`, and the rest) are not recorded yet.
+- **The run's own events.** Every write of a run's state (`SaveExecution`, the round moves in `rounds.go`, `ResumeReview`, `CancelReview`, and marking runs interrupted at startup) reads the state it replaces and calls `recordMove` in the same transaction. That logs, in order:
+  - `run.created` on a run's first save;
+  - `run.resumed` when an ended run is started again;
+  - `run.cancelling`;
+  - a `run.decided` for each gate a person answered;
+  - `run.started` the first time the run is running in a round;
+  - a `run.waiting` for each inbox item the run now waits on;
+  - `run.finished` with its outcome and duration when the run ends.
+- **Gates.** A gate names its inbox item, never what it asked or was answered. Its kind is `review`, `sign-in` (`inputs.sign_in`), `permission`, `check` (a check pause), or `input`. A review is decided when the run leaves review for anything but an end: `changes-requested` when the round moved on, `approved` otherwise. Any other gate is decided when its item is answered (`FinishDelivery`), even while another keeps the run waiting: a permission or a sign-in `granted` or `refused` by `storage.PermissionAllow` and `storage.SignInAccept`, anything else `answered`. An item asked while the run already waits opens its gate when it is saved. A run that ends at a gate is not decided there. `run.decided` names its `run.waiting` as its parent, and an attempt's `stage.started` names its round's `run.started` or `run.resumed`.
+- **Not logged.** A planning call's events, which belong to no run. Runs from before the run's own events existed have only their stage events.
 - **Reading it.** `inkunactl run events [--after N] RUN_ID` prints a run's events as JSON lines, from the database opened read-only, so it runs beside the app. Deleting a run's history deletes its log too.
 
 ## Usage accounting

@@ -33,11 +33,12 @@ func TestRunEventsPrintsTheLogAsJSONLines(t *testing.T) {
 		store.UpsertProject(ctx, storage.Project{ID: "project", Name: "Project", Repository: repository, DefaultRuntime: domain.RuntimeClaude}),
 		store.SaveTask(ctx, "project", "approved", task),
 		store.SaveWorkflow(ctx, "approved", workflow),
-		store.SaveExecution(ctx, storage.Execution{ID: "run-1", WorkflowID: workflow.ID, TaskID: task.ID, ProjectID: "project", State: "completed", Title: "Run"}),
+		store.SaveExecution(ctx, storage.Execution{ID: "run-1", WorkflowID: workflow.ID, TaskID: task.ID, ProjectID: "project", State: "running", Title: "Run"}),
 		store.StartRun(ctx, "run-1-implement", "run-1", workflow.ID, "implement", 1, domain.RuntimeClaude, ""),
 		store.AppendEvent(ctx, domain.RunEvent{Version: 1, RunID: "run-1-implement", Sequence: 1, Timestamp: started, Kind: domain.EventLifecycle, Summary: "worker started"}),
 		store.AppendEvent(ctx, domain.RunEvent{Version: 1, RunID: "run-1-implement", Sequence: 2, Timestamp: started.Add(time.Second), Kind: domain.EventMessage, Summary: "SECRET_CONTENT"}),
 		store.AppendEvent(ctx, domain.RunEvent{Version: 1, RunID: "run-1-implement", Sequence: 3, Timestamp: started.Add(2 * time.Second), Kind: domain.EventComplete, Summary: "worker completed"}),
+		store.SaveExecution(ctx, storage.Execution{ID: "run-1", WorkflowID: workflow.ID, TaskID: task.ID, ProjectID: "project", State: "completed", Title: "Run"}),
 		store.Close(),
 	} {
 		if err != nil {
@@ -61,16 +62,16 @@ func TestRunEventsPrintsTheLogAsJSONLines(t *testing.T) {
 		}
 		kinds = append(kinds, logged.Kind)
 	}
-	if want := []event.Kind{event.KindStageStarted, event.KindStageMessage, event.KindStageResult}; !slices.Equal(kinds, want) {
+	if want := []event.Kind{event.KindRunCreated, event.KindRunStarted, event.KindStageStarted, event.KindStageMessage, event.KindStageResult, event.KindRunFinished}; !slices.Equal(kinds, want) {
 		t.Fatalf("printed %v, want %v", kinds, want)
 	}
 
 	output.Reset()
-	if err := run([]string{"run", "events", "--after", "2", "run-1"}, nil, &output); err != nil {
+	if err := run([]string{"run", "events", "--after", "5", "run-1"}, nil, &output); err != nil {
 		t.Fatal(err)
 	}
-	if lines := strings.Count(output.String(), "\n"); lines != 1 || !strings.Contains(output.String(), `"sequence":3`) {
-		t.Fatalf("after 2, only the third: %s", output.String())
+	if lines := strings.Count(output.String(), "\n"); lines != 1 || !strings.Contains(output.String(), `"sequence":6`) {
+		t.Fatalf("after 5, only the sixth: %s", output.String())
 	}
 	if err := run([]string{"run", "events", "no-such-run"}, nil, &output); err == nil || !strings.Contains(err.Error(), `run "no-such-run" was not found`) {
 		t.Fatalf("an unknown run: %v", err)

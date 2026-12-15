@@ -68,7 +68,17 @@ func logRunEvent(ctx context.Context, q querier, stored domain.RunEvent) error {
 	if err != nil {
 		return err
 	}
-	return appendFacts(ctx, q, eventlog.Facts(stored, attempt, prior))
+	facts := eventlog.Facts(stored, attempt, prior)
+	if facts.Kind == event.KindStageStarted {
+		// An attempt starts in its round, which the run's last start or
+		// resume in that round began.
+		err := q.QueryRowContext(ctx, `SELECT sequence FROM run_events WHERE run_id=? AND round=? AND kind IN (?, ?) ORDER BY sequence DESC LIMIT 1`,
+			attempt.Run, attempt.Round, event.KindRunStarted, event.KindRunResumed).Scan(&facts.Parent)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("read the start of round %d: %w", attempt.Round, err)
+		}
+	}
+	return appendFacts(ctx, q, facts)
 }
 
 // FinishRun records how a step run ended, with its handoff, and logs its
@@ -194,6 +204,9 @@ func insertRunEvent(ctx context.Context, q querier, facts event.Event) error {
 	if facts.Tracker != nil {
 		tracker = *facts.Tracker
 	}
+	// The columns migration 036 made, which its backfill writes through
+	// this function: a column a later migration adds is written apart,
+	// only by events that have it.
 	if _, err := q.ExecContext(ctx, `INSERT INTO run_events(run_id,sequence,time,kind,project_id,task_id,round,stage,attempt,attempt_number,attempt_sequence,runtime,model,parent,outcome,duration_ms,error_code,tool,
   input_tokens,cache_write_tokens,cache_read_tokens,output_tokens,turns,cost_micros,cost_source,premium_requests,tracker,tracker_action,tracker_issue,tracker_outcome)
 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
@@ -202,6 +215,12 @@ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		input, cacheWrite, cacheRead, output, turns, cost, costSource, premium,
 		tracker.Tracker, tracker.Action, tracker.Issue, tracker.Outcome); err != nil {
 		return fmt.Errorf("write the event's facts: %w", err)
+	}
+	if gate := facts.Gate; gate != nil {
+		if _, err := q.ExecContext(ctx, `UPDATE run_events SET gate_kind=?, gate_stage=?, gate_id=?, gate_verdict=? WHERE run_id=? AND sequence=?`,
+			gate.Kind, gate.Stage, gate.ID, gate.Verdict, facts.Run, facts.Sequence); err != nil {
+			return fmt.Errorf("write the event's gate: %w", err)
+		}
 	}
 	if facts.Refs == nil {
 		return nil
@@ -234,7 +253,7 @@ func (store *Store) RunEvents(ctx context.Context, run string, after int64, limi
 		return nil, err
 	}
 	rows, err := store.db.QueryContext(ctx, `SELECT sequence,time,kind,project_id,task_id,round,stage,attempt,attempt_number,attempt_sequence,runtime,model,parent,outcome,duration_ms,error_code,tool,
-  input_tokens,cache_write_tokens,cache_read_tokens,output_tokens,turns,cost_micros,cost_source,premium_requests,tracker,tracker_action,tracker_issue,tracker_outcome
+  input_tokens,cache_write_tokens,cache_read_tokens,output_tokens,turns,cost_micros,cost_source,premium_requests,tracker,tracker_action,tracker_issue,tracker_outcome,gate_kind,gate_stage,gate_id,gate_verdict
 FROM run_events WHERE run_id=? AND sequence>? ORDER BY sequence LIMIT ?`, run, after, limit)
 	if err != nil {
 		return nil, fmt.Errorf("read the events of run %s: %w", run, err)
@@ -247,10 +266,11 @@ FROM run_events WHERE run_id=? AND sequence>? ORDER BY sequence LIMIT ?`, run, a
 		var code, costSource string
 		var premium float64
 		var tracker event.Tracker
+		var gate event.Gate
 		if err := rows.Scan(&facts.Sequence, &facts.Time, &facts.Kind, &facts.Project, &facts.Task, &facts.Round, &facts.Stage, &facts.Attempt, &facts.AttemptNumber, &facts.AttemptSequence,
 			&facts.Runtime, &facts.Model, &facts.Parent, &facts.Outcome, &duration, &code, &facts.Tool,
 			&input, &cacheWrite, &cacheRead, &output, &turns, &cost, &costSource, &premium,
-			&tracker.Tracker, &tracker.Action, &tracker.Issue, &tracker.Outcome); err != nil {
+			&tracker.Tracker, &tracker.Action, &tracker.Issue, &tracker.Outcome, &gate.Kind, &gate.Stage, &gate.ID, &gate.Verdict); err != nil {
 			return nil, fmt.Errorf("read the events of run %s: %w", run, err)
 		}
 		if duration.Valid {
@@ -270,6 +290,9 @@ FROM run_events WHERE run_id=? AND sequence>? ORDER BY sequence LIMIT ?`, run, a
 		}
 		if facts.Kind == event.KindTrackerWrite {
 			facts.Tracker = &tracker
+		}
+		if gate.Kind != "" {
+			facts.Gate = &gate
 		}
 		events = append(events, facts)
 	}

@@ -15,10 +15,11 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/storage"
 )
 
-// Inbox options for a sign-in request. Anything but signing in skips.
+// Inbox options for a sign-in request. Anything but signing in skips. The
+// store owns them, since a run's log says which a gate was answered with.
 const (
-	signInAccept = "Sign in"
-	signInSkip   = "Skip"
+	signInAccept = storage.SignInAccept
+	signInSkip   = storage.SignInSkip
 )
 
 // signInRequest is a paused step waiting for the user to sign in to some of
@@ -248,7 +249,7 @@ func (service *Service) raiseSignIn(ctx context.Context, bus *a2a.Bus, task a2a.
 	question := signInQuestion(assignment, request)
 	input := storage.InputRequest{
 		ID: service.newID("input"), ExecutionID: assignment.executionID, StepID: assignment.step.ID, A2ATaskID: task.ID,
-		Agent: task.Agent, AskedBy: assignment.definition.Name, Question: question, Options: []string{signInAccept, signInSkip},
+		Agent: task.Agent, AskedBy: assignment.definition.Name, Question: question, Options: []string{signInAccept, signInSkip}, SignIn: true,
 		Context: fmt.Sprintf("The step runs on %s, which you opted in to these servers of yours (userMcp). Signing in is the CLI's own; Inkuna never sees the credentials.", assignment.runtimeName),
 		State:   storage.InputPending, CreatedAt: service.now(),
 	}

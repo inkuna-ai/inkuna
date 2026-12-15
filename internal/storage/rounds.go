@@ -71,6 +71,10 @@ func (store *Store) StartRound(ctx context.Context, executionID string, round in
 		return false, err
 	}
 	defer func() { _ = transaction.Rollback() }()
+	before, err := runStateOf(ctx, transaction, executionID)
+	if err != nil {
+		return false, err
+	}
 	from := append(slices.Clone(ReopenableStates), Reviewing)
 	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(from)), ",")
 	args := []any{executionID, round}
@@ -86,6 +90,9 @@ func (store *Store) StartRound(ctx context.Context, executionID string, round in
 	}
 	if err := store.recordFeedback(ctx, transaction, executionID, round+1, items); err != nil {
 		return false, err
+	}
+	if err := recordMove(ctx, transaction, executionID, before, store.now()); err != nil {
+		return false, fmt.Errorf("log the move of run %s: %w", executionID, err)
 	}
 	return true, transaction.Commit()
 }
@@ -131,6 +138,10 @@ func (store *Store) StartResumeRound(ctx context.Context, executionID string, ro
 		return false, err
 	}
 	defer func() { _ = transaction.Rollback() }()
+	previous, err := runStateOf(ctx, transaction, executionID)
+	if err != nil {
+		return false, err
+	}
 	args := []any{executionID, round}
 	for _, state := range ResumableStates {
 		args = append(args, state)
@@ -167,6 +178,9 @@ func (store *Store) StartResumeRound(ctx context.Context, executionID string, ro
 SELECT execution_id,?,id,target,author,text,?,'',?,check_id,tail,comment_id,path,side,line,end_line,commit_hash,excerpt FROM feedback WHERE execution_id=? AND round=? AND target IN (`+in+`)`, args...); err != nil {
 			return false, fmt.Errorf("carry the feedback: %w", err)
 		}
+	}
+	if err := recordMove(ctx, transaction, executionID, previous, store.now()); err != nil {
+		return false, fmt.Errorf("log the move of run %s: %w", executionID, err)
 	}
 	return true, transaction.Commit()
 }
@@ -301,6 +315,10 @@ func (store *Store) StartCheckRound(ctx context.Context, executionID string, rou
 		return CheckRound{}, err
 	}
 	defer func() { _ = transaction.Rollback() }()
+	previous, err := runStateOf(ctx, transaction, executionID)
+	if err != nil {
+		return CheckRound{}, err
+	}
 	started := CheckRound{Used: make(map[string]int, len(caps))}
 	// The round moves first, so the transaction takes the write lock, and
 	// waits for it, before it reads the counts; one that read first could not
@@ -335,6 +353,9 @@ WHERE feedback.execution_id=? AND feedback.author=? AND feedback.round>? AND che
 	if err := store.recordFeedback(ctx, transaction, executionID, round+1, items); err != nil {
 		return CheckRound{}, err
 	}
+	if err := recordMove(ctx, transaction, executionID, previous, store.now()); err != nil {
+		return CheckRound{}, fmt.Errorf("log the move of run %s: %w", executionID, err)
+	}
 	if err := transaction.Commit(); err != nil {
 		return CheckRound{}, err
 	}
@@ -350,13 +371,13 @@ WHERE feedback.execution_id=? AND feedback.author=? AND feedback.round>? AND che
 // nothing, when the run is no longer reviewing in that round, so an Approve
 // cannot race a Request changes or a Cancel.
 func (store *Store) ResumeReview(ctx context.Context, executionID string, round int) (bool, error) {
-	return store.changed(store.db.ExecContext(ctx, `UPDATE executions SET state='queued' WHERE id=? AND round=? AND state=?`, executionID, round, Reviewing))
+	return store.moveRun(ctx, executionID, `UPDATE executions SET state='queued' WHERE id=? AND round=? AND state=?`, executionID, round, Reviewing)
 }
 
 // CancelReview ends a run paused at a review gate as cancelled, and reports
 // false, changing nothing, when it is no longer reviewing.
 func (store *Store) CancelReview(ctx context.Context, executionID string) (bool, error) {
-	return store.changed(store.db.ExecContext(ctx, `UPDATE executions SET state='cancelled', finished_at=? WHERE id=? AND state=?`, timestamp(store.now()), executionID, Reviewing))
+	return store.moveRun(ctx, executionID, `UPDATE executions SET state='cancelled', finished_at=? WHERE id=? AND state=?`, timestamp(store.now()), executionID, Reviewing)
 }
 
 // SetRunState sets a step run's state without finishing it, as a review
@@ -532,4 +553,26 @@ func (store *Store) ExecutionPlan(ctx context.Context, executionID string) (doma
 		return domain.WorkflowSpec{}, fmt.Errorf("decode the run's plan: %w", err)
 	}
 	return spec, nil
+}
+
+// moveRun runs one update of a run's state and, when it changed the run,
+// logs the move in the same transaction. It reports whether it changed it.
+func (store *Store) moveRun(ctx context.Context, executionID, update string, args ...any) (bool, error) {
+	transaction, err := store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = transaction.Rollback() }()
+	previous, err := runStateOf(ctx, transaction, executionID)
+	if err != nil {
+		return false, err
+	}
+	moved, err := store.changed(transaction.ExecContext(ctx, update, args...))
+	if err != nil || !moved {
+		return false, err
+	}
+	if err := recordMove(ctx, transaction, executionID, previous, store.now()); err != nil {
+		return false, fmt.Errorf("log the move of run %s: %w", executionID, err)
+	}
+	return true, transaction.Commit()
 }
