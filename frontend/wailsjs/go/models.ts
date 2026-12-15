@@ -6140,6 +6140,8 @@ export namespace domain {
 	    // Go type: time
 	    timestamp: any;
 	    kind: string;
+	    code?: string;
+	    tool?: string;
 	    summary: string;
 	    payload?: Record<string, any>;
 	    artifact?: ArtifactRef;
@@ -6157,6 +6159,8 @@ export namespace domain {
 	        this.sequence = source["sequence"];
 	        this.timestamp = this.convertValues(source["timestamp"], null);
 	        this.kind = source["kind"];
+	        this.code = source["code"];
+	        this.tool = source["tool"];
 	        this.summary = source["summary"];
 	        this.payload = source["payload"];
 	        this.artifact = this.convertValues(source["artifact"], ArtifactRef);

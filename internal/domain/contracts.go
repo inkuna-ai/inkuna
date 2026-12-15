@@ -865,16 +865,30 @@ const (
 	EventComplete  EventKind = "completion"
 )
 
+// EventKinds lists every EventKind, so a reader that maps them, such as the
+// run event log, can check that it maps each one.
+func EventKinds() []EventKind {
+	return []EventKind{EventLifecycle, EventMessage, EventTool, EventFile, EventUsage, EventWarning, EventError, EventComplete}
+}
+
 type RunEvent struct {
-	Version   int            `json:"version"`
-	RunID     string         `json:"runId"`
-	Sequence  int64          `json:"sequence"`
-	Timestamp time.Time      `json:"timestamp"`
-	Kind      EventKind      `json:"kind"`
-	Summary   string         `json:"summary"`
-	Payload   map[string]any `json:"payload,omitempty"`
-	Artifact  *ArtifactRef   `json:"artifact,omitempty"`
-	Usage     *Usage         `json:"usage,omitempty"`
+	Version   int       `json:"version"`
+	RunID     string    `json:"runId"`
+	Sequence  int64     `json:"sequence"`
+	Timestamp time.Time `json:"timestamp"`
+	Kind      EventKind `json:"kind"`
+	// Code names the cause of an error or a warning from a closed set
+	// (pkg/event's ErrorCode), so a reader learns what went wrong without
+	// the summary, which can hold what the worker wrote. Empty on other
+	// kinds, and on events stored before codes existed.
+	Code string `json:"code,omitempty"`
+	// Tool is the name of the tool a tool or file-change event used, when
+	// the runtime names it.
+	Tool     string         `json:"tool,omitempty"`
+	Summary  string         `json:"summary"`
+	Payload  map[string]any `json:"payload,omitempty"`
+	Artifact *ArtifactRef   `json:"artifact,omitempty"`
+	Usage    *Usage         `json:"usage,omitempty"`
 	// Reads are the read-type tool calls this event reports, read from the
 	// runtime's own event so every runtime gives the same shape.
 	Reads []FileRead `json:"reads,omitempty"`

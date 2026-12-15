@@ -69,6 +69,8 @@ func run(args []string, stdin io.Reader, stdout io.Writer) error {
 			"inkunactl artifact put STORE NAME MEDIA_TYPE | artifact read STORE DIGEST",
 			"inkunactl workflow validate FILE",
 			"inkunactl usage [--sections] RUN_ID  print each model call of a run: tokens, cost, and prompt bytes",
+			"inkunactl run events [--after N] RUN_ID",
+			"                                     print a run's events as JSON lines: facts only, never what a worker wrote",
 			"inkunactl usage export [--since DATE] [--format csv|jsonl]",
 			"                                     write every model call with its cost, as the usage sinks receive it",
 			"inkunactl diff [--commit SHA | --step ID] [--out FILE] [--open] [--split] [--include-large] RUN_ID",
@@ -117,6 +119,8 @@ func run(args []string, stdin io.Reader, stdout io.Writer) error {
 		return runDocs(args[1:], stdout)
 	case "branch":
 		return runBranch(args[1:], stdout)
+	case "run":
+		return runRun(args[1:], stdout)
 	case "usage":
 		return runUsage(args[1:], stdout)
 	case "diff":

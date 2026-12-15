@@ -21,6 +21,7 @@ import (
 
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/proc"
+	inkevent "github.com/inkuna-ai/inkuna/pkg/event"
 )
 
 type Capabilities struct {
@@ -627,12 +628,12 @@ func (runtime *commandRuntime) Start(parent context.Context, request RunRequest,
 				continue
 			}
 			if scanErr != nil {
-				_ = sink(event(request.RunID, sequence, domain.EventWarning, redact(scanErr.Error()), nil))
+				_ = sink(coded(event(request.RunID, sequence, domain.EventWarning, redact(scanErr.Error()), nil), inkevent.CodeOutputUnreadable))
 				sequence++
 			}
 		case <-ctx.Done():
 			_ = proc.Terminate(command.Cmd)
-			_ = sink(event(request.RunID, sequence, domain.EventError, ctx.Err().Error(), nil))
+			_ = sink(coded(event(request.RunID, sequence, domain.EventError, ctx.Err().Error(), nil), inkevent.CodeCancelled))
 			// Waited on before the streams are drained: Wait closes the
 			// pipes once the CLI's own process has ended, so a process it
 			// started that outlived the request to stop, still holding them,
@@ -646,7 +647,7 @@ func (runtime *commandRuntime) Start(parent context.Context, request RunRequest,
 	}
 	waitErr := command.Wait()
 	if waitErr != nil {
-		_ = sink(event(request.RunID, sequence, domain.EventError, redact(waitErr.Error()), nil))
+		_ = sink(coded(event(request.RunID, sequence, domain.EventError, redact(waitErr.Error()), nil), inkevent.CodeWorkerExited))
 		select {
 		case failure := <-userFailures:
 			return state.partial(runtime.kind), failure
@@ -668,7 +669,7 @@ func (runtime *commandRuntime) Start(parent context.Context, request RunRequest,
 		return state.partial(runtime.kind), fmt.Errorf("%s worker failed: %w", runtime.spec.Name, err)
 	}
 	if state.failure != "" {
-		_ = sink(event(request.RunID, sequence, domain.EventError, failure, nil))
+		_ = sink(coded(event(request.RunID, sequence, domain.EventError, failure, nil), inkevent.CodeWorkerFailed))
 		return state.partial(runtime.kind), fmt.Errorf("%s worker reported failure: %s", runtime.spec.Name, failure)
 	}
 	output := state.output
@@ -1385,18 +1386,18 @@ func (lines *lineReader) takeSkipped() int {
 
 // skippedWarning tells the timeline that lines were too long to read.
 func skippedWarning(runID string, count, longest int) domain.RunEvent {
-	return event(runID, 0, domain.EventWarning, fmt.Sprintf("Skipped %d line(s) of the worker's output longer than %s.", count, byteSize(int64(longest))), nil)
+	return coded(event(runID, 0, domain.EventWarning, fmt.Sprintf("Skipped %d line(s) of the worker's output longer than %s.", count, byteSize(int64(longest))), nil), inkevent.CodeLongLines)
 }
 
 // stderrBudgetWarning tells the timeline that the rest of the worker's
 // stderr is dropped.
 func stderrBudgetWarning(runID string) domain.RunEvent {
-	return event(runID, 0, domain.EventWarning, fmt.Sprintf("The worker's stderr passed its %s budget. Inkuna reads the rest but records none of it.", byteSize(stderrBudget)), nil)
+	return coded(event(runID, 0, domain.EventWarning, fmt.Sprintf("The worker's stderr passed its %s budget. Inkuna reads the rest but records none of it.", byteSize(stderrBudget)), nil), inkevent.CodeStderrBudget)
 }
 
 // budgetWarning tells the timeline that the worker's events stop being kept.
 func budgetWarning(runID string, budget int64) domain.RunEvent {
-	return event(runID, 0, domain.EventWarning, fmt.Sprintf("The worker's output passed its %s budget. Inkuna keeps reading it for the result but records no more of its events.", byteSize(budget)), nil)
+	return coded(event(runID, 0, domain.EventWarning, fmt.Sprintf("The worker's output passed its %s budget. Inkuna keeps reading it for the result but records no more of its events.", byteSize(budget)), nil), inkevent.CodeOutputBudget)
 }
 
 func byteSize(size int64) string {
@@ -1439,7 +1440,7 @@ func (runtime *commandRuntime) scan(request RunRequest, reader io.Reader, events
 		line := lines.Bytes()
 		var payload map[string]any
 		if err := json.Unmarshal(line, &payload); err != nil {
-			emit(event(request.RunID, 0, domain.EventWarning, "malformed runtime event", map[string]any{"line": redact(truncate(string(line), 512))}))
+			emit(coded(event(request.RunID, 0, domain.EventWarning, "malformed runtime event", map[string]any{"line": redact(truncate(string(line), 512))}), inkevent.CodeMalformedOutput))
 			continue
 		}
 		if state != nil {
@@ -1466,7 +1467,7 @@ func (runtime *commandRuntime) scan(request RunRequest, reader io.Reader, events
 					state.noted = map[string]bool{}
 				}
 				state.noted[name] = true
-				emit(event(request.RunID, 0, domain.EventWarning, userServerProblems(runtime.kind, payload, state.given)[name], nil))
+				emit(coded(event(request.RunID, 0, domain.EventWarning, userServerProblems(runtime.kind, payload, state.given)[name], nil), inkevent.CodeMCPServer))
 			}
 			if denials := ExtractDenials(runtime.kind, payload); len(denials) > 0 {
 				state.denials = denials
@@ -1486,8 +1487,10 @@ func (runtime *commandRuntime) scan(request RunRequest, reader io.Reader, events
 			}
 			state.observeRequest(runtime.kind, payload, time.Now())
 		}
-		kind, summary := normalize(runtime.kind, payload)
-		normalized := event(request.RunID, 0, kind, summary, sanitize(payload))
+		classified := classify(runtime.kind, payload)
+		normalized := event(request.RunID, 0, classified.kind, classified.summary, sanitize(payload))
+		normalized.Code = string(classified.code)
+		normalized.Tool = classified.tool
 		normalized.Reads = ExtractReads(runtime.kind, payload)
 		emit(normalized)
 	}
@@ -1583,37 +1586,53 @@ func scanStderr(runID string, reader io.Reader, events chan<- domain.RunEvent, d
 		if observe != nil {
 			observe(lines.Text())
 		}
-		events <- event(runID, 0, domain.EventWarning, redact(truncate(lines.Text(), 1024)), nil)
+		events <- coded(event(runID, 0, domain.EventWarning, redact(truncate(lines.Text(), 1024)), nil), inkevent.CodeWorkerStderr)
 	}
 	reportSkipped()
 	done <- lines.Err()
 }
 
 func normalize(runtime domain.Runtime, payload map[string]any) (domain.EventKind, string) {
+	classified := classify(runtime, payload)
+	return classified.kind, classified.summary
+}
+
+// classified is what Inkuna reads from a runtime's own event: its kind and
+// summary for the timeline, and the facts the published run event carries,
+// which never include the summary: the code of an error or a warning, and
+// the name of the tool a tool event used.
+type classified struct {
+	kind    domain.EventKind
+	summary string
+	code    inkevent.ErrorCode
+	tool    string
+}
+
+func classify(runtime domain.Runtime, payload map[string]any) classified {
 	if runtime == domain.RuntimeClaude {
-		if kind, summary, ok := normalizeClaude(payload); ok {
-			return kind, summary
+		if result, ok := classifyClaude(payload); ok {
+			return result
 		}
 	}
 	rawType, _ := payload["type"].(string)
 	value := strings.ToLower(rawType)
 	switch {
 	case strings.Contains(value, "usage"):
-		return domain.EventUsage, string(runtime) + " usage update"
+		return classified{kind: domain.EventUsage, summary: string(runtime) + " usage update"}
 	case strings.Contains(value, "tool"):
-		return domain.EventTool, string(runtime) + " tool execution"
+		return classified{kind: domain.EventTool, summary: string(runtime) + " tool execution"}
 	case strings.Contains(value, "error"):
-		return domain.EventError, string(runtime) + " error"
+		return classified{kind: domain.EventError, summary: string(runtime) + " error", code: inkevent.CodeRuntimeError}
 	case strings.Contains(value, "result"), strings.Contains(value, "complete"):
-		return domain.EventComplete, string(runtime) + " result"
+		return classified{kind: domain.EventComplete, summary: string(runtime) + " result"}
 	case strings.Contains(value, "file"):
-		return domain.EventFile, string(runtime) + " file change"
+		return classified{kind: domain.EventFile, summary: string(runtime) + " file change"}
 	default:
-		return domain.EventMessage, string(runtime) + " message"
+		return classified{kind: domain.EventMessage, summary: string(runtime) + " message"}
 	}
 }
 
-func normalizeClaude(payload map[string]any) (domain.EventKind, string, bool) {
+func classifyClaude(payload map[string]any) (classified, bool) {
 	rawType, _ := payload["type"].(string)
 	switch rawType {
 	case "assistant", "user":
@@ -1624,7 +1643,7 @@ func normalizeClaude(payload map[string]any) (domain.EventKind, string, bool) {
 			switch block["type"] {
 			case "text":
 				if text, _ := block["text"].(string); strings.TrimSpace(text) != "" {
-					return domain.EventMessage, truncate(redact(strings.TrimSpace(text)), 500), true
+					return classified{kind: domain.EventMessage, summary: truncate(redact(strings.TrimSpace(text)), 500)}, true
 				}
 			case "tool_use":
 				name, _ := block["name"].(string)
@@ -1638,13 +1657,13 @@ func normalizeClaude(payload map[string]any) (domain.EventKind, string, bool) {
 				if detail != "" {
 					summary += " — " + detail
 				}
-				return kind, truncate(summary, 500), true
+				return classified{kind: kind, summary: truncate(summary, 500), tool: name}, true
 			case "tool_result":
 				detail := redact(claudeResultDetail(block["content"]))
 				if failed, _ := block["is_error"].(bool); failed {
-					return domain.EventWarning, truncate("Claude tool failed: "+detail, 500), true
+					return classified{kind: domain.EventWarning, summary: truncate("Claude tool failed: "+detail, 500), code: inkevent.CodeToolFailed}, true
 				}
-				return domain.EventTool, truncate("Claude tool result: "+detail, 500), true
+				return classified{kind: domain.EventTool, summary: truncate("Claude tool result: "+detail, 500)}, true
 			}
 		}
 	case "system":
@@ -1653,10 +1672,10 @@ func normalizeClaude(payload map[string]any) (domain.EventKind, string, bool) {
 			if detail == "" {
 				detail, _ = payload["decision_reason"].(string)
 			}
-			return domain.EventWarning, truncate("Claude permission denied: "+redact(detail), 500), true
+			return classified{kind: domain.EventWarning, summary: truncate("Claude permission denied: "+redact(detail), 500), code: inkevent.CodePermissionDenied}, true
 		}
 	}
-	return "", "", false
+	return classified{}, false
 }
 
 func claudeToolDetail(raw any) string {
@@ -1725,6 +1744,14 @@ func truncate(value string, limit int) string {
 
 func event(runID string, sequence int64, kind domain.EventKind, summary string, payload map[string]any) domain.RunEvent {
 	return domain.RunEvent{Version: domain.ContractVersion, RunID: runID, Sequence: sequence, Timestamp: time.Now().UTC(), Kind: kind, Summary: summary, Payload: payload}
+}
+
+// coded gives an error or a warning the code that names its cause, which
+// is all of it the published run event carries: the summary can hold what
+// the worker wrote.
+func coded(event domain.RunEvent, code inkevent.ErrorCode) domain.RunEvent {
+	event.Code = string(code)
+	return event
 }
 
 func writeSchema(schema []byte) (string, func(), error) {

@@ -136,6 +136,13 @@ func LatestMigration() string {
 	return names[len(names)-1]
 }
 
+// migrationSteps are Go that a migration runs after its SQL, in the same
+// transaction, for what SQL alone cannot do. Like the SQL, each runs once.
+var migrationSteps = map[string]func(context.Context, *sql.Tx) error{
+	// Maps every event stored before the run event log into it.
+	"036_run_event_log.sql": backfillRunEvents,
+}
+
 // retiredMigrations are migrations that were removed from the migrations
 // directory after databases had applied them. Those databases still record
 // them, and without this list would be taken for a newer build's. A name
@@ -296,7 +303,11 @@ func (store *Store) applyMigration(ctx context.Context, name, contents string) e
 	if applied > 0 {
 		return transaction.Rollback()
 	}
-	if _, err = transaction.ExecContext(ctx, contents); err == nil && rebuildsReferencedTable {
+	_, err = transaction.ExecContext(ctx, contents)
+	if step := migrationSteps[name]; err == nil && step != nil {
+		err = step(ctx, transaction)
+	}
+	if err == nil && rebuildsReferencedTable {
 		var table string
 		err = transaction.QueryRowContext(ctx, `SELECT "table" FROM pragma_foreign_key_check LIMIT 1`).Scan(&table)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -589,55 +600,12 @@ func (store *Store) StartRun(ctx context.Context, runID, executionID, workflowID
 	return err
 }
 
-func (store *Store) FinishRun(ctx context.Context, runID, state string, handoff domain.HandoffResult) error {
-	data, err := json.Marshal(handoff)
-	if err != nil {
-		return err
-	}
-	_, err = store.db.ExecContext(ctx, `UPDATE runs SET state=?, finished_at=?, handoff_json=? WHERE id=?`, state, timestamp(store.now()), data, runID)
-	return err
-}
-
 // LastEventSequence returns the sequence of a step run's last stored event,
 // or 0 when it has none.
 func (store *Store) LastEventSequence(ctx context.Context, runID string) (int64, error) {
 	var last int64
 	err := store.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(sequence), 0) FROM events WHERE run_id=?`, runID).Scan(&last)
 	return last, err
-}
-
-func (store *Store) AppendEvent(ctx context.Context, event domain.RunEvent) error {
-	data, err := json.Marshal(event)
-	if err != nil {
-		return err
-	}
-	const insert = `INSERT INTO events(run_id,sequence,event_json,created_at) VALUES(?,?,?,?)`
-	if !store.outbox.audit.Load() || !auditedEvent(event.Kind) {
-		_, err = store.db.ExecContext(ctx, insert, event.RunID, event.Sequence, data, timestamp(event.Timestamp))
-		return err
-	}
-	// The audit event commits with the run event, so a crash cannot keep
-	// one without the other.
-	transaction, err := store.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = transaction.Rollback() }()
-	if _, err := transaction.ExecContext(ctx, insert, event.RunID, event.Sequence, data, timestamp(event.Timestamp)); err != nil {
-		return err
-	}
-	record, err := runEventAudit(ctx, transaction, event)
-	if err != nil {
-		return err
-	}
-	if err := store.insertOutbox(ctx, transaction, OutboxAudit, 0, record); err != nil {
-		return fmt.Errorf("queue the audit event of step run %s: %w", event.RunID, err)
-	}
-	if err := transaction.Commit(); err != nil {
-		return err
-	}
-	store.notifyQueued(OutboxAudit)
-	return nil
 }
 
 func (store *Store) EventCount(ctx context.Context, runID string) (int, error) {

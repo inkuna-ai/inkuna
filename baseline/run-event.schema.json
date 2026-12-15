@@ -87,6 +87,10 @@
     "artifact": {
       "$ref": "#/$defs/ArtifactRef"
     },
+    "code": {
+      "description": "Code names the cause of an error or a warning from a closed set (pkg/event's ErrorCode), so a reader learns what went wrong without the summary, which can hold what the worker wrote. Empty on other kinds, and on events stored before codes existed.",
+      "type": "string"
+    },
     "kind": {
       "enum": [
         "lifecycle",
@@ -122,6 +126,10 @@
     },
     "timestamp": {
       "format": "date-time",
+      "type": "string"
+    },
+    "tool": {
+      "description": "Tool is the name of the tool a tool or file-change event used, when the runtime names it.",
       "type": "string"
     },
     "usage": {
