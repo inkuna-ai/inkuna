@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakecli"
 )
 
 func writeFile(t *testing.T, path, content string) {
@@ -12,9 +14,7 @@ func writeFile(t *testing.T, path, content string) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	fakecli.WriteExecutable(t, path, []byte(content))
 }
 
 func readFile(t *testing.T, path string) string {

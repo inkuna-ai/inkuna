@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 )
 
@@ -24,9 +25,7 @@ import (
 func Write(t testing.TB, path, script string) string {
 	t.Helper()
 	if runtime.GOOS != "windows" {
-		if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		WriteExecutable(t, path, []byte(script))
 		return path
 	}
 	shim, shell, err := built()
@@ -39,6 +38,24 @@ func Write(t testing.TB, path, script string) string {
 		t.Fatal(err)
 	}
 	return writeShimmed(t, path, script, shim, shell)
+}
+
+// WriteExecutable writes data as an executable file at path, for a test
+// that runs it, or has a program it starts run it.
+//
+// It holds syscall.ForkLock for reading while the file is open for writing.
+// A process another test forks in that moment gets a copy of the open
+// file, until it calls exec, and running the file then fails on Linux with
+// "text file busy" (golang/go#22315). A fork takes ForkLock for writing, so
+// none starts while the file is open.
+func WriteExecutable(t testing.TB, path string, data []byte) {
+	t.Helper()
+	syscall.ForkLock.RLock()
+	err := os.WriteFile(path, data, 0o755)
+	syscall.ForkLock.RUnlock()
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 // writeShimmed writes script to be run through the shim with shell, and
