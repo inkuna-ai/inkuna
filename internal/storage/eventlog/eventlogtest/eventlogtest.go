@@ -84,6 +84,7 @@ func Run(t *testing.T, open func(t *testing.T) Backend) {
 		{"LogsARunsLife", logsARunsLife},
 		{"LogsGatesAskedAndAnsweredWhileWaiting", logsGatesWhileWaiting},
 		{"LogsAResumeACancelAndAnApproval", logsAResumeACancelAndAnApproval},
+		{"DecidesOnlyTheReviewItLeaves", decidesOnlyTheReviewItLeaves},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -610,6 +611,34 @@ func logsAResumeACancelAndAnApproval(t *testing.T, backend Backend) {
 		"run.decided r2 review input-review approved",
 		"run.cancelling r2",
 		"run.finished r2 cancelled",
+	}
+	if got := runLife(t, backend); !slices.Equal(got, want) {
+		t.Fatalf("the run's life is\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// A review the run ended at stays undecided: leaving a later review decides
+// that one alone.
+func decidesOnlyTheReviewItLeaves(t *testing.T, backend Backend) {
+	setUp(t, backend, RunSpec{ID: "run", Project: "project", Task: "task", Stages: []string{"implement", "review"}})
+	move(t, backend, "running", 1)
+	ask(t, backend, "input-review-1", "review", event.GateReview)
+	move(t, backend, "reviewing", 1)
+	move(t, backend, "cancelled", 1)
+	move(t, backend, "queued", 2)
+	move(t, backend, "running", 2)
+	ask(t, backend, "input-review-2", "review", event.GateReview)
+	move(t, backend, "reviewing", 2)
+	move(t, backend, "queued", 3)
+	want := []string{
+		"run.created r1",
+		"run.started r1",
+		"run.waiting r1 review input-review-1",
+		"run.finished r1 cancelled",
+		"run.resumed r2",
+		"run.started r2",
+		"run.waiting r2 review input-review-2",
+		"run.decided r3 review input-review-2 changes-requested",
 	}
 	if got := runLife(t, backend); !slices.Equal(got, want) {
 		t.Fatalf("the run's life is\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

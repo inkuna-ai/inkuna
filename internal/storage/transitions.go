@@ -163,9 +163,10 @@ ORDER BY created_at, id`, info.ID, InputPending, InputDelivering, event.KindRunW
 }
 
 // decideGates logs a run.decided for each announced gate a person has
-// answered since. A review is decided when the run leaves review for
-// anything but an end: by the next round, when it requested changes. Any
-// other gate is decided once its item is answered.
+// answered since. A review is decided when the run leaves the review it
+// waited on in that round for anything but an end: by the next round, when
+// it requested changes. Any other gate is decided once its item is
+// answered.
 func decideGates(ctx context.Context, q querier, info eventlog.Run, from, to eventlog.RunState, at time.Time) error {
 	rows, err := q.QueryContext(ctx, `SELECT w.sequence, w.round, w.gate_kind, w.gate_stage, w.gate_id, COALESCE(i.state, ''), COALESCE(i.answer, '') FROM run_events w
 LEFT JOIN inputs i ON i.id = w.gate_id
@@ -195,7 +196,9 @@ ORDER BY w.sequence`, info.ID, event.KindRunWaiting, event.KindRunDecided)
 	leftReview := from.State == Reviewing && to.State != Reviewing && !eventlog.Ended(to.State)
 	for _, gate := range gates {
 		if gate.gate.Kind == event.GateReview {
-			if !leftReview {
+			// Only the review being left: one from an earlier round that
+			// ended undecided, or whose item was cancelled, stays so.
+			if !leftReview || gate.round != from.Round || gate.state == InputCanceled {
 				continue
 			}
 		} else if gate.state != InputAnswered {
