@@ -156,7 +156,7 @@ func TestAStepWaitsForTheUserToSignInToTheirServer(t *testing.T) {
 	if !reflect.DeepEqual(request.Options, []string{signInAccept, signInSkip}) || !strings.Contains(request.Question, `"linear" needs you to sign in`) {
 		t.Fatalf("unexpected sign-in request %#v", request)
 	}
-	if _, err := service.AnswerInput(request.ID, signInAccept); err != nil {
+	if _, err := answerAsShown(service, request.ID, signInAccept); err != nil {
 		t.Fatal(err)
 	}
 	completed := waitForWorkflowRun(t, service, run.ID, "completed")
@@ -190,7 +190,7 @@ func TestAFailedSignInIsAskedAgainAndASkipRunsWithoutTheServer(t *testing.T) {
 	service := userServerService(t, runtime)
 	run := startSpec(t, service, userServerSpec(t, service))
 	first := waitForInbox(t, service, 1)[0]
-	if _, err := service.AnswerInput(first.ID, signInAccept); err != nil {
+	if _, err := answerAsShown(service, first.ID, signInAccept); err != nil {
 		t.Fatal(err)
 	}
 	var again InputView
@@ -211,7 +211,7 @@ func TestAFailedSignInIsAskedAgainAndASkipRunsWithoutTheServer(t *testing.T) {
 	if !strings.Contains(again.Question, "the browser was closed") {
 		t.Fatalf("the request must say why the sign-in failed: %q", again.Question)
 	}
-	if _, err := service.AnswerInput(again.ID, signInSkip); err != nil {
+	if _, err := answerAsShown(service, again.ID, signInSkip); err != nil {
 		t.Fatal(err)
 	}
 	completed := waitForWorkflowRun(t, service, run.ID, "completed")
@@ -250,7 +250,7 @@ func TestAUserServerTheCLISaysDidNotStartIsDroppedOrSignedIn(t *testing.T) {
 	if !strings.Contains(request.Question, `"linear" needs you to sign in`) {
 		t.Fatalf("a server Codex says needs signing in must be asked about: %q", request.Question)
 	}
-	if _, err := service.AnswerInput(request.ID, signInAccept); err != nil {
+	if _, err := answerAsShown(service, request.ID, signInAccept); err != nil {
 		t.Fatal(err)
 	}
 	completed := waitForWorkflowRun(t, service, run.ID, "completed")

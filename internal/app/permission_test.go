@@ -47,7 +47,7 @@ func TestDeniedPermissionIsApprovedFromTheInboxAndRetried(t *testing.T) {
 	if !reflect.DeepEqual(request.Options, []string{permissionAllow, permissionDeny}) || !strings.Contains(request.Context, "this run only") {
 		t.Fatalf("unexpected permission request %#v", request)
 	}
-	if answered, err := service.AnswerInput(request.ID, permissionAllow); err != nil || answered.State != storage.InputAnswered {
+	if answered, err := answerAsShown(service, request.ID, permissionAllow); err != nil || answered.State != storage.InputAnswered {
 		t.Fatalf("approval failed: %#v %v", answered, err)
 	}
 	completed := waitForWorkflowRun(t, service, run.ID, "completed")
@@ -76,7 +76,7 @@ func TestDeclinedPermissionFinishesWithTheDeniedTurn(t *testing.T) {
 	service := workflowTestService(t, t.TempDir(), runtime)
 	run := startSpec(t, service, workflowTestSpec(t, service))
 	request := waitForInbox(t, service, 1)[0]
-	if _, err := service.AnswerInput(request.ID, permissionDeny); err != nil {
+	if _, err := answerAsShown(service, request.ID, permissionDeny); err != nil {
 		t.Fatal(err)
 	}
 	completed := waitForWorkflowRun(t, service, run.ID, "completed")
@@ -100,7 +100,7 @@ func TestStillDeniedPermissionIsNotAskedTwice(t *testing.T) {
 	service := workflowTestService(t, t.TempDir(), runtime)
 	run := startSpec(t, service, workflowTestSpec(t, service))
 	request := waitForInbox(t, service, 1)[0]
-	if _, err := service.AnswerInput(request.ID, permissionAllow); err != nil {
+	if _, err := answerAsShown(service, request.ID, permissionAllow); err != nil {
 		t.Fatal(err)
 	}
 	completed := waitForWorkflowRun(t, service, run.ID, "completed")

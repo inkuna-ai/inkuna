@@ -86,6 +86,13 @@ type InputRequest struct {
 	// SignIn marks a request to sign in to an MCP server of the person's
 	// own, answered SignInAccept or SignInSkip.
 	SignIn bool `json:"signIn,omitempty"`
+	// Round is the run's round the question was asked in. SaveInput takes
+	// the run's current round when it is zero. An answer is refused unless
+	// it was meant for this round and the run is still in it. A question
+	// closed before rounds were recorded has round 0.
+	Round int `json:"round"`
+	// AnsweredBy is the principal ID of who answered it.
+	AnsweredBy string `json:"answeredBy,omitempty"`
 }
 
 // PermissionAsk is one thing a permission request asks the user to allow:
@@ -242,10 +249,10 @@ func (store *Store) Execution(ctx context.Context, id string) (Execution, error)
 }
 
 // ClaimInput atomically moves a pending input to delivering and records the
-// answer. It reports false when the input was not pending, so concurrent
-// answers cannot both proceed to delivery.
-func (store *Store) ClaimInput(ctx context.Context, id, answer string) (bool, error) {
-	result, err := store.db.ExecContext(ctx, `UPDATE inputs SET state=?, answer=? WHERE id=? AND state=?`, InputDelivering, answer, id, InputPending)
+// answer and who gave it. It reports false when the input was not pending,
+// so concurrent answers cannot both proceed to delivery.
+func (store *Store) ClaimInput(ctx context.Context, id, answer, answeredBy string) (bool, error) {
+	result, err := store.db.ExecContext(ctx, `UPDATE inputs SET state=?, answer=?, answered_by=? WHERE id=? AND state=?`, InputDelivering, answer, answeredBy, id, InputPending)
 	if err != nil {
 		return false, err
 	}
@@ -262,7 +269,7 @@ func (store *Store) ClaimInput(ctx context.Context, id, answer string) (bool, er
 // clears the answer. It reports whether a row changed.
 func (store *Store) FinishDelivery(ctx context.Context, id string, answered bool) (bool, error) {
 	if !answered {
-		return store.changed(store.db.ExecContext(ctx, `UPDATE inputs SET state=?, answer=NULL WHERE id=? AND state=?`, InputPending, id, InputDelivering))
+		return store.changed(store.db.ExecContext(ctx, `UPDATE inputs SET state=?, answer=NULL, answered_by='' WHERE id=? AND state=?`, InputPending, id, InputDelivering))
 	}
 	transaction, err := store.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -349,9 +356,14 @@ func (store *Store) SaveInput(ctx context.Context, input InputRequest) error {
 		return err
 	}
 	defer func() { _ = transaction.Rollback() }()
-	_, err = transaction.ExecContext(ctx, `INSERT INTO inputs(id,execution_id,step_id,a2a_task_id,agent,asked_by,question,options_json,context,state,answer,created_at,resolved_at,review,review_target,check_pause,permissions_json,stage,sign_in) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-ON CONFLICT(id) DO UPDATE SET state=excluded.state, answer=excluded.answer, resolved_at=excluded.resolved_at`,
-		input.ID, input.ExecutionID, input.StepID, input.A2ATaskID, input.Agent, input.AskedBy, input.Question, string(options), input.Context, input.State, input.Answer, timestamp(input.CreatedAt), resolved, input.Review, input.ReviewTarget, input.CheckPause, string(permissions), input.Stage, input.SignIn)
+	// A question is asked in its run's round as it is when it is saved,
+	// read in the same transaction.
+	_, err = transaction.ExecContext(ctx, `INSERT INTO inputs(id,execution_id,step_id,a2a_task_id,agent,asked_by,question,options_json,context,state,answer,created_at,resolved_at,review,review_target,check_pause,permissions_json,stage,sign_in,round,answered_by)
+VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE(NULLIF(?,0),(SELECT round FROM executions WHERE id=?),1),?)
+ON CONFLICT(id) DO UPDATE SET state=excluded.state, answer=excluded.answer, resolved_at=excluded.resolved_at,
+  answered_by=CASE WHEN excluded.answered_by<>'' THEN excluded.answered_by ELSE inputs.answered_by END`,
+		input.ID, input.ExecutionID, input.StepID, input.A2ATaskID, input.Agent, input.AskedBy, input.Question, string(options), input.Context, input.State, input.Answer, timestamp(input.CreatedAt), resolved, input.Review, input.ReviewTarget, input.CheckPause, string(permissions), input.Stage, input.SignIn,
+		input.Round, input.ExecutionID, input.AnsweredBy)
 	if err != nil {
 		return err
 	}
@@ -368,7 +380,7 @@ func (store *Store) Inputs(ctx context.Context, state string, limit int) ([]Inpu
 	if limit <= 0 {
 		limit = 100
 	}
-	query := `SELECT id,execution_id,step_id,COALESCE(a2a_task_id,''),agent,asked_by,question,options_json,COALESCE(context,''),state,COALESCE(answer,''),created_at,COALESCE(resolved_at,''),review,review_target,check_pause,permissions_json,stage,sign_in FROM inputs`
+	query := `SELECT id,execution_id,step_id,COALESCE(a2a_task_id,''),agent,asked_by,question,options_json,COALESCE(context,''),state,COALESCE(answer,''),created_at,COALESCE(resolved_at,''),review,review_target,check_pause,permissions_json,stage,sign_in,round,answered_by FROM inputs`
 	args := []any{}
 	if state != "" {
 		query += ` WHERE state=?`
@@ -385,7 +397,7 @@ func (store *Store) Inputs(ctx context.Context, state string, limit int) ([]Inpu
 	for rows.Next() {
 		var input InputRequest
 		var options, permissions, created, resolved string
-		if err := rows.Scan(&input.ID, &input.ExecutionID, &input.StepID, &input.A2ATaskID, &input.Agent, &input.AskedBy, &input.Question, &options, &input.Context, &input.State, &input.Answer, &created, &resolved, &input.Review, &input.ReviewTarget, &input.CheckPause, &permissions, &input.Stage, &input.SignIn); err != nil {
+		if err := rows.Scan(&input.ID, &input.ExecutionID, &input.StepID, &input.A2ATaskID, &input.Agent, &input.AskedBy, &input.Question, &options, &input.Context, &input.State, &input.Answer, &created, &resolved, &input.Review, &input.ReviewTarget, &input.CheckPause, &permissions, &input.Stage, &input.SignIn, &input.Round, &input.AnsweredBy); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal([]byte(options), &input.Options)
@@ -402,8 +414,8 @@ func (store *Store) Inputs(ctx context.Context, state string, limit int) ([]Inpu
 func (store *Store) Input(ctx context.Context, id string) (InputRequest, error) {
 	var input InputRequest
 	var options, permissions, created, resolved string
-	err := store.db.QueryRowContext(ctx, `SELECT id,execution_id,step_id,COALESCE(a2a_task_id,''),agent,asked_by,question,options_json,COALESCE(context,''),state,COALESCE(answer,''),created_at,COALESCE(resolved_at,''),review,review_target,check_pause,permissions_json,stage,sign_in FROM inputs WHERE id=?`, id).
-		Scan(&input.ID, &input.ExecutionID, &input.StepID, &input.A2ATaskID, &input.Agent, &input.AskedBy, &input.Question, &options, &input.Context, &input.State, &input.Answer, &created, &resolved, &input.Review, &input.ReviewTarget, &input.CheckPause, &permissions, &input.Stage, &input.SignIn)
+	err := store.db.QueryRowContext(ctx, `SELECT id,execution_id,step_id,COALESCE(a2a_task_id,''),agent,asked_by,question,options_json,COALESCE(context,''),state,COALESCE(answer,''),created_at,COALESCE(resolved_at,''),review,review_target,check_pause,permissions_json,stage,sign_in,round,answered_by FROM inputs WHERE id=?`, id).
+		Scan(&input.ID, &input.ExecutionID, &input.StepID, &input.A2ATaskID, &input.Agent, &input.AskedBy, &input.Question, &options, &input.Context, &input.State, &input.Answer, &created, &resolved, &input.Review, &input.ReviewTarget, &input.CheckPause, &permissions, &input.Stage, &input.SignIn, &input.Round, &input.AnsweredBy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return InputRequest{}, fmt.Errorf("%w: input %s", domain.ErrNotFound, id)
 	}
@@ -649,9 +661,10 @@ func (store *Store) PendingReviews(ctx context.Context, executionID string) ([]I
 }
 
 // ResolveReviews closes every review gate a run is paused at, answered with
-// what the person decided or cancelled with the run.
-func (store *Store) ResolveReviews(ctx context.Context, executionID, state, answer string) error {
-	_, err := store.db.ExecContext(ctx, `UPDATE inputs SET state=?, answer=?, resolved_at=? WHERE execution_id=? AND review=1 AND state=?`, state, answer, timestamp(store.now()), executionID, InputPending)
+// what the person decided, recorded with who decided it, or cancelled with
+// the run, when answeredBy is empty.
+func (store *Store) ResolveReviews(ctx context.Context, executionID, state, answer, answeredBy string) error {
+	_, err := store.db.ExecContext(ctx, `UPDATE inputs SET state=?, answer=?, answered_by=?, resolved_at=? WHERE execution_id=? AND review=1 AND state=?`, state, answer, answeredBy, timestamp(store.now()), executionID, InputPending)
 	return err
 }
 

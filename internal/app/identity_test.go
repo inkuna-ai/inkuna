@@ -293,13 +293,13 @@ func TestAFailingProviderRefusesEveryDecisionOnARun(t *testing.T) {
 	withIdentity(t, service, &fakeIdentity{err: errors.New("Sign in to continue")})
 	const reason = `identity provider "acme-sso": Sign in to continue`
 	decisions := map[string]func() error{
-		"approving a review": func() error { _, err := service.ApproveReview("run-1"); return err },
+		"approving a review": func() error { _, err := approveAsShown(service, "run-1"); return err },
 		"sending changes": func() error {
 			_, err := service.RequestChanges("run-1", FeedbackRequest{Round: 1, Items: []FeedbackRequestItem{{Target: "worker", Text: "More."}}})
 			return err
 		},
-		"answering a review":   func() error { _, err := service.AnswerInput("review", "More detail."); return err },
-		"answering a question": func() error { _, err := service.AnswerInput("question", "sqlite"); return err },
+		"answering a review":   func() error { _, err := answerAsShown(service, "review", "More detail."); return err },
+		"answering a question": func() error { _, err := answerAsShown(service, "question", "sqlite"); return err },
 		"resuming":             func() error { _, err := service.ResumeWorkflowRun("run-1", ResumeRequest{Round: 1}); return err },
 	}
 	for name, decide := range decisions {

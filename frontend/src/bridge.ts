@@ -344,8 +344,14 @@ declare global {
           Inbox?(): Promise<InputRequest[]>;
           Threads?(): Promise<Thread[]>;
           Thread?(taskID: string): Promise<ThreadDetail>;
-          AnswerInput?(inputID: string, answer: string): Promise<InputRequest>;
-          ApproveReview?(runID: string): Promise<WorkflowRun>;
+          AnswerInput?(request: {
+            inputId: string;
+            runId: string;
+            stepId: string;
+            round: number;
+            answer: string;
+          }): Promise<InputRequest>;
+          ApproveReview?(runID: string, round: number): Promise<WorkflowRun>;
           Agents?(projectID: string): Promise<AgentInfo[]>;
           AgentLocations?(projectID: string): Promise<AgentLocations>;
           ParseAgent?(content: string): Promise<AgentDefinition>;
@@ -1091,19 +1097,32 @@ export async function getThread(taskID: string): Promise<ThreadDetail> {
   };
 }
 
+/** Answers an inbox item, naming it as the inbox shows it: its run, its
+ * stage, and the round it was asked in, so Go refuses an answer meant for
+ * a decision that has moved on. */
 export async function answerInput(
-  inputID: string,
+  input: Pick<InputRequest, "id" | "executionId" | "stepId" | "round">,
   answer: string,
 ): Promise<InputRequest> {
   if (!service()?.AnswerInput)
     throw new Error("Replies are available in the Inkuna desktop app");
-  return AnswerInput(inputID, answer) as unknown as Promise<InputRequest>;
+  return AnswerInput({
+    inputId: input.id,
+    runId: input.executionId,
+    stepId: input.stepId,
+    round: input.round ?? 0,
+    answer,
+  }) as unknown as Promise<InputRequest>;
 }
 
-export async function approveReview(runID: string): Promise<WorkflowRun> {
+/** Approves a run's review in the round the person saw it paused in. */
+export async function approveReview(
+  runID: string,
+  round: number,
+): Promise<WorkflowRun> {
   if (!service()?.ApproveReview)
     throw new Error("Reviews are available in the Inkuna desktop app");
-  return ApproveReview(runID) as unknown as Promise<WorkflowRun>;
+  return ApproveReview(runID, round) as unknown as Promise<WorkflowRun>;
 }
 
 /** What the review bar may offer on a run now, with Go's reason when not. */

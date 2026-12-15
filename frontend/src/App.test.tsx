@@ -1182,6 +1182,7 @@ describe("Inkuna desktop flows", () => {
       options: ["sqlite", "postgres"],
       state: "pending",
       createdAt: "2026-01-01T00:00:10Z",
+      round: 2,
       runTitle: "Fix cancellation",
     };
     const asked = {
@@ -1250,9 +1251,11 @@ describe("Inkuna desktop flows", () => {
           : question,
       ],
     });
-    window.go!.app!.Service!.AnswerInput = async (inputID, answer) => {
-      answers.push(`${inputID}=${answer}`);
-      return { ...question, state: "answered", answer };
+    const sent: unknown[] = [];
+    window.go!.app!.Service!.AnswerInput = async (request) => {
+      sent.push(request);
+      answers.push(`${request.inputId}=${request.answer}`);
+      return { ...question, state: "answered", answer: request.answer };
     };
     render(<App />);
     expect(
@@ -1275,6 +1278,16 @@ describe("Inkuna desktop flows", () => {
 
     fireEvent.click(within(pane).getByRole("button", { name: "sqlite" }));
     await waitFor(() => expect(answers).toEqual(["input-1=sqlite"]));
+    // The answer names the decision as the inbox showed it.
+    expect(sent).toEqual([
+      {
+        inputId: "input-1",
+        runId: "run-test",
+        stepId: "worker",
+        round: 2,
+        answer: "sqlite",
+      },
+    ]);
 
     // The thread does not disappear: question, answer, and record remain.
     expect(await within(pane).findByText(/Answered/)).toHaveTextContent(
@@ -1352,7 +1365,10 @@ describe("Inkuna desktop flows", () => {
         },
       ],
     });
-    window.go!.app!.Service!.AnswerInput = async (inputID, answer) => {
+    window.go!.app!.Service!.AnswerInput = async ({
+      inputId: inputID,
+      answer,
+    }) => {
       answers.push(`${inputID}=${answer}`);
       return { ...question, state: "answered", answer };
     };
@@ -1430,7 +1446,10 @@ describe("Inkuna desktop flows", () => {
       calls.push(`approve ${runID}`);
       return queuedRun;
     };
-    window.go!.app!.Service!.AnswerInput = async (inputID, answer) => {
+    window.go!.app!.Service!.AnswerInput = async ({
+      inputId: inputID,
+      answer,
+    }) => {
       calls.push(`${inputID}=${answer}`);
       return { ...gate(target), state: "answered", answer };
     };
@@ -1508,7 +1527,10 @@ describe("Inkuna desktop flows", () => {
       artifacts: [],
       inputs: [pause],
     });
-    window.go!.app!.Service!.AnswerInput = async (inputID, answer) => {
+    window.go!.app!.Service!.AnswerInput = async ({
+      inputId: inputID,
+      answer,
+    }) => {
       calls.push(`${inputID}=${answer}`);
       return { ...pause, state: "answered", answer };
     };

@@ -1018,6 +1018,12 @@ export interface InputRequest {
   /** Asked by a human-input stage: its thread links what the stage follows,
    * as a review gate's does. */
   stage?: boolean;
+  /** The run's round the question was asked in. An answer names it, and is
+   * refused once the run has moved on. 0 for a question closed before
+   * rounds were recorded. */
+  round?: number;
+  /** Who answered it: a principal ID. */
+  answeredBy?: string;
   runTitle?: string;
   /** Pending, but the run that asked is gone, so it cannot be answered. */
   expired?: boolean;

@@ -231,7 +231,7 @@ func TestAnAgentsTrackerChangesWaitForApprovalAndAreMadeOnApprove(t *testing.T) 
 	gh.mu.Lock()
 	gh.answers["project item-edit"] = func([]string) (string, error) { return "", errors.New("GraphQL: the item is locked") }
 	gh.mu.Unlock()
-	if _, err := service.ApproveReview(run.ID); err != nil {
+	if _, err := approveAsShown(service, run.ID); err != nil {
 		t.Fatal(err)
 	}
 	waitForWorkflowRun(t, service, run.ID, "completed")

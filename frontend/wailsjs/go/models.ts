@@ -2008,6 +2008,26 @@ export namespace app {
 		}
 	}
 	
+	export class InputAnswer {
+	    inputId: string;
+	    runId: string;
+	    stepId: string;
+	    round: number;
+	    answer: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new InputAnswer(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.inputId = source["inputId"];
+	        this.runId = source["runId"];
+	        this.stepId = source["stepId"];
+	        this.round = source["round"];
+	        this.answer = source["answer"];
+	    }
+	}
 	export class InputView {
 	    id: string;
 	    executionId: string;
@@ -2029,6 +2049,8 @@ export namespace app {
 	    checkPause?: boolean;
 	    stage?: boolean;
 	    signIn?: boolean;
+	    round: number;
+	    answeredBy?: string;
 	    permissions?: storage.PermissionAsk[];
 	    runTitle?: string;
 	    expired?: boolean;
@@ -2058,6 +2080,8 @@ export namespace app {
 	        this.checkPause = source["checkPause"];
 	        this.stage = source["stage"];
 	        this.signIn = source["signIn"];
+	        this.round = source["round"];
+	        this.answeredBy = source["answeredBy"];
 	        this.permissions = this.convertValues(source["permissions"], storage.PermissionAsk);
 	        this.runTitle = source["runTitle"];
 	        this.expired = source["expired"];

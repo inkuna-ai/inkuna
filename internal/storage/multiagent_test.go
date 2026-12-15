@@ -41,33 +41,33 @@ func TestMultiAgentTables(t *testing.T) {
 		t.Fatal(err)
 	}
 	pending, err := store.Inputs(ctx, InputPending, 0)
-	if err != nil || len(pending) != 1 || pending[0].Options[1] != "postgres" {
+	if err != nil || len(pending) != 1 || pending[0].Options[1] != "postgres" || pending[0].Round != 1 {
 		t.Fatalf("unexpected pending inputs %+v %v", pending, err)
 	}
-	claimed, err := store.ClaimInput(ctx, input.ID, "sqlite")
+	claimed, err := store.ClaimInput(ctx, input.ID, "sqlite", "ada")
 	if err != nil || !claimed {
 		t.Fatalf("first claim must succeed: %v %v", claimed, err)
 	}
-	if again, err := store.ClaimInput(ctx, input.ID, "postgres"); err != nil || again {
+	if again, err := store.ClaimInput(ctx, input.ID, "postgres", "ada"); err != nil || again {
 		t.Fatalf("second claim must fail: %v %v", again, err)
 	}
-	if delivering, err := store.Input(ctx, input.ID); err != nil || delivering.State != InputDelivering || delivering.Answer != "sqlite" {
+	if delivering, err := store.Input(ctx, input.ID); err != nil || delivering.State != InputDelivering || delivering.Answer != "sqlite" || delivering.AnsweredBy != "ada" {
 		t.Fatalf("claim did not record delivering state: %+v %v", delivering, err)
 	}
 	if restored, err := store.FinishDelivery(ctx, input.ID, false); err != nil || !restored {
 		t.Fatalf("restore to pending must succeed: %v %v", restored, err)
 	}
-	if pendingAgain, err := store.Input(ctx, input.ID); err != nil || pendingAgain.State != InputPending || pendingAgain.Answer != "" {
+	if pendingAgain, err := store.Input(ctx, input.ID); err != nil || pendingAgain.State != InputPending || pendingAgain.Answer != "" || pendingAgain.AnsweredBy != "" {
 		t.Fatalf("restore did not clear the answer: %+v %v", pendingAgain, err)
 	}
-	if _, err := store.ClaimInput(ctx, input.ID, "sqlite"); err != nil {
+	if _, err := store.ClaimInput(ctx, input.ID, "sqlite", "ada"); err != nil {
 		t.Fatal(err)
 	}
 	if finished, err := store.FinishDelivery(ctx, input.ID, true); err != nil || !finished {
 		t.Fatalf("finish must succeed: %v %v", finished, err)
 	}
 	loaded, err := store.Input(ctx, input.ID)
-	if err != nil || loaded.Answer != "sqlite" || loaded.State != InputAnswered || loaded.ResolvedAt.IsZero() {
+	if err != nil || loaded.Answer != "sqlite" || loaded.State != InputAnswered || loaded.ResolvedAt.IsZero() || loaded.AnsweredBy != "ada" {
 		t.Fatalf("unexpected answered input %+v %v", loaded, err)
 	}
 	if again, err := store.FinishDelivery(ctx, input.ID, true); err != nil || again {
@@ -77,7 +77,7 @@ func TestMultiAgentTables(t *testing.T) {
 	if err := store.SaveInput(ctx, cancelled); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.ClaimInput(ctx, cancelled.ID, "yes"); err != nil {
+	if _, err := store.ClaimInput(ctx, cancelled.ID, "yes", "ada"); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.CancelPendingInputs(ctx, execution.ID); err != nil {
@@ -308,5 +308,49 @@ func TestExecutionsRememberBranchCleanupAndRemoval(t *testing.T) {
 	reloaded, err := store.Execution(ctx, "run-a")
 	if err != nil || reloaded.WorktreeRemovedAt.IsZero() {
 		t.Fatalf("removal time was not stored: %#v %v", reloaded, err)
+	}
+}
+
+// A question is asked in its run's round as it is when the question is
+// saved, unless it names its own.
+func TestAQuestionIsAskedInItsRunsRound(t *testing.T) {
+	t.Parallel()
+	store, err := Open(filepath.Join(t.TempDir(), "inkuna.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+	ctx := context.Background()
+	project := Project{ID: "project", Name: "Project", Repository: t.TempDir(), DefaultRuntime: domain.RuntimeClaude}
+	if err := store.UpsertProject(ctx, project); err != nil {
+		t.Fatal(err)
+	}
+	task := domain.TaskSpec{Version: 1, ID: "task", Kind: domain.TaskImplementation, Objective: "Test", Repository: project.Repository, Budget: domain.Budget{WallTimeSeconds: 60}}
+	if err := store.SaveTask(ctx, project.ID, "approved", task); err != nil {
+		t.Fatal(err)
+	}
+	workflow := domain.WorkflowSpec{Version: 1, ID: "workflow", TaskID: task.ID, DefaultRuntime: domain.RuntimeClaude, MaxConcurrency: 1, CreatedAt: time.Now(), Steps: []domain.WorkflowStep{{ID: "approval", Title: "Approve", Kind: domain.StepApproval, Permission: domain.PermissionReadOnly, Budget: domain.Budget{WallTimeSeconds: 10}}}}
+	if err := store.SaveWorkflow(ctx, "approved", workflow); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveExecution(ctx, Execution{ID: "run-1", WorkflowID: "workflow", TaskID: task.ID, ProjectID: project.ID, State: "running", Title: "Test", Round: 3}); err != nil {
+		t.Fatal(err)
+	}
+	for _, input := range []InputRequest{
+		{ID: "now", ExecutionID: "run-1", StepID: "worker", Agent: "human", Question: "Now?", State: InputPending},
+		{ID: "named", ExecutionID: "run-1", StepID: "worker", Agent: "human", Question: "Named?", State: InputPending, Round: 2},
+	} {
+		if err := store.SaveInput(ctx, input); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if now, err := store.Input(ctx, "now"); err != nil || now.Round != 3 {
+		t.Fatalf("a question saved in round 3 = %+v %v", now, err)
+	}
+	if named, err := store.Input(ctx, "named"); err != nil || named.Round != 2 {
+		t.Fatalf("a question that names round 2 = %+v %v", named, err)
+	}
+	if err := store.ResolveReviews(ctx, "run-1", InputAnswered, "approved", "ada"); err != nil {
+		t.Fatal(err)
 	}
 }

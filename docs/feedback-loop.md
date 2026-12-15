@@ -198,7 +198,8 @@ Stages downstream of a target get its new handoff like any other dependency, and
 ## At a review gate
 
 - **The gate waits for everything else.** Steps that do not depend on a paused gate keep running, and the run turns `reviewing` once only gated work is left, so the person reviews everything the round could do. A step that fails meanwhile fails the run.
-- **One review per pause.** A run paused at two gates at once, on parallel branches, is approved by one `ApproveReview(runID)`, and a request for changes from either sends the run back from both; their Messages items close together.
+- **A decision is for the round it was asked in** ([ADR-011](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/011-approvals.md)). Each Messages item records the round of the run it was asked in (`inputs.round`), and who answered it (`answered_by`). `AnswerInput` names the item's run, stage, and round, and `ApproveReview(runID, round)` and `RequestChanges` the round the person saw. Go refuses an answer for another run or stage, one meant for another round, one for an item already answered, and one asked in a round the run has left, with the reason, and nothing changes. A reply to a review sends changes for the round the review was asked in.
+- **One review per pause.** A run paused at two gates at once, on parallel branches, is approved by one `ApproveReview(runID, round)`, and a request for changes from either sends the run back from both; their Messages items close together.
 - **The gate's step run** is `reviewing` while it waits, then `completed` ("Approved") or `changes-requested`. That last state is not completed, so the gate is never reused and the next round pauses there again.
 - **Messages answers a gate too.** Its item has an **Approve** button, and a reply there requests changes from the gate's target alone. The run detail's review bar does both with a choice of targets ([In the app](#in-the-app)). A gate with no target offers Approve only, and `RequestChanges` refuses a run paused only at such gates.
 
@@ -228,7 +229,7 @@ sequenceDiagram
     E->>S: review gate ready (round N+1)
     S-->>UI: run reviewing, replies on each item
     User->>UI: Approve
-    UI->>S: ApproveReview(runID)
+    UI->>S: ApproveReview(runID, round)
     S->>E: gate completes
     E-->>S: run completed
 ```
@@ -404,7 +405,7 @@ sequenceDiagram
     S->>H: one question, check_pause, three options
     H-->>UI: input-required, run waiting
     User->>UI: Re-run checks
-    UI->>S: AnswerInput(id, "Re-run checks")
+    UI->>S: AnswerInput(id, run, stage, round, "Re-run checks")
     S->>S: StartCheckRound(no items): round N+1, not automatic
     S->>E: ExecuteRound(verify and everything after it)
     E-->>S: verify failed: exit 1 (code) only

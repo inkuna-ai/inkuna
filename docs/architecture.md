@@ -222,12 +222,13 @@ sequenceDiagram
     H->>W: turn 1 (prompt from the context envelope)
     W-->>H: handoff status input-required, humanInput{question, options}
     H->>Bus: UpdateStatus(task, input-required, question)
-    H->>DB: SaveInput(pending)
+    H->>DB: SaveInput(pending, in the run's current round)
     H->>N: Notify("Inkuna needs your input")
     Note over Bus: Task pauses. Run state becomes waiting.
     User->>UI: Open the thread, reply
-    UI->>H: AnswerInput(inputId, answer)
-    H->>DB: ClaimInput: pending -> delivering (+answer), atomic on id
+    UI->>H: AnswerInput(inputId, runId, stepId, round, answer)
+    H->>H: Refuse another run, stage, or round, or a run that left the round
+    H->>DB: ClaimInput: pending -> delivering (+answer, answered by), atomic on id
     Note over H,DB: A second answer for the same id is rejected here.
     H->>Bus: message/send(taskId = same task, answer)
     alt send fails

@@ -218,7 +218,7 @@ func TestAPlanStagesDocumentIsAMarkdownArtifactItsMessageLinksAndTheNextStepRead
 func TestACompletedRunArchivesWhatIsLeftInInkunaOutAndALaterRoundPutsThePlanBack(t *testing.T) {
 	t.Parallel()
 	service, _, run, seen := plannedRun(t)
-	if _, err := service.ApproveReview(run.ID); err != nil {
+	if _, err := approveAsShown(service, run.ID); err != nil {
 		t.Fatal(err)
 	}
 	done := waitForWorkflowRun(t, service, run.ID, "completed")

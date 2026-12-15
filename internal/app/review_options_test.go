@@ -80,7 +80,7 @@ func TestAGateWhoseWorktreeChangedOffersOnlyWhatGoWouldDo(t *testing.T) {
 	if review.Approve || len(review.Targets) != 0 || !strings.Contains(review.Refusal, "uncommitted changes") {
 		t.Fatalf("neither approving nor sending back is offered: %+v", review)
 	}
-	if _, err := service.ApproveReview(run.ID); err == nil || err.Error() != review.Refusal {
+	if _, err := approveAsShown(service, run.ID); err == nil || err.Error() != review.Refusal {
 		t.Fatalf("ApproveReview refuses for the reason the review gave: %v", err)
 	}
 }

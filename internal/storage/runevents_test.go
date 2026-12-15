@@ -113,7 +113,7 @@ func (backend *sqliteLog) Answer(ctx context.Context, id string, allow bool) err
 	case len(input.Permissions) > 0:
 		answer = PermissionDeny
 	}
-	if claimed, err := backend.ClaimInput(ctx, id, answer); err != nil || !claimed {
+	if claimed, err := backend.ClaimInput(ctx, id, answer, "ada"); err != nil || !claimed {
 		return fmt.Errorf("claim %s: %v %w", id, claimed, err)
 	}
 	_, err = backend.FinishDelivery(ctx, id, true)

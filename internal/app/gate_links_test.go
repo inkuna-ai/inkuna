@@ -39,7 +39,7 @@ func TestAHumanInputStageLinksTheDocumentsItFollows(t *testing.T) {
 	if len(steps) != 1 || steps[0].StepID != "plan" || steps[0].Title != "Plan the work" || len(steps[0].Artifacts) != 1 || steps[0].Artifacts[0].Kind != DocumentArtifact {
 		t.Fatalf("the stage links the plan it asks about: %+v", steps)
 	}
-	if _, err := service.AnswerInput(input.ID, "approved"); err != nil {
+	if _, err := answerAsShown(service, input.ID, "approved"); err != nil {
 		t.Fatal(err)
 	}
 	waitForWorkflowRun(t, service, run.ID, "completed")

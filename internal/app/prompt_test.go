@@ -203,7 +203,7 @@ func TestEachCallKeepsThePromptItsRuntimeReceived(t *testing.T) {
 	service := workflowTestService(t, t.TempDir(), runtime)
 	run := startSpec(t, service, workflowTestSpec(t, service))
 	inbox := waitForInbox(t, service, 1)
-	if _, err := service.AnswerInput(inbox[0].ID, "sqlite"); err != nil {
+	if _, err := answerAsShown(service, inbox[0].ID, "sqlite"); err != nil {
 		t.Fatal(err)
 	}
 	// Turn one, its answer's turn, and the peer are stored; the last turn

@@ -400,7 +400,7 @@ func TestAQuestionAboutTheFeedbackWaitsForTheUser(t *testing.T) {
 		!strings.Contains(question.Context, "[f1] Fix the fixture's dates.") {
 		t.Fatalf("question %+v", question.InputRequest)
 	}
-	if _, err := service.AnswerInput(question.ID, "Keep the old one."); err != nil {
+	if _, err := answerAsShown(service, question.ID, "Keep the old one."); err != nil {
 		t.Fatal(err)
 	}
 	waitForWorkflowRun(t, service, run.ID, "completed")

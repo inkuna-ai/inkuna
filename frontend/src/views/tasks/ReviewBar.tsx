@@ -164,7 +164,7 @@ export function ReviewBar({
           <Button
             variant="primary"
             disabled={sending}
-            onClick={() => void act(() => approveReview(run.id))}
+            onClick={() => void act(() => approveReview(run.id, review.round))}
           >
             Approve
           </Button>
