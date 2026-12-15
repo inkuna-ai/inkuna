@@ -35,6 +35,58 @@ permissions:
   contents: read
 
 jobs:
+  # The Go tests with the race detector, which makes them about ten times
+  # slower, run in a job of their own beside the platform jobs, so a pull
+  # request's checks take as long as the slower of the two, not their sum.
+  # They run on every push to a pull request and to main, before a change
+  # merges, and on Linux alone: the race detector needs cgo, which Windows
+  # builds lack, and a data race is in the Go code, not the platform.
+  race:
+    # The label's event only adds platforms to a commit this job checked.
+    if: "github.event.action != 'labeled'"
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      # The Go tests read the built page (ui/dist) and the frontend's
+      # packages, as they do in the platform jobs.
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: go-task/setup-task@v2
+        with:
+          version: 3.52.0
+          repo-token: ${{ github.token }}
+      # pkg/inkuna links the desktop's GUI libraries, so its tests build
+      # against them.
+      - name: Install Linux desktop dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+      - run: task deps
+      - run: npm run build --prefix frontend
+      - run: task test:race
+      - name: Summarize the tests
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: .github/scripts/test-summary.sh reports/race "Race tests on Linux" go >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the test reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports-race
+          path: reports/race/
+          if-no-files-found: warn
+          retention-days: 30
+
   test:
     # Any other label leaves CI alone.
     if: "github.event.action != 'labeled' || github.event.label.name == 'ci: all platforms'"
@@ -91,7 +143,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
       - run: task deps
-      - run: task ci
+      # The race tests run in the race job, beside this one.
+      - run: task ci:checks
       # The run's summary page names every skipped test with its reason, and
       # the reports stay with the run, even when a test failed.
       - name: Summarize the tests

@@ -1,6 +1,6 @@
 ---
 title: Building Inkuna
-lastUpdated: 2026-12-13
+lastUpdated: 2026-12-15
 author: Brandon Manning
 tags: [build, ci, release, config, inkunactl]
 status: current
@@ -74,7 +74,8 @@ Change the pinned file, and the table above in the same change:
 | `task dev` | `wails dev`, the app with the frontend's development server. |
 | `task fmt` | `gofmt -w .` and Prettier on `frontend/src`. |
 | `task lint` | `go vet ./...`, and the same for the Windows build from macOS and Linux; golangci-lint; ESLint; Prettier's check, which fails on a file `task fmt` would change; and the TypeScript type check. |
-| `task test` | Vitest with coverage, then the Go tests with gotestsum, with the race detector outside Windows. A failing Go test is run once more and listed as flaky when it then passes. A package that fails with no failed test, such as one whose test binary timed out before a test started or whose `TestMain` exited, fails the task (`cmd/testcheck`): gotestsum has no test to run again, so its rerun of the package selects none and passes. JUnit, coverage, and rerun reports go to `reports/`. |
+| `task test` | Vitest with coverage, then the Go tests with gotestsum, with coverage and without the race detector. A failing Go test is run once more and listed as flaky when it then passes. A package that fails with no failed test, such as one whose test binary timed out before a test started or whose `TestMain` exited, fails the task (`cmd/testcheck`): gotestsum has no test to run again, so its rerun of the package selects none and passes. JUnit, coverage, and rerun reports go to `reports/`. |
+| `task test:race` | The Go tests again, with the race detector, through gotestsum as `task test` runs them, without coverage. A test that reported a data race is not run again, so a race always fails. Reports go to `reports/race/`. On Windows it says it needs cgo and does nothing. |
 | `task test:provider` | The tests that call a provider with real credentials, which `task test` skips: the Jev eval, with `TYPESAFE_API_KEY`. |
 | `task baseline` | `task build`, `task test`, and six runs of each benchmark, all on the pinned Go, then writes `baseline/baseline.json` and the run event schema ([baseline.md](baseline.md)). |
 | `task notices` | Rewrites `THIRD_PARTY_NOTICES` from the Go modules and npm packages the app ships. |
@@ -82,15 +83,17 @@ Change the pinned file, and the table above in the same change:
 | `task build:go` | `inkunactl` into `bin/` with `-trimpath`, stamped with the version and commit, for `GOARCH` when it is set. |
 | `task build` | The frontend into `ui/dist`, then `task build:go`. No native packaging. |
 | `task package` | `wails build -trimpath`: the native desktop app, with `-tags webkit2_41` on Linux. Flags after `--` go to Wails. |
-| `task ci` | The frontend build, `task lint`, `task test`, `task build:go` and the path check on what it built, and the `examples/embed` module's vet and build. It is the handoff gate. |
+| `task ci:checks` | The frontend build, `task lint`, `task test`, `task build:go` and the path check on what it built, and the `examples/embed` module's vet and build: what CI's platform jobs run. |
+| `task ci` | `task ci:checks`, then `task test:race`. It is the handoff gate. |
 
 ```mermaid
 flowchart LR
   Frontend["build:frontend<br/>ui/dist"] --> Lint["lint<br/>vet, golangci-lint,<br/>ESLint, tsc"]
-  Lint --> Test["test<br/>Vitest, Go with -race,<br/>reports/"]
+  Lint --> Test["test<br/>Vitest, Go,<br/>reports/"]
   Test --> Go["build:go<br/>bin/inkunactl"]
   Go --> Paths["cmd/pathcheck<br/>no build-machine paths"]
   Paths --> Example["build:example<br/>examples/embed"]
+  Example --> Race["test:race<br/>Go with -race,<br/>reports/race/"]
 ```
 
 `ui/dist` is built first because `main.go` embeds it: without it Go still compiles, but the test of the shipped page skips and the app refuses to start.
@@ -124,4 +127,4 @@ go run ./cmd/pathcheck build/bin/Inkuna bin/inkunactl
 | Linux | a C compiler, GTK 3, and WebKitGTK 4.1, built with `-tags webkit2_41` | `libgtk-3-dev` and `libwebkit2gtk-4.1-dev` with apt |
 | Windows | the WebView2 runtime; NSIS for the installer (`task package -- -nsis`) | NSIS with Chocolatey in `release.yml`; the image has WebView2 |
 
-`task build` needs none of these: `inkunactl` and the frontend build anywhere Go and Node.js do. The race detector needs cgo and a C compiler, which macOS and Linux already have for the app, so Windows runs the Go tests without it.
+`task build` needs none of these: `inkunactl` and the frontend build anywhere Go and Node.js do. The race detector needs cgo and a C compiler, which macOS and Linux already have for the app, so `task test:race` does nothing on Windows. It makes the Go tests about ten times slower, so CI runs it in a job of its own on Ubuntu, beside the platform jobs, rather than in each of them: a data race is in the Go code, not the platform.

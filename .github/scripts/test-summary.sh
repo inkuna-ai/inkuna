@@ -1,17 +1,22 @@
 #!/usr/bin/env bash
 # Writes the test counts, every Go package that failed with no failed test,
 # every skipped test with the reason it gave, every flaky test, and the
-# coverage totals from the reports task test leaves in
-# reports/, as Markdown for a CI run's summary page. A skip is listed by
+# coverage totals from the reports task test leaves in reports/, or task
+# test:race in reports/race/, as Markdown for a CI run's summary page. A skip is listed by
 # name, so one that should not have happened is seen rather than counted as a
 # pass, and so is a test that failed and then passed when it was run again,
 # so it is fixed rather than forgotten.
 set -euo pipefail
 
+# The second argument is the section's title, and a third, "go", says the
+# reports are the Go tests' alone, as task test:race writes them, so no
+# frontend report is expected.
 reports="${1:-reports}"
+title="${2:-Tests on ${RUNNER_OS:-$(uname -s)}}"
+only="${3:-}"
 module="github.com/inkuna-ai/inkuna"
 
-echo "### Tests on ${RUNNER_OS:-$(uname -s)}"
+echo "### $title"
 echo
 
 if [ -f "$reports/go-test.json" ]; then
@@ -92,7 +97,7 @@ if [ -f "$reports/frontend-junit.xml" ]; then
     echo "Skipped frontend tests are named in \`frontend-junit.xml\` in the run's reports."
     echo
   fi
-else
+elif [ "$only" != "go" ]; then
   echo "**Frontend:** no report; the frontend tests did not run."
   echo
 fi

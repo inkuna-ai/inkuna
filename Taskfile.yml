@@ -15,13 +15,14 @@ vars:
   # than the build machine's directories, and builds of one commit in two
   # directories are the same bytes. cmd/pathcheck fails a binary that has
   # them (task ci, release.yml).
-  # task test writes its JUnit and coverage reports here, which CI keeps.
+  # task test writes its JUnit and coverage reports here, which CI keeps,
+  # and task test:race its own reports under race/.
   REPORTS_DIR: '{{.ROOT_DIR}}/reports'
-  # The race detector needs cgo and a C compiler. Building the app on macOS
-  # and Linux already needs one, so their tests run with it; Windows builds
-  # need none, so the Windows tests run without it. `task test
-  # GO_TEST_FLAGS=` runs them without it anywhere.
-  GO_TEST_FLAGS: '{{if ne OS "windows"}}-race{{end}}'
+  RACE_REPORTS_DIR: '{{.REPORTS_DIR}}/race'
+  # Flags for task test's go test. The race detector makes the Go tests
+  # about ten times slower, so task test runs without it and task test:race
+  # runs them again with it: CI runs the two in jobs side by side.
+  GO_TEST_FLAGS: ''
 
 tasks:
   bootstrap:
@@ -95,7 +96,7 @@ tasks:
       - npm run typecheck --prefix frontend
 
   test:
-    desc: Run backend and frontend tests, the Go tests with the race detector outside Windows, and write JUnit and coverage reports to reports/
+    desc: Run backend and frontend tests and write JUnit and coverage reports to reports/; task test:race runs the Go tests with the race detector
     cmds:
       # A report left from an earlier run must not pass for this one's.
       - rm -rf '{{.REPORTS_DIR}}'
@@ -126,6 +127,28 @@ tasks:
       - go run ./cmd/testcheck -report '{{.REPORTS_DIR}}/go-test.json'
       - go tool covdata textfmt -i='{{.REPORTS_DIR}}/go-coverage-data' -o='{{.REPORTS_DIR}}/go-coverage.out'
 
+  test:race:
+    desc: Run the Go tests with the race detector and write JUnit reports to reports/race/ (macOS and Linux; Windows builds have no C compiler for it)
+    cmds:
+      - cmd: echo "The race detector needs cgo and a C compiler, which Windows builds do not have; CI runs it on Linux."
+        platforms: [windows]
+      # As task test runs them, but with the race detector and without
+      # coverage, which task test already measures. A test that reported a
+      # data race is not run again, so a race never passes on a retry.
+      - cmd: rm -rf '{{.RACE_REPORTS_DIR}}' && mkdir -p '{{.RACE_REPORTS_DIR}}'
+        platforms: [darwin, linux]
+      - cmd: GOTOOLCHAIN=auto GOBIN={{.BIN_DIR}} go -C tools install tool
+        platforms: [darwin, linux]
+      - cmd: >-
+          '{{.BIN_DIR}}/gotestsum' --format pkgname-and-test-fails
+          --junitfile '{{.RACE_REPORTS_DIR}}/go-junit.xml' --jsonfile '{{.RACE_REPORTS_DIR}}/go-test.json'
+          --rerun-fails=1 --rerun-fails-abort-on-data-race --rerun-fails-run-root-test
+          --rerun-fails-report '{{.RACE_REPORTS_DIR}}/go-reruns.txt' --packages ./...
+          -- -race
+        platforms: [darwin, linux]
+      - cmd: go run ./cmd/testcheck -report '{{.RACE_REPORTS_DIR}}/go-test.json'
+        platforms: [darwin, linux]
+
   test:provider:
     desc: Run the tests that call a provider with real credentials, which task test skips (TYPESAFE_API_KEY from the environment or the keychain)
     cmds:
@@ -151,7 +174,9 @@ tasks:
       # as commands, which do. The build comes first, as in task ci, so the
       # tests check the ui/dist this build ships rather than skip without it.
       - task build
-      - task test
+      # Under the race detector, as every baseline so far was measured, so
+      # the package times stay comparable (docs/baseline.md).
+      - task test GO_TEST_FLAGS=-race
       # Six runs of each benchmark, so the baseline has a median and a spread.
       - go test -run '^$' -bench . -benchmem -count 6 ./internal/planner ./internal/storage ./internal/diff > '{{.REPORTS_DIR}}/bench.txt'
       - go run ./cmd/baseline -reports '{{.REPORTS_DIR}}' -bench '{{.REPORTS_DIR}}/bench.txt'
@@ -194,7 +219,13 @@ tasks:
         platforms: [darwin, windows]
 
   ci:
-    desc: Run all continuous integration checks
+    desc: Run all continuous integration checks, the race tests included; the handoff gate
+    cmds:
+      - task: ci:checks
+      - task: test:race
+
+  ci:checks:
+    desc: Run every continuous integration check but the race tests, which CI runs in a job of their own
     cmds:
       # ui/dist is not committed: build it first so the Go tests check the
       # page the app will ship.
