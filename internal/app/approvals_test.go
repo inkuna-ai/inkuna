@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/inkuna-ai/inkuna/internal/config"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 	"github.com/inkuna-ai/inkuna/pkg/extension"
@@ -21,7 +22,12 @@ var bob = extension.Principal{ID: "bob-31c0", Name: "Bob"}
 // policies registered beside the identity provider, and a plan to approve.
 func approvalsService(t *testing.T, policies ...extension.Policy) (*Service, domain.WorkflowSpec, *fakeIdentity, string) {
 	t.Helper()
-	repository := t.TempDir()
+	return approvalsServiceIn(t, t.TempDir(), policies...)
+}
+
+// approvalsServiceIn is approvalsService over the given repository.
+func approvalsServiceIn(t *testing.T, repository string, policies ...extension.Policy) (*Service, domain.WorkflowSpec, *fakeIdentity, string) {
+	t.Helper()
 	service := workflowTestService(t, repository, &fakeruntime.Runtime{})
 	spec := workflowTestSpec(t, service)
 	provider := &fakeIdentity{principal: ada}
@@ -209,5 +215,89 @@ func TestThePolicyDigestNamesWhatChanged(t *testing.T) {
 	now := map[string]string{policyPartRules: "b", policyPartTracker: "absent", policyPartPolicies: "d"}
 	if got, want := changedParts(before, now), []string{policyPartPolicies, policyPartRules}; !slices.Equal(got, want) {
 		t.Fatalf("changed = %q, want %q", got, want)
+	}
+}
+
+// A withdrawal waits for no start: while a start from the approval is being
+// decided, it is refused, and the start goes on to record its run, so a
+// start never writes proposed configuration or the approved workflow for an
+// approval taken back under it.
+func TestAWithdrawalNeverLandsUnderAStart(t *testing.T) {
+	t.Parallel()
+	policy := &blockingPolicy{point: extension.PointRunStart, entered: make(chan struct{}), release: make(chan struct{})}
+	service, spec, _, _ := approvalsService(t, policy)
+	given := approve(t, service, spec)
+	started := make(chan WorkflowRunView, 1)
+	go func() {
+		run, err := service.StartApproval(given.ID)
+		if err != nil {
+			t.Error(err)
+		}
+		started <- run
+	}()
+	<-policy.entered
+	if _, err := service.WithdrawApproval(given.ID); err == nil || !strings.Contains(err.Error(), "being started") {
+		t.Fatalf("a withdrawal during the start = %v, want it refused", err)
+	}
+	close(policy.release)
+	run := <-started
+	waitForWorkflowRun(t, service, run.ID, "completed")
+	if used, err := service.store.Approval(context.Background(), given.ID); err != nil || used.State != "used" || used.Run != run.ID {
+		t.Fatalf("the approval is %+v %v, want used by %s", used, err, run.ID)
+	}
+}
+
+// The rules file the digest covers is the one inkuna.yaml points the
+// repository at: editing it refuses the start, and editing the default file
+// it replaces does not.
+func TestThePolicyDigestCoversTheRulesFileInkunaYAMLNames(t *testing.T) {
+	t.Parallel()
+	service, spec, _, repository := approvalsService(t)
+	write := func(name, content string) {
+		t.Helper()
+		path := filepath.Join(repository, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("flows.yaml", "version: 1\n")
+	service.configMu.Lock()
+	service.config.File.Repositories = []config.RepositoryConfig{{Name: "repository", Path: repository, Rules: "flows.yaml"}}
+	service.configMu.Unlock()
+
+	given := approve(t, service, spec)
+	write(".inkuna/rules.yaml", "version: 1\n")
+	run, err := service.StartApproval(given.ID)
+	if err != nil {
+		t.Fatalf("a start after the unused default rules file changed = %v", err)
+	}
+	waitForWorkflowRun(t, service, run.ID, "completed")
+
+	given = approve(t, service, spec)
+	write("flows.yaml", "version: 1\nflows: {}\n")
+	if _, err := service.StartApproval(given.ID); err == nil || !strings.Contains(err.Error(), policyPartRules) {
+		t.Fatalf("a start after flows.yaml changed = %v, want it refused, naming the rules file", err)
+	}
+}
+
+// Removing inkuna.yaml's tracker override after an approval would let a run
+// write tracker updates the approver saw switched off: the start is refused.
+func TestThePolicyDigestCoversInkunaYAMLsTrackerOverride(t *testing.T) {
+	t.Parallel()
+	root := linearRepository(t, "version: 1\nupdates: { start: true }\n")
+	service, spec, _, _ := approvalsServiceIn(t, root)
+	off := false
+	service.configMu.Lock()
+	service.config.File.Repositories = []config.RepositoryConfig{{Name: "app", Path: root, Tracker: &config.TrackerOverride{Updates: config.TrackerUpdatesOverride{Start: &off}}}}
+	service.configMu.Unlock()
+	given := approve(t, service, spec)
+	service.configMu.Lock()
+	service.config.File.Repositories[0].Tracker = nil
+	service.configMu.Unlock()
+	if _, err := service.StartApproval(given.ID); err == nil || !strings.Contains(err.Error(), policyPartTracker) {
+		t.Fatalf("a start after the override was removed = %v, want it refused, naming the tracker settings", err)
 	}
 }

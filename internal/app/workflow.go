@@ -666,7 +666,7 @@ func (service *Service) startApproved(given approval.Approval, base *domain.Work
 		return WorkflowRunView{}, err
 	}
 	// What governs the run must be what it was when the plan was approved.
-	if policy, parts, err := service.policyDigest(project.Repository, spec); err != nil {
+	if policy, parts, err := service.policyDigest(project, spec); err != nil {
 		return WorkflowRunView{}, err
 	} else if policy != given.PolicyDigest {
 		changed := changedParts(given.PolicyParts, parts)
@@ -689,6 +689,19 @@ func (service *Service) startApproved(given approval.Approval, base *domain.Work
 		return WorkflowRunView{}, err
 	}
 	defer release()
+	// Claimed until it is spent, and read again under the claim: a
+	// withdrawal either landed before, and nothing is written, or waits for
+	// the claim and is refused.
+	unclaim, err := service.claimApproval(given.ID)
+	if err != nil {
+		return WorkflowRunView{}, err
+	}
+	defer unclaim()
+	if current, err := service.store.Approval(ctx, given.ID); err != nil {
+		return WorkflowRunView{}, err
+	} else if current.State != approval.Pending {
+		return WorkflowRunView{}, errors.New("this approval was used or withdrawn meanwhile; approve the plan again to run it")
+	}
 	// Every check of Go's has passed, and nothing is written yet. The plan
 	// was approved at plan.approve; the start is asked about at run.start.
 	if err := service.decide(ctx, startDecision(project.ID, given, starter), &starter); err != nil {

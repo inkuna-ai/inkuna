@@ -9,14 +9,17 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/inkuna-ai/inkuna/internal/config"
 	"github.com/inkuna-ai/inkuna/internal/domain"
+	"github.com/inkuna-ai/inkuna/internal/rules"
+	"github.com/inkuna-ai/inkuna/internal/storage"
 	"github.com/inkuna-ai/inkuna/internal/storage/approval"
+	"github.com/inkuna-ai/inkuna/internal/tracker"
 	"github.com/inkuna-ai/inkuna/pkg/extension"
 )
 
@@ -62,8 +65,8 @@ func planDigest(spec domain.WorkflowSpec) (string, error) {
 
 // The inputs of the policy digest, by the name a refusal gives each.
 const (
-	policyPartRules    = "the repository's .inkuna/rules.yaml"
-	policyPartTracker  = "the repository's .inkuna/tracker.yaml"
+	policyPartRules    = "the repository's rules file"
+	policyPartTracker  = "the tracker settings (.inkuna/tracker.yaml, branching.yaml's tracker, and inkuna.yaml's override)"
 	policyPartDeclared = "the runtimes and MCP servers inkuna.yaml declares"
 	policyPartStages   = "the shared stages the plan uses"
 	policyPartServers  = "the MCP servers the plan grants"
@@ -71,29 +74,42 @@ const (
 )
 
 // policyDigest digests what, besides the plan, decides what a run of it may
-// do (docs/adr/011-approvals.md): the repository's rules and tracker
-// settings, the runtimes and MCP servers inkuna.yaml declares, the plan's
-// stage and MCP server digests, and the registered policies. It returns the
-// digest and each input's own, so a start that finds it changed can say
-// which. The caller holds configMu.
-func (service *Service) policyDigest(repository string, spec domain.WorkflowSpec) (string, map[string]string, error) {
+// do (docs/adr/011-approvals.md): the repository's rules file, wherever
+// inkuna.yaml puts it, the tracker settings as a run would resolve them, the
+// runtimes and MCP servers inkuna.yaml declares, the plan's stage and MCP
+// server digests, and the registered policies. It returns the digest and
+// each input's own, so a start that finds it changed can say which. The
+// caller holds configMu.
+func (service *Service) policyDigest(project storage.Project, spec domain.WorkflowSpec) (string, map[string]string, error) {
 	parts := make(map[string]string, 6)
 	digest := func(data []byte) string {
 		sum := sha256.Sum256(data)
 		return hex.EncodeToString(sum[:])
 	}
-	for name, file := range map[string]string{policyPartRules: "rules.yaml", policyPartTracker: "tracker.yaml"} {
-		data, err := os.ReadFile(filepath.Join(repository, ".inkuna", file))
-		switch {
-		case errors.Is(err, fs.ErrNotExist):
-			parts[name] = "absent"
-		case err != nil:
-			return "", nil, fmt.Errorf("read %s: %w", name, err)
-		default:
-			parts[name] = digest(data)
-		}
+	// The file loadRules reads, named with its path, so pointing inkuna.yaml
+	// at another file changes the digest even when the two read the same.
+	rulesPath, _ := service.repositoryPath(project, func(repository config.RepositoryConfig) string { return repository.Rules }, rules.RelativePath)
+	data, err := os.ReadFile(rulesPath)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		parts[policyPartRules] = digest([]byte(rulesPath + "\nabsent"))
+	case err != nil:
+		return "", nil, fmt.Errorf("read %s: %w", rulesPath, err)
+	default:
+		parts[policyPartRules] = digest(append([]byte(rulesPath+"\n"), data...))
+	}
+	// What a run's story may write is resolved at its start from all three,
+	// so a change to any is a change to what the person approved.
+	settings, resolveErr := tracker.Resolve(project.Repository, service.config.File.TrackerOverride(project.Repository))
+	var resolved string
+	if resolveErr != nil {
+		resolved = resolveErr.Error()
 	}
 	for name, value := range map[string]any{
+		policyPartTracker: struct {
+			Settings tracker.Settings `json:"settings"`
+			Err      string           `json:"error,omitempty"`
+		}{settings, resolved},
 		policyPartDeclared: struct {
 			Runtimes   any `json:"runtimes"`
 			MCPServers any `json:"mcpServers"`
@@ -234,7 +250,7 @@ func (service *Service) bindApproval(ctx context.Context, approved domain.Workfl
 	if err != nil {
 		return approval.Approval{}, "", err
 	}
-	policy, parts, err := service.policyDigest(project.Repository, revision.spec)
+	policy, parts, err := service.policyDigest(project, revision.spec)
 	if err != nil {
 		return approval.Approval{}, "", err
 	}
@@ -332,6 +348,11 @@ func (service *Service) WithdrawApproval(approvalID string) (ApprovalView, error
 	if given.Approver != principal.ID {
 		return ApprovalView{}, fmt.Errorf("%s gave this approval, and only they may withdraw it", given.Approver)
 	}
+	release, err := service.claimApproval(approvalID)
+	if err != nil {
+		return ApprovalView{}, err
+	}
+	defer release()
 	withdrawn, err := service.store.WithdrawApproval(ctx, approvalID)
 	if errors.Is(err, approval.ErrNotPending) {
 		return ApprovalView{}, errors.New("this approval was already used or withdrawn")
@@ -350,4 +371,26 @@ func (service *Service) auditApproval(decision string, principal extension.Princ
 	service.auditDecision(decision, principal, executionForAudit(projectID, given), summary, map[string]string{
 		"workflow": given.WorkflowID, "approval": given.ID, "digest": given.Digest, "rerunOf": given.RerunOf,
 	})
+}
+
+// claimApproval marks an approval as being acted on until the returned
+// release, or refuses while a start or a withdrawal holds it. A start holds
+// it from before run.start is asked until the approval is spent, so a
+// withdrawal can never land between the start's writes (proposed
+// configuration, the approved workflow) and the spend that would then fail.
+func (service *Service) claimApproval(id string) (func(), error) {
+	service.runsMu.Lock()
+	defer service.runsMu.Unlock()
+	if service.claimed[id] {
+		return nil, errors.New("a run is being started from this approval, or it is being withdrawn; try again once that is done")
+	}
+	if service.claimed == nil {
+		service.claimed = make(map[string]bool)
+	}
+	service.claimed[id] = true
+	return func() {
+		service.runsMu.Lock()
+		defer service.runsMu.Unlock()
+		delete(service.claimed, id)
+	}, nil
 }
