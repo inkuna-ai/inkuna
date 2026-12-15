@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakecli"
 )
 
 // cloneWithOrigin returns a clone of a bare origin whose main branch is one
@@ -268,9 +270,7 @@ func TestFetchNeverRunsAnAskpassProgram(t *testing.T) {
 			}
 			marker := filepath.Join(t.TempDir(), "asked")
 			askpass := filepath.Join(t.TempDir(), "askpass")
-			if err := os.WriteFile(askpass, []byte("#!/bin/sh\ntouch '"+marker+"'\necho secret\n"), 0o755); err != nil {
-				t.Fatal(err)
-			}
+			fakecli.WriteExecutable(t, askpass, []byte("#!/bin/sh\ntouch '"+marker+"'\necho secret\n"))
 			if source == "core.askPass" {
 				runGit(t, clone, "config", source, askpass)
 			} else {

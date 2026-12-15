@@ -3,12 +3,14 @@ package fakecli
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -90,5 +92,35 @@ func TestNoShellIsTheOneReasonToSkip(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	if _, err := findShell(); !errors.Is(err, errNoShell) {
 		t.Fatalf("findShell without sh or git = %v, want errNoShell", err)
+	}
+}
+
+// Programs written and run side by side, as parallel tests do, never fail
+// with "text file busy": no fork copies a program's file while it is open
+// for writing.
+func TestProgramsWrittenAndRunSideBySideAreNeverBusy(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS != "linux" {
+		t.Skip("text file busy (ETXTBSY) is Linux's; run on Linux to check it")
+	}
+	const writers, rounds = 8, 40
+	dir := t.TempDir()
+	errs := make(chan error, writers*rounds)
+	var group sync.WaitGroup
+	for writer := range writers {
+		group.Go(func() {
+			for round := range rounds {
+				path := filepath.Join(dir, fmt.Sprintf("program-%d-%d", writer, round))
+				WriteExecutable(t, path, []byte("#!/bin/sh\nexit 0\n"))
+				if err := exec.Command(path).Run(); err != nil {
+					errs <- fmt.Errorf("run %s: %w", path, err)
+				}
+			}
+		})
+	}
+	group.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
 	}
 }

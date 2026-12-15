@@ -17,6 +17,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/config"
 	"github.com/inkuna-ai/inkuna/internal/install"
 	"github.com/inkuna-ai/inkuna/internal/prereq"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakecli"
 )
 
 // readyMachine has everything Inkuna needs on goos, Claude Code as its
@@ -123,9 +124,7 @@ func (r *rig) write(path, content string) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		r.t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
-		r.t.Fatal(err)
-	}
+	fakecli.WriteExecutable(r.t, path, []byte(content))
 }
 
 func (r *rig) read(path string) string {
