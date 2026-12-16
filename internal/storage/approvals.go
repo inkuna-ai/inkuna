@@ -10,6 +10,7 @@ import (
 
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/storage/approval"
+	"github.com/inkuna-ai/inkuna/internal/storage/operation"
 )
 
 // The store is SQLite's backend for plan approvals.
@@ -34,13 +35,22 @@ func (store *Store) SaveApproval(ctx context.Context, given approval.Approval) e
 	if given.ApprovedAt.IsZero() {
 		given.ApprovedAt = store.now()
 	}
-	_, err = store.db.ExecContext(ctx, `INSERT INTO plan_approvals(id,workflow_id,task_id,rerun_of,plan_json,digest,base_digest,policy_digest,policy_parts,approver,approved_at,state)
+	transaction, err := store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = transaction.Rollback() }()
+	_, err = transaction.ExecContext(ctx, `INSERT INTO plan_approvals(id,workflow_id,task_id,rerun_of,plan_json,digest,base_digest,policy_digest,policy_parts,approver,approved_at,state)
 VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
 		given.ID, given.WorkflowID, given.TaskID, given.RerunOf, plan, given.Digest, given.BaseDigest, given.PolicyDigest, parts, given.Approver, timestamp(given.ApprovedAt), approval.Pending)
 	if err != nil {
 		return fmt.Errorf("record approval %s: %w", given.ID, err)
 	}
-	return nil
+	// The engine's Approve, if this is one, is stored with what it made.
+	if err := store.recordOperation(ctx, transaction, operation.KindApprove, given.ID, given.TaskID); err != nil {
+		return err
+	}
+	return transaction.Commit()
 }
 
 // Approval reads one approval.
@@ -112,6 +122,10 @@ func (store *Store) SaveExecutionFromApproval(ctx context.Context, execution Exe
 		return err
 	}
 	if err := store.saveExecution(ctx, transaction, execution); err != nil {
+		return err
+	}
+	// The engine's Start, if this is one, is stored with the run it made.
+	if err := store.recordOperation(ctx, transaction, operation.KindStart, execution.ID, execution.TaskID); err != nil {
 		return err
 	}
 	return transaction.Commit()

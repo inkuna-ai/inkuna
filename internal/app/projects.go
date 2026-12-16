@@ -341,7 +341,7 @@ func (service *Service) workableProject(ctx context.Context, projectID string) (
 // refuseRemoved refuses work on a removed project, as workableProject does.
 func refuseRemoved(project storage.Project) error {
 	if project.Removed() {
-		return fmt.Errorf("project %s was removed; connect %s again to work on it", project.Name, project.Repository)
+		return refuse(RefusedState, "project %s was removed; connect %s again to work on it", project.Name, project.Repository)
 	}
 	return nil
 }

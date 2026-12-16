@@ -351,15 +351,22 @@ func (service *Service) PlanWorkflow(request WorkflowRequestView) (WorkflowPlanV
 	if err := service.ready(); err != nil {
 		return WorkflowPlanView{}, err
 	}
+	return service.planWorkflow(service.context(), request)
+}
+
+// planWorkflow is PlanWorkflow under parent, which carries the engine's
+// operation to the store. Cancelling it ends planning's calls; once the
+// plan is built and being saved, it no longer stops it.
+func (service *Service) planWorkflow(parent context.Context, request WorkflowRequestView) (WorkflowPlanView, error) {
 	if strings.TrimSpace(request.ProjectID) == "" {
-		return WorkflowPlanView{}, errors.New("choose a project")
+		return WorkflowPlanView{}, refuse(RefusedInvalid, "choose a project")
 	}
 	// A title alone is the task's details too; details alone get a title.
 	if strings.TrimSpace(request.Objective) == "" {
 		request.Objective = request.Title
 	}
 	if strings.TrimSpace(request.Objective) == "" {
-		return WorkflowPlanView{}, errors.New("write a title or the details of the task")
+		return WorkflowPlanView{}, refuse(RefusedInvalid, "write a title or the details of the task")
 	}
 	if request.Kind == "" {
 		request.Kind = domain.TaskImplementation
@@ -368,9 +375,9 @@ func (service *Service) PlanWorkflow(request WorkflowRequestView) (WorkflowPlanV
 		request.SourceKind = "request"
 	}
 	if request.SourceKind != "request" && request.SourceKind != "github" && request.SourceKind != "linear" {
-		return WorkflowPlanView{}, fmt.Errorf("unsupported task source %q", request.SourceKind)
+		return WorkflowPlanView{}, refuse(RefusedInvalid, "unsupported task source %q", request.SourceKind)
 	}
-	ctx, cancel := context.WithTimeout(service.context(), service.config.PlanningTimeout)
+	ctx, cancel := context.WithTimeout(parent, service.config.PlanningTimeout)
 	defer cancel()
 	// Asked before anything is spent: a task is created for someone, and
 	// the task records who.
@@ -510,6 +517,12 @@ func (service *Service) PlanWorkflow(request WorkflowRequestView) (WorkflowPlanV
 		result.Notes = append(result.Notes, fmt.Sprintf("remote agent %q is not used here: a local agent has the same name", name))
 	}
 	configureWorkflow(&result.Workflow, service.config.MaxConcurrency, profile, service.config.PlanningTimeout, service.config.WorkerTimeout, service.config.VerifierTimeout, service.config.ApprovalTimeout)
+	// Checked once before the plan is saved; after this the save completes
+	// whether or not the caller still waits, so it is whole or absent.
+	if err := ctx.Err(); err != nil {
+		return WorkflowPlanView{}, fmt.Errorf("plan the task: %w", err)
+	}
+	ctx = context.WithoutCancel(ctx)
 	if err := service.store.CreateTask(ctx, project.ID, "planned", principal.ID, task); err != nil {
 		return WorkflowPlanView{}, fmt.Errorf("save task: %w", err)
 	}
@@ -579,11 +592,11 @@ func (service *Service) StartWorkflow(workflowJSON string) (WorkflowRunView, err
 	}
 	// Approve & run: an approval, then a start from it, as any caller makes
 	// them (docs/adr/011-approvals.md).
-	given, err := service.approvePlan(approved, nil, "")
+	given, err := service.approvePlan(service.context(), approved, nil, "", "")
 	if err != nil {
 		return WorkflowRunView{}, err
 	}
-	return service.startApproval(given)
+	return service.startApproval(service.context(), given)
 }
 
 // reserveStart claims workflowID for one approval, refusing when it has a
@@ -593,11 +606,11 @@ func (service *Service) reserveStart(workflowID string) (func(), error) {
 	service.runsMu.Lock()
 	defer service.runsMu.Unlock()
 	if service.starting[workflowID] {
-		return nil, fmt.Errorf("workflow %q is already being started", workflowID)
+		return nil, refuse(RefusedState, "workflow %q is already being started", workflowID)
 	}
 	for _, current := range service.runs {
 		if current.view.WorkflowID == workflowID && !terminalRunState(current.view.State) {
-			return nil, fmt.Errorf("workflow %q already has an active run", workflowID)
+			return nil, refuse(RefusedState, "workflow %q already has an active run", workflowID)
 		}
 	}
 	if service.starting == nil {
@@ -617,17 +630,17 @@ func (service *Service) reserveStart(workflowID string) (func(), error) {
 // It checks the approved plan again, as Go rebuilds it now, and the policy
 // digest, asks the policies at run.start, and spends the approval in the
 // transaction that records the run.
-func (service *Service) startApproved(given approval.Approval, base domain.WorkflowSpec, starter extension.Principal) (WorkflowRunView, error) {
+func (service *Service) startApproved(ctx context.Context, given approval.Approval, base domain.WorkflowSpec, starter extension.Principal) (WorkflowRunView, error) {
 	approved, rerunOf := given.Plan, given.RerunOf
 	if err := domain.ValidateRoutedWorkflow(approved); err != nil {
-		return WorkflowRunView{}, err
+		return WorkflowRunView{}, refusing(RefusedInvalid, err)
 	}
 	// Asked again, as before a plan, since a source may have come to
 	// enforce something since this one was made; and before configMu, so a
 	// slow source holds up no save either.
 	if service.hasSources() {
-		if project, err := service.store.ProjectForTask(service.context(), approved.TaskID); err == nil {
-			if _, err := service.checkSources(service.context(), project); err != nil {
+		if project, err := service.store.ProjectForTask(ctx, approved.TaskID); err == nil {
+			if _, err := service.checkSources(ctx, project); err != nil {
 				return WorkflowRunView{}, err
 			}
 		}
@@ -643,7 +656,6 @@ func (service *Service) startApproved(given approval.Approval, base domain.Workf
 		}
 	}
 	defer unlock()
-	ctx := service.context()
 	// Only a first approval is held to the definitions as they are now; a
 	// rerun keeps the expansion its plan was approved with.
 	if rerunOf == "" {
@@ -656,7 +668,7 @@ func (service *Service) startApproved(given approval.Approval, base domain.Workf
 		return WorkflowRunView{}, err
 	}
 	if err := checkApprovalCurrent(revision.spec, approved); err != nil {
-		return WorkflowRunView{}, err
+		return WorkflowRunView{}, refusing(RefusedState, err)
 	}
 	// checkApprovalCurrent compares staffing and access; the branch the run
 	// gets is the approval's too.
@@ -676,7 +688,7 @@ func (service *Service) startApproved(given approval.Approval, base domain.Workf
 		return WorkflowRunView{}, err
 	} else if policy != given.PolicyDigest {
 		changed := changedParts(given.PolicyParts, parts)
-		return WorkflowRunView{}, fmt.Errorf("what governs this run changed after the plan was approved (%s); review it and approve it again", strings.Join(changed, ", "))
+		return WorkflowRunView{}, refuse(RefusedApproval, "what governs this run changed after the plan was approved (%s); review it and approve it again", strings.Join(changed, ", "))
 	}
 	checkout := false
 	if plan := spec.Branching; plan != nil {
@@ -706,7 +718,7 @@ func (service *Service) startApproved(given approval.Approval, base domain.Workf
 	if current, err := service.store.Approval(ctx, given.ID); err != nil {
 		return WorkflowRunView{}, err
 	} else if current.State != approval.Pending {
-		return WorkflowRunView{}, errors.New("this approval was used or withdrawn meanwhile; approve the plan again to run it")
+		return WorkflowRunView{}, refuse(RefusedState, "this approval was used or withdrawn meanwhile; approve the plan again to run it")
 	}
 	// The persisted plan once more, now that the reservation keeps
 	// SetPlanTitle from changing it until the run is recorded: a title
@@ -725,6 +737,9 @@ func (service *Service) startApproved(given approval.Approval, base domain.Workf
 	if err := service.decide(ctx, startDecision(project.ID, given, starter), &starter); err != nil {
 		return WorkflowRunView{}, err
 	}
+	// From here the start writes, so a caller that stops waiting no longer
+	// stops it: it completes, or writes nothing.
+	ctx = context.WithoutCancel(ctx)
 	if plan := spec.Branching; plan != nil {
 		// Approval is what writes proposed configuration, into the repository
 		// root planning read it from.
@@ -734,7 +749,7 @@ func (service *Service) startApproved(given approval.Approval, base domain.Workf
 				return WorkflowRunView{}, fmt.Errorf("write %s: %w", branching.RelativePath, err)
 			}
 			if checkout && len(written) > 0 {
-				return WorkflowRunView{}, fmt.Errorf("wrote the proposed values to %s; a run without worktrees needs a clean checkout, so commit that file and approve again", branching.RelativePath)
+				return WorkflowRunView{}, refuse(RefusedState, "wrote the proposed values to %s; a run without worktrees needs a clean checkout, so commit that file and approve again", branching.RelativePath)
 			}
 		}
 	}
@@ -807,7 +822,7 @@ func (service *Service) startApproved(given approval.Approval, base domain.Workf
 	// it record one run.
 	err = service.store.SaveExecutionFromApproval(ctx, record, given.ID)
 	if errors.Is(err, approval.ErrNotPending) {
-		err = errors.New("this approval was used or withdrawn meanwhile; approve the plan again to run it")
+		err = refuse(RefusedState, "this approval was used or withdrawn meanwhile; approve the plan again to run it")
 	}
 	if err == nil {
 		err = service.store.SaveExecutionPlan(ctx, runID, spec)

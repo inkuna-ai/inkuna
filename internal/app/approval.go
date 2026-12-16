@@ -61,7 +61,7 @@ func (service *Service) reviseApproval(ctx context.Context, edited domain.Workfl
 	// rerun starts from a plan already approved, which keeps the expansion
 	// it was approved with.
 	if err := service.checkStagesUnchanged(ctx, planned); err != nil {
-		return approvalRevision{}, err
+		return approvalRevision{}, refusing(RefusedState, err)
 	}
 	return service.reviseFrom(ctx, planned, edited)
 }
@@ -144,7 +144,7 @@ func describeDefinition(definition rules.Definition, rulesPath string) string {
 // plan a run ran under for a rerun of it.
 func (service *Service) reviseFrom(ctx context.Context, planned, edited domain.WorkflowSpec) (approvalRevision, error) {
 	if err := validateApprovalChanges(planned, edited); err != nil {
-		return approvalRevision{}, err
+		return approvalRevision{}, refusing(RefusedInvalid, err)
 	}
 	task, err := service.store.Task(ctx, planned.TaskID)
 	if err != nil {
@@ -164,7 +164,7 @@ func (service *Service) reviseFrom(ctx context.Context, planned, edited domain.W
 	}
 	policy := service.routingPolicy()
 	if policy.Version != planned.RoutingPolicyVersion {
-		return approvalRevision{}, fmt.Errorf("the routing policy changed since planning (now v%d, planned with v%d); plan the task again", policy.Version, planned.RoutingPolicyVersion)
+		return approvalRevision{}, refuse(RefusedState, "the routing policy changed since planning (now v%d, planned with v%d); plan the task again", policy.Version, planned.RoutingPolicyVersion)
 	}
 	servers := service.config.File.MCPServerNames()
 	revised := planned
@@ -175,7 +175,7 @@ func (service *Service) reviseFrom(ctx context.Context, planned, edited domain.W
 		switch step.Kind {
 		case domain.StepEvaluation:
 			if err := planner.EditCommands(&revised.Steps[index], shown.Commands); err != nil {
-				return approvalRevision{}, err
+				return approvalRevision{}, refusing(RefusedInvalid, err)
 			}
 		case domain.StepAgent:
 			edit := planner.Edit{
@@ -186,44 +186,44 @@ func (service *Service) reviseFrom(ctx context.Context, planned, edited domain.W
 				edit.Score = shown.Complexity.Score
 			}
 			if err := planner.Restaff(&revised.Steps[index], edit, registry, available, servers, planned.TrackerKinds); err != nil {
-				return approvalRevision{}, err
+				return approvalRevision{}, refusing(RefusedInvalid, err)
 			}
 		}
 	}
 	if err := checkApprovedWrites(planned, revised); err != nil {
-		return approvalRevision{}, err
+		return approvalRevision{}, refusing(RefusedInvalid, err)
 	}
 	if err := policy.Apply(&revised); err != nil {
-		return approvalRevision{}, err
+		return approvalRevision{}, refusing(RefusedInvalid, err)
 	}
 	if err := planner.CheckRuntimes(revised, service.declaredRuntimes()); err != nil {
-		return approvalRevision{}, err
+		return approvalRevision{}, refusing(RefusedInvalid, err)
 	}
 	mcpRuntimes := service.mcpRuntimes()
 	// Planning noted an agent's servers left off a template runtime; the
 	// plan shows that, so here they are only left off again.
 	if _, err := planner.DropUnsupportedServers(&revised, mcpRuntimes); err != nil {
-		return approvalRevision{}, err
+		return approvalRevision{}, refusing(RefusedInvalid, err)
 	}
 	if err := planner.CheckServers(revised, mcpRuntimes, servers); err != nil {
-		return approvalRevision{}, err
+		return approvalRevision{}, refusing(RefusedInvalid, err)
 	}
 	if err := checkServersUnchanged(revised, service.config.File); err != nil {
-		return approvalRevision{}, err
+		return approvalRevision{}, refusing(RefusedState, err)
 	}
 	if err := planner.CheckTrackerGates(revised); err != nil {
-		return approvalRevision{}, err
+		return approvalRevision{}, refusing(RefusedInvalid, err)
 	}
 	// A changed runtime takes its own servers of the user's, as the plan
 	// recorded them, and the plan must still be what userMcp says.
 	applyUserServers(&revised, planned.UserMCP)
 	if err := checkUserServersUnchanged(revised, service.userMCPByRuntime()); err != nil {
-		return approvalRevision{}, err
+		return approvalRevision{}, refusing(RefusedState, err)
 	}
 	// The checks above give each refusal its reason; this one holds the
 	// rebuilt plan to the contract every plan meets.
 	if err := domain.ValidateWorkflow(revised); err != nil {
-		return approvalRevision{}, err
+		return approvalRevision{}, refusing(RefusedInvalid, err)
 	}
 	return approvalRevision{spec: revised, task: task, registry: registry, packages: packages}, nil
 }

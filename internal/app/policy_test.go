@@ -176,8 +176,8 @@ func TestPoliciesAreAskedInOrderUntilOneRefuses(t *testing.T) {
 	}
 	service := &Service{extensions: registry}
 	err = service.decide(context.Background(), extension.Decision{Point: extension.PointPlanApprove, Project: "project", Actor: "user", Details: map[string]string{"rule": "release", "rerunOf": ""}}, nil)
-	var refusal *policyRefusal
-	if !errors.As(err, &refusal) || err.Error() != `policy "acme/policy-2": Not during the freeze` {
+	refusal, ok := errors.AsType[*Refusal](err)
+	if !ok || refusal.Code != RefusedPolicy || refusal.Policy != "acme/policy-2" || refusal.Undecided || err.Error() != `policy "acme/policy-2": Not during the freeze` {
 		t.Fatalf("decide = %v, want the second policy's refusal, named by its place", err)
 	}
 	if len(asked) != 2 {

@@ -1,0 +1,68 @@
+package storage
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/inkuna-ai/inkuna/internal/domain"
+	"github.com/inkuna-ai/inkuna/internal/plandoc"
+	"github.com/inkuna-ai/inkuna/internal/storage/operation"
+)
+
+// ErrPlanChanged is what RevisePlan returns when the stored plan is no
+// longer at the digest the edit was made from.
+var ErrPlanChanged = errors.New("the plan changed since it was read")
+
+// ErrPlanNotPlanned is what RevisePlan returns for a plan that was approved
+// or started: it is not revised.
+var ErrPlanNotPlanned = errors.New("the plan was approved and started, so it is not revised")
+
+// RevisePlan replaces a planned workflow with its revision, if the stored
+// plan, with its task, is still at the digest from
+// (docs/adr/012-engine-on-local.md). The check and the write are one
+// transaction, so two revisions from one digest cannot both land.
+func (store *Store) RevisePlan(ctx context.Context, revised domain.WorkflowSpec, from string) error {
+	transaction, err := store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = transaction.Rollback() }()
+	var state string
+	var workflowData, taskData []byte
+	err = transaction.QueryRowContext(ctx, `SELECT w.state, w.spec_json, t.spec_json FROM workflows w JOIN tasks t ON t.id = w.task_id WHERE w.id=?`, revised.ID).
+		Scan(&state, &workflowData, &taskData)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("%w: plan %s", domain.ErrNotFound, revised.ID)
+	}
+	if err != nil {
+		return fmt.Errorf("read plan %s: %w", revised.ID, err)
+	}
+	if state != "planned" {
+		return ErrPlanNotPlanned
+	}
+	var current domain.WorkflowSpec
+	var task domain.TaskSpec
+	if err := json.Unmarshal(workflowData, &current); err != nil {
+		return fmt.Errorf("decode plan %s: %w", revised.ID, err)
+	}
+	if err := json.Unmarshal(taskData, &task); err != nil {
+		return fmt.Errorf("decode the task of plan %s: %w", revised.ID, err)
+	}
+	digest, err := plandoc.Digest(task, current)
+	if err != nil {
+		return err
+	}
+	if digest != from {
+		return ErrPlanChanged
+	}
+	if err := saveWorkflow(ctx, transaction, "planned", revised); err != nil {
+		return fmt.Errorf("save plan %s: %w", revised.ID, err)
+	}
+	if err := store.recordOperation(ctx, transaction, operation.KindRevise, revised.ID, revised.TaskID); err != nil {
+		return err
+	}
+	return transaction.Commit()
+}

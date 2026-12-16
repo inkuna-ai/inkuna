@@ -160,7 +160,7 @@ func (service *Service) ApprovePlan(workflowJSON string) (ApprovalView, error) {
 	if err := json.Unmarshal([]byte(workflowJSON), &approved); err != nil {
 		return ApprovalView{}, fmt.Errorf("decode workflow: %w", err)
 	}
-	given, err := service.approvePlan(approved, nil, "")
+	given, err := service.approvePlan(service.context(), approved, nil, "", "")
 	if err != nil {
 		return ApprovalView{}, err
 	}
@@ -169,25 +169,28 @@ func (service *Service) ApprovePlan(workflowJSON string) (ApprovalView, error) {
 
 // approvePlan is ApprovePlan for a plan edited from base: the persisted plan
 // when base is nil, else the plan of the stopped run rerunOf, which a run
-// from the approval starts over from.
-func (service *Service) approvePlan(approved domain.WorkflowSpec, base *domain.WorkflowSpec, rerunOf string) (approval.Approval, error) {
+// from the approval starts over from. want, when set, is the digest of base
+// the caller saw: the engine's Approve names it, and a base at another
+// digest is refused with ErrPlanChanged. ctx carries the engine's operation
+// to the store; cancelling it ends the wait for the policies, and nothing
+// once the approval is being recorded.
+func (service *Service) approvePlan(ctx context.Context, approved domain.WorkflowSpec, base *domain.WorkflowSpec, rerunOf, want string) (approval.Approval, error) {
 	if err := domain.ValidateRoutedWorkflow(approved); err != nil {
-		return approval.Approval{}, err
+		return approval.Approval{}, refusing(RefusedInvalid, err)
 	}
 	// Asked before configMu is taken, so a slow provider holds up no save.
-	principal, err := service.principal(service.context())
+	principal, err := service.principal(ctx)
 	if err != nil {
 		return approval.Approval{}, err
 	}
 	if service.hasSources() {
-		if project, err := service.store.ProjectForTask(service.context(), approved.TaskID); err == nil {
-			if _, err := service.checkSources(service.context(), project); err != nil {
+		if project, err := service.store.ProjectForTask(ctx, approved.TaskID); err == nil {
+			if _, err := service.checkSources(ctx, project); err != nil {
 				return approval.Approval{}, err
 			}
 		}
 	}
-	ctx := service.context()
-	given, project, err := service.bindApproval(ctx, approved, base, rerunOf, principal)
+	given, project, err := service.bindApproval(ctx, approved, base, rerunOf, want, principal)
 	if err != nil {
 		return approval.Approval{}, err
 	}
@@ -202,7 +205,7 @@ func (service *Service) approvePlan(approved domain.WorkflowSpec, base *domain.W
 	if err := service.decide(ctx, planDecision(project, given.Plan, rerunOf), &principal); err != nil {
 		return approval.Approval{}, err
 	}
-	if err := service.store.SaveApproval(ctx, given); err != nil {
+	if err := service.store.SaveApproval(context.WithoutCancel(ctx), given); err != nil {
 		return approval.Approval{}, fmt.Errorf("record the approval: %w", err)
 	}
 	service.auditApproval("plan.approve", principal, project, given, "Approved the plan")
@@ -212,7 +215,7 @@ func (service *Service) approvePlan(approved domain.WorkflowSpec, base *domain.W
 // bindApproval checks an approved plan against what Go rebuilds from base
 // and the person's edits, under configMu, and returns the approval that
 // binds it, not yet recorded, and its project.
-func (service *Service) bindApproval(ctx context.Context, approved domain.WorkflowSpec, base *domain.WorkflowSpec, rerunOf string, principal extension.Principal) (approval.Approval, string, error) {
+func (service *Service) bindApproval(ctx context.Context, approved domain.WorkflowSpec, base *domain.WorkflowSpec, rerunOf, want string, principal extension.Principal) (approval.Approval, string, error) {
 	service.configMu.RLock()
 	defer service.configMu.RUnlock()
 	var revision approvalRevision
@@ -231,7 +234,7 @@ func (service *Service) bindApproval(ctx context.Context, approved domain.Workfl
 		return approval.Approval{}, "", err
 	}
 	if err := checkApprovalCurrent(revision.spec, approved); err != nil {
-		return approval.Approval{}, "", err
+		return approval.Approval{}, "", refusing(RefusedState, err)
 	}
 	project, err := service.store.ProjectForTask(ctx, revision.spec.TaskID)
 	if err != nil {
@@ -247,6 +250,9 @@ func (service *Service) bindApproval(ctx context.Context, approved domain.Workfl
 	baseDigest, err := planDigest(revision.task, from)
 	if err != nil {
 		return approval.Approval{}, "", err
+	}
+	if want != "" && baseDigest != want {
+		return approval.Approval{}, "", ErrPlanChanged
 	}
 	policy, parts, err := service.policyDigest(project, revision.spec)
 	if err != nil {
@@ -271,23 +277,25 @@ func (service *Service) StartApproval(approvalID string) (WorkflowRunView, error
 	}
 	given, err := service.store.Approval(service.context(), approvalID)
 	if errors.Is(err, domain.ErrNotFound) {
-		return WorkflowRunView{}, fmt.Errorf("approval %q was not found", approvalID)
+		return WorkflowRunView{}, notFound("approval %q was not found", approvalID)
 	}
 	if err != nil {
 		return WorkflowRunView{}, err
 	}
-	return service.startApproval(given)
+	return service.startApproval(service.context(), given)
 }
 
-// startApproval checks a stored approval before the run starts.
-func (service *Service) startApproval(given approval.Approval) (WorkflowRunView, error) {
+// startApproval checks a stored approval before the run starts. ctx
+// carries the engine's operation to the store; cancelling it ends the wait
+// for the policies, and nothing once the run is being recorded.
+func (service *Service) startApproval(ctx context.Context, given approval.Approval) (WorkflowRunView, error) {
 	switch given.State {
 	case approval.Used:
-		return WorkflowRunView{}, fmt.Errorf("this approval already started run %s; approve the plan again to run it again", given.Run)
+		return WorkflowRunView{}, refuse(RefusedState, "this approval already started run %s; approve the plan again to run it again", given.Run)
 	case approval.Withdrawn:
-		return WorkflowRunView{}, errors.New("this approval was withdrawn; approve the plan again to run it")
+		return WorkflowRunView{}, refuse(RefusedState, "this approval was withdrawn; approve the plan again to run it")
 	}
-	starter, err := service.principal(service.context())
+	starter, err := service.principal(ctx)
 	if err != nil {
 		return WorkflowRunView{}, err
 	}
@@ -295,9 +303,8 @@ func (service *Service) startApproval(given approval.Approval) (WorkflowRunView,
 	starters := slices.Clone(service.config.File.Approvals.Starters)
 	service.configMu.RUnlock()
 	if starter.ID != given.Approver && !slices.Contains(starters, starter.ID) {
-		return WorkflowRunView{}, fmt.Errorf("%s approved this plan, and only they, or someone approvals.starters in inkuna.yaml names, may start it", given.Approver)
+		return WorkflowRunView{}, refuse(RefusedState, "%s approved this plan, and only they, or someone approvals.starters in inkuna.yaml names, may start it", given.Approver)
 	}
-	ctx := service.context()
 	var base domain.WorkflowSpec
 	if given.RerunOf == "" {
 		base, err = service.store.Workflow(ctx, given.WorkflowID)
@@ -312,7 +319,7 @@ func (service *Service) startApproval(given approval.Approval) (WorkflowRunView,
 	}
 	// The run is revised from this snapshot, the one just checked, never
 	// from the plan loaded again.
-	return service.startApproved(given, base, starter)
+	return service.startApproved(ctx, given, base, starter)
 }
 
 // checkBase refuses with ErrPlanChanged when base, with its task as stored
@@ -397,7 +404,7 @@ func (service *Service) claimApproval(id string) (func(), error) {
 	service.runsMu.Lock()
 	defer service.runsMu.Unlock()
 	if service.claimed[id] {
-		return nil, errors.New("a run is being started from this approval, or it is being withdrawn; try again once that is done")
+		return nil, refuse(RefusedState, "a run is being started from this approval, or it is being withdrawn; try again once that is done")
 	}
 	if service.claimed == nil {
 		service.claimed = make(map[string]bool)
