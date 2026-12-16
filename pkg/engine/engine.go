@@ -2,9 +2,10 @@
 // runs, the store, and the processes Inkuna starts for them. It imports
 // nothing from Wails, directly or through internal/.
 //
-// Only opening and closing are here for now. The operations an engine
-// serves, such as planning, starting, and deciding, come with their public
-// requests and results (docs/adr/001-headless-engine-api.md). While the
+// *Local implements Engine (docs/adr/001-headless-engine-api.md,
+// docs/adr/010-engine-public-types.md, docs/adr/012-engine-on-local.md):
+// it plans, starts, follows, and answers runs, each change under an
+// operation ID the caller chooses. While the
 // module is v0, a change here may break a caller, and the release notes say
 // so (docs/extensions.md).
 package engine

@@ -17,6 +17,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/plandoc"
 	"github.com/inkuna-ai/inkuna/internal/storage"
 	"github.com/inkuna-ai/inkuna/internal/storage/eventlog"
+	"github.com/inkuna-ai/inkuna/internal/storage/notice"
 	"github.com/inkuna-ai/inkuna/pkg/event"
 )
 
@@ -410,6 +411,126 @@ func (stream *eventStream) Cursor() Cursor {
 
 // Close ends the stream at once.
 func (stream *eventStream) Close() error {
+	stream.cancel()
+	return nil
+}
+
+// The engine on this process implements Engine (docs/adr/010-engine-public-types.md).
+var _ Engine = (*Local)(nil)
+
+// Changes streams the engine's notices that query chooses, after the
+// cursor: those kept, then each as it is written, once, in order. The empty
+// cursor is now: the stream sends what changes from here. A cursor older
+// than the notices kept, 7 days, is ErrCursorExpired: read the state again
+// and subscribe from now. The stream reads the store a page at a time as
+// the reader asks, so a slow reader holds up nothing and never falls
+// behind. It does not end on its own.
+func (local *Local) Changes(ctx context.Context, query ChangeQuery, after Cursor) (ChangeStream, error) {
+	store, err := local.store()
+	if err != nil {
+		return nil, err
+	}
+	if err := store.PruneNotices(ctx); err != nil {
+		return nil, err
+	}
+	var from int64
+	if after == "" {
+		if from, err = store.LastNotice(ctx); err != nil {
+			return nil, err
+		}
+	} else if from, err = eventSequence(after); err != nil {
+		return nil, &Refusal{Code: RefusalInvalid, Reason: "the change cursor is not one Changes gave"}
+	}
+	filter := notice.Filter{Project: string(query.Project)}
+	for _, kind := range query.Kinds {
+		filter.Kinds = append(filter.Kinds, notice.Kind(kind))
+	}
+	// Checked now, so an expired cursor is an error at once rather than at
+	// the first read.
+	if _, err := store.Notices(ctx, from, filter, 1); errors.Is(err, notice.ErrExpired) {
+		return nil, fmt.Errorf("%w: changes after %s are no longer kept", ErrCursorExpired, after)
+	} else if err != nil {
+		return nil, err
+	}
+	streamContext, cancel := context.WithCancel(ctx)
+	poll := local.eventPoll
+	if poll <= 0 {
+		poll = eventPollInterval
+	}
+	return &changeStream{local: local, filter: filter, context: streamContext, cancel: cancel, after: from, poll: poll}, nil
+}
+
+// changeStream reads the engine's notices from the store.
+type changeStream struct {
+	local   *Local
+	filter  notice.Filter
+	context context.Context
+	cancel  context.CancelFunc
+	poll    time.Duration
+	// after is the number of the last notice Next returned, or the stream's
+	// start, and pending the notices read but not yet returned.
+	after   int64
+	pending []notice.Notice
+}
+
+// Next returns the next notice, waiting for one.
+func (stream *changeStream) Next(ctx context.Context) (Change, error) {
+	reading, stop := mergeContexts(ctx, stream.context)
+	defer stop()
+	for {
+		if err := stream.context.Err(); err != nil {
+			return Change{}, err
+		}
+		if err := ctx.Err(); err != nil {
+			return Change{}, err
+		}
+		if len(stream.pending) > 0 {
+			next := stream.pending[0]
+			stream.pending = stream.pending[1:]
+			stream.after = next.Sequence
+			return Change{
+				SchemaVersion: SchemaVersion, Cursor: eventCursor(next.Sequence), Kind: ChangeKind(next.Kind), Project: ProjectID(next.Project),
+				Run: RunID(next.Run), Decision: DecisionID(next.Decision), Time: next.Time,
+			}, nil
+		}
+		store, err := stream.local.store()
+		if err != nil {
+			return Change{}, err
+		}
+		notices, err := store.Notices(reading, stream.after, stream.filter, eventPage)
+		switch {
+		case errors.Is(err, notice.ErrExpired):
+			return Change{}, fmt.Errorf("%w: changes after %d are no longer kept", ErrCursorExpired, stream.after)
+		case err != nil:
+			return Change{}, err
+		case len(notices) > 0:
+			stream.pending = notices
+			continue
+		}
+		timer := time.NewTimer(stream.poll)
+		select {
+		case <-timer.C:
+		case <-reading.Done():
+			timer.Stop()
+			if err := stream.context.Err(); err != nil {
+				return Change{}, err
+			}
+			return Change{}, ctx.Err()
+		}
+	}
+}
+
+// Cursor is the cursor of the last notice Next returned, or where the
+// stream started.
+func (stream *changeStream) Cursor() Cursor {
+	if stream.after == 0 {
+		return "0"
+	}
+	return eventCursor(stream.after)
+}
+
+// Close ends the stream at once.
+func (stream *changeStream) Close() error {
 	stream.cancel()
 	return nil
 }

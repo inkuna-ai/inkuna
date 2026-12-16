@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/inkuna-ai/inkuna/internal/storage/eventlog"
+	"github.com/inkuna-ai/inkuna/internal/storage/notice"
 	"github.com/inkuna-ai/inkuna/pkg/event"
 )
 
@@ -53,6 +54,14 @@ func recordMove(ctx context.Context, q querier, run string, from eventlog.RunSta
 	}
 	info, err := runInfoOf(ctx, q, run)
 	if err != nil {
+		return err
+	}
+	// The engine's notice of it, in the same transaction.
+	kind := notice.RunChanged
+	if !from.Exists {
+		kind = notice.RunCreated
+	}
+	if err := appendNotice(ctx, q, kind, info.Project, run, "", at); err != nil {
 		return err
 	}
 	change := eventlog.Moved(from, to)
