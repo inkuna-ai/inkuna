@@ -10,7 +10,7 @@ status: draft
 
 `pkg/engine` lets a program drive Inkuna's engine without the desktop window: plan a task, let a person look at the plan and edit it, start it, follow it, answer what it waits on, and cancel or resume it. This document walks the three callers it is built for through those steps. [ADR-001](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/001-headless-engine-api.md) decides who owns an engine and what it guarantees. [ADR-010](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/010-engine-public-types.md) decides the types used here. The run events it streams are [ADR-009](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/009-store-behind-an-interface.md)'s envelope (`pkg/event`).
 
-`pkg/engine` defines the `Engine` interface and every type below, and an engine opens and closes (`engine.Open`, `(*Local).Close`). `*Local` does not implement `Engine` yet: that comes next, with operation IDs stored. Until then, this document is the design that implementation follows.
+`pkg/engine` defines the `Engine` interface and every type below, and an engine opens and closes (`engine.Open`, `(*Local).Close`). `*Local` serves the reads: `Run`, `Runs`, `Decisions`, and `RunEvents`. The operations, with operation IDs stored, and `Changes` come next ([ADR-012](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/012-engine-on-local.md)). Until then, the rest of this document is the design that implementation follows.
 
 ## The methods
 
@@ -18,7 +18,7 @@ status: draft
 | --- | --- | --- |
 | Plan a task, or a rerun of a stopped run | `Plan` | yes: it calls the orchestrator |
 | Edit the plan | `Revise` | yes |
-| Start the plan a person approved | `Start` | yes |
+| Approve the plan a person saw, then start a run from the approval | `Approve`, `Start` | yes |
 | Read a run, or list runs | `Run`, `Runs` | no |
 | Follow a run's events | `RunEvents` | no |
 | Learn that something changed anywhere | `Changes` | no |
@@ -43,7 +43,9 @@ sequenceDiagram
     CLI->>E: Revise(OperationID, ID, Digest, Document)
     E-->>CLI: Plan (same ID, new Digest)
     P-->>CLI: approves
-    CLI->>E: Start(OperationID, ID, Digest)
+    CLI->>E: Approve(OperationID, ID, Digest)
+    E-->>CLI: Approval
+    CLI->>E: Start(OperationID, Approval)
     E-->>CLI: Run
     CLI->>E: RunEvents(run, after "")
     loop until io.EOF
@@ -54,8 +56,8 @@ sequenceDiagram
 
 1. **Plan.** `Plan` takes the project and the task: title, objective, acceptance criteria, constraints, and kind. It returns the plan's stage summary for the CLI to print, and the document for an editor.
 2. **Edit.** The CLI writes the document to a file, opens the person's editor, and sends the result to `Revise` with the digest it started from. A document Go cannot validate is refused with the reason, which the CLI prints so the person can fix it. If the plan changed since the CLI read it, the result is `ErrPlanChanged`.
-3. **Start.** `Start` names the plan and the digest the person approved. A plan that changed after they saw it is not started.
-4. **Follow.** `RunEvents` streams the run's events until it ends. With `--jsonl`, the CLI prints each event as it is. Otherwise it prints a line per event from its kind and facts. It never needs the content, which `(*Local).Timeline` serves when the person asks for it.
+3. **Approve and start.** `Approve` names the plan and the digest the person saw, and records their approval ([ADR-011](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/011-approvals.md)). `Start` names the approval. A plan that changed after they saw it, or whose rules changed, is not started.
+4. **Follow.** `RunEvents` streams the run's events until it ends. It reads them from the store, a page at a time as the CLI asks, and looks for new ones while the run is live, so a slow reader holds up nothing and never falls behind. With `--jsonl`, the CLI prints each event as it is. Otherwise it prints a line per event from its kind and facts. It never needs the content, which `(*Local).Timeline` serves when the person asks for it.
 5. **Answer.** On `run.waiting`, the CLI reads `Decisions` for the run, shows the question and its options, and sends the answer with `Decide`. A policy that refuses is shown with its reason.
 6. **Retry.** The CLI makes each operation ID from its invocation and the step, such as `cli:<pid>:<start time>:start`. If the CLI is interrupted and runs again with `--resume`, it sends the same requests and gets the same plan and run back.
 

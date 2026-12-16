@@ -60,6 +60,10 @@ var ReopenableStates = []string{"completed", "failed", "interrupted"}
 // slot and survives a restart.
 const Reviewing = "reviewing"
 
+// ReviewApproved is a review gate's answer when the person approved it.
+// Any other answer to a review names the changes it sent back.
+const ReviewApproved = "Approved"
+
 // StartRound moves a run from round to round+1, queued, and records the new
 // round's feedback, all in one transaction. It reports false, changing
 // nothing, when the run is no longer in that round or in a state it can be
@@ -522,10 +526,15 @@ func (store *Store) SaveExecutionPlan(ctx context.Context, executionID string, p
 	return err
 }
 
+// ErrPlanNotKept is ExecutionPlan's answer, wrapped, for a run from before
+// plans were kept whose workflow is no longer the plan it ran.
+var ErrPlanNotKept = errors.New("the task was planned again after this run started, and the run did not keep the plan it was approved with")
+
 // ExecutionPlan returns the plan a run was approved with. A run from before
 // plans were kept falls back to its workflow's stored plan, but only while
 // that is still the approved plan it ran: approved no later than the run
-// started, and not planned again since.
+// started, and not planned again since. Otherwise it returns
+// ErrPlanNotKept.
 func (store *Store) ExecutionPlan(ctx context.Context, executionID string) (domain.WorkflowSpec, error) {
 	var plan, workflowID, started string
 	err := store.db.QueryRowContext(ctx, `SELECT plan_json, workflow_id, started_at FROM executions WHERE id=?`, executionID).Scan(&plan, &workflowID, &started)
@@ -539,13 +548,17 @@ func (store *Store) ExecutionPlan(ctx context.Context, executionID string) (doma
 	if plan == "" {
 		var state string
 		var approved sql.NullString
-		if err := store.db.QueryRowContext(ctx, `SELECT state, approved_at, spec_json FROM workflows WHERE id=?`, workflowID).Scan(&state, &approved, &data); err != nil {
+		err := store.db.QueryRowContext(ctx, `SELECT state, approved_at, spec_json FROM workflows WHERE id=?`, workflowID).Scan(&state, &approved, &data)
+		if errors.Is(err, sql.ErrNoRows) {
+			return domain.WorkflowSpec{}, ErrPlanNotKept
+		}
+		if err != nil {
 			return domain.WorkflowSpec{}, fmt.Errorf("load the run's plan: %w", err)
 		}
 		approvedAt, _ := time.Parse(time.RFC3339Nano, approved.String)
 		startedAt, _ := time.Parse(time.RFC3339Nano, started)
 		if state != "approved" || !approved.Valid || approvedAt.After(startedAt) {
-			return domain.WorkflowSpec{}, errors.New("the task was planned again after this run started, and the run did not keep the plan it was approved with")
+			return domain.WorkflowSpec{}, ErrPlanNotKept
 		}
 	}
 	var spec domain.WorkflowSpec

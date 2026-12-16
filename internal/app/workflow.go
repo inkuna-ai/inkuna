@@ -716,7 +716,7 @@ func (service *Service) startApproved(given approval.Approval, base domain.Workf
 		if err != nil {
 			return WorkflowRunView{}, fmt.Errorf("load planned workflow: %w", err)
 		}
-		if err := checkBase(given, persisted); err != nil {
+		if err := service.checkBase(ctx, given, persisted); err != nil {
 			return WorkflowRunView{}, err
 		}
 	}

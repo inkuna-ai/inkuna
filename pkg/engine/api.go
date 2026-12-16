@@ -212,15 +212,17 @@ type ResumeFrom struct {
 
 // Run is a run of a plan.
 type Run struct {
-	SchemaVersion int       `json:"schemaVersion"`
-	ID            RunID     `json:"id"`
-	Plan          PlanID    `json:"plan"`
-	Digest        string    `json:"digest"`
-	Project       ProjectID `json:"project"`
-	Task          TaskID    `json:"task"`
-	Title         string    `json:"title"`
-	State         RunState  `json:"state"`
-	Round         int       `json:"round"`
+	SchemaVersion int    `json:"schemaVersion"`
+	ID            RunID  `json:"id"`
+	Plan          PlanID `json:"plan"`
+	// Digest is the digest of the plan the run runs. It is empty for a run
+	// from before plans were kept whose task was planned again since.
+	Digest  string    `json:"digest"`
+	Project ProjectID `json:"project"`
+	Task    TaskID    `json:"task"`
+	Title   string    `json:"title"`
+	State   RunState  `json:"state"`
+	Round   int       `json:"round"`
 	// Waiting are the decisions the run waits on.
 	Waiting    []DecisionID `json:"waiting,omitempty"`
 	Branch     string       `json:"branch,omitempty"`

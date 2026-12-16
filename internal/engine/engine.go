@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/inkuna-ai/inkuna/internal/app"
+	"github.com/inkuna-ai/inkuna/internal/storage"
 	"github.com/inkuna-ai/inkuna/pkg/extension"
 )
 
@@ -57,6 +58,13 @@ func New(options Options) (*Engine, error) {
 	return &Engine{service: service}, nil
 }
 
+// FromService is an engine around a service already started, for tests
+// that build the service themselves, as the offline fixture does. Close
+// shuts the service down.
+func FromService(service *app.Service) *Engine {
+	return &Engine{service: service, started: true}
+}
+
 // Open builds and starts an engine, and returns no engine when either fails.
 // ctx bounds opening only; the engine's work runs under its own lifetime,
 // which Close ends.
@@ -97,6 +105,18 @@ func (engine *Engine) Start(context.Context) error {
 // module that still call it directly.
 func (engine *Engine) Service() *app.Service {
 	return engine.service
+}
+
+// Store is the engine's store, for pkg/engine's reads, or ErrClosed once
+// the engine was closed.
+func (engine *Engine) Store() (*storage.Store, error) {
+	engine.mu.Lock()
+	closed := engine.closed
+	engine.mu.Unlock()
+	if closed {
+		return nil, ErrClosed
+	}
+	return app.StoreOf(engine.service)
 }
 
 // Close shuts the engine down and returns once every run and every process
