@@ -220,26 +220,28 @@ func (local *Local) Decisions(ctx context.Context, query DecisionQuery) ([]Decis
 	if err != nil {
 		return nil, fmt.Errorf("list decisions: %w", err)
 	}
-	// A review's verdict depends on whether its run moved past its round.
-	rounds := map[string]int{}
+	// Each verdict as the run's log recorded it when the gate was decided,
+	// read once per run.
+	verdicts := map[string]map[string]event.Verdict{}
 	decisions := make([]Decision, 0, len(inputs))
 	for _, input := range inputs {
-		round, known := rounds[input.ExecutionID]
+		logged, known := verdicts[input.ExecutionID]
 		if !known {
-			execution, err := store.Execution(ctx, input.ExecutionID)
-			if err != nil {
-				return nil, notFound(err, "run "+input.ExecutionID)
+			if logged, err = store.GateVerdicts(ctx, input.ExecutionID); err != nil {
+				return nil, err
 			}
-			round, rounds[input.ExecutionID] = execution.Round, execution.Round
+			verdicts[input.ExecutionID] = logged
 		}
-		decisions = append(decisions, decisionOf(input, round))
+		decisions = append(decisions, decisionOf(input, logged[input.ID]))
 	}
 	return decisions, nil
 }
 
-// decisionOf maps an inbox item. runRound is its run's round now: a review
-// answered in a round the run has left sent the run back.
-func decisionOf(input storage.InputRequest, runRound int) Decision {
+// decisionOf maps an inbox item. logged is the verdict the run's log
+// recorded when the gate was decided, which a later round does not change.
+// An item answered before the log recorded verdicts has none, and its
+// verdict is read from its answer.
+func decisionOf(input storage.InputRequest, logged event.Verdict) Decision {
 	gate := eventlog.GateOf(eventlog.Asked{ID: input.ID, Stage: input.StepID, Review: input.Review, CheckPause: input.CheckPause, SignIn: input.SignIn, Permission: len(input.Permissions) > 0})
 	decision := Decision{
 		SchemaVersion: SchemaVersion, ID: DecisionID(input.ID), Run: RunID(input.ExecutionID), Stage: input.StepID, Round: input.Round,
@@ -254,9 +256,11 @@ func decisionOf(input storage.InputRequest, runRound int) Decision {
 	}
 	switch input.State {
 	case storage.InputAnswered:
-		granted := input.Answer == storage.PermissionAllow || input.Answer == storage.SignInAccept
-		decision.State, decision.AnsweredBy = DecisionAnswered, input.AnsweredBy
-		decision.Verdict = eventlog.VerdictOf(gate.Kind, granted, input.Review && input.Round > 0 && runRound > input.Round)
+		decision.State, decision.AnsweredBy, decision.Verdict = DecisionAnswered, input.AnsweredBy, logged
+		if logged == "" {
+			granted := input.Answer == storage.PermissionAllow || input.Answer == storage.SignInAccept
+			decision.Verdict = eventlog.VerdictOf(gate.Kind, granted, input.Review && input.Answer != storage.ReviewApproved)
+		}
 	case storage.InputCanceled:
 		decision.State = DecisionCancelled
 	}
@@ -336,6 +340,10 @@ type eventStream struct {
 
 // Next returns the next event, waiting for it while the run is live.
 func (stream *eventStream) Next(ctx context.Context) (event.Event, error) {
+	// The reads and the wait end with either context, so the caller's
+	// deadline bounds them as well as the stream's life does.
+	reading, stop := mergeContexts(ctx, stream.context)
+	defer stop()
 	for {
 		// Checked before a buffered event too, so a closed or cancelled
 		// stream sends nothing more and its cursor stays where it was.
@@ -356,12 +364,12 @@ func (stream *eventStream) Next(ctx context.Context) (event.Event, error) {
 			return event.Event{}, err
 		}
 		// Read together, so an ended run's last move is in what is read.
-		last, state, err := store.RunProgress(stream.context, stream.run)
+		last, state, err := store.RunProgress(reading, stream.run)
 		if err != nil {
 			return event.Event{}, notFound(err, "run "+stream.run)
 		}
 		if last > stream.after {
-			events, err := store.RunEvents(stream.context, stream.run, stream.after, eventPage)
+			events, err := store.RunEvents(reading, stream.run, stream.after, eventPage)
 			if err != nil {
 				return event.Event{}, notFound(err, "run "+stream.run)
 			}
@@ -374,13 +382,24 @@ func (stream *eventStream) Next(ctx context.Context) (event.Event, error) {
 		timer := time.NewTimer(stream.poll)
 		select {
 		case <-timer.C:
-		case <-ctx.Done():
+		case <-reading.Done():
 			timer.Stop()
+			if err := stream.context.Err(); err != nil {
+				return event.Event{}, err
+			}
 			return event.Event{}, ctx.Err()
-		case <-stream.context.Done():
-			timer.Stop()
-			return event.Event{}, stream.context.Err()
 		}
+	}
+}
+
+// mergeContexts is a context that ends when either does, and a stop that
+// frees it.
+func mergeContexts(first, second context.Context) (context.Context, func()) {
+	merged, cancel := context.WithCancel(first)
+	unhook := context.AfterFunc(second, cancel)
+	return merged, func() {
+		unhook()
+		cancel()
 	}
 }
 

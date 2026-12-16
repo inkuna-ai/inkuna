@@ -411,3 +411,62 @@ func TestARunWhosePlanWasNotKeptIsReadWithoutADigest(t *testing.T) {
 		t.Fatalf("the old run = %+v %v, want it read without a digest", run, err)
 	}
 }
+
+// A verdict is what the decision was when it was made: a review approved in
+// round 1 stays approved after the completed run is sent back for round 2.
+func TestALaterRoundDoesNotRewriteAVerdict(t *testing.T) {
+	t.Parallel()
+	offline, local := offlineEngine(t)
+	paused := reviewing(t, offline, local, "Add a flag")
+	if _, err := offline.Service.ApproveReview(paused.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+	offline.WaitFor(paused.ID, "completed")
+	waitForState(t, local, RunID(paused.ID), RunCompleted)
+	if _, err := offline.Service.RequestChanges(paused.ID, app.FeedbackRequest{Round: 1, Items: []app.FeedbackRequestItem{{Target: "implement", Text: "One more thing."}}}); err != nil {
+		t.Fatal(err)
+	}
+	waitForRound(t, offline, local, RunID(paused.ID), 2)
+	decisions, err := local.Decisions(context.Background(), DecisionQuery{Run: RunID(paused.ID)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(decisions) != 2 || decisions[0].Round != 1 || decisions[0].Verdict != event.VerdictApproved || decisions[1].Round != 2 || decisions[1].State != DecisionPending {
+		t.Fatalf("decisions = %+v, want round 1 approved and round 2 pending", decisions)
+	}
+}
+
+func waitForState(t *testing.T, local *Local, id RunID, state RunState) {
+	t.Helper()
+	deadline := time.Now().Add(fixture.Wait)
+	for time.Now().Before(deadline) {
+		if run, err := local.Run(context.Background(), id); err == nil && run.State == state {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("run %s did not reach %s", id, state)
+}
+
+// A stream's reads end with the caller's context or the stream's, so a
+// per-call deadline bounds them.
+func TestMergedContextsEndWithEither(t *testing.T) {
+	t.Parallel()
+	for name, end := range map[string]func(caller, stream context.CancelFunc){
+		"the caller's": func(caller, _ context.CancelFunc) { caller() },
+		"the stream's": func(_, stream context.CancelFunc) { stream() },
+	} {
+		caller, cancelCaller := context.WithCancel(context.Background())
+		stream, cancelStream := context.WithCancel(context.Background())
+		merged, stop := mergeContexts(caller, stream)
+		end(cancelCaller, cancelStream)
+		select {
+		case <-merged.Done():
+		case <-time.After(fixture.Wait):
+			t.Fatalf("the merged context did not end with %s", name)
+		}
+		stop()
+		cancelCaller()
+		cancelStream()
+	}
+}

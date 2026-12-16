@@ -231,7 +231,7 @@ func (service *Service) ApproveReview(runID string, round int) (WorkflowRunView,
 		service.releaseCheckout(runID)
 		return WorkflowRunView{}, err
 	}
-	service.closeReviews(ctx, execution, gates, storage.InputAnswered, principal.ID, "Approved", domain.HandoffCompleted, approved)
+	service.closeReviews(ctx, execution, gates, storage.InputAnswered, principal.ID, storage.ReviewApproved, domain.HandoffCompleted, approved)
 	// The tracker changes of the steps before the gates are what the person
 	// saw beside Approve; they are made apart from the round.
 	service.applyApproved(ctx, execution, plan, gates)

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/inkuna-ai/inkuna/internal/domain"
+	"github.com/inkuna-ai/inkuna/pkg/event"
 )
 
 // RunFilter chooses runs for the engine's Runs, newest first. Empty fields
@@ -100,4 +101,25 @@ func (store *Store) RunProgress(ctx context.Context, run string) (int64, string,
 		return 0, "", fmt.Errorf("read the progress of run %s: %w", run, err)
 	}
 	return sequence, state, nil
+}
+
+// GateVerdicts are the verdicts a run's log recorded as its gates were
+// decided, by gate ID: what each decision was when it was made, which a
+// later round does not change.
+func (store *Store) GateVerdicts(ctx context.Context, run string) (map[string]event.Verdict, error) {
+	rows, err := store.db.QueryContext(ctx, `SELECT gate_id, gate_verdict FROM run_events WHERE run_id=? AND kind=? AND gate_id<>''`, run, event.KindRunDecided)
+	if err != nil {
+		return nil, fmt.Errorf("read the verdicts of run %s: %w", run, err)
+	}
+	defer func() { _ = rows.Close() }()
+	verdicts := map[string]event.Verdict{}
+	for rows.Next() {
+		var gate string
+		var verdict event.Verdict
+		if err := rows.Scan(&gate, &verdict); err != nil {
+			return nil, fmt.Errorf("read the verdicts of run %s: %w", run, err)
+		}
+		verdicts[gate] = verdict
+	}
+	return verdicts, rows.Err()
 }

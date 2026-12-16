@@ -60,6 +60,10 @@ var ReopenableStates = []string{"completed", "failed", "interrupted"}
 // slot and survives a restart.
 const Reviewing = "reviewing"
 
+// ReviewApproved is a review gate's answer when the person approved it.
+// Any other answer to a review names the changes it sent back.
+const ReviewApproved = "Approved"
+
 // StartRound moves a run from round to round+1, queued, and records the new
 // round's feedback, all in one transaction. It reports false, changing
 // nothing, when the run is no longer in that round or in a state it can be
