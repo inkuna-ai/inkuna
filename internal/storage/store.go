@@ -17,6 +17,7 @@ import (
 
 	"github.com/inkuna-ai/inkuna/internal/clock"
 	"github.com/inkuna-ai/inkuna/internal/domain"
+	"github.com/inkuna-ai/inkuna/internal/storage/operation"
 	_ "modernc.org/sqlite"
 )
 
@@ -523,6 +524,10 @@ func (store *Store) SaveWorkflow(ctx context.Context, state string, workflow dom
 	}
 	defer func() { _ = transaction.Rollback() }()
 	if err := saveWorkflow(ctx, transaction, state, workflow); err != nil {
+		return err
+	}
+	// The engine's Plan, if this is one, is stored with the plan it made.
+	if err := store.recordOperation(ctx, transaction, operation.KindPlan, workflow.ID, workflow.TaskID); err != nil {
 		return err
 	}
 	return transaction.Commit()

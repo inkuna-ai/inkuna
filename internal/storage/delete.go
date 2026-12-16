@@ -253,6 +253,7 @@ var taskDeletions = []deletion{
 	{"task_artifacts", `task_id=?1`},
 	{"approvals", `task_id=?1`},
 	{"plan_approvals", `task_id=?1`},
+	{"operations", `task_id=?1`},
 	{"github_links", `task_id=?1`},
 	{"tasks", `id=?1`},
 }

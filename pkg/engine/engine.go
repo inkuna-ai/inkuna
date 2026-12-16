@@ -45,6 +45,8 @@ type Local struct {
 	// eventPoll is how often a RunEvents stream looks for more events
 	// while its run is live; 0 is eventPollInterval.
 	eventPoll time.Duration
+	// operating serializes the requests under each operation ID.
+	operating operationLocks
 }
 
 // Open starts an engine on a data directory: it registers the extensions,

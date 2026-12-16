@@ -1,6 +1,6 @@
 ---
 title: "ADR-012: The engine on *Local keeps one plan, stores operation IDs with their objects, and logs changes for 7 days"
-lastUpdated: 2026-12-15
+lastUpdated: 2026-12-16
 author: Brandon Manning
 tags: [architecture, engine, storage]
 status: current
@@ -91,9 +91,10 @@ Version 1 of the document is a JSON object:
 
 ### Operation IDs
 
-- Each request that changes state is stored under its operation ID with the request's hash ([ADR-010](010-engine-public-types.md#operation-ids)) and what it produced: the ID of the object it made or changed, or the refusal or error it ended in. This is written in the same transaction as the change, so a request whose outcome was not stored did nothing.
+- Each request that changes state is stored under its operation ID with the request's hash ([ADR-010](010-engine-public-types.md#operation-ids)) and what it produced: the ID of the object it made or changed, or the refusal it ended in. An operation that made or changed an object is written in the same transaction as that change, so a request whose outcome was not stored made no object. What a request spent before its object is made, such as `Plan`'s calls to the orchestrator and the task they planned, is not undone.
 - **A repeat returns the object as it is now:** `Plan` and `Revise` the plan, `Approve` the approval, `Start`, `Cancel`, and `Resume` the run, and `Decide` the decision. A repeat of a refused request returns the same refusal.
-- **How long:** an ID that made or changed an object is kept as long as that object. One that ended in a refusal or error is kept 7 days. After that, or after the object's history is deleted, the same ID is a new request.
+- **What is a refusal:** Go's or a policy's answer that holds until something changes, typed with its code (`invalid`, `state`, `policy`, `approval`), and `ErrPlanChanged` and `ErrNotFound`. Any other error, such as a closed engine, a cancelled context, a database that was busy, a policy that did not decide in time, another request on the same plan or approval still in progress, or a schema version the engine does not read, is a failure: it is not stored, and the same request sent again is tried again. Requests under one operation ID are run one at a time, so a second waits for the first's outcome.
+- **How long:** an ID that made or changed an object is kept as long as that object. One that ended in a refusal is kept 7 days. After that, or after the object's history is deleted, the same ID is a new request.
 
 ### Reviews
 

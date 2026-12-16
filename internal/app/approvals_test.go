@@ -346,3 +346,53 @@ func TestAStartIsRefusedWhenTheTitleChangedSince(t *testing.T) {
 		t.Fatal("the approval's digest names the plan with its new title")
 	}
 }
+
+// A shared stage that changed refuses the plan; failing to read the
+// project or its rules is not a refusal, so a retry tries again.
+func TestOnlyAChangedStageRefusesAPlan(t *testing.T) {
+	t.Parallel()
+	service, spec, _, _ := approvalsService(t)
+	spec.StageDigests = map[string]string{"verify": "digest-of-a-stage-since-changed"}
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	err := service.checkStagesUnchanged(cancelled, spec)
+	if _, refused := errors.AsType[*Refusal](err); refused || !errors.Is(err, context.Canceled) {
+		t.Fatalf("a cancelled lookup = %v, want the context's error, not a refusal", err)
+	}
+	err = service.checkStagesUnchanged(context.Background(), spec)
+	if refusal, refused := errors.AsType[*Refusal](err); !refused || refusal.Code != RefusedState {
+		t.Fatalf("a stage the rule no longer uses = %v, want refused as state", err)
+	}
+}
+
+// A revision waits for no start: while the plan is being approved or
+// started it is refused, as passing, and goes through once that is done.
+func TestARevisionNeverLandsUnderAStart(t *testing.T) {
+	t.Parallel()
+	service, spec, _, _ := approvalsService(t)
+	ctx := context.Background()
+	task, err := service.store.Task(ctx, spec.TaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The plan as stored, which a caller of the engine reads.
+	if spec, err = service.store.Workflow(ctx, spec.ID); err != nil {
+		t.Fatal(err)
+	}
+	from, err := planDigest(task, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release, err := service.reserveStart(spec.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = EngineRevise(ctx, service, spec.ID, from, task, spec)
+	if refusal, refused := errors.AsType[*Refusal](err); !refused || !refusal.Passing || !strings.Contains(err.Error(), "being started") {
+		t.Fatalf("a revision while the plan is being started = %v, want a passing refusal", err)
+	}
+	release()
+	if revised, err := EngineRevise(ctx, service, spec.ID, from, task, spec); err != nil || revised.ID != spec.ID {
+		t.Fatalf("the revision once the start is done = %+v %v", revised.ID, err)
+	}
+}

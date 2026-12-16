@@ -1,6 +1,6 @@
 ---
 title: The engine API
-lastUpdated: 2026-12-15
+lastUpdated: 2026-12-16
 author: Brandon Manning
 tags: [architecture, engine, api]
 status: draft
@@ -10,7 +10,7 @@ status: draft
 
 `pkg/engine` lets a program drive Inkuna's engine without the desktop window: plan a task, let a person look at the plan and edit it, start it, follow it, answer what it waits on, and cancel or resume it. This document walks the three callers it is built for through those steps. [ADR-001](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/001-headless-engine-api.md) decides who owns an engine and what it guarantees. [ADR-010](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/010-engine-public-types.md) decides the types used here. The run events it streams are [ADR-009](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/009-store-behind-an-interface.md)'s envelope (`pkg/event`).
 
-`pkg/engine` defines the `Engine` interface and every type below, and an engine opens and closes (`engine.Open`, `(*Local).Close`). `*Local` serves the reads: `Run`, `Runs`, `Decisions`, and `RunEvents`. The operations, with operation IDs stored, and `Changes` come next ([ADR-012](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/012-engine-on-local.md)). Until then, the rest of this document is the design that implementation follows.
+`pkg/engine` defines the `Engine` interface and every type below, and an engine opens and closes (`engine.Open`, `(*Local).Close`). `*Local` serves the reads (`Run`, `Runs`, `Decisions`, and `RunEvents`) and the operations that make a plan and start it (`Plan`, `Revise`, `Approve`, and `Start`), each under an operation ID stored as [ADR-012](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/012-engine-on-local.md) decides. `Decide`, `Cancel`, `Resume`, and `Changes` come next, and planning, revising, and starting a rerun of a stopped run after them; until then `Plan` with `From` and `Start` with `Resume` are refused as `invalid`. The rest of this document is the design that implementation follows.
 
 ## The methods
 
@@ -60,6 +60,8 @@ sequenceDiagram
 4. **Follow.** `RunEvents` streams the run's events until it ends. It reads them from the store, a page at a time as the CLI asks, and looks for new ones while the run is live, so a slow reader holds up nothing and never falls behind. With `--jsonl`, the CLI prints each event as it is. Otherwise it prints a line per event from its kind and facts. It never needs the content, which `(*Local).Timeline` serves when the person asks for it.
 5. **Answer.** On `run.waiting`, the CLI reads `Decisions` for the run, shows the question and its options, and sends the answer with `Decide`. A policy that refuses is shown with its reason.
 6. **Retry.** The CLI makes each operation ID from its invocation and the step, such as `cli:<pid>:<start time>:start`. If the CLI is interrupted and runs again with `--resume`, it sends the same requests and gets the same plan and run back.
+   - A repeat returns the object the first request made, as it is now: a retried `Start` shows the run's current state. A refused request is answered with the same refusal for 7 days. A request that failed, such as one whose context was cancelled before its object was made, is not stored, and sending it again tries again.
+   - Cancelling the context a request was sent with stops it only until its object is being written: `Plan`'s calls to the orchestrator end, and the plan is saved whole or not at all. A `Plan` that failed may leave behind what its calls spent, and the task they planned, but no plan.
 
 ## The desktop
 

@@ -55,12 +55,19 @@ func (registry *extensionRegistry) addPolicies(name string, policies []extension
 	return nil
 }
 
-// policyRefusal is a decision a policy refused, or one refused because a
-// policy could not decide. Its message is the reason the person sees, and
-// names the policy.
-type policyRefusal struct{ reason string }
+// policyRefused is a decision a policy refused: a Refusal coded policy,
+// naming it, whose message is the reason the person sees.
+func policyRefused(policy, format string, args ...any) error {
+	return &Refusal{Code: RefusedPolicy, Policy: policy, Reason: fmt.Sprintf(format, args...)}
+}
 
-func (refusal *policyRefusal) Error() string { return refusal.reason }
+// policyUndecided is a decision refused because a policy could not decide:
+// it is refused all the same, but it is not the policy's answer, so the
+// engine does not keep it, and the same request asked again may be
+// decided.
+func policyUndecided(policy, format string, args ...any) error {
+	return &Refusal{Code: RefusedPolicy, Policy: policy, Reason: fmt.Sprintf(format, args...), Passing: true}
+}
 
 // policing reports whether the build has a policy. Without one no decision
 // asks for a principal it did not ask for before, so Inkuna behaves as it
@@ -109,7 +116,7 @@ func askPolicy(ctx context.Context, registered registeredPolicy, decision extens
 	select {
 	case registered.running <- struct{}{}:
 	default:
-		return &policyRefusal{fmt.Sprintf("policy %q is still deciding %d earlier requests, so this is refused; try again", registered.name, cap(registered.running))}
+		return policyUndecided(registered.name, "policy %q is still deciding %d earlier requests, so this is refused; try again", registered.name, cap(registered.running))
 	}
 	ctx, cancel := context.WithTimeout(ctx, registered.timeout)
 	defer cancel()
@@ -166,23 +173,23 @@ func askPolicy(ctx context.Context, registered registeredPolicy, decision extens
 	// must not allow anything.
 	if err := ctx.Err(); err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
-			return &policyRefusal{fmt.Sprintf("policy %q did not decide within %s, so this is refused; try again", registered.name, registered.timeout)}
+			return policyUndecided(registered.name, "policy %q did not decide within %s, so this is refused; try again", registered.name, registered.timeout)
 		}
-		return &policyRefusal{fmt.Sprintf("policy %q could not decide, so this is refused: %v", registered.name, err)}
+		return policyUndecided(registered.name, "policy %q could not decide, so this is refused: %v", registered.name, err)
 	}
 	switch {
 	case got.panicked:
-		return &policyRefusal{fmt.Sprintf("policy %q failed while deciding, so this is refused", registered.name)}
+		return policyUndecided(registered.name, "policy %q failed while deciding, so this is refused", registered.name)
 	case got.failed && got.failure == "":
-		return &policyRefusal{fmt.Sprintf("policy %q could not decide, so this is refused", registered.name)}
+		return policyUndecided(registered.name, "policy %q could not decide, so this is refused", registered.name)
 	case got.failed:
-		return &policyRefusal{fmt.Sprintf("policy %q could not decide, so this is refused: %s", registered.name, got.failure)}
+		return policyUndecided(registered.name, "policy %q could not decide, so this is refused: %s", registered.name, got.failure)
 	case !got.verdict.Refuse:
 		return nil
 	case strings.TrimSpace(got.verdict.Reason) == "":
-		return &policyRefusal{fmt.Sprintf("policy %q refuses this", registered.name)}
+		return policyRefused(registered.name, "policy %q refuses this", registered.name)
 	}
-	return &policyRefusal{fmt.Sprintf("policy %q: %s", registered.name, strings.TrimSpace(got.verdict.Reason))}
+	return policyRefused(registered.name, "policy %q: %s", registered.name, strings.TrimSpace(got.verdict.Reason))
 }
 
 // policyList is a Decision detail's list: each value once, sorted, and
@@ -321,7 +328,7 @@ func (service *Service) decidePermission(ctx context.Context, assignment *worker
 	}
 	principal, ok := service.takeAnswerer(request.inputID)
 	if !ok {
-		return &policyRefusal{"Inkuna does not know who allowed this, so it is refused; ask again"}
+		return &Refusal{Code: RefusedPolicy, Reason: "Inkuna does not know who allowed this, so it is refused; ask again", Passing: true}
 	}
 	decision, err := service.permissionDecision(ctx, assignment, request)
 	if err != nil {
