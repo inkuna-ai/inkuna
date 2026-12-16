@@ -96,7 +96,7 @@ func (service *Service) stoppedRun(runID string) (storage.Execution, ResumeView,
 	}
 	execution, err := service.store.Execution(service.context(), runID)
 	if errors.Is(err, domain.ErrNotFound) {
-		return storage.Execution{}, ResumeView{}, fmt.Errorf("run %q was not found", runID)
+		return storage.Execution{}, ResumeView{}, notFound("run %q was not found", runID)
 	}
 	if err != nil {
 		return storage.Execution{}, ResumeView{}, fmt.Errorf("load run %s: %w", runID, err)
@@ -160,14 +160,19 @@ func (service *Service) ResumeWorkflowRun(runID string, request ResumeRequest) (
 	if err := service.ready(); err != nil {
 		return WorkflowRunView{}, err
 	}
-	return service.resumeRun(service.context(), runID, request, nil)
+	return service.resumeRun(service.context(), runID, nil, request, nil)
 }
 
 // resumeRun is ResumeWorkflowRun, or, given the plan a person approved for
 // a rerun, the same resume under that plan: the steps they edited run again
 // with everything after them, and the round records the plan it replaced
 // (RerunWorkflowRun).
-func (service *Service) resumeRun(ctx context.Context, runID string, request ResumeRequest, approved *domain.WorkflowSpec) (WorkflowRunView, error) {
+//
+// check, when set, is asked under configMu once the plan is settled, before
+// anything is written: an approval's policy digest and run.start decision,
+// so they and the dependencies the resumed round takes come from one
+// configuration.
+func (service *Service) resumeRun(ctx context.Context, runID string, check func(context.Context) error, request ResumeRequest, approved *domain.WorkflowSpec) (WorkflowRunView, error) {
 	// A resume is a person's decision, though the run keeps the approver it
 	// recorded when it started.
 	principal, err := service.principal(ctx)
@@ -183,6 +188,18 @@ func (service *Service) resumeRun(ctx context.Context, runID string, request Res
 	}
 	service.workspaceMu.Lock()
 	defer service.workspaceMu.Unlock()
+	// Held from the plan's check to the dependencies the round takes, so a
+	// configuration saved meanwhile reaches neither; taken after
+	// workspaceMu, as everywhere.
+	service.configMu.RLock()
+	configLocked := true
+	unlockConfig := func() {
+		if configLocked {
+			configLocked = false
+			service.configMu.RUnlock()
+		}
+	}
+	defer unlockConfig()
 	service.runsMu.RLock()
 	again := service.runs[runID]
 	active := again != nil && !runIdle(again.view.State)
@@ -222,6 +239,11 @@ func (service *Service) resumeRun(ctx context.Context, runID string, request Res
 			plan, edited = revised, steps
 		}
 	}
+	if check != nil {
+		if err := check(ctx); err != nil {
+			return WorkflowRunView{}, err
+		}
+	}
 	scope, runs, err := service.resumeScope(ctx, execution, plan, edited)
 	if err != nil {
 		return WorkflowRunView{}, err
@@ -233,6 +255,7 @@ func (service *Service) resumeRun(ctx context.Context, runID string, request Res
 	if err != nil {
 		return WorkflowRunView{}, err
 	}
+	unlockConfig()
 	// From here a refusal must give back the checkout resumable claimed.
 	refuse := func(err error) (WorkflowRunView, error) {
 		service.releaseCheckout(runID)

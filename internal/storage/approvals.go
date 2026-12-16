@@ -40,9 +40,9 @@ func (store *Store) SaveApproval(ctx context.Context, given approval.Approval) e
 		return err
 	}
 	defer func() { _ = transaction.Rollback() }()
-	_, err = transaction.ExecContext(ctx, `INSERT INTO plan_approvals(id,workflow_id,task_id,rerun_of,plan_json,digest,base_digest,policy_digest,policy_parts,approver,approved_at,state)
-VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
-		given.ID, given.WorkflowID, given.TaskID, given.RerunOf, plan, given.Digest, given.BaseDigest, given.PolicyDigest, parts, given.Approver, timestamp(given.ApprovedAt), approval.Pending)
+	_, err = transaction.ExecContext(ctx, `INSERT INTO plan_approvals(id,workflow_id,task_id,rerun_of,rerun_plan,plan_json,digest,base_digest,policy_digest,policy_parts,approver,approved_at,state)
+VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		given.ID, given.WorkflowID, given.TaskID, given.RerunOf, given.RerunPlan, plan, given.Digest, given.BaseDigest, given.PolicyDigest, parts, given.Approver, timestamp(given.ApprovedAt), approval.Pending)
 	if err != nil {
 		return fmt.Errorf("record approval %s: %w", given.ID, err)
 	}
@@ -63,8 +63,8 @@ func approvalIn(ctx context.Context, q querier, id string) (approval.Approval, e
 	var plan, parts []byte
 	var approvedAt string
 	var resolvedAt sql.NullString
-	err := q.QueryRowContext(ctx, `SELECT id,workflow_id,task_id,rerun_of,plan_json,digest,base_digest,policy_digest,policy_parts,approver,approved_at,state,run_id,resolved_at
-FROM plan_approvals WHERE id=?`, id).Scan(&found.ID, &found.WorkflowID, &found.TaskID, &found.RerunOf, &plan, &found.Digest, &found.BaseDigest, &found.PolicyDigest, &parts,
+	err := q.QueryRowContext(ctx, `SELECT id,workflow_id,task_id,rerun_of,rerun_plan,plan_json,digest,base_digest,policy_digest,policy_parts,approver,approved_at,state,run_id,resolved_at
+FROM plan_approvals WHERE id=?`, id).Scan(&found.ID, &found.WorkflowID, &found.TaskID, &found.RerunOf, &found.RerunPlan, &plan, &found.Digest, &found.BaseDigest, &found.PolicyDigest, &parts,
 		&found.Approver, &approvedAt, &found.State, &found.Run, &resolvedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return approval.Approval{}, fmt.Errorf("%w: approval %s", domain.ErrNotFound, id)

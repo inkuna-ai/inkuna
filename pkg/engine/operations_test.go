@@ -155,9 +155,9 @@ func TestARefusalIsKeptAndAFailureIsNot(t *testing.T) {
 	ctx := context.Background()
 	var refusal *Refusal
 	for name, request := range map[string]PlanRequest{
-		"no task":    {OperationID: "cli:no-task", Project: ProjectID(offline.ProjectID)},
-		"a rerun":    {OperationID: "cli:rerun", Project: ProjectID(offline.ProjectID), From: "run-1"},
-		"no project": {OperationID: "cli:no-project", Task: &TaskRequest{Objective: "Add a flag"}},
+		"no task":               {OperationID: "cli:no-task", Project: ProjectID(offline.ProjectID)},
+		"a rerun naming a task": {OperationID: "cli:rerun", From: "run-1", Task: &TaskRequest{Objective: "Add a flag"}},
+		"no project":            {OperationID: "cli:no-project", Task: &TaskRequest{Objective: "Add a flag"}},
 	} {
 		for range 2 {
 			if _, err := local.Plan(ctx, request); !errors.As(err, &refusal) || refusal.Code != RefusalInvalid {
@@ -171,8 +171,8 @@ func TestARefusalIsKeptAndAFailureIsNot(t *testing.T) {
 	if _, err := local.Start(ctx, StartRequest{OperationID: "cli:unknown", Approval: "approval-never"}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("its repeat = %v, want ErrNotFound", err)
 	}
-	if _, err := local.Start(ctx, StartRequest{OperationID: "cli:resume", Approval: "approval-1", Resume: &ResumeFrom{Round: 1}}); !errors.As(err, &refusal) || refusal.Code != RefusalInvalid {
-		t.Fatalf("starting a rerun = %v, want refused as invalid", err)
+	if _, err := local.Plan(ctx, PlanRequest{OperationID: "cli:rerun-unknown", From: "run-never"}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("a rerun of a run that never was = %v, want ErrNotFound", err)
 	}
 	if _, err := local.Plan(ctx, PlanRequest{OperationID: "not an id"}); !errors.As(err, &refusal) || refusal.Code != RefusalInvalid {
 		t.Fatalf("a malformed operation ID = %v, want refused", err)

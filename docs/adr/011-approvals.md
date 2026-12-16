@@ -1,6 +1,6 @@
 ---
 title: "ADR-011: An approval is its own step, bound to the plan, the policy, and the person"
-lastUpdated: 2026-12-15
+lastUpdated: 2026-12-16
 author: Brandon Manning
 tags: [architecture, engine, security]
 status: current
@@ -10,7 +10,7 @@ status: current
 
 The issue that needs this decision: #102. It amends [ADR-010](010-engine-public-types.md): it adds `Approve` to the `Engine`'s methods, and `Start` names an approval rather than a plan.
 
-Amended by [ADR-012](012-engine-on-local.md): an approval binds the plan document's canonical digest, the one `Plan` returns.
+Amended by [ADR-012](012-engine-on-local.md): an approval binds the plan document's canonical digest, the one `Plan` returns. Amended by [ADR-013](013-rerun-plans.md): an approval of a rerun plan may resume the stopped run in place rather than start a new one.
 
 ## Context
 

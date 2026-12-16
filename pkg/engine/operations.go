@@ -218,8 +218,12 @@ func decodeRefusal(data []byte) error {
 func (local *Local) Plan(ctx context.Context, request PlanRequest) (Plan, error) {
 	return operate(ctx, local, request.OperationID, request.SchemaVersion, operation.KindPlan, "", request, func(ctx context.Context) (string, error) {
 		switch {
+		case request.From != "" && request.Task != nil:
+			return "", &Refusal{Code: RefusalInvalid, Reason: "a rerun plans the task of the run it reruns, so it names no task"}
 		case request.From != "":
-			return "", &Refusal{Code: RefusalInvalid, Reason: "planning a rerun is not served yet (#114); plan the task again instead"}
+			// A rerun's plan starts as the plan the run ran
+			// (docs/adr/013-rerun-plans.md).
+			return app.EnginePlanRerun(ctx, local.engine.Service(), string(request.From))
 		case request.Task == nil:
 			return "", &Refusal{Code: RefusalInvalid, Reason: "a plan needs a task"}
 		}
@@ -249,8 +253,10 @@ func (local *Local) Revise(ctx context.Context, request ReviseRequest) (Plan, er
 		if err != nil {
 			return "", &Refusal{Code: RefusalInvalid, Reason: err.Error()}
 		}
-		revised, err := app.EngineRevise(ctx, local.engine.Service(), string(request.Plan), request.Digest, document.Task, document.Workflow)
-		return revised.ID, err
+		// The plan named, a task's or a rerun's: a rerun plan's workflow
+		// keeps the ID of the plan it reruns.
+		_, err = app.EngineRevise(ctx, local.engine.Service(), string(request.Plan), request.Digest, document.Task, document.Workflow)
+		return string(request.Plan), err
 	}, planOf)
 }
 
@@ -270,10 +276,11 @@ func (local *Local) Approve(ctx context.Context, request ApproveRequest) (Approv
 // Start runs a plan from a pending approval, which it spends.
 func (local *Local) Start(ctx context.Context, request StartRequest) (Run, error) {
 	return operate(ctx, local, request.OperationID, request.SchemaVersion, operation.KindStart, "", request, func(ctx context.Context) (string, error) {
-		if request.Resume != nil {
-			return "", &Refusal{Code: RefusalInvalid, Reason: "starting a rerun is not served yet (#114); resume the run, or plan the task again"}
+		var rerun *app.Rerun
+		if resume := request.Resume; resume != nil {
+			rerun = &app.Rerun{Round: resume.Round, StartOver: resume.StartOver, Discard: resume.Discard, Changes: resume.Changes}
 		}
-		run, err := app.EngineStart(ctx, local.engine.Service(), string(request.Approval))
+		run, err := app.EngineStart(ctx, local.engine.Service(), string(request.Approval), rerun)
 		return run.ID, err
 	}, readRun)
 }
@@ -385,8 +392,16 @@ func readRun(ctx context.Context, store *storage.Store, object string) (Run, err
 	return runOf(ctx, store, execution)
 }
 
-// planOf reads a stored plan: its summary, and its document.
+// planOf reads a stored plan, a task's or a rerun's: its summary, and its
+// document.
 func planOf(ctx context.Context, store *storage.Store, id string) (Plan, error) {
+	rerun, err := store.RerunPlan(ctx, id)
+	switch {
+	case err == nil:
+		return rerunPlanOf(ctx, store, rerun)
+	case !errors.Is(err, domain.ErrNotFound):
+		return Plan{}, err
+	}
 	workflow, err := store.Workflow(ctx, id)
 	if err != nil {
 		return Plan{}, notFound(err, "plan "+id)
@@ -413,8 +428,36 @@ func planOf(ctx context.Context, store *storage.Store, id string) (Plan, error) 
 	}
 	plan := Plan{
 		SchemaVersion: SchemaVersion, ID: PlanID(workflow.ID), Digest: digest, Project: ProjectID(project.ID), Task: TaskID(task.ID),
-		Title: task.Title, Rule: workflow.RuleName, Stages: []Stage{}, Notes: notes, Cost: costOf(calls, ""), Document: document,
+		Title: task.Title, Rule: workflow.RuleName, Stages: stagesOf(workflow), Notes: notes, Cost: costOf(calls, ""), Document: document,
 	}
+	return plan, nil
+}
+
+// rerunPlanOf reads a rerun plan: the plan it reruns its run under, with
+// From naming that run. Nothing was spent planning it.
+func rerunPlanOf(ctx context.Context, store *storage.Store, rerun storage.RerunPlan) (Plan, error) {
+	task, err := store.Task(ctx, rerun.Task)
+	if err != nil {
+		return Plan{}, notFound(err, "the task of rerun plan "+rerun.ID)
+	}
+	project, err := store.ProjectForTask(ctx, rerun.Task)
+	if err != nil {
+		return Plan{}, notFound(err, "the project of rerun plan "+rerun.ID)
+	}
+	document, digest, err := plandoc.Encode(task, rerun.Spec)
+	if err != nil {
+		return Plan{}, err
+	}
+	plan := Plan{
+		SchemaVersion: SchemaVersion, ID: PlanID(rerun.ID), Digest: digest, Project: ProjectID(project.ID), Task: TaskID(task.ID), Title: task.Title,
+		From: RunID(rerun.Run), Rule: rerun.Spec.RuleName, Stages: stagesOf(rerun.Spec), Notes: rerun.Notes, Document: document,
+	}
+	return plan, nil
+}
+
+// stagesOf is a plan's stages as its summary shows them.
+func stagesOf(workflow domain.WorkflowSpec) []Stage {
+	stages := []Stage{}
 	for _, step := range workflow.Steps {
 		stage := Stage{
 			ID: step.ID, Title: step.Title, Kind: string(step.Kind), Agent: step.Agent, Runtime: string(step.Runtime),
@@ -423,9 +466,9 @@ func planOf(ctx context.Context, store *storage.Store, id string) (Plan, error) 
 		if step.ModelSelection != nil {
 			stage.Model = step.ModelSelection.Model
 		}
-		plan.Stages = append(plan.Stages, stage)
+		stages = append(stages, stage)
 	}
-	return plan, nil
+	return stages
 }
 
 // approvalOf reads a stored approval.

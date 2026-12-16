@@ -160,7 +160,7 @@ func (service *Service) ApprovePlan(workflowJSON string) (ApprovalView, error) {
 	if err := json.Unmarshal([]byte(workflowJSON), &approved); err != nil {
 		return ApprovalView{}, fmt.Errorf("decode workflow: %w", err)
 	}
-	given, err := service.approvePlan(service.context(), approved, nil, "", "")
+	given, err := service.approvePlan(service.context(), approved, nil, "", "", "")
 	if err != nil {
 		return ApprovalView{}, err
 	}
@@ -174,7 +174,7 @@ func (service *Service) ApprovePlan(workflowJSON string) (ApprovalView, error) {
 // digest is refused with ErrPlanChanged. ctx carries the engine's operation
 // to the store; cancelling it ends the wait for the policies, and nothing
 // once the approval is being recorded.
-func (service *Service) approvePlan(ctx context.Context, approved domain.WorkflowSpec, base *domain.WorkflowSpec, rerunOf, want string) (approval.Approval, error) {
+func (service *Service) approvePlan(ctx context.Context, approved domain.WorkflowSpec, base *domain.WorkflowSpec, rerunOf, want string, rerunPlan string) (approval.Approval, error) {
 	if err := domain.ValidateRoutedWorkflow(approved); err != nil {
 		return approval.Approval{}, refusing(RefusedInvalid, err)
 	}
@@ -194,6 +194,7 @@ func (service *Service) approvePlan(ctx context.Context, approved domain.Workflo
 	if err != nil {
 		return approval.Approval{}, err
 	}
+	given.RerunPlan = rerunPlan
 	// Reserved, as a start reserves it, so the policies are never asked to
 	// approve a plan that is running or being started, which Go refuses.
 	release, err := service.reserveStart(given.WorkflowID)
@@ -289,37 +290,56 @@ func (service *Service) StartApproval(approvalID string) (WorkflowRunView, error
 // carries the engine's operation to the store; cancelling it ends the wait
 // for the policies, and nothing once the run is being recorded.
 func (service *Service) startApproval(ctx context.Context, given approval.Approval) (WorkflowRunView, error) {
-	switch given.State {
-	case approval.Used:
-		return WorkflowRunView{}, refuse(RefusedState, "this approval already started run %s; approve the plan again to run it again", given.Run)
-	case approval.Withdrawn:
-		return WorkflowRunView{}, refuse(RefusedState, "this approval was withdrawn; approve the plan again to run it")
-	}
-	starter, err := service.principal(ctx)
+	starter, base, err := service.approvalUse(ctx, given)
 	if err != nil {
-		return WorkflowRunView{}, err
-	}
-	service.configMu.RLock()
-	starters := slices.Clone(service.config.File.Approvals.Starters)
-	service.configMu.RUnlock()
-	if starter.ID != given.Approver && !slices.Contains(starters, starter.ID) {
-		return WorkflowRunView{}, refuse(RefusedState, "%s approved this plan, and only they, or someone approvals.starters in inkuna.yaml names, may start it", given.Approver)
-	}
-	var base domain.WorkflowSpec
-	if given.RerunOf == "" {
-		base, err = service.store.Workflow(ctx, given.WorkflowID)
-	} else {
-		base, err = service.store.ExecutionPlan(ctx, given.RerunOf)
-	}
-	if err != nil {
-		return WorkflowRunView{}, fmt.Errorf("load the approved plan's base: %w", err)
-	}
-	if err := service.checkBase(ctx, given, base); err != nil {
 		return WorkflowRunView{}, err
 	}
 	// The run is revised from this snapshot, the one just checked, never
 	// from the plan loaded again.
 	return service.startApproved(ctx, given, base, starter)
+}
+
+// approvalUse checks that the approval can be used now, by the principal
+// asking: it is still pending, they are its approver or one
+// approvals.starters names, and the plan it was revised from is unchanged.
+// It returns them and that plan: a rerun plan's for an approval of one, the
+// stopped run's for the desktop's start-over, and the stored plan's for
+// any other.
+func (service *Service) approvalUse(ctx context.Context, given approval.Approval) (extension.Principal, domain.WorkflowSpec, error) {
+	switch given.State {
+	case approval.Used:
+		return extension.Principal{}, domain.WorkflowSpec{}, refuse(RefusedState, "this approval already started run %s; approve the plan again to run it again", given.Run)
+	case approval.Withdrawn:
+		return extension.Principal{}, domain.WorkflowSpec{}, refuse(RefusedState, "this approval was withdrawn; approve the plan again to run it")
+	}
+	starter, err := service.principal(ctx)
+	if err != nil {
+		return extension.Principal{}, domain.WorkflowSpec{}, err
+	}
+	service.configMu.RLock()
+	starters := slices.Clone(service.config.File.Approvals.Starters)
+	service.configMu.RUnlock()
+	if starter.ID != given.Approver && !slices.Contains(starters, starter.ID) {
+		return extension.Principal{}, domain.WorkflowSpec{}, refuse(RefusedState, "%s approved this plan, and only they, or someone approvals.starters in inkuna.yaml names, may start it", given.Approver)
+	}
+	var base domain.WorkflowSpec
+	switch {
+	case given.RerunPlan != "":
+		var rerun storage.RerunPlan
+		rerun, err = service.store.RerunPlan(ctx, given.RerunPlan)
+		base = rerun.Spec
+	case given.RerunOf != "":
+		base, err = service.store.ExecutionPlan(ctx, given.RerunOf)
+	default:
+		base, err = service.store.Workflow(ctx, given.WorkflowID)
+	}
+	if err != nil {
+		return extension.Principal{}, domain.WorkflowSpec{}, fmt.Errorf("load the approved plan's base: %w", err)
+	}
+	if err := service.checkBase(ctx, given, base); err != nil {
+		return extension.Principal{}, domain.WorkflowSpec{}, err
+	}
+	return starter, base, nil
 }
 
 // checkBase refuses with ErrPlanChanged when base, with its task as stored

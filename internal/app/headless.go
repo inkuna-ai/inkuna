@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"strings"
 
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/storage"
@@ -44,6 +46,11 @@ func EngineRevise(ctx context.Context, service *Service, planID, from string, ta
 	}
 	if from == "" {
 		return domain.WorkflowSpec{}, refuse(RefusedInvalid, "a revision names the digest of the plan it was made from")
+	}
+	if rerun, err := service.store.RerunPlan(ctx, planID); err == nil {
+		return service.reviseRerun(ctx, rerun, from, task, edited)
+	} else if !errors.Is(err, domain.ErrNotFound) {
+		return domain.WorkflowSpec{}, err
 	}
 	planned, err := service.store.Workflow(ctx, planID)
 	if errors.Is(err, domain.ErrNotFound) {
@@ -105,6 +112,11 @@ func EngineApprove(ctx context.Context, service *Service, planID, digest string)
 	if digest == "" {
 		return approval.Approval{}, refuse(RefusedInvalid, "an approval names the digest of the plan the person saw")
 	}
+	if rerun, err := service.store.RerunPlan(ctx, planID); err == nil {
+		return service.approveRerunPlan(ctx, rerun, digest)
+	} else if !errors.Is(err, domain.ErrNotFound) {
+		return approval.Approval{}, err
+	}
 	planned, err := service.store.Workflow(ctx, planID)
 	if errors.Is(err, domain.ErrNotFound) {
 		return approval.Approval{}, notFound("plan %q was not found", planID)
@@ -112,11 +124,15 @@ func EngineApprove(ctx context.Context, service *Service, planID, digest string)
 	if err != nil {
 		return approval.Approval{}, err
 	}
-	return service.approvePlan(ctx, planned, nil, "", digest)
+	return service.approvePlan(ctx, planned, nil, "", digest, "")
 }
 
 // EngineStart starts a run from a pending approval, as StartApproval does.
-func EngineStart(ctx context.Context, service *Service, approvalID string) (WorkflowRunView, error) {
+// An approval of a rerun plan says how with rerun: a new run when it
+// starts over, else the stopped run resumed in place under the approved
+// plan, which spends the approval with the resumed round
+// (docs/adr/013-rerun-plans.md). Any other approval takes none.
+func EngineStart(ctx context.Context, service *Service, approvalID string, rerun *Rerun) (WorkflowRunView, error) {
 	if err := service.ready(); err != nil {
 		return WorkflowRunView{}, err
 	}
@@ -127,7 +143,192 @@ func EngineStart(ctx context.Context, service *Service, approvalID string) (Work
 	if err != nil {
 		return WorkflowRunView{}, err
 	}
-	return service.startApproval(ctx, given)
+	switch {
+	case given.RerunPlan == "" && rerun != nil:
+		return WorkflowRunView{}, refuse(RefusedInvalid, "only the approval of a rerun plan says how to rerun a run")
+	case given.RerunPlan != "" && rerun == nil:
+		return WorkflowRunView{}, refuse(RefusedInvalid, "the approval of a rerun plan is started by saying how: start over, or resume the run")
+	case rerun == nil:
+		return service.startApproval(ctx, given)
+	}
+	// The run must still be stopped, in the round the person saw.
+	execution, resume, err := service.stoppedRun(given.RerunOf)
+	if err != nil {
+		return WorkflowRunView{}, err
+	}
+	switch {
+	case resume.Refusal == resumeBusy:
+		return WorkflowRunView{}, busy("%s", resumeBusy)
+	case !resume.Stopped:
+		return WorkflowRunView{}, refuse(RefusedState, "%s", notStopped)
+	case rerun.Round != max(execution.Round, 1):
+		return WorkflowRunView{}, refuse(RefusedState, "this run is in round %d, and it was rerun from round %d; reload it", max(execution.Round, 1), rerun.Round)
+	}
+	if rerun.StartOver {
+		return service.startApproval(ctx, given)
+	}
+	return service.resumeApproved(ctx, given, ResumeRequest{Round: rerun.Round, Discard: rerun.Discard, Changes: rerun.Changes})
+}
+
+// Rerun is how the approval of a rerun plan reruns its run.
+type Rerun struct {
+	Round     int
+	StartOver bool
+	Discard   bool
+	Changes   []string
+}
+
+// EnginePlanRerun stores a rerun plan of a stopped run: the plan it ran,
+// for the engine's caller to revise and approve. It returns the plan's ID.
+func EnginePlanRerun(ctx context.Context, service *Service, runID string) (string, error) {
+	if err := service.ready(); err != nil {
+		return "", err
+	}
+	execution, resume, err := service.stoppedRun(runID)
+	if err != nil {
+		return "", err
+	}
+	if resume.Refusal == resumeBusy {
+		return "", busy("%s", resumeBusy)
+	}
+	if !resume.Stopped {
+		return "", refuse(RefusedState, "%s", notStopped)
+	}
+	plan, err := service.store.ExecutionPlan(ctx, runID)
+	if errors.Is(err, storage.ErrPlanNotKept) {
+		return "", refusing(RefusedState, fmt.Errorf("this run cannot be rerun: %w", err))
+	}
+	if err != nil {
+		return "", fmt.Errorf("this run cannot be rerun: %w", err)
+	}
+	project, err := service.store.ProjectForTask(ctx, execution.TaskID)
+	if err != nil {
+		return "", fmt.Errorf("load the run's project: %w", err)
+	}
+	if err := refuseRemoved(project); err != nil {
+		return "", err
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	id := service.newID("rerun-plan")
+	if err := service.store.SaveRerunPlan(context.WithoutCancel(ctx), storage.RerunPlan{ID: id, Run: runID, Task: execution.TaskID, Spec: plan}); err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+// reviseRerun revises a rerun plan from the digest from: Go rebuilds it
+// from the plan the run ran and the person's edits, as the desktop's rerun
+// screen does, and stores the rebuild if the rerun plan is still at from.
+func (service *Service) reviseRerun(ctx context.Context, rerun storage.RerunPlan, from string, task domain.TaskSpec, edited domain.WorkflowSpec) (domain.WorkflowSpec, error) {
+	stored, err := service.store.Task(ctx, rerun.Task)
+	if err != nil {
+		return domain.WorkflowSpec{}, err
+	}
+	if edited.ID != rerun.Spec.ID || edited.TaskID != rerun.Spec.TaskID {
+		return domain.WorkflowSpec{}, refuse(RefusedInvalid, "the document is of plan %q, not the one rerun plan %q reruns", edited.ID, rerun.ID)
+	}
+	if !sameJSON(task, stored) {
+		return domain.WorkflowSpec{}, refuse(RefusedInvalid, "only each stage's staffing and access may change in a plan; its task may not")
+	}
+	digest, err := planDigest(stored, rerun.Spec)
+	if err != nil {
+		return domain.WorkflowSpec{}, err
+	}
+	if digest != from {
+		return domain.WorkflowSpec{}, ErrPlanChanged
+	}
+	// The reservation an approval and a start take, so neither reads the
+	// rerun plan while this replaces it.
+	release, err := service.reserveStart(rerun.Spec.ID)
+	if err != nil {
+		return domain.WorkflowSpec{}, err
+	}
+	defer release()
+	base, err := service.store.ExecutionPlan(ctx, rerun.Run)
+	if err != nil {
+		return domain.WorkflowSpec{}, refusing(RefusedState, fmt.Errorf("this run cannot be rerun: %w", err))
+	}
+	service.configMu.RLock()
+	revision, err := service.reviseFrom(ctx, base, edited)
+	service.configMu.RUnlock()
+	if err != nil {
+		return domain.WorkflowSpec{}, err
+	}
+	switch err := service.store.ReviseRerunPlan(context.WithoutCancel(ctx), rerun.ID, revision.spec, from); {
+	case errors.Is(err, storage.ErrPlanChanged):
+		return domain.WorkflowSpec{}, ErrPlanChanged
+	case err != nil:
+		return domain.WorkflowSpec{}, err
+	}
+	return revision.spec, nil
+}
+
+// approveRerunPlan approves a rerun plan at the digest the caller saw. The
+// rerun plan is the approval's base, so a revision of it after this refuses
+// the start; the run must still be stopped.
+func (service *Service) approveRerunPlan(ctx context.Context, rerun storage.RerunPlan, digest string) (approval.Approval, error) {
+	_, resume, err := service.stoppedRun(rerun.Run)
+	if err != nil {
+		return approval.Approval{}, err
+	}
+	if !resume.Stopped {
+		return approval.Approval{}, refuse(RefusedState, "%s", notStopped)
+	}
+	base := rerun.Spec
+	return service.approvePlan(ctx, rerun.Spec, &base, rerun.Run, digest, rerun.ID)
+}
+
+// resumeApproved resumes the stopped run an approval of a rerun plan
+// reruns, in place, under the approved plan, as a resume under an edited
+// plan does. It checks the approval as a start does and asks the policies
+// at run.start; the approval is spent in the transaction that starts the
+// resumed round, and stays pending if the resume is refused before it.
+func (service *Service) resumeApproved(ctx context.Context, given approval.Approval, request ResumeRequest) (WorkflowRunView, error) {
+	// Asked first, as a start asks it: a project source that came to
+	// enforce something since the approval refuses the resume.
+	project, err := service.store.ProjectForTask(ctx, given.TaskID)
+	if err != nil {
+		return WorkflowRunView{}, fmt.Errorf("load the run's project: %w", err)
+	}
+	if service.hasSources() {
+		if _, err := service.checkSources(ctx, project); err != nil {
+			return WorkflowRunView{}, err
+		}
+	}
+	// The reservation a revision of the rerun plan takes, held through the
+	// resume, so the plan the approval is checked against is the one it
+	// resumes under.
+	reserved, err := service.reserveStart(given.WorkflowID)
+	if err != nil {
+		return WorkflowRunView{}, err
+	}
+	defer reserved()
+	starter, _, err := service.approvalUse(ctx, given)
+	if err != nil {
+		return WorkflowRunView{}, err
+	}
+	release, err := service.claimApproval(given.ID)
+	if err != nil {
+		return WorkflowRunView{}, err
+	}
+	defer release()
+	// What governs the run must be what it was when the plan was
+	// approved, and the policies are asked at run.start, under the
+	// configMu that resumeRun holds while the round takes its dependencies.
+	check := func(ctx context.Context) error {
+		policy, parts, err := service.policyDigest(project, given.Plan)
+		if err != nil {
+			return err
+		}
+		if policy != given.PolicyDigest {
+			return refuse(RefusedApproval, "what governs this run changed after the plan was approved (%s); review it and approve it again", strings.Join(changedParts(given.PolicyParts, parts), ", "))
+		}
+		return service.decide(ctx, startDecision(project.ID, given, starter), &starter)
+	}
+	plan := given.Plan
+	return service.resumeRun(approval.Spending(ctx, given.ID), given.RerunOf, check, request, &plan)
 }
 
 // EngineAnswer answers an inbox item that is not a review, as AnswerInput
@@ -196,7 +397,7 @@ func EngineResume(ctx context.Context, service *Service, runID string, request R
 	if err := service.ready(); err != nil {
 		return err
 	}
-	_, err := service.resumeRun(ctx, runID, request, nil)
+	_, err := service.resumeRun(ctx, runID, nil, request, nil)
 	return err
 }
 

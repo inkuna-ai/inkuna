@@ -255,6 +255,7 @@ var taskDeletions = []deletion{
 	{"approvals", `task_id=?1`},
 	{"plan_approvals", `task_id=?1`},
 	{"operations", `task_id=?1`},
+	{"rerun_plans", `task_id=?1`},
 	{"github_links", `task_id=?1`},
 	{"tasks", `id=?1`},
 }
@@ -267,6 +268,8 @@ const runA2ATasks = `SELECT id FROM a2a_tasks WHERE context_id=?2 AND (json_extr
 // (runIndexDeletions), and leave its task, the plan, and the task's other
 // runs. Its A2A tasks go first, while its inputs still name theirs.
 var runDeletions = []deletion{
+	// A rerun plan of a deleted run has nothing left to rerun.
+	{"rerun_plans", `run_id=?1`},
 	{"a2a_messages", `task_id IN (` + runA2ATasks + `)`},
 	{"a2a_tasks", `id IN (` + runA2ATasks + `)`},
 	{"events", `run_id IN (SELECT id FROM runs WHERE execution_id=?1)`},

@@ -113,6 +113,8 @@ VALUES(?,?,'implement',?,1,'worker','implementer','claude','claude-opus-5-5',1,0
 		exec(`INSERT INTO resumes(execution_id,round,created_at) VALUES(?,2,?)`, run, now)
 		exec(`INSERT INTO tracker_changes(execution_id,id,round,step_id,step_run_id,position,kind,change_json,state,created_at,updated_at) VALUES(?,?,1,'implement',?,0,'comment','{}','applied',?,?)`, run, run+"-change", stepRun, now, now)
 	}
+	// A rerun plan of the task's last run, deleted with the run or the task.
+	check(store.SaveRerunPlan(ctx, RerunPlan{ID: runs[len(runs)-1] + "-rerun", Run: runs[len(runs)-1], Task: task, Spec: workflow}))
 	if shared != "" {
 		check(store.RecordArtifact(ctx, ArtifactRecord{Digest: shared, TaskID: task, ExecutionID: runs[0], StepID: "implement", Kind: "context", Name: "implement-context.json", Size: 30}))
 	}

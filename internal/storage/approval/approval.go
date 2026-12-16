@@ -31,6 +31,9 @@ type Approval struct {
 	TaskID     string
 	// RerunOf is the stopped run a start-over approval reruns.
 	RerunOf string
+	// RerunPlan is the stored rerun plan an approval of one approves, which
+	// is its base (docs/adr/013-rerun-plans.md); empty for any other.
+	RerunPlan string
 	// Plan is the plan as approved, which a start runs.
 	Plan domain.WorkflowSpec
 	// Digest is the approved plan's digest, and BaseDigest the digest of
@@ -68,4 +71,18 @@ type Store interface {
 	// WithdrawApproval takes back a pending approval, or returns
 	// ErrNotPending. Who may withdraw it is the caller's to check.
 	WithdrawApproval(ctx context.Context, id string) (Approval, error)
+}
+
+type spendingKey struct{}
+
+// Spending is ctx carrying the approval a resume spends, so the store
+// spends it in the transaction that starts the resumed round.
+func Spending(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, spendingKey{}, id)
+}
+
+// SpentBy is the approval ctx says a resume spends, if any.
+func SpentBy(ctx context.Context) (string, bool) {
+	id, ok := ctx.Value(spendingKey{}).(string)
+	return id, ok && id != ""
 }

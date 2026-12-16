@@ -153,7 +153,7 @@ func (service *Service) RerunWorkflowRun(runID string, request RerunRequest) (Wo
 		return WorkflowRunView{}, fmt.Errorf("decode workflow: %w", err)
 	}
 	if !request.StartOver {
-		return service.resumeRun(service.context(), runID, ResumeRequest{Round: request.Round, Discard: request.Discard, Changes: request.Changes}, &approved)
+		return service.resumeRun(service.context(), runID, nil, ResumeRequest{Round: request.Round, Discard: request.Discard, Changes: request.Changes}, &approved)
 	}
 	execution, resume, err := service.stoppedRun(runID)
 	if err != nil {
@@ -171,7 +171,7 @@ func (service *Service) RerunWorkflowRun(runID string, request RerunRequest) (Wo
 	if err != nil {
 		return WorkflowRunView{}, fmt.Errorf("this run cannot be rerun: %w", err)
 	}
-	given, err := service.approvePlan(service.context(), approved, &base, runID, "")
+	given, err := service.approvePlan(service.context(), approved, &base, runID, "", "")
 	if err != nil {
 		return WorkflowRunView{}, err
 	}
@@ -186,11 +186,9 @@ func (service *Service) approveRerun(ctx context.Context, base, approved domain.
 	if err := domain.ValidateRoutedWorkflow(approved); err != nil {
 		return domain.WorkflowSpec{}, nil, err
 	}
-	// The plan is checked against the configuration, as a first approval
-	// is, so no save lands while it is.
-	service.configMu.RLock()
+	// The caller holds configMu, so the plan is checked against the
+	// configuration the run then takes its dependencies from.
 	revision, err := service.reviseFrom(ctx, base, approved)
-	service.configMu.RUnlock()
 	if err != nil {
 		return domain.WorkflowSpec{}, nil, err
 	}
