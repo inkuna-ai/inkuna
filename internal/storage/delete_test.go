@@ -25,7 +25,7 @@ import (
 // it, and the installation, sinks, and backfills belong to the data
 // directory. Every other table must be emptied of a task's rows when it goes.
 var globalTables = []string{"projects", "skills", "staffing_decisions", "artifacts", "schema_migrations", "kept_worktrees", "pull_requests",
-	"installation", "outbox", "outbox_sinks", "outbox_backfills"}
+	"installation", "outbox", "outbox_sinks", "outbox_backfills", "notices", "notice_horizon"}
 
 func digestOf(text string) string {
 	sum := sha256.Sum256([]byte(text))
@@ -159,8 +159,14 @@ func traces(t *testing.T, store *Store, text string) map[string]int {
 		for index := range args {
 			args[index] = text
 		}
+		where := "(" + strings.Join(conditions, " OR ") + ")"
+		// A deletion keeps one trace of what it deleted: the notice that
+		// says so, which names the run until it expires.
+		if table == "notices" {
+			where += ` AND kind <> 'run.deleted'`
+		}
 		var count int
-		if err := store.DB().QueryRow(`SELECT COUNT(*) FROM "`+table+`" WHERE `+strings.Join(conditions, " OR "), args...).Scan(&count); err != nil {
+		if err := store.DB().QueryRow(`SELECT COUNT(*) FROM "`+table+`" WHERE `+where, args...).Scan(&count); err != nil {
 			t.Fatalf("%s: %v", table, err)
 		}
 		if count > 0 {

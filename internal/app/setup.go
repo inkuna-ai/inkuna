@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	pathpkg "path"
 	"path/filepath"
@@ -23,6 +24,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/secrets"
 	"github.com/inkuna-ai/inkuna/internal/skill"
 	"github.com/inkuna-ai/inkuna/internal/storage"
+	"github.com/inkuna-ai/inkuna/internal/storage/notice"
 	"github.com/inkuna-ai/inkuna/internal/version"
 	"github.com/inkuna-ai/inkuna/internal/worktree"
 )
@@ -257,6 +259,13 @@ func (service *Service) saveConfigurationLocked(file config.File) (Configuration
 	}
 	if err := config.WriteFile(path, file); err != nil {
 		return ConfigurationView{}, err
+	}
+	// The engine's notice of it. The file is not in the store, so this one
+	// notice is written after its change; the file is saved either way.
+	if service.store != nil {
+		if err := service.store.AppendNotice(service.context(), notice.ConfigSaved); err != nil {
+			log.Printf("inkuna: %v", err)
+		}
 	}
 	service.auditChange(auditConfigSave, "", "Saved "+path, nil, path, content)
 	configuration, err := config.FromFileIn(service.getenv(), service.dataDir, path, true, file)

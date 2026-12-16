@@ -12,6 +12,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/a2a"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/storage/eventlog"
+	"github.com/inkuna-ai/inkuna/internal/storage/notice"
 )
 
 // Execution is the durable header of one workflow run.
@@ -291,6 +292,9 @@ func (store *Store) FinishDelivery(ctx context.Context, id string, answered bool
 	if err := reconcileGates(ctx, transaction, run, now); err != nil {
 		return false, fmt.Errorf("log the gates of run %s: %w", run, err)
 	}
+	if err := noticeInputs(ctx, transaction, notice.DecisionAnswered, []string{id}, now); err != nil {
+		return false, err
+	}
 	// The engine's Decide, if this is one, is stored with the answer.
 	if err := store.recordRunOperation(ctx, transaction, run); err != nil {
 		return false, err
@@ -300,8 +304,38 @@ func (store *Store) FinishDelivery(ctx context.Context, id string, answered bool
 
 // CancelPendingInputs cancels every unanswered question for one execution.
 func (store *Store) CancelPendingInputs(ctx context.Context, executionID string) error {
-	_, err := store.db.ExecContext(ctx, `UPDATE inputs SET state=?, resolved_at=? WHERE execution_id=? AND state IN (?, ?)`, InputCanceled, timestamp(store.now()), executionID, InputPending, InputDelivering)
-	return err
+	return store.closeInputs(ctx, `execution_id=? AND state IN (?, ?)`, []any{executionID, InputPending, InputDelivering}, InputCanceled, "", "")
+}
+
+// closeInputs closes the open inbox items where chooses, as state with
+// answer and who gave it, and writes a notice of each, in one transaction.
+func (store *Store) closeInputs(ctx context.Context, where string, args []any, state, answer, answeredBy string) error {
+	transaction, err := store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = transaction.Rollback() }()
+	ids, err := inputIDs(ctx, transaction, `SELECT id FROM inputs WHERE `+where+` ORDER BY created_at, id`, args...)
+	if err != nil {
+		return fmt.Errorf("read the inputs to close: %w", err)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	now := store.now()
+	set := `UPDATE inputs SET state=?, resolved_at=?`
+	values := []any{state, timestamp(now)}
+	if state == InputAnswered {
+		set += `, answer=?, answered_by=?`
+		values = append(values, answer, answeredBy)
+	}
+	if _, err := transaction.ExecContext(ctx, set+` WHERE `+where, append(values, args...)...); err != nil {
+		return fmt.Errorf("close the inputs: %w", err)
+	}
+	if err := noticeInputs(ctx, transaction, notice.DecisionAnswered, ids, now); err != nil {
+		return err
+	}
+	return transaction.Commit()
 }
 
 // MarkInterruptedExecutions flips runs that were active when the process
@@ -314,7 +348,7 @@ func (store *Store) MarkInterruptedExecutions(ctx context.Context) error {
 	// replayed; they are cancelled alongside unanswered questions. A run
 	// paused at a review gate is not running, and stays paused for its
 	// review.
-	_, err := store.db.ExecContext(ctx, `UPDATE inputs SET state=?, resolved_at=? WHERE state IN (?, ?) AND execution_id NOT IN (SELECT id FROM executions WHERE state='reviewing')`, InputCanceled, timestamp(store.now()), InputPending, InputDelivering)
+	err := store.closeInputs(ctx, `state IN (?, ?) AND execution_id NOT IN (SELECT id FROM executions WHERE state='reviewing')`, []any{InputPending, InputDelivering}, InputCanceled, "", "")
 	if err != nil {
 		return err
 	}
@@ -360,6 +394,11 @@ func (store *Store) SaveInput(ctx context.Context, input InputRequest) error {
 		return err
 	}
 	defer func() { _ = transaction.Rollback() }()
+	// What the item was, so its notice says what this save did to it.
+	var before string
+	if err := transaction.QueryRowContext(ctx, `SELECT state FROM inputs WHERE id=?`, input.ID).Scan(&before); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("read input %s: %w", input.ID, err)
+	}
 	// A question is asked in its run's round as it is when it is saved,
 	// read in the same transaction.
 	_, err = transaction.ExecContext(ctx, `INSERT INTO inputs(id,execution_id,step_id,a2a_task_id,agent,asked_by,question,options_json,context,state,answer,created_at,resolved_at,review,review_target,check_pause,permissions_json,stage,sign_in,round,answered_by)
@@ -376,6 +415,16 @@ ON CONFLICT(id) DO UPDATE SET state=excluded.state, answer=excluded.answer, reso
 	// here.
 	if err := reconcileGates(ctx, transaction, input.ExecutionID, store.now()); err != nil {
 		return fmt.Errorf("log the gates of run %s: %w", input.ExecutionID, err)
+	}
+	open := func(state string) bool { return state == InputPending || state == InputDelivering }
+	switch {
+	case before == "" && open(input.State):
+		err = noticeInputs(ctx, transaction, notice.DecisionWaiting, []string{input.ID}, store.now())
+	case open(before) && !open(input.State):
+		err = noticeInputs(ctx, transaction, notice.DecisionAnswered, []string{input.ID}, store.now())
+	}
+	if err != nil {
+		return err
 	}
 	return transaction.Commit()
 }
@@ -677,8 +726,7 @@ func (store *Store) PendingReviews(ctx context.Context, executionID string) ([]I
 // what the person decided, recorded with who decided it, or cancelled with
 // the run, when answeredBy is empty.
 func (store *Store) ResolveReviews(ctx context.Context, executionID, state, answer, answeredBy string) error {
-	_, err := store.db.ExecContext(ctx, `UPDATE inputs SET state=?, answer=?, answered_by=?, resolved_at=? WHERE execution_id=? AND review=1 AND state=?`, state, answer, answeredBy, timestamp(store.now()), executionID, InputPending)
-	return err
+	return store.closeInputs(ctx, `execution_id=? AND review=1 AND state=?`, []any{executionID, InputPending}, state, answer, answeredBy)
 }
 
 func (store *Store) inputsWhere(ctx context.Context, query string, args ...any) ([]InputRequest, error) {

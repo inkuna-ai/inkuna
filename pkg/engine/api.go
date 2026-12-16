@@ -48,7 +48,8 @@ type Engine interface {
 	// then each as it happens, with no gap and no repeat.
 	RunEvents(ctx context.Context, id RunID, after Cursor) (EventStream, error)
 	// Changes streams a notice of each change across the engine after the
-	// cursor. A reader reads what changed again through Run or Decisions.
+	// cursor, or from now for the empty cursor. A reader reads what changed
+	// again through Run or Decisions.
 	Changes(ctx context.Context, query ChangeQuery, after Cursor) (ChangeStream, error)
 	// Decisions lists what runs wait on a person for, and what was decided.
 	Decisions(ctx context.Context, query DecisionQuery) ([]Decision, error)

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/inkuna-ai/inkuna/internal/domain"
+	"github.com/inkuna-ai/inkuna/internal/storage/notice"
 )
 
 // RunEnded reports whether a run in this state has ended, so that its task
@@ -343,6 +344,13 @@ func (store *Store) DeleteTasks(ctx context.Context, ids []string) ([]TaskRemova
 			if removal.Rows, err = deleteRows(ctx, connection, taskDeletions, id); err != nil {
 				return fmt.Errorf("delete task %s: %w", id, err)
 			}
+			for _, run := range runs {
+				removed, err := noticeDeleted(ctx, connection, run.Execution, store.now())
+				if err != nil {
+					return err
+				}
+				removal.Rows = countRows(removal.Rows, "notices", removed)
+			}
 			removals = append(removals, removal)
 		}
 		return nil
@@ -382,6 +390,11 @@ func (store *Store) DeleteRun(ctx context.Context, executionID string) (TaskRemo
 		if removal.Rows, err = deleteRows(ctx, connection, runDeletions, run.ID, run.TaskID); err != nil {
 			return fmt.Errorf("delete run %s: %w", run.ID, err)
 		}
+		removed, err := noticeDeleted(ctx, connection, run.Execution, store.now())
+		if err != nil {
+			return err
+		}
+		removal.Rows = countRows(removal.Rows, "notices", removed)
 		if _, err := connection.ExecContext(ctx, `UPDATE task_artifacts SET execution_id=`+survivingUse+` WHERE task_id=?2 AND execution_id=?1 AND `+survivingUse+` IS NOT NULL`, run.ID, run.TaskID); err != nil {
 			return fmt.Errorf("keep the artifacts another run of task %s uses: %w", run.TaskID, err)
 		}
@@ -625,4 +638,35 @@ func uniqueIDs(ids []string) []string {
 		}
 	}
 	return unique
+}
+
+// noticeDeleted replaces the notices about a deleted run with the one that
+// says it was deleted. That notice names the run, for a reader to drop what
+// it holds of it, and is the one trace of it a deletion keeps, until the
+// notice expires.
+// It returns how many notices it removed.
+func noticeDeleted(ctx context.Context, q querier, run Execution, at time.Time) (int64, error) {
+	result, err := q.ExecContext(ctx, `DELETE FROM notices WHERE run_id=?`, run.ID)
+	if err != nil {
+		return 0, fmt.Errorf("remove the notices of run %s: %w", run.ID, err)
+	}
+	removed, err := result.RowsAffected()
+	if err != nil {
+		return 0, err
+	}
+	return removed, appendNotice(ctx, q, notice.RunDeleted, run.ProjectID, run.ID, "", at)
+}
+
+// countRows adds removed rows of table to rows.
+func countRows(rows []TableRows, table string, removed int64) []TableRows {
+	if removed == 0 {
+		return rows
+	}
+	for index := range rows {
+		if rows[index].Table == table {
+			rows[index].Rows += removed
+			return rows
+		}
+	}
+	return append(rows, TableRows{Table: table, Rows: removed})
 }

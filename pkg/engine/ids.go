@@ -14,7 +14,8 @@ type (
 	ProjectID  string
 	TaskID     string
 	// Cursor is where a stream or a page is up to. The empty cursor is the
-	// start.
+	// start of a run's events or of a list of runs, and now for Changes,
+	// which then sends only what changes from the call on.
 	Cursor string
 )
 
