@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -686,30 +687,40 @@ func (service *Service) AnswerInput(request InputAnswer) (InputView, error) {
 	if err := service.ready(); err != nil {
 		return InputView{}, err
 	}
+	return service.answerInput(service.context(), request)
+}
+
+// answerInput is AnswerInput under ctx, which carries the engine's
+// operation to the store. Cancelling it ends nothing once the answer is
+// being delivered.
+func (service *Service) answerInput(ctx context.Context, request InputAnswer) (InputView, error) {
 	inputID := request.InputID
 	answer := strings.TrimSpace(request.Answer)
 	if answer == "" {
-		return InputView{}, errors.New("an answer is required")
+		return InputView{}, refuse(RefusedInvalid, "an answer is required")
 	}
-	input, err := service.store.Input(service.context(), inputID)
+	input, err := service.store.Input(ctx, inputID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return InputView{}, notFound("question %q was not found", inputID)
+	}
 	if err != nil {
 		return InputView{}, err
 	}
-	if err := service.checkDecision(input, request); err != nil {
+	if err := service.checkDecision(ctx, input, request); err != nil {
 		return InputView{}, err
 	}
 	// A reply to a review asks for the principal as sending changes does.
 	if input.Review {
-		return service.answerReview(input, answer)
+		return service.answerReview(ctx, input, answer)
 	}
-	principal, err := service.principal(service.context())
+	principal, err := service.principal(ctx)
 	if err != nil {
 		return InputView{}, err
 	}
 	// A check pause decides what the run does next, so it takes one of the
 	// choices it offers and nothing else.
 	if input.CheckPause && !slices.Contains(input.Options, answer) {
-		return InputView{}, fmt.Errorf("answer with one of: %s", strings.Join(input.Options, ", "))
+		return InputView{}, refuse(RefusedInvalid, "answer with one of: %s", strings.Join(input.Options, ", "))
 	}
 	service.runsMu.RLock()
 	run := service.runs[input.ExecutionID]
@@ -717,18 +728,20 @@ func (service *Service) AnswerInput(request InputAnswer) (InputView, error) {
 	// A finished run stays in memory for a while as a record; nothing in it is
 	// listening for an answer any more.
 	if run == nil || service.runFinished(run) {
-		return InputView{}, errors.New("the run that asked this question is no longer active")
+		return InputView{}, refuse(RefusedState, "the run that asked this question is no longer active")
 	}
+	// From here the answer is delivered whether or not the caller waits.
+	ctx = context.WithoutCancel(ctx)
 	// Two-phase delivery keyed by the input id: atomically claim the pending
 	// row as delivering with the answer, send once, then confirm. Concurrent
 	// answers race on the conditional update and only one proceeds; a failed
 	// send restores pending so the user can retry.
-	claimed, err := service.store.ClaimInput(service.context(), input.ID, answer, principal.ID)
+	claimed, err := service.store.ClaimInput(ctx, input.ID, answer, principal.ID)
 	if err != nil {
 		return InputView{}, err
 	}
 	if !claimed {
-		return InputView{}, fmt.Errorf("input %s was answered concurrently", inputID)
+		return InputView{}, busy("input %s was answered concurrently", inputID)
 	}
 	input.State = storage.InputDelivering
 	input.Answer, input.AnsweredBy = answer, principal.ID
@@ -745,19 +758,19 @@ func (service *Service) AnswerInput(request InputAnswer) (InputView, error) {
 		service.takeAnswerer(input.ID)
 		// Restore pending only if the row is still delivering; a cancellation
 		// that landed meanwhile must not be overwritten.
-		if _, restoreErr := service.store.FinishDelivery(service.context(), input.ID, false); restoreErr != nil {
+		if _, restoreErr := service.store.FinishDelivery(ctx, input.ID, false); restoreErr != nil {
 			return InputView{}, fmt.Errorf("resume %s: %w (and the question could not be returned to pending: %w)", input.Agent, err, restoreErr)
 		}
 		return InputView{}, fmt.Errorf("resume %s: %w", input.Agent, err)
 	}
-	finished, err := service.store.FinishDelivery(service.context(), input.ID, true)
+	finished, err := service.store.FinishDelivery(ctx, input.ID, true)
 	if err != nil {
 		return InputView{}, fmt.Errorf("the answer was delivered but could not be marked answered: %w", err)
 	}
 	if finished {
 		input.State = storage.InputAnswered
 		input.ResolvedAt = service.now()
-	} else if current, loadErr := service.store.Input(service.context(), input.ID); loadErr == nil {
+	} else if current, loadErr := service.store.Input(ctx, input.ID); loadErr == nil {
 		input = current
 	}
 	service.updateRun(input.ExecutionID, func(view *WorkflowRunView) {
@@ -782,7 +795,7 @@ func (service *Service) AnswerInput(request InputAnswer) (InputView, error) {
 		choice = answer
 	}
 	if service.auditing() {
-		if execution, err := service.store.Execution(service.context(), input.ExecutionID); err == nil {
+		if execution, err := service.store.Execution(ctx, input.ExecutionID); err == nil {
 			service.auditDecision("input.answer", principal, execution, "Answered "+input.Agent+"'s question", map[string]string{"input": input.ID, "step": input.StepID, "choice": choice})
 		}
 	}
@@ -1044,23 +1057,23 @@ func textual(mediaType string) bool {
 // now: one for another run or stage, one already answered or cancelled, one
 // meant for another round, or one asked in a round the run has moved on
 // from.
-func (service *Service) checkDecision(input storage.InputRequest, request InputAnswer) error {
+func (service *Service) checkDecision(ctx context.Context, input storage.InputRequest, request InputAnswer) error {
 	switch {
 	case request.RunID != input.ExecutionID:
-		return fmt.Errorf("this question belongs to run %s, not run %s; reload the inbox", input.ExecutionID, request.RunID)
+		return refuse(RefusedInvalid, "this question belongs to run %s, not run %s; reload the inbox", input.ExecutionID, request.RunID)
 	case request.StepID != input.StepID:
-		return fmt.Errorf("this question belongs to stage %s, not %s; reload the inbox", input.StepID, request.StepID)
+		return refuse(RefusedInvalid, "this question belongs to stage %s, not %s; reload the inbox", input.StepID, request.StepID)
 	case input.State != storage.InputPending:
-		return fmt.Errorf("input %s is already %s", input.ID, input.State)
+		return refuse(RefusedState, "input %s is already %s", input.ID, input.State)
 	case input.Round != 0 && request.Round != input.Round:
-		return fmt.Errorf("this question was asked in round %d, and the answer was for round %d; reload the inbox", input.Round, request.Round)
+		return refuse(RefusedState, "this question was asked in round %d, and the answer was for round %d; reload the inbox", input.Round, request.Round)
 	}
-	execution, err := service.store.Execution(service.context(), input.ExecutionID)
+	execution, err := service.store.Execution(ctx, input.ExecutionID)
 	if err != nil {
 		return fmt.Errorf("load the run that asked this: %w", err)
 	}
 	if input.Round != 0 && execution.Round != input.Round {
-		return fmt.Errorf("this question was asked in round %d, and the run is in round %d now", input.Round, execution.Round)
+		return refuse(RefusedState, "this question was asked in round %d, and the run is in round %d now", input.Round, execution.Round)
 	}
 	return nil
 }

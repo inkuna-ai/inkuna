@@ -383,7 +383,7 @@ func TestACancelThatFindsTheRunPausedEndsIt(t *testing.T) {
 	service, _, run := pausedRun(t, domain.TaskImplementation)
 	// What CancelWorkflowRun does when it saw the run running and the run
 	// paused before the cancel took hold.
-	cancelled, err := service.cancelLive(run.ID)
+	cancelled, err := service.cancelLive(context.Background(), run.ID)
 	if err != nil || cancelled.State != "cancelled" {
 		t.Fatalf("the paused run is cancelled, not left cancelling: %+v %v", cancelled, err)
 	}
@@ -406,7 +406,7 @@ func TestALateReplyToAnApprovedReviewIsRefused(t *testing.T) {
 	// has saved it by the time it is done.
 	service.runsWG.Wait()
 	before := len(runtime.Started())
-	if _, err := service.answerReview(stale, "Change it after all."); err == nil || !strings.Contains(err.Error(), "already answered") {
+	if _, err := service.answerReview(context.Background(), stale, "Change it after all."); err == nil || !strings.Contains(err.Error(), "already answered") {
 		t.Fatalf("a reply to a closed review starts nothing: %v", err)
 	}
 	execution, err := service.store.Execution(context.Background(), run.ID)

@@ -25,6 +25,12 @@ const (
 	KindRevise  Kind = "revise"
 	KindApprove Kind = "approve"
 	KindStart   Kind = "start"
+	// The operations on a run, whose object is known before they act: the
+	// decision answered, or the run cancelled or resumed. The store writes
+	// them with the run's move or the answer's delivery.
+	KindDecide Kind = "decide"
+	KindCancel Kind = "cancel"
+	KindResume Kind = "resume"
 )
 
 // RefusalRetention is how long a refused operation is kept. After it, the
@@ -72,6 +78,9 @@ type Pending struct {
 	ID   string
 	Kind Kind
 	Hash string
+	// Object, when set, is what the operation acts on, named by the caller
+	// before it acts; the store writes it instead of what the change names.
+	Object string
 	// written is set once the store wrote it, so the caller knows the
 	// change happened under it.
 	written atomic.Bool

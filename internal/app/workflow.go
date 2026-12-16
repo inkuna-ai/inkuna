@@ -960,6 +960,12 @@ func (service *Service) LatestWorkflowRun() (WorkflowRunView, error) {
 }
 
 func (service *Service) CancelWorkflowRun(runID string) (WorkflowRunView, error) {
+	return service.cancelRun(service.context(), runID)
+}
+
+// cancelRun is CancelWorkflowRun under ctx, which carries the engine's
+// operation to the store.
+func (service *Service) cancelRun(ctx context.Context, runID string) (WorkflowRunView, error) {
 	// A run paused at a review gate has nothing running to stop, and after a
 	// restart it is not in memory at all.
 	service.runsMu.RLock()
@@ -967,18 +973,18 @@ func (service *Service) CancelWorkflowRun(runID string) (WorkflowRunView, error)
 	reviewing := run == nil || run.view.State == storage.Reviewing
 	service.runsMu.RUnlock()
 	if reviewing && service.store != nil {
-		return service.cancelReview(runID)
+		return service.cancelReview(ctx, runID)
 	}
-	return service.cancelLive(runID)
+	return service.cancelLive(ctx, runID)
 }
 
 // cancelLive stops a run that is in memory and running.
-func (service *Service) cancelLive(runID string) (WorkflowRunView, error) {
+func (service *Service) cancelLive(ctx context.Context, runID string) (WorkflowRunView, error) {
 	service.runsMu.Lock()
 	run := service.runs[runID]
 	if run == nil {
 		service.runsMu.Unlock()
-		return WorkflowRunView{}, fmt.Errorf("run %q was not found", runID)
+		return WorkflowRunView{}, notFound("run %q was not found", runID)
 	}
 	if terminalRunState(run.view.State) {
 		view := copyRunView(run.view)
@@ -989,7 +995,7 @@ func (service *Service) cancelLive(runID string) (WorkflowRunView, error) {
 	// goroutine has ended, so only the review's cancel can end it.
 	if run.view.State == storage.Reviewing && service.store != nil {
 		service.runsMu.Unlock()
-		return service.cancelReview(runID)
+		return service.cancelReview(ctx, runID)
 	}
 	run.view.State = "cancelling"
 	run.cancel()

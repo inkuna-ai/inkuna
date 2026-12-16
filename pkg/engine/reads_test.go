@@ -175,7 +175,8 @@ func waitForRound(t *testing.T, offline *fixture.Fixture, local *Local, id RunID
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	t.Fatalf("run %s did not pause for review in round %d", id, round)
+	last, err := local.Run(context.Background(), id)
+	t.Fatalf("run %s did not pause for review in round %d: it is %s in round %d (%v)", id, round, last.State, last.Round, err)
 }
 
 // A stream sends what is stored, then each event as it is stored, once and

@@ -160,50 +160,49 @@ func (service *Service) ResumeWorkflowRun(runID string, request ResumeRequest) (
 	if err := service.ready(); err != nil {
 		return WorkflowRunView{}, err
 	}
-	return service.resumeRun(runID, request, nil)
+	return service.resumeRun(service.context(), runID, request, nil)
 }
 
 // resumeRun is ResumeWorkflowRun, or, given the plan a person approved for
 // a rerun, the same resume under that plan: the steps they edited run again
 // with everything after them, and the round records the plan it replaced
 // (RerunWorkflowRun).
-func (service *Service) resumeRun(runID string, request ResumeRequest, approved *domain.WorkflowSpec) (WorkflowRunView, error) {
+func (service *Service) resumeRun(ctx context.Context, runID string, request ResumeRequest, approved *domain.WorkflowSpec) (WorkflowRunView, error) {
 	// A resume is a person's decision, though the run keeps the approver it
 	// recorded when it started.
-	principal, err := service.principal(service.context())
+	principal, err := service.principal(ctx)
 	if err != nil {
 		return WorkflowRunView{}, err
 	}
 	// A run shows as ended a moment before it has stored that and cleaned up
 	// its worktree; the resume waits for both rather than overlapping them.
 	if err := service.settle(runID); errors.Is(err, errRunBusy) {
-		return WorkflowRunView{}, errors.New(resumeBusy)
+		return WorkflowRunView{}, busy("%s", resumeBusy)
 	} else if err != nil {
 		return WorkflowRunView{}, err
 	}
 	service.workspaceMu.Lock()
 	defer service.workspaceMu.Unlock()
-	ctx := service.context()
 	service.runsMu.RLock()
 	again := service.runs[runID]
 	active := again != nil && !runIdle(again.view.State)
 	service.runsMu.RUnlock()
 	if active {
-		return WorkflowRunView{}, fmt.Errorf("this run was already resumed and is running round %d", again.round)
+		return WorkflowRunView{}, refusing(RefusedState, fmt.Errorf("this run was already resumed and is running round %d", again.round))
 	}
 	execution, err := service.store.Execution(ctx, runID)
 	if errors.Is(err, domain.ErrNotFound) {
-		return WorkflowRunView{}, fmt.Errorf("run %q was not found", runID)
+		return WorkflowRunView{}, notFound("run %q was not found", runID)
 	}
 	if err != nil {
 		return WorkflowRunView{}, err
 	}
 	if refusal := resumeStateRefusal(execution.State); refusal != "" {
-		return WorkflowRunView{}, errors.New(refusal)
+		return WorkflowRunView{}, refusing(RefusedState, errors.New(refusal))
 	}
 	round := max(execution.Round, 1)
 	if request.Round != round {
-		return WorkflowRunView{}, fmt.Errorf("this run is in round %d, and it was resumed from round %d; reload it", round, request.Round)
+		return WorkflowRunView{}, refusing(RefusedState, fmt.Errorf("this run is in round %d, and it was resumed from round %d; reload it", round, request.Round))
 	}
 	plan, err := service.store.ExecutionPlan(ctx, runID)
 	if err != nil {
@@ -228,7 +227,7 @@ func (service *Service) resumeRun(runID string, request ResumeRequest, approved 
 		return WorkflowRunView{}, err
 	}
 	if len(scope.Restart) == 0 {
-		return WorkflowRunView{}, errors.New(resumeNothing)
+		return WorkflowRunView{}, refusing(RefusedState, errors.New(resumeNothing))
 	}
 	resumed, err := service.resumable(ctx, execution, plan, scope.Restart, true)
 	if err != nil {
@@ -278,6 +277,8 @@ func (service *Service) resumeRun(runID string, request ResumeRequest, approved 
 	// holds workspaceMu. A discard git cannot undo, so the changes are kept
 	// in a snapshot first, and a resume refused once they are gone puts them
 	// back and says so.
+	// From here the resume writes, whether or not the caller waits.
+	ctx = context.WithoutCancel(ctx)
 	var snapshot worktree.Snapshot
 	if discard {
 		if snapshot, err = worktree.TakeSnapshot(ctx, execution.Worktree); err != nil {
@@ -296,7 +297,7 @@ func (service *Service) resumeRun(runID string, request ResumeRequest, approved 
 	}
 	started, err := service.store.StartResumeRound(ctx, runID, round, carry, discard, edit)
 	if err == nil && !started {
-		err = fmt.Errorf("this run was already resumed from round %d, or it changed state; reload it", round)
+		err = refusing(RefusedState, fmt.Errorf("this run was already resumed from round %d, or it changed state; reload it", round))
 	}
 	if err != nil {
 		if discard {

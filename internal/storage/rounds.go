@@ -98,6 +98,9 @@ func (store *Store) StartRound(ctx context.Context, executionID string, round in
 	if err := recordMove(ctx, transaction, executionID, before, store.now()); err != nil {
 		return false, fmt.Errorf("log the move of run %s: %w", executionID, err)
 	}
+	if err := store.recordRunOperation(ctx, transaction, executionID); err != nil {
+		return false, err
+	}
 	return true, transaction.Commit()
 }
 
@@ -185,6 +188,9 @@ SELECT execution_id,?,id,target,author,text,?,'',?,check_id,tail,comment_id,path
 	}
 	if err := recordMove(ctx, transaction, executionID, previous, store.now()); err != nil {
 		return false, fmt.Errorf("log the move of run %s: %w", executionID, err)
+	}
+	if err := store.recordRunOperation(ctx, transaction, executionID); err != nil {
+		return false, err
 	}
 	return true, transaction.Commit()
 }
@@ -586,6 +592,9 @@ func (store *Store) moveRun(ctx context.Context, executionID, update string, arg
 	}
 	if err := recordMove(ctx, transaction, executionID, previous, store.now()); err != nil {
 		return false, fmt.Errorf("log the move of run %s: %w", executionID, err)
+	}
+	if err := store.recordRunOperation(ctx, transaction, executionID); err != nil {
+		return false, err
 	}
 	return true, transaction.Commit()
 }

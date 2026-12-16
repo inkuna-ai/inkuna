@@ -163,21 +163,27 @@ func (service *Service) ApproveReview(runID string, round int) (WorkflowRunView,
 	if err := service.ready(); err != nil {
 		return WorkflowRunView{}, err
 	}
-	principal, err := service.principal(service.context())
+	return service.approveReview(service.context(), runID, round)
+}
+
+// approveReview is ApproveReview under ctx, which carries the engine's
+// operation to the store. Cancelling it ends the wait for the policies, and
+// nothing once the run is moving on.
+func (service *Service) approveReview(ctx context.Context, runID string, round int) (WorkflowRunView, error) {
+	principal, err := service.principal(ctx)
 	if err != nil {
 		return WorkflowRunView{}, err
 	}
 	if err := service.settle(runID); errors.Is(err, errRunBusy) {
-		return WorkflowRunView{}, errors.New("this run is still running; approve it once it pauses for review")
+		return WorkflowRunView{}, busy("this run is still running; approve it once it pauses for review")
 	} else if err != nil {
 		return WorkflowRunView{}, err
 	}
 	service.workspaceMu.Lock()
 	defer service.workspaceMu.Unlock()
-	ctx := service.context()
 	execution, err := service.store.Execution(ctx, runID)
 	if errors.Is(err, domain.ErrNotFound) {
-		return WorkflowRunView{}, fmt.Errorf("run %q was not found", runID)
+		return WorkflowRunView{}, notFound("run %q was not found", runID)
 	}
 	if err != nil {
 		return WorkflowRunView{}, err
@@ -222,10 +228,12 @@ func (service *Service) ApproveReview(runID string, round int) (WorkflowRunView,
 		"approvedBy": execution.ApprovedBy,
 	}}, &principal)
 	if err == nil {
+		// From here the run moves on whether or not the caller waits.
+		ctx = context.WithoutCancel(ctx)
 		moved, err = service.store.ResumeReview(ctx, runID, execution.Round)
 	}
 	if err == nil && !moved {
-		err = errors.New("this run was already answered or cancelled; reload it")
+		err = refuse(RefusedState, "this run was already answered or cancelled; reload it")
 	}
 	if err != nil {
 		service.releaseCheckout(runID)
@@ -400,12 +408,13 @@ func (service *Service) closeGateTask(ctx context.Context, taskID, answer string
 // stop, so the run ends as cancelled at once and its gates close. A run that
 // was approved or sent back meanwhile is cancelled as the running run it
 // now is.
-func (service *Service) cancelReview(runID string) (WorkflowRunView, error) {
+func (service *Service) cancelReview(ctx context.Context, runID string) (WorkflowRunView, error) {
 	if err := service.settle(runID); err != nil && !errors.Is(err, errRunBusy) {
 		return WorkflowRunView{}, err
 	}
+	// A cancel, once begun, completes whether or not its caller waits.
+	ctx = context.WithoutCancel(ctx)
 	service.workspaceMu.Lock()
-	ctx := service.context()
 	cancelled, err := service.store.CancelReview(ctx, runID)
 	if err != nil {
 		service.workspaceMu.Unlock()
@@ -420,9 +429,9 @@ func (service *Service) cancelReview(runID string) (WorkflowRunView, error) {
 		stale := live != nil && live.view.State == storage.Reviewing
 		service.runsMu.RUnlock()
 		if stale {
-			return WorkflowRunView{}, errors.New("the run's state changed while cancelling; reload it and try again")
+			return WorkflowRunView{}, busy("the run's state changed while cancelling; reload it and try again")
 		}
-		return service.cancelLive(runID)
+		return service.cancelLive(ctx, runID)
 	}
 	execution, err := service.store.Execution(ctx, runID)
 	if err != nil {
@@ -447,15 +456,15 @@ func (service *Service) cancelReview(runID string) (WorkflowRunView, error) {
 
 // answerReview is a reply to a review gate in the inbox: it requests
 // changes from the gate's target with the reply as the feedback.
-func (service *Service) answerReview(input storage.InputRequest, answer string) (InputView, error) {
+func (service *Service) answerReview(ctx context.Context, input storage.InputRequest, answer string) (InputView, error) {
 	if input.ReviewTarget == "" {
-		return InputView{}, errors.New("this gate can only be approved, since no stage before it writes; approve it, or cancel the run")
+		return InputView{}, refuse(RefusedInvalid, "this gate can only be approved, since no stage before it writes; approve it, or cancel the run")
 	}
-	run, err := service.requestChanges(input.ExecutionID, FeedbackRequest{Items: []FeedbackRequestItem{{Target: input.ReviewTarget, Text: answer}}}, input.ID)
+	run, err := service.requestChanges(ctx, input.ExecutionID, FeedbackRequest{Items: []FeedbackRequestItem{{Target: input.ReviewTarget, Text: answer}}}, input.ID)
 	if err != nil {
 		return InputView{}, err
 	}
-	resolved, err := service.store.Input(service.context(), input.ID)
+	resolved, err := service.store.Input(context.WithoutCancel(ctx), input.ID)
 	if err != nil {
 		return InputView{}, err
 	}

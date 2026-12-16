@@ -153,7 +153,7 @@ func (service *Service) RerunWorkflowRun(runID string, request RerunRequest) (Wo
 		return WorkflowRunView{}, fmt.Errorf("decode workflow: %w", err)
 	}
 	if !request.StartOver {
-		return service.resumeRun(runID, ResumeRequest{Round: request.Round, Discard: request.Discard, Changes: request.Changes}, &approved)
+		return service.resumeRun(service.context(), runID, ResumeRequest{Round: request.Round, Discard: request.Discard, Changes: request.Changes}, &approved)
 	}
 	execution, resume, err := service.stoppedRun(runID)
 	if err != nil {
