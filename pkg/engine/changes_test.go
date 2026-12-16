@@ -141,3 +141,23 @@ func TestAClosedChangeStreamEndsItsRead(t *testing.T) {
 		t.Fatal("closing the stream did not end its read")
 	}
 }
+
+// After a week with nothing new, every notice has been pruned; subscribing
+// from now still works, and sends the next change.
+func TestSubscribingFromNowWorksAfterAQuietWeek(t *testing.T) {
+	t.Parallel()
+	offline, local := offlineEngine(t)
+	ctx := context.Background()
+	first := started(t, offline, local, "before")
+	waitForRound(t, offline, local, first.ID, 1)
+	offline.Clock.Advance(8 * 24 * time.Hour)
+	stream, err := local.Changes(ctx, ChangeQuery{}, "")
+	if err != nil {
+		t.Fatalf("subscribing from now after a quiet week = %v", err)
+	}
+	defer func() { _ = stream.Close() }()
+	second := started(t, offline, local, "after")
+	if next := nextChange(t, stream); next.Kind != ChangeRunCreated || next.Run != second.ID {
+		t.Fatalf("the next change = %+v, want run %s created", next, second.ID)
+	}
+}

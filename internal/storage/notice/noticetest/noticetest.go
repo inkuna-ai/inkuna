@@ -30,6 +30,7 @@ func Run(t *testing.T, open func(t *testing.T) Backend) {
 		"FiltersByProjectAndKind":                 filters,
 		"AppendsANoticeOfItsOwn":                  appendsOwn,
 		"ExpiresWhatItNoLongerKeeps":              expires,
+		"KeepsItsPlaceOnceEverythingIsPruned":     keepsItsPlace,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -133,5 +134,31 @@ func expires(t *testing.T, backend Backend) {
 	}
 	if err := backend.PruneNotices(ctx); err != nil {
 		t.Fatalf("pruning again = %v", err)
+	}
+}
+
+func keepsItsPlace(t *testing.T, backend Backend) {
+	ctx := context.Background()
+	if _, err := backend.StartRun(ctx, "alpha"); err != nil {
+		t.Fatal(err)
+	}
+	backend.Advance(notice.Retention + time.Hour)
+	if err := backend.PruneNotices(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// Every notice is gone, and now is still after the last one pruned.
+	last, err := backend.LastNotice(ctx)
+	if err != nil || last == 0 {
+		t.Fatalf("the last notice once all were pruned = %d %v, want the last one pruned", last, err)
+	}
+	if none, err := backend.Notices(ctx, last, notice.Filter{}, 0); err != nil || len(none) != 0 {
+		t.Fatalf("from now = %+v %v, want nothing yet, not expired", none, err)
+	}
+	run, err := backend.StartRun(ctx, "alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next, err := backend.Notices(ctx, last, notice.Filter{}, 0); err != nil || len(next) != 1 || next[0].Run != run || next[0].Sequence <= last {
+		t.Fatalf("the next notice = %+v %v, want the new run's, numbered after %d", next, err, last)
 	}
 }

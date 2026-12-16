@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"strings"
 	"time"
@@ -57,17 +58,12 @@ func inputIDs(ctx context.Context, q querier, query string, args ...any) ([]stri
 
 // Notices returns up to limit notices filter chooses after the one numbered
 // after, in order, or notice.ErrExpired for a number older than the oldest
-// kept.
+// kept. The horizon and the page are read by one statement, so they come
+// from one snapshot: a prune meanwhile can never leave a page that skips
+// what it removed.
 func (store *Store) Notices(ctx context.Context, after int64, filter notice.Filter, limit int) ([]notice.Notice, error) {
 	if limit <= 0 {
 		limit = 256
-	}
-	var horizon int64
-	if err := store.db.QueryRowContext(ctx, `SELECT pruned_through FROM notice_horizon WHERE id=1`).Scan(&horizon); err != nil {
-		return nil, fmt.Errorf("read how far notices were pruned: %w", err)
-	}
-	if after < horizon {
-		return nil, notice.ErrExpired
 	}
 	where, args := []string{`sequence>?`}, []any{after}
 	if filter.Project != "" {
@@ -79,28 +75,43 @@ func (store *Store) Notices(ctx context.Context, after int64, filter notice.Filt
 			args = append(args, kind)
 		}
 	}
-	rows, err := store.db.QueryContext(ctx, `SELECT sequence, kind, project_id, run_id, decision_id, time FROM notices WHERE `+strings.Join(where, ` AND `)+` ORDER BY sequence LIMIT ?`, append(args, limit)...)
+	rows, err := store.db.QueryContext(ctx, `SELECT h.pruned_through, n.sequence, n.kind, n.project_id, n.run_id, n.decision_id, n.time
+FROM notice_horizon h LEFT JOIN (SELECT sequence, kind, project_id, run_id, decision_id, time FROM notices WHERE `+strings.Join(where, ` AND `)+` ORDER BY sequence LIMIT ?) n ON 1=1
+WHERE h.id=1 ORDER BY n.sequence`, append(args, limit)...)
 	if err != nil {
 		return nil, fmt.Errorf("read notices: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	var notices []notice.Notice
+	var horizon int64
 	for rows.Next() {
-		var found notice.Notice
-		var at string
-		if err := rows.Scan(&found.Sequence, &found.Kind, &found.Project, &found.Run, &found.Decision, &at); err != nil {
+		var sequence sql.NullInt64
+		var kind, project, run, decision, at sql.NullString
+		if err := rows.Scan(&horizon, &sequence, &kind, &project, &run, &decision, &at); err != nil {
 			return nil, fmt.Errorf("read notices: %w", err)
 		}
-		found.Time, _ = time.Parse(time.RFC3339Nano, at)
+		if !sequence.Valid {
+			continue
+		}
+		found := notice.Notice{Sequence: sequence.Int64, Kind: notice.Kind(kind.String), Project: project.String, Run: run.String, Decision: decision.String}
+		found.Time, _ = time.Parse(time.RFC3339Nano, at.String)
 		notices = append(notices, found)
 	}
-	return notices, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read notices: %w", err)
+	}
+	if after < horizon {
+		return nil, notice.ErrExpired
+	}
+	return notices, nil
 }
 
-// LastNotice is the newest notice's number, 0 before any.
+// LastNotice is the newest notice's number, 0 before any. Once pruning
+// removed every notice, it is the last one pruned: numbers never go back,
+// so that is where now is.
 func (store *Store) LastNotice(ctx context.Context) (int64, error) {
 	var last int64
-	if err := store.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(sequence), 0) FROM notices`).Scan(&last); err != nil {
+	if err := store.db.QueryRowContext(ctx, `SELECT MAX(COALESCE((SELECT MAX(sequence) FROM notices), 0), (SELECT pruned_through FROM notice_horizon WHERE id=1))`).Scan(&last); err != nil {
 		return 0, fmt.Errorf("read the last notice: %w", err)
 	}
 	return last, nil
