@@ -9,6 +9,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/storage"
 	"github.com/inkuna-ai/inkuna/internal/storage/approval"
+	"github.com/inkuna-ai/inkuna/internal/storage/operation"
 )
 
 // The service's side of pkg/engine (docs/adr/012-engine-on-local.md). These
@@ -127,6 +128,76 @@ func EngineStart(ctx context.Context, service *Service, approvalID string) (Work
 		return WorkflowRunView{}, err
 	}
 	return service.startApproval(ctx, given)
+}
+
+// EngineAnswer answers an inbox item that is not a review, as AnswerInput
+// does: an input's text, a check's option, or a permission's or sign-in's
+// allow or deny. An answer that reached a question cancelled meanwhile is
+// refused, since it decided nothing.
+func EngineAnswer(ctx context.Context, service *Service, request InputAnswer) (storage.InputRequest, error) {
+	if err := service.ready(); err != nil {
+		return storage.InputRequest{}, err
+	}
+	answered, err := service.answerInput(ctx, request)
+	if err != nil {
+		return storage.InputRequest{}, err
+	}
+	if answered.State != storage.InputAnswered {
+		return storage.InputRequest{}, refuse(RefusedState, "question %s was %s before the answer reached it", answered.ID, answered.State)
+	}
+	return answered.InputRequest, nil
+}
+
+// EngineReview decides the review gate decision names, as the person saw
+// it in its run, stage, and round: it approves the run's pause, every gate
+// of it, or sends the changes to the stages they name.
+func EngineReview(ctx context.Context, service *Service, decision InputAnswer, approve bool, changes []FeedbackRequestItem) error {
+	if err := service.ready(); err != nil {
+		return err
+	}
+	input, err := service.store.Input(ctx, decision.InputID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return notFound("decision %q was not found", decision.InputID)
+	}
+	if err != nil {
+		return err
+	}
+	if !input.Review {
+		return refuse(RefusedInvalid, "decision %s is not a review", input.ID)
+	}
+	if err := service.checkDecision(ctx, input, decision); err != nil {
+		return err
+	}
+	if approve {
+		_, err = service.approveReview(ctx, decision.RunID, decision.Round)
+		return err
+	}
+	_, err = service.requestChanges(ctx, decision.RunID, FeedbackRequest{Round: decision.Round, Items: changes}, input.ID)
+	return err
+}
+
+// EngineCancel stops a run, as CancelWorkflowRun does. A live run is
+// signalled, and its stored state follows when it ends, so the operation
+// is written once the signal is given; a paused run's cancel is written
+// with its move.
+func EngineCancel(ctx context.Context, service *Service, runID string) error {
+	if err := service.ready(); err != nil {
+		return err
+	}
+	if _, err := service.cancelRun(ctx, runID); err != nil {
+		return err
+	}
+	return service.store.RecordOperation(context.WithoutCancel(ctx), operation.KindCancel, runID)
+}
+
+// EngineResume starts a stopped run again where it stopped, as
+// ResumeWorkflowRun does.
+func EngineResume(ctx context.Context, service *Service, runID string, request ResumeRequest) error {
+	if err := service.ready(); err != nil {
+		return err
+	}
+	_, err := service.resumeRun(ctx, runID, request, nil)
+	return err
 }
 
 // sameJSON reports whether two values encode to the same JSON.

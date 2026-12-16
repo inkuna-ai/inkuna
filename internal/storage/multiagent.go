@@ -291,6 +291,10 @@ func (store *Store) FinishDelivery(ctx context.Context, id string, answered bool
 	if err := reconcileGates(ctx, transaction, run, now); err != nil {
 		return false, fmt.Errorf("log the gates of run %s: %w", run, err)
 	}
+	// The engine's Decide, if this is one, is stored with the answer.
+	if err := store.recordRunOperation(ctx, transaction, run); err != nil {
+		return false, err
+	}
 	return true, transaction.Commit()
 }
 

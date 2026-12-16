@@ -48,17 +48,17 @@ type FeedbackRequestItem struct {
 // step's result (docs/feedback-loop.md). A run it cannot reopen is refused
 // with the reason, and nothing changes.
 func (service *Service) RequestChanges(runID string, request FeedbackRequest) (WorkflowRunView, error) {
-	return service.requestChanges(runID, request, "")
+	if err := service.ready(); err != nil {
+		return WorkflowRunView{}, err
+	}
+	return service.requestChanges(service.context(), runID, request, "")
 }
 
 // requestChanges is RequestChanges, or, given a review question, a reply to
 // it: that review must still be open, with the run paused at it, when the
 // round changes, and the reply is for the round the run is paused in.
-func (service *Service) requestChanges(runID string, request FeedbackRequest, review string) (WorkflowRunView, error) {
-	if err := service.ready(); err != nil {
-		return WorkflowRunView{}, err
-	}
-	principal, err := service.principal(service.context())
+func (service *Service) requestChanges(ctx context.Context, runID string, request FeedbackRequest, review string) (WorkflowRunView, error) {
+	principal, err := service.principal(ctx)
 	if err != nil {
 		return WorkflowRunView{}, err
 	}
@@ -66,23 +66,22 @@ func (service *Service) requestChanges(runID string, request FeedbackRequest, re
 	// its worktree; the next round waits for both rather than overlapping
 	// them.
 	if err := service.settle(runID); errors.Is(err, errRunBusy) {
-		return WorkflowRunView{}, errors.New("this run is still running; send changes once it has ended or paused for review")
+		return WorkflowRunView{}, busy("this run is still running; send changes once it has ended or paused for review")
 	} else if err != nil {
 		return WorkflowRunView{}, err
 	}
 	service.workspaceMu.Lock()
 	defer service.workspaceMu.Unlock()
-	ctx := service.context()
 	service.runsMu.RLock()
 	again := service.runs[runID]
 	active := again != nil && !runIdle(again.view.State)
 	service.runsMu.RUnlock()
 	if active {
-		return WorkflowRunView{}, fmt.Errorf("this run was already sent back and is running round %d", again.round)
+		return WorkflowRunView{}, refuse(RefusedState, "this run was already sent back and is running round %d", again.round)
 	}
 	execution, err := service.store.Execution(ctx, runID)
 	if errors.Is(err, domain.ErrNotFound) {
-		return WorkflowRunView{}, fmt.Errorf("run %q was not found", runID)
+		return WorkflowRunView{}, notFound("run %q was not found", runID)
 	}
 	if err != nil {
 		return WorkflowRunView{}, err
@@ -97,7 +96,7 @@ func (service *Service) requestChanges(runID string, request FeedbackRequest, re
 			return WorkflowRunView{}, err
 		}
 		if !reviewing || input.ExecutionID != runID || input.State != storage.InputPending {
-			return WorkflowRunView{}, errors.New("this review was already answered or the run moved on; reload it")
+			return WorkflowRunView{}, refuse(RefusedState, "this review was already answered or the run moved on; reload it")
 		}
 		// The round the review was asked in, which the reply answers; a
 		// review asked before rounds were recorded answers the current one.
@@ -108,11 +107,11 @@ func (service *Service) requestChanges(runID string, request FeedbackRequest, re
 	}
 	switch {
 	case execution.State == "cancelled":
-		return WorkflowRunView{}, errors.New(cancelledRefusal)
+		return WorkflowRunView{}, refuse(RefusedState, "%s", cancelledRefusal)
 	case !reviewing && !slices.Contains(storage.ReopenableStates, execution.State):
-		return WorkflowRunView{}, fmt.Errorf("a %s run cannot be sent back", execution.State)
+		return WorkflowRunView{}, refuse(RefusedState, "a %s run cannot be sent back", execution.State)
 	case request.Round != execution.Round:
-		return WorkflowRunView{}, fmt.Errorf("this run is in round %d, and the changes were written for round %d; reload it", execution.Round, request.Round)
+		return WorkflowRunView{}, refuse(RefusedState, "this run is in round %d, and the changes were written for round %d; reload it", execution.Round, request.Round)
 	}
 	plan, err := service.store.ExecutionPlan(ctx, runID)
 	if err != nil {
@@ -139,7 +138,7 @@ func (service *Service) requestChanges(runID string, request FeedbackRequest, re
 		}
 	}
 	if len(items) == 0 {
-		return WorkflowRunView{}, errors.New("say what to change")
+		return WorkflowRunView{}, refuse(RefusedInvalid, "say what to change")
 	}
 	var gates []storage.InputRequest
 	if reviewing {
@@ -147,7 +146,7 @@ func (service *Service) requestChanges(runID string, request FeedbackRequest, re
 			return WorkflowRunView{}, fmt.Errorf("load the run's reviews: %w", err)
 		}
 		if approveOnly(gates) {
-			return WorkflowRunView{}, errors.New("this run is paused at a gate that can only be approved, since no stage before it writes; approve it, or cancel the run")
+			return WorkflowRunView{}, refuse(RefusedInvalid, "this run is paused at a gate that can only be approved, since no stage before it writes; approve it, or cancel the run")
 		}
 	}
 	prior, err := service.currentResults(ctx, execution, plan)
@@ -165,9 +164,11 @@ func (service *Service) requestChanges(runID string, request FeedbackRequest, re
 	if err != nil {
 		return WorkflowRunView{}, err
 	}
+	// From here the run moves on whether or not the caller waits.
+	ctx = context.WithoutCancel(ctx)
 	started, err := service.store.StartRound(ctx, runID, execution.Round, items)
 	if err == nil && !started {
-		err = fmt.Errorf("this run was already sent back from round %d, or it changed state; reload it", execution.Round)
+		err = refuse(RefusedState, "this run was already sent back from round %d, or it changed state; reload it", execution.Round)
 	}
 	if err != nil {
 		service.releaseCheckout(runID)

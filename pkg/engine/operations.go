@@ -15,6 +15,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/storage"
 	"github.com/inkuna-ai/inkuna/internal/storage/approval"
 	"github.com/inkuna-ai/inkuna/internal/storage/operation"
+	"github.com/inkuna-ai/inkuna/pkg/event"
 )
 
 // The engine's operations (docs/adr/012-engine-on-local.md). Each runs under
@@ -26,8 +27,9 @@ import (
 
 // operate runs act under the operation id, unless id names one already
 // stored, and reads what it made with read. schema is the request's
-// SchemaVersion.
-func operate[T any](ctx context.Context, local *Local, id OperationID, schema int, kind operation.Kind, request any,
+// SchemaVersion, and object, when set, what the operation acts on, named
+// before it acts.
+func operate[T any](ctx context.Context, local *Local, id OperationID, schema int, kind operation.Kind, object string, request any,
 	act func(context.Context) (string, error), read func(context.Context, *storage.Store, string) (T, error)) (T, error) {
 	var zero T
 	if err := id.Validate(); err != nil {
@@ -80,8 +82,8 @@ func operate[T any](ctx context.Context, local *Local, id OperationID, schema in
 	case !errors.Is(err, operation.ErrNotFound):
 		return zero, err
 	}
-	pending := &operation.Pending{ID: string(id), Kind: kind, Hash: hash}
-	object, err := act(operation.With(ctx, pending))
+	pending := &operation.Pending{ID: string(id), Kind: kind, Hash: hash, Object: object}
+	made, err := act(operation.With(ctx, pending))
 	if errors.Is(err, operation.ErrTaken) {
 		// Another request under the same ID got there first; its change
 		// stands and this one's was undone.
@@ -110,7 +112,7 @@ func operate[T any](ctx context.Context, local *Local, id OperationID, schema in
 	if !pending.Written() {
 		return zero, fmt.Errorf("%s did not record operation %s with what it made", kind, id)
 	}
-	return read(ctx, store, object)
+	return read(ctx, store, made)
 }
 
 // requestHash is the SHA-256 of the request's canonical form, without its
@@ -214,7 +216,7 @@ func decodeRefusal(data []byte) error {
 // saved, it completes. A plan that failed may leave behind what its calls
 // spent and its task, but never a plan.
 func (local *Local) Plan(ctx context.Context, request PlanRequest) (Plan, error) {
-	return operate(ctx, local, request.OperationID, request.SchemaVersion, operation.KindPlan, request, func(ctx context.Context) (string, error) {
+	return operate(ctx, local, request.OperationID, request.SchemaVersion, operation.KindPlan, "", request, func(ctx context.Context) (string, error) {
 		switch {
 		case request.From != "":
 			return "", &Refusal{Code: RefusalInvalid, Reason: "planning a rerun is not served yet (#114); plan the task again instead"}
@@ -239,7 +241,7 @@ func (local *Local) Plan(ctx context.Context, request PlanRequest) (Plan, error)
 // and the edits the approval screen may make, each stage's staffing and
 // access, and stores the rebuild. A stale digest is ErrPlanChanged.
 func (local *Local) Revise(ctx context.Context, request ReviseRequest) (Plan, error) {
-	return operate(ctx, local, request.OperationID, request.SchemaVersion, operation.KindRevise, request, func(ctx context.Context) (string, error) {
+	return operate(ctx, local, request.OperationID, request.SchemaVersion, operation.KindRevise, "", request, func(ctx context.Context) (string, error) {
 		if request.Digest == "" {
 			return "", &Refusal{Code: RefusalInvalid, Reason: "a revision names the digest of the plan it was made from"}
 		}
@@ -255,7 +257,7 @@ func (local *Local) Revise(ctx context.Context, request ReviseRequest) (Plan, er
 // Approve records a person's approval of the plan at the digest they saw,
 // after asking the policies. It starts nothing.
 func (local *Local) Approve(ctx context.Context, request ApproveRequest) (Approval, error) {
-	return operate(ctx, local, request.OperationID, request.SchemaVersion, operation.KindApprove, request, func(ctx context.Context) (string, error) {
+	return operate(ctx, local, request.OperationID, request.SchemaVersion, operation.KindApprove, "", request, func(ctx context.Context) (string, error) {
 		// Without it nothing says which version the person reviewed.
 		if request.Digest == "" {
 			return "", &Refusal{Code: RefusalInvalid, Reason: "an approval names the digest of the plan the person saw"}
@@ -267,19 +269,120 @@ func (local *Local) Approve(ctx context.Context, request ApproveRequest) (Approv
 
 // Start runs a plan from a pending approval, which it spends.
 func (local *Local) Start(ctx context.Context, request StartRequest) (Run, error) {
-	return operate(ctx, local, request.OperationID, request.SchemaVersion, operation.KindStart, request, func(ctx context.Context) (string, error) {
+	return operate(ctx, local, request.OperationID, request.SchemaVersion, operation.KindStart, "", request, func(ctx context.Context) (string, error) {
 		if request.Resume != nil {
 			return "", &Refusal{Code: RefusalInvalid, Reason: "starting a rerun is not served yet (#114); resume the run, or plan the task again"}
 		}
 		run, err := app.EngineStart(ctx, local.engine.Service(), string(request.Approval))
 		return run.ID, err
-	}, func(ctx context.Context, store *storage.Store, object string) (Run, error) {
-		execution, err := store.Execution(ctx, object)
+	}, readRun)
+}
+
+// Decide answers a decision, named as the person saw it: its run, stage,
+// and round (docs/adr/011-approvals.md). Exactly the field for its kind is
+// set: Text for an input, or one of a check's Options; Allow for a
+// permission or a sign-in; Review for a review, which approves the run's
+// pause, every gate of it, or sends the changes to the stages they name.
+// The policies are asked as they are for the desktop.
+func (local *Local) Decide(ctx context.Context, request DecideRequest) (Decision, error) {
+	return operate(ctx, local, request.OperationID, request.SchemaVersion, operation.KindDecide, string(request.Decision), request, func(ctx context.Context) (string, error) {
+		store, err := local.store()
 		if err != nil {
-			return Run{}, notFound(err, "run "+object)
+			return "", err
 		}
-		return runOf(ctx, store, execution)
+		input, err := store.Input(ctx, string(request.Decision))
+		if err != nil {
+			return "", notFound(err, "decision "+string(request.Decision))
+		}
+		seen := app.InputAnswer{InputID: input.ID, RunID: string(request.Run), StepID: request.Stage, Round: request.Round}
+		kind := decisionOf(input, "").Kind
+		answer, err := answerFor(kind, request)
+		if err != nil {
+			return "", err
+		}
+		service := local.engine.Service()
+		if kind == event.GateReview {
+			var changes []app.FeedbackRequestItem
+			for _, change := range request.Review.Changes {
+				changes = append(changes, app.FeedbackRequestItem{Target: change.Stage, Text: change.Text})
+			}
+			return input.ID, app.EngineReview(ctx, service, seen, request.Review.Approve, changes)
+		}
+		seen.Answer = answer
+		_, err = app.EngineAnswer(ctx, service, seen)
+		return input.ID, err
+	}, func(ctx context.Context, store *storage.Store, object string) (Decision, error) {
+		input, err := store.Input(ctx, object)
+		if err != nil {
+			return Decision{}, notFound(err, "decision "+object)
+		}
+		verdicts, err := store.GateVerdicts(ctx, input.ExecutionID)
+		if err != nil {
+			return Decision{}, err
+		}
+		return decisionOf(input, verdicts[input.ID]), nil
 	})
+}
+
+// answerFor is a decision's answer as the inbox gives it, for its kind, or
+// a refusal when the request sets any other field, or none.
+func answerFor(kind event.GateKind, request DecideRequest) (string, error) {
+	invalid := func(reason string) (string, error) {
+		return "", &Refusal{Code: RefusalInvalid, Reason: reason}
+	}
+	switch kind {
+	case event.GateReview:
+		switch {
+		case request.Review == nil || request.Text != "" || request.Allow != nil:
+			return invalid("a review is answered with Review alone")
+		case request.Review.Approve == (len(request.Review.Changes) > 0):
+			return invalid("a review either approves or names the changes to make")
+		}
+		return "", nil
+	case event.GatePermission, event.GateSignIn:
+		if request.Allow == nil || request.Text != "" || request.Review != nil {
+			return invalid("a permission or a sign-in is answered with Allow alone")
+		}
+		switch {
+		case kind == event.GatePermission && *request.Allow:
+			return storage.PermissionAllow, nil
+		case kind == event.GatePermission:
+			return storage.PermissionDeny, nil
+		case *request.Allow:
+			return storage.SignInAccept, nil
+		}
+		return storage.SignInSkip, nil
+	}
+	if request.Text == "" || request.Allow != nil || request.Review != nil {
+		return invalid("a question or a check is answered with Text alone")
+	}
+	return request.Text, nil
+}
+
+// Cancel stops a run. A live run is signalled, and its state follows when
+// it ends; a run paused for review is cancelled at once.
+func (local *Local) Cancel(ctx context.Context, request CancelRequest) (Run, error) {
+	return operate(ctx, local, request.OperationID, request.SchemaVersion, operation.KindCancel, string(request.Run), request, func(ctx context.Context) (string, error) {
+		return string(request.Run), app.EngineCancel(ctx, local.engine.Service(), string(request.Run))
+	}, readRun)
+}
+
+// Resume starts a stopped run again where it stopped, in the round the
+// person saw it stop in.
+func (local *Local) Resume(ctx context.Context, request ResumeRequest) (Run, error) {
+	return operate(ctx, local, request.OperationID, request.SchemaVersion, operation.KindResume, string(request.Run), request, func(ctx context.Context) (string, error) {
+		resume := app.ResumeRequest{Round: request.Round, Discard: request.Discard, Changes: request.Changes}
+		return string(request.Run), app.EngineResume(ctx, local.engine.Service(), string(request.Run), resume)
+	}, readRun)
+}
+
+// readRun reads a run an operation made or changed, as it is now.
+func readRun(ctx context.Context, store *storage.Store, object string) (Run, error) {
+	execution, err := store.Execution(ctx, object)
+	if err != nil {
+		return Run{}, notFound(err, "run "+object)
+	}
+	return runOf(ctx, store, execution)
 }
 
 // planOf reads a stored plan: its summary, and its document.

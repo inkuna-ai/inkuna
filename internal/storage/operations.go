@@ -83,6 +83,49 @@ func (store *Store) recordOperation(ctx context.Context, q querier, kind operati
 // stored already. Writers take the database's write lock one at a time
 // (_txlock=immediate), so no other can store the ID between the check and
 // the write.
+// recordRunOperation writes the Decide, Cancel, or Resume ctx carries, in
+// the transaction q that moves run or delivers an answer in it, naming the
+// object the operation names and the run's task. Without one it does
+// nothing. The engine gives a request one operation, and a run's own work
+// never runs under a request's context, so the first such change is the
+// request's.
+func (store *Store) recordRunOperation(ctx context.Context, q querier, run string) error {
+	for _, kind := range []operation.Kind{operation.KindDecide, operation.KindCancel, operation.KindResume} {
+		pending, ok := operation.From(ctx, kind)
+		if !ok {
+			continue
+		}
+		var task string
+		if err := q.QueryRowContext(ctx, `SELECT task_id FROM executions WHERE id=?`, run).Scan(&task); err != nil {
+			return fmt.Errorf("read the task of run %s: %w", run, err)
+		}
+		object := pending.Object
+		if object == "" {
+			object = run
+		}
+		return store.recordOperation(ctx, q, kind, object, task)
+	}
+	return nil
+}
+
+// RecordOperation writes the operation ctx carries for a change of kind on
+// run that has no write of its own, such as a cancel signalled to a live
+// run, if it was not written already.
+func (store *Store) RecordOperation(ctx context.Context, kind operation.Kind, run string) error {
+	if _, ok := operation.From(ctx, kind); !ok {
+		return nil
+	}
+	transaction, err := store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = transaction.Rollback() }()
+	if err := store.recordRunOperation(ctx, transaction, run); err != nil {
+		return err
+	}
+	return transaction.Commit()
+}
+
 func insertOperation(ctx context.Context, q querier, id string, kind operation.Kind, hash, object, task, refusal string, at time.Time) error {
 	var taken int
 	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM operations WHERE id=?`, id).Scan(&taken); err != nil {
