@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/storage"
@@ -285,6 +286,25 @@ func (service *Service) approveRerunPlan(ctx context.Context, rerun storage.Reru
 // at run.start; the approval is spent in the transaction that starts the
 // resumed round, and stays pending if the resume is refused before it.
 func (service *Service) resumeApproved(ctx context.Context, given approval.Approval, request ResumeRequest) (WorkflowRunView, error) {
+	// Asked first, as a start asks it: a project source that came to
+	// enforce something since the approval refuses the resume.
+	project, err := service.store.ProjectForTask(ctx, given.TaskID)
+	if err != nil {
+		return WorkflowRunView{}, fmt.Errorf("load the run's project: %w", err)
+	}
+	if service.hasSources() {
+		if _, err := service.checkSources(ctx, project); err != nil {
+			return WorkflowRunView{}, err
+		}
+	}
+	// The reservation a revision of the rerun plan takes, held through the
+	// resume, so the plan the approval is checked against is the one it
+	// resumes under.
+	reserved, err := service.reserveStart(given.WorkflowID)
+	if err != nil {
+		return WorkflowRunView{}, err
+	}
+	defer reserved()
 	starter, _, err := service.approvalUse(ctx, given)
 	if err != nil {
 		return WorkflowRunView{}, err
@@ -294,9 +314,16 @@ func (service *Service) resumeApproved(ctx context.Context, given approval.Appro
 		return WorkflowRunView{}, err
 	}
 	defer release()
-	project, err := service.store.ProjectForTask(ctx, given.TaskID)
+	// What governs the run must be what it was when the plan was
+	// approved, as a start checks it.
+	service.configMu.RLock()
+	policy, parts, err := service.policyDigest(project, given.Plan)
+	service.configMu.RUnlock()
 	if err != nil {
-		return WorkflowRunView{}, fmt.Errorf("load the run's project: %w", err)
+		return WorkflowRunView{}, err
+	}
+	if policy != given.PolicyDigest {
+		return WorkflowRunView{}, refuse(RefusedApproval, "what governs this run changed after the plan was approved (%s); review it and approve it again", strings.Join(changedParts(given.PolicyParts, parts), ", "))
 	}
 	if err := service.decide(ctx, startDecision(project.ID, given, starter), &starter); err != nil {
 		return WorkflowRunView{}, err

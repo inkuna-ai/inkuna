@@ -3,6 +3,8 @@ package engine
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -163,5 +165,37 @@ func TestOnlyAStoppedRunIsRerun(t *testing.T) {
 	}
 	if _, err := local.Start(ctx, StartRequest{OperationID: "cli:start-as-rerun", Approval: approved.ID, Resume: &ResumeFrom{Round: 1}}); !errors.As(err, &refusal) || refusal.Code != RefusalInvalid {
 		t.Fatalf("a first plan's approval started as a rerun = %v, want refused as invalid", err)
+	}
+}
+
+// What governs the run is checked on a resume in place as on a start: the
+// repository's rules changed after the approval, so it is refused.
+func TestAResumeIsRefusedWhenWhatGovernsTheRunChanged(t *testing.T) {
+	t.Parallel()
+	offline, local := offlineEngine(t)
+	ctx := context.Background()
+	run := stopped(t, offline, local, "governed")
+	plan, err := local.Plan(ctx, PlanRequest{OperationID: "cli:rerun", From: run.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	approved, err := local.Approve(ctx, ApproveRequest{OperationID: "cli:rerun-approve", Plan: plan.ID, Digest: plan.Digest})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules := filepath.Join(offline.Repository, ".inkuna", "rules.yaml")
+	data, err := os.ReadFile(rules)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(rules, append(data, []byte("# changed after the approval\n")...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var refusal *Refusal
+	if _, err := local.Start(ctx, StartRequest{OperationID: "cli:rerun-resume", Approval: approved.ID, Resume: &ResumeFrom{Round: 1}}); !errors.As(err, &refusal) || refusal.Code != RefusalApproval {
+		t.Fatalf("a resume after the rules changed = %v, want refused as approval", err)
+	}
+	if now, err := local.Run(ctx, run.ID); err != nil || now.State != RunCancelled || now.Round != 1 {
+		t.Fatalf("the run = %+v %v, want it left stopped", now, err)
 	}
 }

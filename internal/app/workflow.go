@@ -725,10 +725,20 @@ func (service *Service) startApproved(ctx context.Context, given approval.Approv
 	} else if current.State != approval.Pending {
 		return WorkflowRunView{}, refuse(RefusedState, "this approval was used or withdrawn meanwhile; approve the plan again to run it")
 	}
-	// The persisted plan once more, now that the reservation keeps
-	// SetPlanTitle from changing it until the run is recorded: a title
-	// saved after the snapshot was taken names another branch.
-	if rerunOf == "" {
+	// The plan the approval was revised from once more, now that the
+	// reservation keeps SetPlanTitle and a Revise from changing it until the
+	// run is recorded: a title saved, or a rerun plan revised, after the
+	// snapshot was taken is not what was approved.
+	switch {
+	case given.RerunPlan != "":
+		rerun, err := service.store.RerunPlan(ctx, given.RerunPlan)
+		if err != nil {
+			return WorkflowRunView{}, fmt.Errorf("load the rerun plan: %w", err)
+		}
+		if err := service.checkBase(ctx, given, rerun.Spec); err != nil {
+			return WorkflowRunView{}, err
+		}
+	case rerunOf == "":
 		persisted, err := service.store.Workflow(ctx, spec.ID)
 		if err != nil {
 			return WorkflowRunView{}, fmt.Errorf("load planned workflow: %w", err)
