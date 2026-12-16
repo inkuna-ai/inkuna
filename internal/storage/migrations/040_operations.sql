@@ -14,3 +14,7 @@ CREATE TABLE operations (
 );
 CREATE INDEX operations_task_idx ON operations(task_id);
 CREATE INDEX operations_refused_idx ON operations(created_at) WHERE refusal_json <> '';
+
+-- What planning noted about a plan, kept with it, so the engine answers a
+-- repeated Plan with the notes the first was given.
+ALTER TABLE workflows ADD COLUMN notes_json TEXT NOT NULL DEFAULT '[]';

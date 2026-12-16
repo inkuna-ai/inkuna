@@ -66,3 +66,35 @@ func (store *Store) RevisePlan(ctx context.Context, revised domain.WorkflowSpec,
 	}
 	return transaction.Commit()
 }
+
+// SavePlanNotes keeps what planning noted about a plan with it.
+func (store *Store) SavePlanNotes(ctx context.Context, workflowID string, notes []string) error {
+	if notes == nil {
+		notes = []string{}
+	}
+	data, err := json.Marshal(notes)
+	if err != nil {
+		return err
+	}
+	if _, err := store.db.ExecContext(ctx, `UPDATE workflows SET notes_json=? WHERE id=?`, string(data), workflowID); err != nil {
+		return fmt.Errorf("save the notes of plan %s: %w", workflowID, err)
+	}
+	return nil
+}
+
+// PlanNotes reads what planning noted about a plan.
+func (store *Store) PlanNotes(ctx context.Context, workflowID string) ([]string, error) {
+	var data string
+	err := store.db.QueryRowContext(ctx, `SELECT notes_json FROM workflows WHERE id=?`, workflowID).Scan(&data)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("%w: plan %s", domain.ErrNotFound, workflowID)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the notes of plan %s: %w", workflowID, err)
+	}
+	var notes []string
+	if err := json.Unmarshal([]byte(data), &notes); err != nil {
+		return nil, fmt.Errorf("decode the notes of plan %s: %w", workflowID, err)
+	}
+	return notes, nil
+}

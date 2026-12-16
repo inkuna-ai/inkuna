@@ -40,8 +40,12 @@ func operate[T any](ctx context.Context, local *Local, id OperationID, schema in
 		return zero, &Refusal{Code: RefusalInvalid, Reason: fmt.Sprintf("this engine reads requests of schema version %d, not %d", SchemaVersion, schema)}
 	}
 	// One request under an ID at a time, so a second waits for the first's
-	// outcome and answers with it, rather than racing it to the store.
-	unlock := local.operating.lock(id)
+	// outcome and answers with it, rather than racing it to the store. A
+	// waiter whose context ends stops waiting; the first goes on.
+	unlock, err := local.operating.lock(ctx, id)
+	if err != nil {
+		return zero, err
+	}
 	defer unlock()
 	store, err := local.store()
 	if err != nil {
@@ -210,7 +214,6 @@ func decodeRefusal(data []byte) error {
 // saved, it completes. A plan that failed may leave behind what its calls
 // spent and its task, but never a plan.
 func (local *Local) Plan(ctx context.Context, request PlanRequest) (Plan, error) {
-	var notes []string
 	return operate(ctx, local, request.OperationID, request.SchemaVersion, operation.KindPlan, request, func(ctx context.Context) (string, error) {
 		switch {
 		case request.From != "":
@@ -227,13 +230,8 @@ func (local *Local) Plan(ctx context.Context, request PlanRequest) (Plan, error)
 			view.SourceKind, view.SourceReference = source.Kind, source.Reference
 		}
 		planned, err := app.EnginePlan(ctx, local.engine.Service(), view)
-		notes = planned.Notes
 		return planned.Workflow.ID, err
-	}, func(ctx context.Context, store *storage.Store, object string) (Plan, error) {
-		plan, err := planOf(ctx, store, object)
-		plan.Notes = notes
-		return plan, err
-	})
+	}, planOf)
 }
 
 // Revise replaces a plan with its edited document, if the plan is still at
@@ -306,9 +304,13 @@ func planOf(ctx context.Context, store *storage.Store, id string) (Plan, error) 
 	if err != nil {
 		return Plan{}, fmt.Errorf("read what planning %s spent: %w", id, err)
 	}
+	notes, err := store.PlanNotes(ctx, id)
+	if err != nil {
+		return Plan{}, err
+	}
 	plan := Plan{
 		SchemaVersion: SchemaVersion, ID: PlanID(workflow.ID), Digest: digest, Project: ProjectID(project.ID), Task: TaskID(task.ID),
-		Title: task.Title, Rule: workflow.RuleName, Stages: []Stage{}, Cost: costOf(calls, ""), Document: document,
+		Title: task.Title, Rule: workflow.RuleName, Stages: []Stage{}, Notes: notes, Cost: costOf(calls, ""), Document: document,
 	}
 	for _, step := range workflow.Steps {
 		stage := Stage{
@@ -353,32 +355,42 @@ type operationLocks struct {
 }
 
 type operationLock struct {
-	sync.Mutex
+	// slot holds a token while a request holds the lock, so a waiter can
+	// also wait on its context.
+	slot chan struct{}
 	// users counts the requests holding or waiting for the lock, so it is
 	// dropped once none is.
 	users int
 }
 
-// lock waits for id's lock and returns its release.
-func (locks *operationLocks) lock(id OperationID) func() {
+// lock waits for id's lock, or until ctx ends, and returns its release.
+func (locks *operationLocks) lock(ctx context.Context, id OperationID) (func(), error) {
 	locks.mu.Lock()
 	if locks.held == nil {
 		locks.held = map[OperationID]*operationLock{}
 	}
 	held := locks.held[id]
 	if held == nil {
-		held = &operationLock{}
+		held = &operationLock{slot: make(chan struct{}, 1)}
 		locks.held[id] = held
 	}
 	held.users++
 	locks.mu.Unlock()
-	held.Lock()
-	return func() {
-		held.Unlock()
+	leave := func() {
 		locks.mu.Lock()
 		defer locks.mu.Unlock()
 		if held.users--; held.users == 0 {
 			delete(locks.held, id)
 		}
 	}
+	select {
+	case held.slot <- struct{}{}:
+	case <-ctx.Done():
+		leave()
+		return nil, ctx.Err()
+	}
+	return func() {
+		<-held.slot
+		leave()
+	}, nil
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"testing"
+	"time"
 
 	"github.com/inkuna-ai/inkuna/internal/plandoc"
 	"github.com/inkuna-ai/inkuna/internal/testutil/fixture"
@@ -325,4 +326,62 @@ func TestTwoStartsAtOnceStartOneRun(t *testing.T) {
 		t.Fatalf("two starts answered %s and %s, want one run", first.ID, second.ID)
 	}
 	waitForRound(t, offline, local, first.ID, 1)
+}
+
+// A repeated Plan is answered with the notes the first was given: they are
+// kept with the plan.
+func TestARepeatedPlanKeepsItsNotes(t *testing.T) {
+	t.Parallel()
+	offline, local := offlineEngine(t)
+	request := planRequest(offline, "cli:plan", "Add a flag")
+	first, err := local.Plan(context.Background(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first.Notes) == 0 {
+		t.Fatal("the fixture's plan has no notes to keep")
+	}
+	again, err := local.Plan(context.Background(), request)
+	if err != nil || len(again.Notes) != len(first.Notes) || again.Notes[0] != first.Notes[0] {
+		t.Fatalf("a repeat's notes = %q %v, want %q", again.Notes, err, first.Notes)
+	}
+}
+
+// A request waiting for another under its operation ID stops waiting when
+// its context ends; the one it waited for goes on, and the lock is freed
+// once neither holds it.
+func TestAWaitingRequestStopsWithItsContext(t *testing.T) {
+	t.Parallel()
+	var locks operationLocks
+	ctx := context.Background()
+	release, err := locks.lock(ctx, "cli:op")
+	if err != nil {
+		t.Fatal(err)
+	}
+	waiting, cancel := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() {
+		_, err := locks.lock(waiting, "cli:op")
+		done <- err
+	}()
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("a cancelled waiter = %v, want context.Canceled", err)
+		}
+	case <-time.After(fixture.Wait):
+		t.Fatal("a cancelled waiter kept waiting")
+	}
+	release()
+	again, err := locks.lock(ctx, "cli:op")
+	if err != nil {
+		t.Fatal(err)
+	}
+	again()
+	locks.mu.Lock()
+	defer locks.mu.Unlock()
+	if len(locks.held) != 0 {
+		t.Fatalf("locks left held: %v", locks.held)
+	}
 }

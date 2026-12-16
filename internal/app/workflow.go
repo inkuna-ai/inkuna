@@ -545,6 +545,11 @@ func (service *Service) planWorkflow(parent context.Context, request WorkflowReq
 		usage, usageNotes = []domain.UsageRecord{}, append(usageNotes, "The orchestrator's usage could not be read: "+err.Error())
 	}
 	result.Notes = append(result.Notes, usageNotes...)
+	// Kept with the plan, for the engine to answer a repeated Plan with;
+	// the plan stands without them.
+	if err := service.store.SavePlanNotes(ctx, result.Workflow.ID, result.Notes); err != nil {
+		log.Printf("inkuna: %v", err)
+	}
 	planningMu.Lock()
 	events := append([]domain.RunEvent(nil), planningEvents...)
 	planningMu.Unlock()
