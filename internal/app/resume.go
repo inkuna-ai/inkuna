@@ -96,7 +96,7 @@ func (service *Service) stoppedRun(runID string) (storage.Execution, ResumeView,
 	}
 	execution, err := service.store.Execution(service.context(), runID)
 	if errors.Is(err, domain.ErrNotFound) {
-		return storage.Execution{}, ResumeView{}, fmt.Errorf("run %q was not found", runID)
+		return storage.Execution{}, ResumeView{}, notFound("run %q was not found", runID)
 	}
 	if err != nil {
 		return storage.Execution{}, ResumeView{}, fmt.Errorf("load run %s: %w", runID, err)

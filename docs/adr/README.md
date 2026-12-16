@@ -60,6 +60,7 @@ Records are not published on docs.inkuna.ai, which builds only the top level of 
 | [ADR-010](010-engine-public-types.md) | The engine's public types: plans as a summary and a document, typed IDs, one Decide | current |
 | [ADR-011](011-approvals.md) | An approval is its own step, bound to the plan, the policy, and the person | current |
 | [ADR-012](012-engine-on-local.md) | The engine on `*Local` keeps one plan, stores operation IDs with their objects, and logs changes for 7 days | current |
+| [ADR-013](013-rerun-plans.md) | A rerun's plan is stored as its own plan, and its approval may resume the run in place | current |
 
 Numbers already set aside for decisions that upcoming work needs, so they keep their order whichever is written first:
 
@@ -72,4 +73,4 @@ Numbers already set aside for decisions that upcoming work needs, so they keep t
 | 006 | Run state machine, recovery boundaries, and external idempotency |
 | 008 | Benchmark protocol freeze, safety requirements, and decision thresholds |
 
-When a set-aside record is written, it moves to the index. The next new number is 013.
+When a set-aside record is written, it moves to the index. The next new number is 014.

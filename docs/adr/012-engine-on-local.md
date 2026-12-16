@@ -10,6 +10,8 @@ status: current
 
 The issue that needs this decision: #108. It settles what [ADR-010](010-engine-public-types.md) left to the issue that implements `Engine` on `*Local`: the plan document's fields, how operation IDs are stored, and how the streams are served. It amends [ADR-011](011-approvals.md) on which digest an approval binds.
 
+Amended by [ADR-013](013-rerun-plans.md): a rerun's plan is stored as a plan of its own, beside the task's.
+
 ## Context
 
 `pkg/engine` defines the `Engine` interface ([ADR-010](010-engine-public-types.md), amended by [ADR-011](011-approvals.md)), and `*Local` only opens and closes an engine. Implementing it on `*Local` forces decisions that callers will depend on. Each of them is hard to change once a CLI or another module relies on it:

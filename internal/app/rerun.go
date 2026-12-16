@@ -171,7 +171,7 @@ func (service *Service) RerunWorkflowRun(runID string, request RerunRequest) (Wo
 	if err != nil {
 		return WorkflowRunView{}, fmt.Errorf("this run cannot be rerun: %w", err)
 	}
-	given, err := service.approvePlan(service.context(), approved, &base, runID, "")
+	given, err := service.approvePlan(service.context(), approved, &base, runID, "", "")
 	if err != nil {
 		return WorkflowRunView{}, err
 	}

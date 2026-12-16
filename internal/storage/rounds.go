@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/inkuna-ai/inkuna/internal/domain"
+	"github.com/inkuna-ai/inkuna/internal/storage/approval"
 )
 
 // FeedbackItem is one thing a round was sent back to fix
@@ -191,6 +192,12 @@ SELECT execution_id,?,id,target,author,text,?,'',?,check_id,tail,comment_id,path
 	}
 	if err := store.recordRunOperation(ctx, transaction, executionID); err != nil {
 		return false, err
+	}
+	// A resume an approval was given for spends it with the round it starts.
+	if id, ok := approval.SpentBy(ctx); ok {
+		if err := resolveApproval(ctx, transaction, id, approval.Used, executionID, store.now()); err != nil {
+			return false, err
+		}
 	}
 	return true, transaction.Commit()
 }

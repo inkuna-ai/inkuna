@@ -597,7 +597,7 @@ func (service *Service) StartWorkflow(workflowJSON string) (WorkflowRunView, err
 	}
 	// Approve & run: an approval, then a start from it, as any caller makes
 	// them (docs/adr/011-approvals.md).
-	given, err := service.approvePlan(service.context(), approved, nil, "", "")
+	given, err := service.approvePlan(service.context(), approved, nil, "", "", "")
 	if err != nil {
 		return WorkflowRunView{}, err
 	}

@@ -90,7 +90,9 @@ func (store *Store) recordOperation(ctx context.Context, q querier, kind operati
 // never runs under a request's context, so the first such change is the
 // request's.
 func (store *Store) recordRunOperation(ctx context.Context, q querier, run string) error {
-	for _, kind := range []operation.Kind{operation.KindDecide, operation.KindCancel, operation.KindResume} {
+	// A Start writes its own with the run it makes, unless it resumes a
+	// stopped run, which it does with the run's move.
+	for _, kind := range []operation.Kind{operation.KindDecide, operation.KindCancel, operation.KindResume, operation.KindStart} {
 		pending, ok := operation.From(ctx, kind)
 		if !ok {
 			continue
