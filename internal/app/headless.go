@@ -315,21 +315,20 @@ func (service *Service) resumeApproved(ctx context.Context, given approval.Appro
 	}
 	defer release()
 	// What governs the run must be what it was when the plan was
-	// approved, as a start checks it.
-	service.configMu.RLock()
-	policy, parts, err := service.policyDigest(project, given.Plan)
-	service.configMu.RUnlock()
-	if err != nil {
-		return WorkflowRunView{}, err
-	}
-	if policy != given.PolicyDigest {
-		return WorkflowRunView{}, refuse(RefusedApproval, "what governs this run changed after the plan was approved (%s); review it and approve it again", strings.Join(changedParts(given.PolicyParts, parts), ", "))
-	}
-	if err := service.decide(ctx, startDecision(project.ID, given, starter), &starter); err != nil {
-		return WorkflowRunView{}, err
+	// approved, and the policies are asked at run.start, under the
+	// configMu that resumeRun holds while the round takes its dependencies.
+	check := func(ctx context.Context) error {
+		policy, parts, err := service.policyDigest(project, given.Plan)
+		if err != nil {
+			return err
+		}
+		if policy != given.PolicyDigest {
+			return refuse(RefusedApproval, "what governs this run changed after the plan was approved (%s); review it and approve it again", strings.Join(changedParts(given.PolicyParts, parts), ", "))
+		}
+		return service.decide(ctx, startDecision(project.ID, given, starter), &starter)
 	}
 	plan := given.Plan
-	return service.resumeRun(approval.Spending(ctx, given.ID), given.RerunOf, request, &plan)
+	return service.resumeRun(approval.Spending(ctx, given.ID), given.RerunOf, check, request, &plan)
 }
 
 // EngineAnswer answers an inbox item that is not a review, as AnswerInput
@@ -398,7 +397,7 @@ func EngineResume(ctx context.Context, service *Service, runID string, request R
 	if err := service.ready(); err != nil {
 		return err
 	}
-	_, err := service.resumeRun(ctx, runID, request, nil)
+	_, err := service.resumeRun(ctx, runID, nil, request, nil)
 	return err
 }
 
