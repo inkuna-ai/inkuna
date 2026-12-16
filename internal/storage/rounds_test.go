@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"io/fs"
 	"path/filepath"
 	"slices"
@@ -265,13 +266,13 @@ func TestARunKeepsThePlanItWasApprovedWith(t *testing.T) {
 	if err := store.ApproveWorkflow(ctx, spec); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.ExecutionPlan(ctx, "run-1"); err == nil || !strings.Contains(err.Error(), "planned again") {
+	if _, err := store.ExecutionPlan(ctx, "run-1"); !errors.Is(err, ErrPlanNotKept) || !strings.Contains(err.Error(), "planned again") {
 		t.Fatalf("a plan approved after the run started is not the run's: %v", err)
 	}
 	if err := store.SaveWorkflow(ctx, "planned", spec); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.ExecutionPlan(ctx, "run-1"); err == nil || !strings.Contains(err.Error(), "planned again") {
+	if _, err := store.ExecutionPlan(ctx, "run-1"); !errors.Is(err, ErrPlanNotKept) || !strings.Contains(err.Error(), "planned again") {
 		t.Fatalf("a run whose task was planned again has no plan to reopen: %v", err)
 	}
 	// A run that kept its plan is unaffected.

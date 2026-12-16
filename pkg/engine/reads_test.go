@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	internalengine "github.com/inkuna-ai/inkuna/internal/engine"
 	"github.com/inkuna-ai/inkuna/internal/plandoc"
+	"github.com/inkuna-ai/inkuna/internal/storage"
 	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 	"github.com/inkuna-ai/inkuna/internal/testutil/fixture"
 	"github.com/inkuna-ai/inkuna/pkg/event"
@@ -323,5 +325,89 @@ func TestARunsCostIsKnownOnlyWhenEveryCallsIs(t *testing.T) {
 	}
 	if none := costOf(nil, "run"); none.CostMicros != nil || none.InputTokens != 0 {
 		t.Fatalf("no calls = %+v", none)
+	}
+	// A free model's estimate is nothing, and still an estimate.
+	free := costOf([]domain.UsageRecord{call("run", domain.CostReported, 1), call("run", domain.CostEstimated, 0)}, "run")
+	if free.CostMicros == nil || *free.CostMicros != 10_000 || free.CostSource != event.CostEstimated {
+		t.Fatalf("with a call estimated at nothing = %+v, want estimated", free)
+	}
+}
+
+// Closing a stream stops it at once, even with events read but not sent:
+// it sends nothing more, and its cursor stays where it was.
+func TestAClosedStreamSendsNothingItHeld(t *testing.T) {
+	t.Parallel()
+	offline, local := offlineEngine(t)
+	paused := reviewing(t, offline, local, "Add a flag")
+	ctx := context.Background()
+	stream, err := local.RunEvents(ctx, RunID(paused.ID), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The first read takes a page of the run's events; one is sent.
+	if first, err := stream.Next(ctx); err != nil || first.Sequence != 1 {
+		t.Fatalf("first = %+v %v", first, err)
+	}
+	_ = stream.Close()
+	if next, err := stream.Next(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("a read after Close = %+v %v, want context.Canceled", next, err)
+	}
+	if stream.Cursor() != eventCursor(1) {
+		t.Fatalf("cursor = %s after Close, want it at 1", stream.Cursor())
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	other, err := local.RunEvents(cancelled, RunID(paused.ID), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := other.Next(ctx); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	if _, err := other.Next(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("a read after RunEvents' context ended = %v, want context.Canceled", err)
+	}
+}
+
+// A run from before plans were kept, whose task was planned again since,
+// is still read, without a digest, and does not fail the page it is on.
+func TestARunWhosePlanWasNotKeptIsReadWithoutADigest(t *testing.T) {
+	t.Parallel()
+	store, err := storage.Open(filepath.Join(t.TempDir(), "inkuna.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+	ctx := context.Background()
+	project := storage.Project{ID: "project", Name: "Project", Repository: t.TempDir(), DefaultRuntime: domain.RuntimeClaude}
+	if err := store.UpsertProject(ctx, project); err != nil {
+		t.Fatal(err)
+	}
+	task := domain.TaskSpec{Version: 1, ID: "task", Kind: domain.TaskImplementation, Objective: "Test", Repository: project.Repository, Budget: domain.Budget{WallTimeSeconds: 60}}
+	if err := store.SaveTask(ctx, project.ID, "approved", task); err != nil {
+		t.Fatal(err)
+	}
+	workflow := domain.WorkflowSpec{Version: 1, ID: "workflow", TaskID: task.ID, DefaultRuntime: domain.RuntimeClaude, MaxConcurrency: 1, CreatedAt: time.Now(), Steps: []domain.WorkflowStep{{ID: "approval", Title: "Approve", Kind: domain.StepApproval, Permission: domain.PermissionReadOnly, Budget: domain.Budget{WallTimeSeconds: 10}}}}
+	if err := store.SaveWorkflow(ctx, "approved", workflow); err != nil {
+		t.Fatal(err)
+	}
+	// Saved without the plan it ran, as runs were before plans were kept,
+	// and its task planned again since.
+	if err := store.SaveExecution(ctx, storage.Execution{ID: "run-old", WorkflowID: workflow.ID, TaskID: task.ID, ProjectID: project.ID, State: "completed", Title: "Old"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveWorkflow(ctx, "planned", workflow); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ExecutionPlan(ctx, "run-old"); !errors.Is(err, storage.ErrPlanNotKept) {
+		t.Fatalf("the old run's plan = %v, want ErrPlanNotKept", err)
+	}
+	execution, err := store.Execution(ctx, "run-old")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := runOf(ctx, store, execution)
+	if err != nil || run.ID != "run-old" || run.Digest != "" || run.State != RunCompleted {
+		t.Fatalf("the old run = %+v %v, want it read without a digest", run, err)
 	}
 }

@@ -66,12 +66,17 @@ func runOf(ctx context.Context, store *storage.Store, execution storage.Executio
 	if err != nil {
 		return Run{}, fmt.Errorf("read the task of run %s: %w", execution.ID, err)
 	}
+	// A run from before plans were kept, whose task was planned again
+	// since, has no plan to name; it is still read, without a digest.
 	plan, err := store.ExecutionPlan(ctx, execution.ID)
-	if err != nil {
+	switch {
+	case errors.Is(err, storage.ErrPlanNotKept):
+	case err != nil:
 		return Run{}, fmt.Errorf("read the plan of run %s: %w", execution.ID, err)
-	}
-	if run.Digest, err = plandoc.Digest(task, plan); err != nil {
-		return Run{}, err
+	default:
+		if run.Digest, err = plandoc.Digest(task, plan); err != nil {
+			return Run{}, err
+		}
 	}
 	waiting, err := store.InputsWhere(ctx, storage.InputFilter{Run: execution.ID, States: []string{storage.InputPending, storage.InputDelivering}})
 	if err != nil {
@@ -95,7 +100,7 @@ func runOf(ctx context.Context, store *storage.Store, execution storage.Executio
 
 // costOf sums the model calls a run made, leaving out the planning calls
 // its task made before it. Its cost is known only when every call's is,
-// and is estimated when any part was.
+// and is estimated when any call's was, even one priced at nothing.
 func costOf(calls []domain.UsageRecord, run string) event.Usage {
 	var total event.Usage
 	var mine []domain.UsageRecord
@@ -113,7 +118,7 @@ func costOf(calls []domain.UsageRecord, run string) event.Usage {
 	}
 	micros := int64(math.Round(cost.BestCents() * 10_000))
 	total.CostMicros, total.CostSource = &micros, event.CostReported
-	if cost.EstimatedCents > 0 {
+	if slices.ContainsFunc(mine, func(call domain.UsageRecord) bool { return call.Cost.Source == domain.CostEstimated }) {
 		total.CostSource = event.CostEstimated
 	}
 	return total
@@ -332,17 +337,19 @@ type eventStream struct {
 // Next returns the next event, waiting for it while the run is live.
 func (stream *eventStream) Next(ctx context.Context) (event.Event, error) {
 	for {
-		if len(stream.pending) > 0 {
-			next := stream.pending[0]
-			stream.pending = stream.pending[1:]
-			stream.after = next.Sequence
-			return next, nil
-		}
+		// Checked before a buffered event too, so a closed or cancelled
+		// stream sends nothing more and its cursor stays where it was.
 		if err := stream.context.Err(); err != nil {
 			return event.Event{}, err
 		}
 		if err := ctx.Err(); err != nil {
 			return event.Event{}, err
+		}
+		if len(stream.pending) > 0 {
+			next := stream.pending[0]
+			stream.pending = stream.pending[1:]
+			stream.after = next.Sequence
+			return next, nil
 		}
 		store, err := stream.local.store()
 		if err != nil {
