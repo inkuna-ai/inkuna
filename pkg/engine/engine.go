@@ -11,6 +11,7 @@ package engine
 
 import (
 	"context"
+	"time"
 
 	"github.com/inkuna-ai/inkuna/internal/app"
 	internalengine "github.com/inkuna-ai/inkuna/internal/engine"
@@ -41,6 +42,9 @@ var ErrDataDirInUse = app.ErrDataDirInUse
 // closes it.
 type Local struct {
 	engine *internalengine.Engine
+	// eventPoll is how often a RunEvents stream looks for more events
+	// while its run is live; 0 is eventPollInterval.
+	eventPoll time.Duration
 }
 
 // Open starts an engine on a data directory: it registers the extensions,

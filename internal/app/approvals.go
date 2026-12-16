@@ -16,6 +16,7 @@ import (
 
 	"github.com/inkuna-ai/inkuna/internal/config"
 	"github.com/inkuna-ai/inkuna/internal/domain"
+	"github.com/inkuna-ai/inkuna/internal/plandoc"
 	"github.com/inkuna-ai/inkuna/internal/rules"
 	"github.com/inkuna-ai/inkuna/internal/storage"
 	"github.com/inkuna-ai/inkuna/internal/storage/approval"
@@ -52,15 +53,12 @@ func approvalView(given approval.Approval) ApprovalView {
 // revised from changed after the approval: it was planned again.
 var ErrPlanChanged = errors.New("the plan changed after it was approved; review it and approve it again")
 
-// planDigest names a version of a plan: the SHA-256 of its JSON, which
-// encoding/json writes the same way for the same plan.
-func planDigest(spec domain.WorkflowSpec) (string, error) {
-	data, err := json.Marshal(spec)
-	if err != nil {
-		return "", fmt.Errorf("digest the plan: %w", err)
-	}
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:]), nil
+// planDigest names a version of a plan: its document's digest, the one
+// the engine gives a caller (docs/adr/012-engine-on-local.md), so a caller
+// approves the digest it was shown. It covers the task as well, so a title
+// changed since names another version.
+func planDigest(task domain.TaskSpec, spec domain.WorkflowSpec) (string, error) {
+	return plandoc.Digest(task, spec)
 }
 
 // The inputs of the policy digest, by the name a refusal gives each.
@@ -242,11 +240,11 @@ func (service *Service) bindApproval(ctx context.Context, approved domain.Workfl
 	if err := refuseRemoved(project); err != nil {
 		return approval.Approval{}, "", err
 	}
-	digest, err := planDigest(revision.spec)
+	digest, err := planDigest(revision.task, revision.spec)
 	if err != nil {
 		return approval.Approval{}, "", err
 	}
-	baseDigest, err := planDigest(from)
+	baseDigest, err := planDigest(revision.task, from)
 	if err != nil {
 		return approval.Approval{}, "", err
 	}
@@ -309,7 +307,7 @@ func (service *Service) startApproval(given approval.Approval) (WorkflowRunView,
 	if err != nil {
 		return WorkflowRunView{}, fmt.Errorf("load the approved plan's base: %w", err)
 	}
-	if err := checkBase(given, base); err != nil {
+	if err := service.checkBase(ctx, given, base); err != nil {
 		return WorkflowRunView{}, err
 	}
 	// The run is revised from this snapshot, the one just checked, never
@@ -317,10 +315,16 @@ func (service *Service) startApproval(given approval.Approval) (WorkflowRunView,
 	return service.startApproved(given, base, starter)
 }
 
-// checkBase refuses with ErrPlanChanged when base is not the plan the
-// approval was revised from.
-func checkBase(given approval.Approval, base domain.WorkflowSpec) error {
-	digest, err := planDigest(base)
+// checkBase refuses with ErrPlanChanged when base, with its task as stored
+// now, is not the plan the approval was revised from. An approval recorded
+// before plans had one digest has another and is refused, so its plan is
+// approved again.
+func (service *Service) checkBase(ctx context.Context, given approval.Approval, base domain.WorkflowSpec) error {
+	task, err := service.store.Task(ctx, given.TaskID)
+	if err != nil {
+		return fmt.Errorf("load the approved plan's task: %w", err)
+	}
+	digest, err := planDigest(task, base)
 	if err != nil {
 		return err
 	}

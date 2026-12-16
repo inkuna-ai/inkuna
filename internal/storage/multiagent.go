@@ -380,7 +380,7 @@ func (store *Store) Inputs(ctx context.Context, state string, limit int) ([]Inpu
 	if limit <= 0 {
 		limit = 100
 	}
-	query := `SELECT id,execution_id,step_id,COALESCE(a2a_task_id,''),agent,asked_by,question,options_json,COALESCE(context,''),state,COALESCE(answer,''),created_at,COALESCE(resolved_at,''),review,review_target,check_pause,permissions_json,stage,sign_in,round,answered_by FROM inputs`
+	query := `SELECT ` + inputColumns + ` FROM inputs`
 	args := []any{}
 	if state != "" {
 		query += ` WHERE state=?`
@@ -388,6 +388,15 @@ func (store *Store) Inputs(ctx context.Context, state string, limit int) ([]Inpu
 	}
 	query += ` ORDER BY created_at DESC LIMIT ?`
 	args = append(args, limit)
+	return store.queryInputs(ctx, query, args...)
+}
+
+// inputColumns are an inbox item's columns, in the order queryInputs
+// scans them.
+const inputColumns = `id,execution_id,step_id,COALESCE(a2a_task_id,''),agent,asked_by,question,options_json,COALESCE(context,''),state,COALESCE(answer,''),created_at,COALESCE(resolved_at,''),review,review_target,check_pause,permissions_json,stage,sign_in,round,answered_by`
+
+// queryInputs runs a query that selects inputColumns.
+func (store *Store) queryInputs(ctx context.Context, query string, args ...any) ([]InputRequest, error) {
 	rows, err := store.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err

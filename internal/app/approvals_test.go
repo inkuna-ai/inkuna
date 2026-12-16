@@ -12,6 +12,7 @@ import (
 
 	"github.com/inkuna-ai/inkuna/internal/config"
 	"github.com/inkuna-ai/inkuna/internal/domain"
+	"github.com/inkuna-ai/inkuna/internal/plandoc"
 	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 	"github.com/inkuna-ai/inkuna/pkg/extension"
 )
@@ -323,4 +324,25 @@ func TestATitleNeverChangesUnderAStart(t *testing.T) {
 	}
 	close(policy.release)
 	waitForWorkflowRun(t, service, (<-started).ID, "completed")
+}
+
+// The digest an approval binds is the plan document's, which holds the
+// task: a title saved after the approval names another version.
+func TestAStartIsRefusedWhenTheTitleChangedSince(t *testing.T) {
+	t.Parallel()
+	service, spec, _, _ := approvalsService(t)
+	given := approve(t, service, spec)
+	if _, err := service.SetPlanTitle(spec.ID, "Another title"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.StartApproval(given.ID); !errors.Is(err, ErrPlanChanged) {
+		t.Fatalf("a start after the title changed = %v, want ErrPlanChanged", err)
+	}
+	task, err := service.store.Task(context.Background(), spec.TaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want, _ := plandoc.Digest(task, spec); given.Digest == want {
+		t.Fatal("the approval's digest names the plan with its new title")
+	}
 }

@@ -1,0 +1,389 @@
+package engine
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/inkuna-ai/inkuna/internal/domain"
+	internalengine "github.com/inkuna-ai/inkuna/internal/engine"
+	"github.com/inkuna-ai/inkuna/internal/plandoc"
+	"github.com/inkuna-ai/inkuna/internal/storage"
+	"github.com/inkuna-ai/inkuna/internal/storage/eventlog"
+	"github.com/inkuna-ai/inkuna/pkg/event"
+)
+
+// The engine's reads (docs/adr/012-engine-on-local.md): each reads the
+// store, so it sees what any engine on the data directory recorded, and
+// maps it to the public types.
+
+// store is the engine's store, or ErrClosed.
+func (local *Local) store() (*storage.Store, error) {
+	store, err := local.engine.Store()
+	if errors.Is(err, internalengine.ErrClosed) {
+		return nil, ErrClosed
+	}
+	return store, err
+}
+
+// notFound maps the store's not-found to the engine's.
+func notFound(err error, what string) error {
+	if errors.Is(err, domain.ErrNotFound) {
+		return fmt.Errorf("%w: %s", ErrNotFound, what)
+	}
+	return err
+}
+
+// Run reads one run.
+func (local *Local) Run(ctx context.Context, id RunID) (Run, error) {
+	store, err := local.store()
+	if err != nil {
+		return Run{}, err
+	}
+	execution, err := store.Execution(ctx, string(id))
+	if err != nil {
+		return Run{}, notFound(err, "run "+string(id))
+	}
+	return runOf(ctx, store, execution)
+}
+
+// runOf maps a run's record, with what the store holds beside it: its plan's
+// digest, what it waits on, what it spent, and its last event.
+func runOf(ctx context.Context, store *storage.Store, execution storage.Execution) (Run, error) {
+	run := Run{
+		SchemaVersion: SchemaVersion, ID: RunID(execution.ID), Plan: PlanID(execution.WorkflowID), Project: ProjectID(execution.ProjectID),
+		Task: TaskID(execution.TaskID), Title: execution.Title, State: RunState(execution.State), Round: execution.Round, Branch: execution.Branch,
+		StartedAt: execution.StartedAt, FinishedAt: execution.FinishedAt,
+	}
+	task, err := store.Task(ctx, execution.TaskID)
+	if err != nil {
+		return Run{}, fmt.Errorf("read the task of run %s: %w", execution.ID, err)
+	}
+	plan, err := store.ExecutionPlan(ctx, execution.ID)
+	if err != nil {
+		return Run{}, fmt.Errorf("read the plan of run %s: %w", execution.ID, err)
+	}
+	if run.Digest, err = plandoc.Digest(task, plan); err != nil {
+		return Run{}, err
+	}
+	waiting, err := store.InputsWhere(ctx, storage.InputFilter{Run: execution.ID, States: []string{storage.InputPending, storage.InputDelivering}})
+	if err != nil {
+		return Run{}, fmt.Errorf("read what run %s waits on: %w", execution.ID, err)
+	}
+	for _, input := range waiting {
+		run.Waiting = append(run.Waiting, DecisionID(input.ID))
+	}
+	calls, err := store.RunUsage(ctx, execution.ID)
+	if err != nil {
+		return Run{}, fmt.Errorf("read what run %s spent: %w", execution.ID, err)
+	}
+	run.Cost = costOf(calls, execution.ID)
+	sequence, _, err := store.RunProgress(ctx, execution.ID)
+	if err != nil {
+		return Run{}, err
+	}
+	run.LastEvent = eventCursor(sequence)
+	return run, nil
+}
+
+// costOf sums the model calls a run made, leaving out the planning calls
+// its task made before it. Its cost is known only when every call's is,
+// and is estimated when any part was.
+func costOf(calls []domain.UsageRecord, run string) event.Usage {
+	var total event.Usage
+	var mine []domain.UsageRecord
+	for _, call := range calls {
+		if call.ExecutionID == run {
+			mine = append(mine, call)
+		}
+	}
+	used := domain.TotalUsage(mine)
+	total.InputTokens, total.CacheWriteTokens, total.CacheReadTokens = int64(used.InputTokens), int64(used.CacheWriteTokens), int64(used.CacheReadTokens)
+	total.OutputTokens, total.Turns, total.PremiumRequests = int64(used.OutputTokens), int64(used.Turns), used.PremiumRequests
+	cost := domain.TotalCost(mine)
+	if len(mine) == 0 || cost.UnknownCalls > 0 {
+		return total
+	}
+	micros := int64(math.Round(cost.BestCents() * 10_000))
+	total.CostMicros, total.CostSource = &micros, event.CostReported
+	if cost.EstimatedCents > 0 {
+		total.CostSource = event.CostEstimated
+	}
+	return total
+}
+
+// The most runs a page holds, and how many when the query does not say.
+const (
+	maxRunsPage     = 200
+	defaultRunsPage = 50
+)
+
+// Runs lists runs, newest first, a page at a time.
+func (local *Local) Runs(ctx context.Context, query RunQuery) (RunPage, error) {
+	store, err := local.store()
+	if err != nil {
+		return RunPage{}, err
+	}
+	limit := query.Limit
+	switch {
+	case limit < 0:
+		return RunPage{}, &Refusal{Code: RefusalInvalid, Reason: fmt.Sprintf("a page holds at least one run, not %d", limit)}
+	case limit == 0:
+		limit = defaultRunsPage
+	case limit > maxRunsPage:
+		limit = maxRunsPage
+	}
+	filter := storage.RunFilter{Project: string(query.Project), Task: string(query.Task), Limit: limit + 1}
+	for _, state := range query.States {
+		if !slices.Contains(RunStates(), state) {
+			return RunPage{}, &Refusal{Code: RefusalInvalid, Reason: fmt.Sprintf("%q is not a run state", state)}
+		}
+		filter.States = append(filter.States, string(state))
+	}
+	if query.After != "" {
+		after, err := decodeRunsCursor(query.After)
+		if err != nil {
+			return RunPage{}, err
+		}
+		filter.After = &after
+	}
+	executions, err := store.RunsWhere(ctx, filter)
+	if err != nil {
+		return RunPage{}, fmt.Errorf("list runs: %w", err)
+	}
+	page := RunPage{SchemaVersion: SchemaVersion, Runs: []Run{}}
+	if len(executions) > limit {
+		executions = executions[:limit]
+		page.Next = encodeRunsCursor(executions[limit-1])
+	}
+	for _, execution := range executions {
+		run, err := runOf(ctx, store, execution)
+		if err != nil {
+			return RunPage{}, err
+		}
+		page.Runs = append(page.Runs, run)
+	}
+	return page, nil
+}
+
+// A page's cursor is the last run it held: when it started, and its ID.
+func encodeRunsCursor(last storage.Execution) Cursor {
+	return Cursor(base64.RawURLEncoding.EncodeToString([]byte(last.StartedAt.UTC().Format(time.RFC3339Nano) + "\x00" + last.ID)))
+}
+
+func decodeRunsCursor(cursor Cursor) (storage.Execution, error) {
+	invalid := &Refusal{Code: RefusalInvalid, Reason: "the page cursor is not one Runs gave"}
+	data, err := base64.RawURLEncoding.DecodeString(string(cursor))
+	if err != nil {
+		return storage.Execution{}, invalid
+	}
+	started, id, found := strings.Cut(string(data), "\x00")
+	at, err := time.Parse(time.RFC3339Nano, started)
+	if !found || err != nil || id == "" {
+		return storage.Execution{}, invalid
+	}
+	return storage.Execution{ID: id, StartedAt: at}, nil
+}
+
+// Decisions lists what runs wait on, or waited on, oldest first.
+func (local *Local) Decisions(ctx context.Context, query DecisionQuery) ([]Decision, error) {
+	store, err := local.store()
+	if err != nil {
+		return nil, err
+	}
+	filter := storage.InputFilter{Run: string(query.Run), Project: string(query.Project)}
+	for _, state := range query.States {
+		switch state {
+		case DecisionPending:
+			filter.States = append(filter.States, storage.InputPending, storage.InputDelivering)
+		case DecisionAnswered:
+			filter.States = append(filter.States, storage.InputAnswered)
+		case DecisionCancelled:
+			filter.States = append(filter.States, storage.InputCanceled)
+		default:
+			return nil, &Refusal{Code: RefusalInvalid, Reason: fmt.Sprintf("%q is not a decision state", state)}
+		}
+	}
+	inputs, err := store.InputsWhere(ctx, filter)
+	if err != nil {
+		return nil, fmt.Errorf("list decisions: %w", err)
+	}
+	// A review's verdict depends on whether its run moved past its round.
+	rounds := map[string]int{}
+	decisions := make([]Decision, 0, len(inputs))
+	for _, input := range inputs {
+		round, known := rounds[input.ExecutionID]
+		if !known {
+			execution, err := store.Execution(ctx, input.ExecutionID)
+			if err != nil {
+				return nil, notFound(err, "run "+input.ExecutionID)
+			}
+			round, rounds[input.ExecutionID] = execution.Round, execution.Round
+		}
+		decisions = append(decisions, decisionOf(input, round))
+	}
+	return decisions, nil
+}
+
+// decisionOf maps an inbox item. runRound is its run's round now: a review
+// answered in a round the run has left sent the run back.
+func decisionOf(input storage.InputRequest, runRound int) Decision {
+	gate := eventlog.GateOf(eventlog.Asked{ID: input.ID, Stage: input.StepID, Review: input.Review, CheckPause: input.CheckPause, SignIn: input.SignIn, Permission: len(input.Permissions) > 0})
+	decision := Decision{
+		SchemaVersion: SchemaVersion, ID: DecisionID(input.ID), Run: RunID(input.ExecutionID), Stage: input.StepID, Round: input.Round,
+		Kind: gate.Kind, State: DecisionPending, AskedBy: input.AskedBy, Question: input.Question, Options: input.Options,
+	}
+	for _, ask := range input.Permissions {
+		if ask.Command != "" {
+			decision.Asks = append(decision.Asks, ask.Command)
+		} else {
+			decision.Asks = append(decision.Asks, ask.Tool)
+		}
+	}
+	switch input.State {
+	case storage.InputAnswered:
+		granted := input.Answer == storage.PermissionAllow || input.Answer == storage.SignInAccept
+		decision.State, decision.AnsweredBy = DecisionAnswered, input.AnsweredBy
+		decision.Verdict = eventlog.VerdictOf(gate.Kind, granted, input.Review && input.Round > 0 && runRound > input.Round)
+	case storage.InputCanceled:
+		decision.State = DecisionCancelled
+	}
+	return decision
+}
+
+// eventCursor is the cursor of a run's event: its number in the run. The
+// start, before the first, is the empty cursor.
+func eventCursor(sequence int64) Cursor {
+	if sequence <= 0 {
+		return ""
+	}
+	return Cursor(strconv.FormatInt(sequence, 10))
+}
+
+// eventSequence reads a RunEvents cursor; the empty cursor is the start.
+func eventSequence(cursor Cursor) (int64, error) {
+	if cursor == "" {
+		return 0, nil
+	}
+	sequence, err := strconv.ParseInt(string(cursor), 10, 64)
+	if err != nil || sequence < 0 {
+		return 0, &Refusal{Code: RefusalInvalid, Reason: "the event cursor is not one RunEvents gave"}
+	}
+	return sequence, nil
+}
+
+// endedStates are the run states a run's events end in, unless it is sent
+// back or resumed, which starts it again.
+var endedStates = []string{string(RunCompleted), string(RunFailed), string(RunCancelled), string(RunInterrupted)}
+
+// The most events a stream reads from the store at once, and how often it
+// looks for more while the run is live.
+const (
+	eventPage         = 256
+	eventPollInterval = 100 * time.Millisecond
+)
+
+// RunEvents streams a run's events after the cursor: those stored, then
+// each as it is stored, once, in order. The store keeps every event for as
+// long as the run's history, and the stream reads it a page at a time as
+// the reader asks, so a slow reader never falls behind: it holds up nothing
+// and is never sent ErrSubscriberBehind. Next returns io.EOF once the run
+// has ended and every event is sent.
+func (local *Local) RunEvents(ctx context.Context, id RunID, after Cursor) (EventStream, error) {
+	store, err := local.store()
+	if err != nil {
+		return nil, err
+	}
+	sequence, err := eventSequence(after)
+	if err != nil {
+		return nil, err
+	}
+	if _, _, err := store.RunProgress(ctx, string(id)); err != nil {
+		return nil, notFound(err, "run "+string(id))
+	}
+	streamContext, cancel := context.WithCancel(ctx)
+	poll := local.eventPoll
+	if poll <= 0 {
+		poll = eventPollInterval
+	}
+	return &eventStream{local: local, run: string(id), context: streamContext, cancel: cancel, after: sequence, poll: poll}, nil
+}
+
+// eventStream reads a run's events from the store.
+type eventStream struct {
+	local   *Local
+	run     string
+	context context.Context
+	cancel  context.CancelFunc
+	poll    time.Duration
+	// after is the number of the last event Next returned, and pending the
+	// events read but not yet returned.
+	after   int64
+	pending []event.Event
+}
+
+// Next returns the next event, waiting for it while the run is live.
+func (stream *eventStream) Next(ctx context.Context) (event.Event, error) {
+	for {
+		if len(stream.pending) > 0 {
+			next := stream.pending[0]
+			stream.pending = stream.pending[1:]
+			stream.after = next.Sequence
+			return next, nil
+		}
+		if err := stream.context.Err(); err != nil {
+			return event.Event{}, err
+		}
+		if err := ctx.Err(); err != nil {
+			return event.Event{}, err
+		}
+		store, err := stream.local.store()
+		if err != nil {
+			return event.Event{}, err
+		}
+		// Read together, so an ended run's last move is in what is read.
+		last, state, err := store.RunProgress(stream.context, stream.run)
+		if err != nil {
+			return event.Event{}, notFound(err, "run "+stream.run)
+		}
+		if last > stream.after {
+			events, err := store.RunEvents(stream.context, stream.run, stream.after, eventPage)
+			if err != nil {
+				return event.Event{}, notFound(err, "run "+stream.run)
+			}
+			stream.pending = events
+			continue
+		}
+		if slices.Contains(endedStates, state) {
+			return event.Event{}, io.EOF
+		}
+		timer := time.NewTimer(stream.poll)
+		select {
+		case <-timer.C:
+		case <-ctx.Done():
+			timer.Stop()
+			return event.Event{}, ctx.Err()
+		case <-stream.context.Done():
+			timer.Stop()
+			return event.Event{}, stream.context.Err()
+		}
+	}
+}
+
+// Cursor is the cursor of the last event Next returned.
+func (stream *eventStream) Cursor() Cursor {
+	return eventCursor(stream.after)
+}
+
+// Close ends the stream at once.
+func (stream *eventStream) Close() error {
+	stream.cancel()
+	return nil
+}
