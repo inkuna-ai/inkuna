@@ -404,7 +404,7 @@ func (service *Service) claimApproval(id string) (func(), error) {
 	service.runsMu.Lock()
 	defer service.runsMu.Unlock()
 	if service.claimed[id] {
-		return nil, refuse(RefusedState, "a run is being started from this approval, or it is being withdrawn; try again once that is done")
+		return nil, busy("a run is being started from this approval, or it is being withdrawn; try again once that is done")
 	}
 	if service.claimed == nil {
 		service.claimed = make(map[string]bool)

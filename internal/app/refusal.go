@@ -33,11 +33,12 @@ type Refusal struct {
 	Reason string
 	// Policy names the policy that refused, when one did.
 	Policy string
-	// Undecided marks a refusal that is not an answer: a policy that did
-	// not decide in time, or failed. It is refused all the same, but the
-	// engine does not keep it, so asking again may be decided.
-	Undecided bool
-	cause     error
+	// Passing marks a refusal that does not hold: a policy that did not
+	// decide in time or failed, or another request on the same plan or
+	// approval still in progress. It is refused all the same, but the
+	// engine does not keep it, so asking again may get another answer.
+	Passing bool
+	cause   error
 }
 
 func (refusal *Refusal) Error() string { return refusal.Reason }
@@ -48,6 +49,12 @@ func (refusal *Refusal) Unwrap() error { return refusal.cause }
 // refuse is a refusal with code and the reason format names.
 func refuse(code RefusalCode, format string, args ...any) error {
 	return &Refusal{Code: code, Reason: fmt.Sprintf(format, args...)}
+}
+
+// busy is a passing refusal: another request is acting on the same object
+// now, and this one may go through once it is done.
+func busy(format string, args ...any) error {
+	return &Refusal{Code: RefusedState, Reason: fmt.Sprintf(format, args...), Passing: true}
 }
 
 // refusing is err as a refusal with code, keeping its reason, or nil. An

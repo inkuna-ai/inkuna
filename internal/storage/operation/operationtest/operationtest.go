@@ -113,9 +113,13 @@ func keepsARefusalSevenDays(t *testing.T, backend Backend) {
 	if _, err := backend.Operation(ctx, "cli:4"); !errors.Is(err, operation.ErrNotFound) {
 		t.Fatalf("a refusal past its retention = %v, want it gone", err)
 	}
-	// The ID is free again.
+	// The ID is free again, and its new refusal is kept for its own
+	// retention.
 	if err := backend.SaveRefusal(ctx, refusal); err != nil {
 		t.Fatalf("the ID of an expired refusal = %v, want it free", err)
+	}
+	if _, err := backend.Operation(ctx, "cli:4"); err != nil {
+		t.Fatalf("the new refusal = %v, want it kept", err)
 	}
 }
 

@@ -247,3 +247,82 @@ func TestTwoSendsAtOnceMakeOnePlan(t *testing.T) {
 		t.Fatalf("planning started runs: %+v %v", runs, err)
 	}
 }
+
+// Without a digest nothing says which version of the plan the person saw,
+// so an approval or a revision that names none is refused; and an approval
+// whose caller cancelled is not kept, so it is approved when sent again.
+func TestAnApprovalNamesTheDigestItSaw(t *testing.T) {
+	t.Parallel()
+	offline, local := offlineEngine(t)
+	ctx := context.Background()
+	plan, err := local.Plan(ctx, planRequest(offline, "cli:plan", "Add a flag"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var refusal *Refusal
+	if _, err := local.Approve(ctx, ApproveRequest{OperationID: "cli:no-digest", Plan: plan.ID}); !errors.As(err, &refusal) || refusal.Code != RefusalInvalid {
+		t.Fatalf("an approval without a digest = %v, want refused as invalid", err)
+	}
+	if _, err := local.Revise(ctx, ReviseRequest{OperationID: "cli:no-digest-revise", Plan: plan.ID, Document: plan.Document}); !errors.As(err, &refusal) || refusal.Code != RefusalInvalid {
+		t.Fatalf("a revision without a digest = %v, want refused as invalid", err)
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	request := ApproveRequest{OperationID: "cli:approve", Plan: plan.ID, Digest: plan.Digest}
+	if _, err := local.Approve(cancelled, request); err == nil || errors.As(err, &refusal) {
+		t.Fatalf("an approval whose caller cancelled = %v, want a failure, not a refusal", err)
+	}
+	if approved, err := local.Approve(ctx, request); err != nil || approved.State != ApprovalPending {
+		t.Fatalf("the same approval sent again = %+v %v, want it approved", approved, err)
+	}
+}
+
+// A request of a schema version this engine does not read is refused
+// before anything, and not kept: sent again at one it reads, it is done.
+func TestARequestOfAnUnknownSchemaVersionIsRefusedAndNotKept(t *testing.T) {
+	t.Parallel()
+	offline, local := offlineEngine(t)
+	request := planRequest(offline, "cli:plan", "Add a flag")
+	request.SchemaVersion = SchemaVersion + 1
+	var refusal *Refusal
+	if _, err := local.Plan(context.Background(), request); !errors.As(err, &refusal) || refusal.Code != RefusalInvalid {
+		t.Fatalf("a request of schema version %d = %v, want refused as invalid", request.SchemaVersion, err)
+	}
+	request.SchemaVersion = SchemaVersion
+	if plan, err := local.Plan(context.Background(), request); err != nil || plan.ID == "" {
+		t.Fatalf("the same request at version %d = %+v %v, want it planned", SchemaVersion, plan, err)
+	}
+}
+
+// Two sends of one start at once start one run, and both answer with it.
+func TestTwoStartsAtOnceStartOneRun(t *testing.T) {
+	t.Parallel()
+	offline, local := offlineEngine(t)
+	ctx := context.Background()
+	plan, err := local.Plan(ctx, planRequest(offline, "cli:plan", "Add a flag"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	approved, err := local.Approve(ctx, ApproveRequest{OperationID: "cli:approve", Plan: plan.ID, Digest: plan.Digest})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := StartRequest{OperationID: "cli:start", Approval: approved.ID}
+	runs := make(chan Run, 2)
+	errs := make(chan error, 2)
+	for range 2 {
+		go func() {
+			run, err := local.Start(ctx, request)
+			runs <- run
+			errs <- err
+		}()
+	}
+	first, second := <-runs, <-runs
+	if err := errors.Join(<-errs, <-errs); err != nil {
+		t.Fatal(err)
+	}
+	if first.ID == "" || first.ID != second.ID {
+		t.Fatalf("two starts answered %s and %s, want one run", first.ID, second.ID)
+	}
+	waitForRound(t, offline, local, first.ID, 1)
+}

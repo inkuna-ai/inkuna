@@ -41,6 +41,9 @@ func EngineRevise(ctx context.Context, service *Service, planID, from string, ta
 	if err := service.ready(); err != nil {
 		return domain.WorkflowSpec{}, err
 	}
+	if from == "" {
+		return domain.WorkflowSpec{}, refuse(RefusedInvalid, "a revision names the digest of the plan it was made from")
+	}
 	planned, err := service.store.Workflow(ctx, planID)
 	if errors.Is(err, domain.ErrNotFound) {
 		return domain.WorkflowSpec{}, notFound("plan %q was not found", planID)
@@ -65,6 +68,13 @@ func EngineRevise(ctx context.Context, service *Service, planID, from string, ta
 	if digest != from {
 		return domain.WorkflowSpec{}, ErrPlanChanged
 	}
+	// The reservation an approval and a start take, so no start can read
+	// the stored plan and then save the approved one over this revision.
+	release, err := service.reserveStart(planID)
+	if err != nil {
+		return domain.WorkflowSpec{}, err
+	}
+	defer release()
 	service.configMu.RLock()
 	defer service.configMu.RUnlock()
 	revision, err := service.reviseApproval(ctx, edited)
@@ -88,6 +98,11 @@ func EngineRevise(ctx context.Context, service *Service, planID, from string, ta
 func EngineApprove(ctx context.Context, service *Service, planID, digest string) (approval.Approval, error) {
 	if err := service.ready(); err != nil {
 		return approval.Approval{}, err
+	}
+	// An empty digest would approve whatever is stored now, which is not
+	// what the caller saw.
+	if digest == "" {
+		return approval.Approval{}, refuse(RefusedInvalid, "an approval names the digest of the plan the person saw")
 	}
 	planned, err := service.store.Workflow(ctx, planID)
 	if errors.Is(err, domain.ErrNotFound) {

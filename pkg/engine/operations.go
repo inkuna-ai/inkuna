@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync"
 
 	"github.com/inkuna-ai/inkuna/internal/app"
 	"github.com/inkuna-ai/inkuna/internal/domain"
@@ -24,13 +25,24 @@ import (
 // failure: nothing is stored, and a retry tries again.
 
 // operate runs act under the operation id, unless id names one already
-// stored, and reads what it made with read.
-func operate[T any](ctx context.Context, local *Local, id OperationID, kind operation.Kind, request any,
+// stored, and reads what it made with read. schema is the request's
+// SchemaVersion.
+func operate[T any](ctx context.Context, local *Local, id OperationID, schema int, kind operation.Kind, request any,
 	act func(context.Context) (string, error), read func(context.Context, *storage.Store, string) (T, error)) (T, error) {
 	var zero T
 	if err := id.Validate(); err != nil {
 		return zero, err
 	}
+	// Refused before anything, and not kept: the request's hash leaves its
+	// schema version out, so the same request sent again at a version this
+	// engine reads must not meet this refusal.
+	if schema != 0 && schema != SchemaVersion {
+		return zero, &Refusal{Code: RefusalInvalid, Reason: fmt.Sprintf("this engine reads requests of schema version %d, not %d", SchemaVersion, schema)}
+	}
+	// One request under an ID at a time, so a second waits for the first's
+	// outcome and answers with it, rather than racing it to the store.
+	unlock := local.operating.lock(id)
+	defer unlock()
 	store, err := local.store()
 	if err != nil {
 		return zero, err
@@ -81,8 +93,13 @@ func operate[T any](ctx context.Context, local *Local, id OperationID, kind oper
 			return zero, answer
 		}
 		saveErr := store.SaveRefusal(context.WithoutCancel(ctx), operation.Record{ID: string(id), Kind: kind, Hash: hash, Refusal: refusal})
-		if errors.Is(saveErr, operation.ErrTaken) {
+		switch {
+		case errors.Is(saveErr, operation.ErrTaken):
 			return repeatStored()
+		case saveErr != nil:
+			// Not kept, so not answered as the refusal it was: a retry
+			// would run the request again and might not be refused.
+			return zero, fmt.Errorf("keep the refusal of operation %s (%w): %w", id, answer, saveErr)
 		}
 		return zero, answer
 	}
@@ -142,7 +159,7 @@ func kept(err error) bool {
 		return true
 	}
 	if refusal, ok := errors.AsType[*app.Refusal](err); ok {
-		return !refusal.Undecided
+		return !refusal.Passing
 	}
 	return errors.Is(err, app.ErrPlanChanged) || errors.Is(err, storage.ErrPlanChanged) || errors.Is(err, domain.ErrNotFound)
 }
@@ -194,7 +211,7 @@ func decodeRefusal(data []byte) error {
 // spent and its task, but never a plan.
 func (local *Local) Plan(ctx context.Context, request PlanRequest) (Plan, error) {
 	var notes []string
-	return operate(ctx, local, request.OperationID, operation.KindPlan, request, func(ctx context.Context) (string, error) {
+	return operate(ctx, local, request.OperationID, request.SchemaVersion, operation.KindPlan, request, func(ctx context.Context) (string, error) {
 		switch {
 		case request.From != "":
 			return "", &Refusal{Code: RefusalInvalid, Reason: "planning a rerun is not served yet (#114); plan the task again instead"}
@@ -224,7 +241,10 @@ func (local *Local) Plan(ctx context.Context, request PlanRequest) (Plan, error)
 // and the edits the approval screen may make, each stage's staffing and
 // access, and stores the rebuild. A stale digest is ErrPlanChanged.
 func (local *Local) Revise(ctx context.Context, request ReviseRequest) (Plan, error) {
-	return operate(ctx, local, request.OperationID, operation.KindRevise, request, func(ctx context.Context) (string, error) {
+	return operate(ctx, local, request.OperationID, request.SchemaVersion, operation.KindRevise, request, func(ctx context.Context) (string, error) {
+		if request.Digest == "" {
+			return "", &Refusal{Code: RefusalInvalid, Reason: "a revision names the digest of the plan it was made from"}
+		}
 		document, err := plandoc.Decode(request.Document)
 		if err != nil {
 			return "", &Refusal{Code: RefusalInvalid, Reason: err.Error()}
@@ -237,7 +257,11 @@ func (local *Local) Revise(ctx context.Context, request ReviseRequest) (Plan, er
 // Approve records a person's approval of the plan at the digest they saw,
 // after asking the policies. It starts nothing.
 func (local *Local) Approve(ctx context.Context, request ApproveRequest) (Approval, error) {
-	return operate(ctx, local, request.OperationID, operation.KindApprove, request, func(ctx context.Context) (string, error) {
+	return operate(ctx, local, request.OperationID, request.SchemaVersion, operation.KindApprove, request, func(ctx context.Context) (string, error) {
+		// Without it nothing says which version the person reviewed.
+		if request.Digest == "" {
+			return "", &Refusal{Code: RefusalInvalid, Reason: "an approval names the digest of the plan the person saw"}
+		}
 		given, err := app.EngineApprove(ctx, local.engine.Service(), string(request.Plan), request.Digest)
 		return given.ID, err
 	}, approvalOf)
@@ -245,7 +269,7 @@ func (local *Local) Approve(ctx context.Context, request ApproveRequest) (Approv
 
 // Start runs a plan from a pending approval, which it spends.
 func (local *Local) Start(ctx context.Context, request StartRequest) (Run, error) {
-	return operate(ctx, local, request.OperationID, operation.KindStart, request, func(ctx context.Context) (string, error) {
+	return operate(ctx, local, request.OperationID, request.SchemaVersion, operation.KindStart, request, func(ctx context.Context) (string, error) {
 		if request.Resume != nil {
 			return "", &Refusal{Code: RefusalInvalid, Reason: "starting a rerun is not served yet (#114); resume the run, or plan the task again"}
 		}
@@ -319,4 +343,42 @@ func approvalState(state approval.State) ApprovalState {
 		return ApprovalWithdrawn
 	}
 	return ApprovalPending
+}
+
+// operationLocks holds a lock per operation ID while a request runs under
+// it. The zero value is ready.
+type operationLocks struct {
+	mu   sync.Mutex
+	held map[OperationID]*operationLock
+}
+
+type operationLock struct {
+	sync.Mutex
+	// users counts the requests holding or waiting for the lock, so it is
+	// dropped once none is.
+	users int
+}
+
+// lock waits for id's lock and returns its release.
+func (locks *operationLocks) lock(id OperationID) func() {
+	locks.mu.Lock()
+	if locks.held == nil {
+		locks.held = map[OperationID]*operationLock{}
+	}
+	held := locks.held[id]
+	if held == nil {
+		held = &operationLock{}
+		locks.held[id] = held
+	}
+	held.users++
+	locks.mu.Unlock()
+	held.Lock()
+	return func() {
+		held.Unlock()
+		locks.mu.Lock()
+		defer locks.mu.Unlock()
+		if held.users--; held.users == 0 {
+			delete(locks.held, id)
+		}
+	}
 }

@@ -606,7 +606,7 @@ func (service *Service) reserveStart(workflowID string) (func(), error) {
 	service.runsMu.Lock()
 	defer service.runsMu.Unlock()
 	if service.starting[workflowID] {
-		return nil, refuse(RefusedState, "workflow %q is already being started", workflowID)
+		return nil, busy("workflow %q is already being started", workflowID)
 	}
 	for _, current := range service.runs {
 		if current.view.WorkflowID == workflowID && !terminalRunState(current.view.State) {

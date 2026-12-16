@@ -66,7 +66,7 @@ func policyRefused(policy, format string, args ...any) error {
 // engine does not keep it, and the same request asked again may be
 // decided.
 func policyUndecided(policy, format string, args ...any) error {
-	return &Refusal{Code: RefusedPolicy, Policy: policy, Reason: fmt.Sprintf(format, args...), Undecided: true}
+	return &Refusal{Code: RefusedPolicy, Policy: policy, Reason: fmt.Sprintf(format, args...), Passing: true}
 }
 
 // policing reports whether the build has a policy. Without one no decision
@@ -328,7 +328,7 @@ func (service *Service) decidePermission(ctx context.Context, assignment *worker
 	}
 	principal, ok := service.takeAnswerer(request.inputID)
 	if !ok {
-		return &Refusal{Code: RefusedPolicy, Reason: "Inkuna does not know who allowed this, so it is refused; ask again", Undecided: true}
+		return &Refusal{Code: RefusedPolicy, Reason: "Inkuna does not know who allowed this, so it is refused; ask again", Passing: true}
 	}
 	decision, err := service.permissionDecision(ctx, assignment, request)
 	if err != nil {

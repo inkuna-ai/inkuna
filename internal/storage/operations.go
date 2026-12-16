@@ -30,7 +30,8 @@ func (store *Store) Operation(ctx context.Context, id string) (operation.Record,
 	if refusal != "" {
 		record.Refusal = []byte(refusal)
 		if !store.now().Before(record.CreatedAt.Add(operation.RefusalRetention)) {
-			if _, err := store.db.ExecContext(ctx, `DELETE FROM operations WHERE id=? AND refusal_json<>''`, id); err != nil {
+			// Only the row read: a refusal saved under the ID since is new.
+			if _, err := store.db.ExecContext(ctx, `DELETE FROM operations WHERE id=? AND refusal_json<>'' AND created_at=?`, id, created); err != nil {
 				return operation.Record{}, fmt.Errorf("remove expired operation %s: %w", id, err)
 			}
 			return operation.Record{}, operation.ErrNotFound

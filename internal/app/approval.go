@@ -61,7 +61,7 @@ func (service *Service) reviseApproval(ctx context.Context, edited domain.Workfl
 	// rerun starts from a plan already approved, which keeps the expansion
 	// it was approved with.
 	if err := service.checkStagesUnchanged(ctx, planned); err != nil {
-		return approvalRevision{}, refusing(RefusedState, err)
+		return approvalRevision{}, err
 	}
 	return service.reviseFrom(ctx, planned, edited)
 }
@@ -86,7 +86,8 @@ func stageDigests(document rules.Document, ruleName string) (map[string]string, 
 // checkStagesUnchanged refuses a plan whose rule used a shared stage or
 // group that has changed since the plan was made: edited, removed, or now
 // resolved to another definition, as a global or repository one added
-// since overrides it. The plan shows the stages as they were expanded then,
+// since overrides it. Only those mismatches are refusals; an error reading
+// the project or its rules is returned as it is, so a retry tries again. The plan shows the stages as they were expanded then,
 // and approving it would approve a definition nobody has seen as it is now.
 func (service *Service) checkStagesUnchanged(ctx context.Context, planned domain.WorkflowSpec) error {
 	if len(planned.StageDigests) == 0 {
@@ -114,10 +115,10 @@ func (service *Service) checkStagesUnchanged(ctx context.Context, planned domain
 	for _, name := range names {
 		definition, ok := current[name]
 		if !ok {
-			return fmt.Errorf("rule %q no longer uses %q, which the plan expanded, as %s defines it now; plan the task again", planned.RuleName, name, path)
+			return refuse(RefusedState, "rule %q no longer uses %q, which the plan expanded, as %s defines it now; plan the task again", planned.RuleName, name, path)
 		}
 		if definition.Digest() != planned.StageDigests[name] {
-			return fmt.Errorf("%s changed after the plan was made, so the plan no longer shows what it would run; plan the task again", describeDefinition(definition, path))
+			return refuse(RefusedState, "%s changed after the plan was made, so the plan no longer shows what it would run; plan the task again", describeDefinition(definition, path))
 		}
 	}
 	return nil
