@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync/atomic"
 
 	"github.com/inkuna-ai/inkuna/pkg/engine"
@@ -119,27 +120,41 @@ func (app *App) AnswerInput(request InputAnswer) (engine.Decision, error) {
 	if index := slices.IndexFunc(decisions, func(decision engine.Decision) bool { return decision.ID == decide.Decision }); index >= 0 {
 		asked = &decisions[index]
 	}
-	if decide.Text, decide.Allow, err = answerOf(asked, request.Answer); err != nil {
+	if err := answerOf(asked, request.Answer, &decide); err != nil {
 		return engine.Decision{}, err
 	}
 	decision, err := local.Decide(ctx, decide)
 	return decision, forView(err)
 }
 
-// answerOf is the answer the inbox gave a decision as the engine takes it:
-// Allow for a permission or a sign-in, whose first option grants it, and
-// Text for anything else. A decision not found is answered as text, and the
-// engine says why it cannot be.
-func answerOf(asked *engine.Decision, answer string) (string, *bool, error) {
-	if asked == nil || (asked.Kind != event.GatePermission && asked.Kind != event.GateSignIn) {
-		return answer, nil, nil
+// answerOf sets on decide the answer the inbox gave a decision, as the
+// engine takes it: Allow for a permission or a sign-in, whose first option
+// grants it; for a review, a reply in Messages, the changes it asks of the
+// review's target alone; and Text for anything else. A decision not found
+// is answered as text, and the engine says why it cannot be.
+func answerOf(asked *engine.Decision, answer string, decide *engine.DecideRequest) error {
+	switch {
+	case asked == nil:
+	case asked.Kind == event.GatePermission, asked.Kind == event.GateSignIn:
+		chosen := slices.Index(asked.Options, answer)
+		if chosen < 0 {
+			return fmt.Errorf("answer with one of %q", asked.Options)
+		}
+		allow := chosen == 0
+		decide.Allow = &allow
+		return nil
+	case asked.Kind == event.GateReview:
+		if asked.Target == "" {
+			return errors.New("this gate can only be approved, since no stage before it writes; approve it, or cancel the run")
+		}
+		if strings.TrimSpace(answer) == "" {
+			return errors.New("an answer is required")
+		}
+		decide.Review = &engine.Review{Changes: []engine.ReviewChange{{Stage: asked.Target, Text: answer}}}
+		return nil
 	}
-	chosen := slices.Index(asked.Options, answer)
-	if chosen < 0 {
-		return "", nil, fmt.Errorf("answer with one of %q", asked.Options)
-	}
-	allow := chosen == 0
-	return "", &allow, nil
+	decide.Text = answer
+	return nil
 }
 
 // ApproveReview approves the review a run is paused at in the round the

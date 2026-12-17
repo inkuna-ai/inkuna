@@ -6569,6 +6569,7 @@ export namespace engine {
 	    question: string;
 	    options?: string[];
 	    asks?: string[];
+	    target?: string;
 	    verdict?: string;
 	    answeredBy?: string;
 	
@@ -6589,6 +6590,7 @@ export namespace engine {
 	        this.question = source["question"];
 	        this.options = source["options"];
 	        this.asks = source["asks"];
+	        this.target = source["target"];
 	        this.verdict = source["verdict"];
 	        this.answeredBy = source["answeredBy"];
 	    }

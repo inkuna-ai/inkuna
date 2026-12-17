@@ -111,7 +111,7 @@ func TestTheViewIsShownARefusalsReason(t *testing.T) {
 	}
 }
 
-func TestAPermissionOrASignInIsAnsweredWithAllow(t *testing.T) {
+func TestEachInboxAnswerTakesTheFieldOfItsKind(t *testing.T) {
 	t.Parallel()
 	permission := &engine.Decision{Kind: event.GatePermission, Options: []string{storage.PermissionAllow, storage.PermissionDeny}}
 	signIn := &engine.Decision{Kind: event.GateSignIn, Options: []string{storage.SignInAccept, storage.SignInSkip}}
@@ -125,19 +125,56 @@ func TestAPermissionOrASignInIsAnsweredWithAllow(t *testing.T) {
 		{signIn, storage.SignInAccept, true},
 		{signIn, storage.SignInSkip, false},
 	} {
-		text, allow, err := answerOf(check.asked, check.answer)
-		if err != nil || text != "" || allow == nil || *allow != check.allow {
-			t.Errorf("%s answered %q = %q %v %v, want Allow %v", check.asked.Kind, check.answer, text, allow, err, check.allow)
+		var decide engine.DecideRequest
+		err := answerOf(check.asked, check.answer, &decide)
+		if err != nil || decide.Text != "" || decide.Review != nil || decide.Allow == nil || *decide.Allow != check.allow {
+			t.Errorf("%s answered %q = %+v %v, want Allow %v", check.asked.Kind, check.answer, decide, err, check.allow)
 		}
 	}
-	if _, _, err := answerOf(permission, "Maybe"); err == nil {
+	if err := answerOf(permission, "Maybe", &engine.DecideRequest{}); err == nil {
 		t.Error("an answer that is not one of a permission's options was taken")
 	}
 	for _, asked := range []*engine.Decision{nil, {Kind: event.GateInput}, {Kind: event.GateCheck, Options: []string{"Re-run checks"}}} {
-		if text, allow, err := answerOf(asked, "sqlite"); err != nil || text != "sqlite" || allow != nil {
-			t.Errorf("%+v answered = %q %v %v, want the text", asked, text, allow, err)
+		var decide engine.DecideRequest
+		if err := answerOf(asked, "sqlite", &decide); err != nil || decide.Text != "sqlite" || decide.Allow != nil || decide.Review != nil {
+			t.Errorf("%+v answered = %+v %v, want the text", asked, decide, err)
 		}
 	}
+	// A reply to a review asks its target for changes.
+	review := &engine.Decision{Kind: event.GateReview, Target: "implement"}
+	var decide engine.DecideRequest
+	if err := answerOf(review, "Keep the title.", &decide); err != nil || decide.Text != "" || decide.Review == nil ||
+		len(decide.Review.Changes) != 1 || decide.Review.Changes[0] != (engine.ReviewChange{Stage: "implement", Text: "Keep the title."}) {
+		t.Fatalf("a reply to a review = %+v %v, want the changes for its target", decide, err)
+	}
+	if err := answerOf(&engine.Decision{Kind: event.GateReview}, "Anything", &engine.DecideRequest{}); err == nil || !strings.Contains(err.Error(), "only be approved") {
+		t.Fatalf("a reply to a review with no target = %v, want refused", err)
+	}
+	if err := answerOf(review, "  ", &engine.DecideRequest{}); err == nil {
+		t.Fatal("an empty reply to a review was taken")
+	}
+}
+
+// A reply in Messages to a run paused for review sends it back to the
+// review's target, as the inbox always has.
+func TestAReplyToAReviewSendsTheRunBack(t *testing.T) {
+	t.Parallel()
+	offline, adapter, local := attached(t)
+	run := offline.Start(offline.Plan("Add a flag"))
+	storedRun(t, local, run.ID, engine.RunReviewing, 1)
+	pending, err := local.Decisions(context.Background(), engine.DecisionQuery{Run: engine.RunID(run.ID), States: []engine.DecisionState{engine.DecisionPending}})
+	if err != nil || len(pending) != 1 || pending[0].Target == "" {
+		t.Fatalf("pending = %+v %v, want the review with its target", pending, err)
+	}
+	review := pending[0]
+	answered, err := adapter.AnswerInput(InputAnswer{InputID: string(review.ID), RunID: run.ID, StepID: review.Stage, Round: review.Round, Answer: "Handle an empty name."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if answered.Verdict != event.VerdictChangesRequested {
+		t.Fatalf("the review = %+v, want changes requested", answered)
+	}
+	storedRun(t, local, run.ID, engine.RunReviewing, 2)
 }
 
 // A question is answered through the engine under a desktop operation ID.

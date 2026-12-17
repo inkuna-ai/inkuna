@@ -50,6 +50,8 @@ func samples() []any {
 		Decision{SchemaVersion: SchemaVersion, ID: "decision-1", Run: "run-1", Stage: "implement", Round: 2, Kind: event.GatePermission, State: DecisionAnswered,
 			AskedBy: "implementer", Question: "Allow go test?", Options: []string{"Allow for this run", "Deny"}, Asks: []string{"go test ./..."}, Verdict: event.VerdictGranted, AnsweredBy: "ada"},
 		DecideRequest{SchemaVersion: SchemaVersion, OperationID: "cli:host:5", Decision: "decision-1", Run: "run-1", Stage: "implement", Round: 2, Allow: allow(true)},
+		Decision{SchemaVersion: SchemaVersion, ID: "decision-2", Run: "run-1", Stage: "approval", Round: 2, Kind: event.GateReview, State: DecisionPending,
+			AskedBy: "rule", Question: "Approve the run?", Target: "implement"},
 		DecideRequest{OperationID: "cli:host:6", Decision: "decision-2", Run: "run-1", Stage: "approval", Round: 2, Review: &Review{Changes: []ReviewChange{{Stage: "implement", Text: "Handle an empty name."}}}},
 		CancelRequest{SchemaVersion: SchemaVersion, OperationID: "cli:host:7", Run: "run-1"},
 		SendBackRequest{SchemaVersion: SchemaVersion, OperationID: "cli:host:10", Run: "run-1", Round: 2, Changes: []ReviewChange{{Stage: "implement", Text: "Handle an empty name."}}},

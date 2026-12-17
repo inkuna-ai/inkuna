@@ -348,6 +348,10 @@ type Decision struct {
 	Options  []string `json:"options,omitempty"`
 	// Asks are the commands or tools a permission asks to allow.
 	Asks []string `json:"asks,omitempty"`
+	// Target is, for a review, the stage its changes go to when a reply
+	// names no other: the stage before the gate that writes. It is empty
+	// for a review that can only be approved, and for every other kind.
+	Target string `json:"target,omitempty"`
 	// Verdict is set once the decision is answered, and AnsweredBy names
 	// the principal who answered it.
 	Verdict    event.Verdict `json:"verdict,omitempty"`
