@@ -251,7 +251,7 @@ func (service *Service) approveReview(ctx context.Context, runID string, round i
 	service.closeReviews(ctx, execution, gates, storage.InputAnswered, principal.ID, storage.ReviewApproved, domain.HandoffCompleted, approved)
 	// The tracker changes of the steps before the gates are what the person
 	// saw beside Approve; they are made apart from the round.
-	service.applyApproved(ctx, execution, plan, gates)
+	service.applyApproved(ctx, reservation, execution, plan, gates)
 	service.auditDecision("review.approve", principal, execution, "Approved the review", map[string]string{"gates": inputSteps(gates)})
 	return service.launchRound(reservation, execution, resumed, plan, execution.Round, workflowengine.Round{Prior: prior, Restart: restart}, feedback), nil
 }

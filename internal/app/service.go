@@ -603,6 +603,14 @@ func (reservation *runReservation) launch(fn func()) {
 	}()
 }
 
+// fork reserves an additional runsWG slot for companion work launched by a
+// caller that already holds an active reservation (so runsWG is already > 0
+// and cannot race Wait even if shutdown started after the parent reserved).
+func (reservation *runReservation) fork() *runReservation {
+	reservation.service.runsWG.Add(1)
+	return &runReservation{service: reservation.service}
+}
+
 // Abandon leaves service as a crash would, for tests of what the next
 // startup on its data directory recovers. It closes the store and gives up
 // the directory before it ends anything, so each live run stays as it was

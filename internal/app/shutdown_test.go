@@ -88,4 +88,51 @@ func TestReserveRunSynchronizesWithShutdown(t *testing.T) {
 			t.Fatalf("ShutdownWithPolicy(cancel) = %v, want nil", err)
 		}
 	})
+
+	t.Run("forked companion work stays tracked after shutdown starts", func(t *testing.T) {
+		t.Parallel()
+		service := &Service{}
+		parent, ok := service.reserveRun()
+		if !ok {
+			t.Fatal("reserveRun before shutdown should succeed")
+		}
+
+		done := make(chan error, 1)
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			done <- ShutdownWithPolicy(service, ctx, true, nil)
+		}()
+
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) && !service.closing.Load() {
+			time.Sleep(10 * time.Millisecond)
+		}
+		if !service.closing.Load() {
+			t.Fatal("drain shutdown did not set closing")
+		}
+
+		// Fork companion work (such as approved tracker changes) while parent
+		// still holds runsWG > 0, then release parent first.
+		companionRelease := make(chan struct{})
+		companionDone := make(chan struct{})
+		child := parent.fork()
+		child.launch(func() {
+			<-companionRelease
+			close(companionDone)
+		})
+		parent.release()
+
+		select {
+		case err := <-done:
+			t.Fatalf("ShutdownWithPolicy(drain) returned before forked companion work finished: %v", err)
+		case <-time.After(50 * time.Millisecond):
+		}
+
+		close(companionRelease)
+		<-companionDone
+		if err := <-done; err != nil {
+			t.Fatalf("ShutdownWithPolicy(drain) = %v, want nil", err)
+		}
+	})
 }
