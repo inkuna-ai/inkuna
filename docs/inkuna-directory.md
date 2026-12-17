@@ -1,6 +1,6 @@
 ---
 title: The .inkuna directory
-lastUpdated: 2026-11-20
+lastUpdated: 2026-12-16
 author: Brandon Manning
 tags: [rules, agents, skills, conventions]
 status: current
@@ -201,14 +201,15 @@ A repository's conventions have to reach every agent that works on it, and each 
 | --- | --- | --- |
 | Claude Code, interactive or as an Inkuna worker | `CLAUDE.md` | as a worker, through the rule stage |
 | Codex, interactive or as an Inkuna worker | `AGENTS.md` | as a worker, through the rule stage |
+| Gemini CLI and Antigravity, interactive | `GEMINI.md` | reads `.inkuna/skills/conventions/SKILL.md` directly |
 | Copilot CLI as an Inkuna worker | nothing: Inkuna runs it with `--no-custom-instructions` | through the rule stage |
 | A runtime declared in `inkuna.yaml` | whatever that CLI reads | through the rule stage |
 
-Only the context envelope reaches every runtime, so the conventions belong in a skill, and every agent stage in the repository's rules lists that skill. `CLAUDE.md` and `AGENTS.md` become pointers to it rather than copies, so there is one text to change. Claude Code imports it (`@.inkuna/skills/conventions/SKILL.md`); `AGENTS.md` tells the reader to open it.
+Only the context envelope reaches every runtime, so the conventions belong in a skill, and every agent stage in the repository's rules lists that skill. `CLAUDE.md`, `AGENTS.md`, and `GEMINI.md` become pointers to it rather than copies, so there is one text to change. Claude Code imports it (`@.inkuna/skills/conventions/SKILL.md`); `GEMINI.md` includes it (`@[conventions](.inkuna/skills/conventions/SKILL.md)`); `AGENTS.md` tells the reader to open it.
 
 ## Inkuna's own directory
 
-Inkuna's repository follows this pattern. The `conventions` skill holds what used to be the contributor guide, and `CLAUDE.md` and `AGENTS.md` point to it. Its `branching.yaml` names branches `<type>/<issue>-<slug>` from GitHub issues (`<type>/<slug>` without one), starts them from `origin/main`, creates worktrees in `../inkuna-worktrees`, and prunes finished runs' worktrees when the next run starts. Its `review.yaml` collapses `frontend/src/diff.css`, which `internal/diff` generates; `internal/diff/self_test.go` fails the build if the file stops parsing or stops marking `frontend/src/diff.css` generated. Its `tracker.yaml` names the GitHub Project whose Status field holds an issue's status (`inkuna-ai`'s project 1, with `In progress` and `Done`) and turns every write off, so Inkuna's runs on itself write nothing to its issues yet; `internal/tracker/self_test.go` fails the build if the file stops being valid.
+Inkuna's repository follows this pattern. The `conventions` skill holds what used to be the contributor guide, and `CLAUDE.md`, `AGENTS.md`, and `GEMINI.md` point to it. Its `branching.yaml` names branches `<type>/<issue>-<slug>` from GitHub issues (`<type>/<slug>` without one), starts them from `origin/main`, creates worktrees in `../inkuna-worktrees`, and prunes finished runs' worktrees when the next run starts. Its `review.yaml` collapses `frontend/src/diff.css`, which `internal/diff` generates; `internal/diff/self_test.go` fails the build if the file stops parsing or stops marking `frontend/src/diff.css` generated. Its `tracker.yaml` names the GitHub Project whose Status field holds an issue's status (`inkuna-ai`'s project 1, with `In progress` and `Done`) and turns every write off, so Inkuna's runs on itself write nothing to its issues yet; `internal/tracker/self_test.go` fails the build if the file stops being valid.
 
 **Skills**
 
