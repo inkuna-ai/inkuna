@@ -32,7 +32,7 @@ func (dialogs *fakeDialogs) SaveFile(request SaveFileRequest) (string, error) {
 
 func TestDialogBindingsRefuseWithoutAWindow(t *testing.T) {
 	t.Parallel()
-	adapter := New(nil, engine.Capabilities{})
+	adapter := New(nil, nil, engine.Capabilities{})
 	if _, err := adapter.ChooseDirectory("Pick"); !errors.Is(err, ErrNoWindow) {
 		t.Fatalf("choose a directory: %v, want ErrNoWindow", err)
 	}
@@ -48,7 +48,7 @@ func TestDialogBindingsUseTheDialogsGiven(t *testing.T) {
 	t.Parallel()
 	target := filepath.Join(t.TempDir(), "costs.csv")
 	dialogs := &fakeDialogs{path: target}
-	adapter := New(dialogs, engine.Capabilities{})
+	adapter := New(dialogs, nil, engine.Capabilities{})
 
 	if path, err := adapter.ChooseDirectory("Pick a repository"); err != nil || path != target {
 		t.Fatalf("choose a directory: %q, %v", path, err)
@@ -94,7 +94,7 @@ func TestCapabilitiesUsesFallbackAndAttachedEngine(t *testing.T) {
 			{ID: "audit.records", Label: "Audit records", Extension: "audit"},
 		},
 	}
-	adapter := New(nil, fallback)
+	adapter := New(nil, nil, fallback)
 	if got := adapter.Capabilities(); !reflect.DeepEqual(got, fallback) {
 		t.Fatalf("Capabilities before Attach = %+v, want %+v", got, fallback)
 	}
@@ -122,7 +122,7 @@ func TestCapabilitiesUsesFallbackAndAttachedEngine(t *testing.T) {
 
 func TestFailOpenSurfacesStartupError(t *testing.T) {
 	t.Parallel()
-	adapter := New(&fakeDialogs{path: filepath.Join(t.TempDir(), "out.log")}, engine.Capabilities{
+	adapter := New(&fakeDialogs{path: filepath.Join(t.TempDir(), "out.log")}, nil, engine.Capabilities{
 		Product: engine.ProductInfo{Name: "Inkuna", Version: "dev", Inkuna: true},
 	})
 	boom := errors.New("data directory locked")

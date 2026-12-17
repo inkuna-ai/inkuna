@@ -691,6 +691,8 @@ func (service *Service) DeleteTasks(taskIDs []string, options DeleteOptions) (De
 	}
 	service.auditDeletion(removals, "")
 	report := service.taskHistory().cleanUp(ctx, removals, options, false)
+	// A run deleted is the engine's notice, but a task planned and never
+	// run leaves none, so the view is told here.
 	service.emit("inkuna:runs", "")
 	return report, nil
 }
@@ -711,7 +713,6 @@ func (service *Service) DeleteRun(runID string, options DeleteOptions) (DeleteRe
 	}
 	service.auditDeletion(removals, runID)
 	report := service.taskHistory().cleanUp(ctx, removals, options, true)
-	service.emit("inkuna:runs", runID)
 	return report, nil
 }
 

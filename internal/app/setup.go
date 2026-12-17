@@ -287,7 +287,10 @@ func (service *Service) saveConfigurationLocked(file config.File) (Configuration
 			return ConfigurationView{}, err
 		}
 	}
-	service.emit("inkuna:config", path)
+	// The config.saved notice went out once the file was written, before
+	// the service took the new configuration, so a view that read it again
+	// then may hold the old one. This tells it to read again now.
+	service.emit("inkuna:config", "")
 	view := service.configurationView()
 	view.RestartRequired = relocation != nil
 	return view, nil
@@ -808,8 +811,6 @@ func (service *Service) answerInput(ctx context.Context, request InputAnswer) (I
 			service.auditDecision("input.answer", principal, execution, "Answered "+input.Agent+"'s question", map[string]string{"input": input.ID, "step": input.StepID, "choice": choice})
 		}
 	}
-	service.emit("inkuna:inbox", input.ID)
-	service.emit("inkuna:runs", input.ExecutionID)
 	return InputView{InputRequest: input, Permissions: input.Permissions, RunTitle: run.view.Title}, nil
 }
 

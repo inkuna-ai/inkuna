@@ -140,8 +140,6 @@ func (service *Service) pauseForReview(ctx context.Context, runID string, spec d
 	service.runsMu.Unlock()
 	service.persistRun(runID)
 	_ = service.dependenciesFor(runID).notifier.Notify(notify.Notification{Title: "Review needed", Body: title, Kind: "review-required", Reference: runID})
-	service.emit("inkuna:inbox", runID)
-	service.emit("inkuna:runs", runID)
 	return nil
 }
 
@@ -386,7 +384,6 @@ func (service *Service) closeReviews(ctx context.Context, execution storage.Exec
 	if err := service.store.ResolveReviews(ctx, execution.ID, inputState, answer, answeredBy); err != nil {
 		log.Printf("inkuna: resolve reviews of run %s: %v", execution.ID, err)
 	}
-	service.emit("inkuna:inbox", execution.ID)
 }
 
 // closeGateTask ends a review gate's A2A task, completed with what the

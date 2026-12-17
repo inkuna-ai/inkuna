@@ -124,7 +124,7 @@ Once #141 lands:
 
 | Question | Settled by |
 | --- | --- |
-| Whether `internal/desktop` coalesces a burst of `Changes` or `LocalEvents` notices for one run | #128 (or a later UI performance change if profiling warrants it) |
+| Whether `internal/desktop` coalesces a burst of `Changes` or `LocalEvents` notices for one run | Settled by #128: it does not. Each notice is sent as it comes, since a burst is a handful per run and each listener only refetches ([lifecycle.md](../lifecycle.md#events)); a later UI performance change may revisit it if profiling warrants |
 | Whether any `*Local` capability (such as projects, config, or run diffs) is later promoted to `Engine` or an optional interface for remote clients | ADR-002 and the hosted-engine work |
 | Exact `(*Local).LocalEvents` struct and buffer sizing | the issue that removes `WithEmitter` before #141 |
 

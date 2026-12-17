@@ -21,6 +21,7 @@ var ErrNotStarted = errors.New("the Inkuna engine has not started yet")
 // native dialogs.
 type App struct {
 	dialogs  Dialogs
+	emit     Emitter
 	fallback engine.Capabilities
 
 	mu       sync.RWMutex
@@ -29,34 +30,54 @@ type App struct {
 	closed   bool
 	lifetime context.Context
 	cancel   context.CancelFunc
+	// following is closed once the goroutine sending the engine's changes
+	// to the view has returned; nil until Attach starts it.
+	following chan struct{}
 }
 
 // New builds the desktop adapter before wails.Run. dialogs may be nil in tests
-// or headless builds (in which case dialog bindings return ErrNoWindow).
-// fallback is returned by Capabilities before Attach or when opening fails.
-func New(dialogs Dialogs, fallback engine.Capabilities) *App {
+// or headless builds (in which case dialog bindings return ErrNoWindow), and
+// emit nil drops the events the adapter sends the view. fallback is returned
+// by Capabilities before Attach or when opening fails.
+func New(dialogs Dialogs, emit Emitter, fallback engine.Capabilities) *App {
 	ctx, cancel := context.WithCancel(context.Background())
 	if fallback.Capabilities == nil {
 		fallback.Capabilities = []engine.Capability{}
 	}
+	if emit == nil {
+		emit = func(string, any) {}
+	}
 	return &App{
 		dialogs:  dialogs,
+		emit:     emit,
 		fallback: fallback,
 		lifetime: ctx,
 		cancel:   cancel,
 	}
 }
 
-// Attach connects the desktop adapter to the *engine.Local opened in OnStartup.
-// It is a package function rather than a method so Wails never binds it.
+// Attach connects the desktop adapter to the *engine.Local opened in OnStartup
+// and starts sending the engine's changes to the view as Wails events. It is
+// a package function rather than a method so Wails never binds it.
 func Attach(app *App, local *engine.Local) {
+	attach(app, local, local)
+}
+
+// attach is Attach with the changes read from source, which a test fails.
+func attach(app *App, local *engine.Local, source changeSource) {
 	app.mu.Lock()
 	defer app.mu.Unlock()
-	if app.closed {
+	if app.closed || app.following != nil {
 		return
 	}
 	app.local = local
 	app.openErr = nil
+	following := make(chan struct{})
+	app.following = following
+	go func() {
+		defer close(following)
+		followChanges(app.lifetime, source, app.emit, retryAfter)
+	}()
 }
 
 // FailOpen records a startup error from pkg/engine.Open so bindings that need
@@ -71,9 +92,10 @@ func FailOpen(app *App, err error) {
 	app.openErr = err
 }
 
-// Close ends the desktop adapter's lifetime and closes its attached engine, if
-// any. It is safe to call more than once, and is a package function rather than
-// a method so Wails never binds it.
+// Close ends the desktop adapter's lifetime, waits for it to stop sending the
+// engine's changes, and closes its attached engine, if any. It is safe to call
+// more than once, and is a package function rather than a method so Wails
+// never binds it.
 func Close(app *App, ctx context.Context) error {
 	app.mu.Lock()
 	if app.closed {
@@ -83,11 +105,17 @@ func Close(app *App, ctx context.Context) error {
 	app.closed = true
 	local := app.local
 	app.local = nil
-	cancel := app.cancel
+	following := app.following
 	app.mu.Unlock()
 
-	if cancel != nil {
-		cancel()
+	app.cancel()
+	if following != nil {
+		// A stream ends as soon as its context does, so this does not
+		// hold up quitting. Closing the engine ends one that has not.
+		select {
+		case <-following:
+		case <-ctx.Done():
+		}
 	}
 	if local != nil {
 		return local.Close(ctx)
