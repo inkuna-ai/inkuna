@@ -12,7 +12,9 @@ import (
 	"sync/atomic"
 
 	"github.com/inkuna-ai/inkuna/internal/app"
+	"github.com/inkuna-ai/inkuna/internal/desktop"
 	internalengine "github.com/inkuna-ai/inkuna/internal/engine"
+	pkgengine "github.com/inkuna-ai/inkuna/pkg/engine"
 	"github.com/inkuna-ai/inkuna/pkg/extension"
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -48,30 +50,34 @@ type Options struct {
 	Extensions []extension.Extension
 }
 
-// Run starts the desktop app and returns when it quits. It builds the engine,
-// runs the window with the engine's service bound, starts the engine once
-// the window starts, and closes it when the window closes.
+// Run starts the desktop app and returns when it quits. It binds the desktop
+// adapter (and internal/app.Service while unmigrated slices remain; ADR-014),
+// opens the engine through pkg/engine.Open once the window starts, and closes
+// it when the window closes.
 func Run(opts Options) error {
 	if opts.Assets == nil {
 		return errors.New("run inkuna: no frontend assets: pass the built frontend as Options.Assets")
 	}
-	desktop := &window{}
-	engine, err := internalengine.New(internalengine.Options{
+	win := &window{}
+	prepared, err := internalengine.New(internalengine.Options{
 		DataDir:    opts.DataDir,
 		Product:    opts.Product,
 		Extensions: opts.Extensions,
-		App:        []app.Option{app.WithDialogs(desktop), app.WithEmitter(desktop.emit)},
+		App:        []app.Option{app.WithEmitter(win.emit)},
 	})
 	if err != nil {
 		return fmt.Errorf("run inkuna: %w", err)
 	}
-	service := engine.Service()
-	bind := append([]any{service}, opts.Bind...)
+	defer func() { _ = prepared.Close(context.Background()) }()
+	service := prepared.Service()
+	fallbackCaps := engineCapabilities(app.CapabilitiesOf(service))
+	adapter := desktop.New(win, fallbackCaps)
+	bind := append([]any{service, adapter}, opts.Bind...)
 	// The window's context, set once its page loaded: a second launch is
 	// reported on another goroutine.
 	var loaded atomic.Pointer[context.Context]
 	err = wails.Run(&options.App{
-		Title: service.Capabilities().Product.Name, Width: 1360, Height: 860, MinWidth: 960, MinHeight: 640,
+		Title: fallbackCaps.Product.Name, Width: 1360, Height: 860, MinWidth: 960, MinHeight: 640,
 		AssetServer:      &assetserver.Options{Assets: opts.Assets},
 		BackgroundColour: &options.RGBA{R: 13, G: 18, B: 21, A: 1},
 		// A second launch on the same data directory exits and brings this
@@ -86,22 +92,54 @@ func Run(opts Options) error {
 				}
 			},
 		},
-		// The engine starts here, after Wails turned away a second launch,
+		// The engine opens here, after Wails turned away a second launch,
 		// which would otherwise find the data directory taken. A failed
-		// start is not returned: the service keeps it and the view shows it.
+		// open is not returned: both the adapter and the transitional service
+		// keep it so the view shows it.
 		OnStartup: func(ctx context.Context) {
-			desktop.ctx.Store(&ctx)
-			_ = engine.Start(ctx)
+			win.ctx.Store(&ctx)
+			local, openErr := pkgengine.Open(internalengine.WithPrepared(ctx, prepared), pkgengine.Options{
+				DataDir:    opts.DataDir,
+				Product:    opts.Product,
+				Extensions: opts.Extensions,
+			})
+			if openErr != nil {
+				desktop.FailOpen(adapter, openErr)
+				return
+			}
+			desktop.Attach(adapter, local)
 		},
 		OnDomReady: func(ctx context.Context) {
 			loaded.Store(&ctx)
 			setDockIcon(opts.Icon)
 		},
-		OnShutdown: func(ctx context.Context) { _ = engine.Close(ctx) },
-		Bind:       bind,
+		OnShutdown: func(ctx context.Context) {
+			_ = desktop.Close(adapter, ctx)
+			_ = prepared.Close(ctx)
+		},
+		Bind: bind,
 	})
 	if err != nil {
 		return fmt.Errorf("run inkuna: %w", err)
 	}
 	return nil
+}
+
+func engineCapabilities(view app.CapabilitiesView) pkgengine.Capabilities {
+	capabilities := make([]pkgengine.Capability, 0, len(view.Capabilities))
+	for _, capability := range view.Capabilities {
+		capabilities = append(capabilities, pkgengine.Capability{
+			ID:        capability.ID,
+			Label:     capability.Label,
+			Extension: capability.Extension,
+		})
+	}
+	return pkgengine.Capabilities{
+		Product: pkgengine.ProductInfo{
+			Name:    view.Product.Name,
+			Version: view.Product.Version,
+			Inkuna:  view.Product.Inkuna,
+		},
+		Capabilities: capabilities,
+	}
 }

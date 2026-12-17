@@ -3,8 +3,6 @@ package app
 import (
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -71,50 +69,6 @@ func (service *Service) TaskCosts(projectID, from, to string) (domain.PeriodCost
 		return domain.PeriodCost{}, fmt.Errorf("load task costs: %w", err)
 	}
 	return cost, nil
-}
-
-// SaveCSV asks where to save a CSV export the view built and writes it
-// there, replacing any file the user chose to overwrite. It returns the path
-// written, or an empty one when the user cancelled.
-func (service *Service) SaveCSV(defaultName, content string) (string, error) {
-	dialogs, err := service.dialogsOrRefuse()
-	if err != nil {
-		return "", err
-	}
-	path, err := dialogs.SaveFile(SaveFileRequest{
-		Title: "Export CSV", DefaultFilename: defaultName,
-		Filters: []FileFilter{{DisplayName: "CSV files (*.csv)", Pattern: "*.csv"}},
-	})
-	if err != nil || path == "" {
-		return "", err
-	}
-	if err := writeExport(path, []byte(content)); err != nil {
-		return "", fmt.Errorf("save %s: %w", path, err)
-	}
-	return path, nil
-}
-
-// writeExport replaces path with data through a temporary file beside it, so
-// an export that fails part way leaves the file the user chose as it was.
-func writeExport(path string, data []byte) error {
-	temporary, err := os.CreateTemp(filepath.Dir(path), ".inkuna-export-*")
-	if err != nil {
-		return err
-	}
-	name := temporary.Name()
-	defer func() { _ = os.Remove(name) }()
-	if _, err := temporary.Write(data); err != nil {
-		_ = temporary.Close()
-		return err
-	}
-	if err := temporary.Close(); err != nil {
-		return err
-	}
-	// CreateTemp makes the file private; an export is the user's own file.
-	if err := os.Chmod(name, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(name, path)
 }
 
 // attachTaskCosts gives each run what its task has cost so far. A cost is a

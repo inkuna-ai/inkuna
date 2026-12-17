@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -34,7 +33,6 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/routing"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
 	"github.com/inkuna-ai/inkuna/internal/secrets"
-	"github.com/inkuna-ai/inkuna/internal/skill"
 	"github.com/inkuna-ai/inkuna/internal/storage"
 	"github.com/inkuna-ai/inkuna/internal/typesafe"
 	"github.com/inkuna-ai/inkuna/internal/version"
@@ -45,9 +43,6 @@ import (
 // binding callable from the React view, which is why its lifecycle is the
 // functions Startup, Shutdown, and Abandon rather than methods.
 type Service struct {
-	// dialogs opens the native dialogs, when there is a window to open them
-	// in (WithDialogs).
-	dialogs Dialogs
 	// lifetime is the context everything the service does runs under, and
 	// carries processes, so every process it starts carries its mark.
 	// Shutdown ends it, and with it every process still running, such as a
@@ -289,14 +284,6 @@ type ProjectView struct {
 	RemovedAt string `json:"removedAt,omitempty"`
 }
 
-type SkillView struct {
-	ID                   string            `json:"id"`
-	Name                 string            `json:"name"`
-	Description          string            `json:"description"`
-	TaskKinds            []domain.TaskKind `json:"taskKinds"`
-	RequiredCapabilities []string          `json:"requiredCapabilities"`
-}
-
 type LinearIssueView struct {
 	ID            string          `json:"id"`
 	Identifier    string          `json:"identifier"`
@@ -371,7 +358,6 @@ func New(dataDir string, product extension.Product, extensions []extension.Exten
 		clock:         chosen.clock,
 		givenRuntimes: chosen.runtimes,
 		environ:       chosen.environ,
-		dialogs:       chosen.dialogs,
 		emitter:       chosen.emitter,
 	}
 	if chosen.secrets != nil {
@@ -682,7 +668,7 @@ func (service *Service) Dashboard() (Dashboard, error) {
 		}
 	}
 	service.runsMu.RUnlock()
-	return Dashboard{Projects: views, RemovedProjects: removed, Health: service.Doctor(), Defaults: DefaultsView{
+	return Dashboard{Projects: views, RemovedProjects: removed, Health: Doctor(service), Defaults: DefaultsView{
 		MaxConcurrency:  service.config.MaxConcurrency,
 		MaxTasks:        service.config.MaxTasks,
 		PlanningSeconds: int(service.config.PlanningTimeout / time.Second),
@@ -707,8 +693,9 @@ func (service *Service) routingPolicy() routing.Policy {
 // Doctor reports Inkuna's build, its configuration, and every dependency.
 // The prerequisites come from internal/prereq, the checks `inkunactl
 // install` runs, so the app, doctor, and install agree on what is missing
-// and how to install it.
-func (service *Service) Doctor() []HealthCheck {
+// and how to install it. It is a package function rather than a method on
+// Service so Wails does not bind it directly.
+func Doctor(service *Service) []HealthCheck {
 	result := make([]HealthCheck, 0, 24)
 	// Not a dependency, but doctor's output is what a user pastes into a bug
 	// report, so it says which build they are running.
@@ -861,18 +848,6 @@ func runtimeLabel(spec agentruntime.Spec) string {
 		return label
 	}
 	return string(spec.Name)
-}
-
-func (service *Service) Skills(projectRoot string) ([]SkillView, error) {
-	packages, err := skill.Discover(filepath.Join(projectRoot, ".inkuna", "skills"))
-	if err != nil {
-		return nil, err
-	}
-	views := make([]SkillView, 0, len(packages))
-	for _, current := range packages {
-		views = append(views, SkillView{ID: current.ID, Name: current.Name, Description: current.Description, TaskKinds: current.Manifest.TaskKinds, RequiredCapabilities: current.Manifest.RequiredCapabilities})
-	}
-	return views, nil
 }
 
 func (service *Service) ImportLinearIssue(reference string) (LinearIssueView, error) {
@@ -1067,14 +1042,6 @@ func (service *Service) linearCredentials() (string, string, uint64) {
 	service.authMu.RLock()
 	defer service.authMu.RUnlock()
 	return service.linearKey, service.linearID, service.linearGen
-}
-
-func (service *Service) ValidateWorkflow(workflowJSON string) error {
-	var workflow domain.WorkflowSpec
-	if err := json.Unmarshal([]byte(workflowJSON), &workflow); err != nil {
-		return err
-	}
-	return domain.ValidateWorkflow(workflow)
 }
 
 func (service *Service) initialize() error {

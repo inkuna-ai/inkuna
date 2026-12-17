@@ -74,3 +74,30 @@ func TestNewsOptionsAreWhatTheServiceUses(t *testing.T) {
 		t.Fatalf("after a save the task limit is %d, want the option's environment's 7", service.config.MaxTasks)
 	}
 }
+
+func TestEventsGoToTheEmitterGiven(t *testing.T) {
+	t.Parallel()
+	newService := func(opts ...Option) *Service {
+		t.Helper()
+		dataDir := t.TempDir()
+		configuration, err := config.FromFileIn(func(string) string { return "" }, dataDir, filepath.Join(dataDir, "inkuna.yaml"), false, config.DefaultFile())
+		if err != nil {
+			t.Fatal(err)
+		}
+		service, err := New(dataDir, extension.Product{}, nil, append([]Option{
+			WithConfiguration(configuration), WithSecrets(secrets.NewMemory()), WithEnvironment(func(string) string { return "" }),
+		}, opts...)...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { Shutdown(service) })
+		return service
+	}
+	var sent []string
+	service := newService(WithEmitter(func(name string, _ any) { sent = append(sent, name) }))
+	service.emit("runs:changed", nil)
+	if !slices.Equal(sent, []string{"runs:changed"}) {
+		t.Fatalf("sent %q, want the event", sent)
+	}
+	newService().emit("runs:changed", nil)
+}

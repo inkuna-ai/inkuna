@@ -398,35 +398,29 @@ func (service *Service) readCheckLog(check storage.CheckRecord) (string, error) 
 	return string(data), nil
 }
 
-// SaveCheckLog writes a finished check's stored log to a file the user
-// picks; it returns the path, or "" when they cancel.
-func (service *Service) SaveCheckLog(checkID string) (string, error) {
-	dialogs, err := service.dialogsOrRefuse()
-	if err != nil {
-		return "", err
+// StoredCheckLog returns a finished check's suggested filename and stored log
+// content. It is a package function rather than a method on Service so Wails
+// does not bind it; the desktop adapter opens the save dialog itself and calls
+// it through *pkg/engine.Local (docs/adr/014-desktop-engine-migration.md).
+func StoredCheckLog(ctx context.Context, service *Service, checkID string) (filename, content string, err error) {
+	if err := service.ready(); err != nil {
+		return "", "", err
 	}
-	check, err := service.store.Check(service.context(), checkID)
+	if ctx == nil {
+		ctx = service.context()
+	}
+	check, err := service.store.Check(ctx, checkID)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if check.LogDigest == "" {
-		return "", errors.New("this check has no stored log yet")
+		return "", "", errors.New("this check has no stored log yet")
 	}
 	text, err := service.readCheckLog(check)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	path, err := dialogs.SaveFile(SaveFileRequest{
-		Title: "Save check log", DefaultFilename: checkLogName(check.StepID, check.Position),
-		Filters: []FileFilter{{DisplayName: "Logs (*.log, *.txt)", Pattern: "*.log;*.txt"}},
-	})
-	if err != nil || path == "" {
-		return "", err
-	}
-	if err := writeExport(path, []byte(text)); err != nil {
-		return "", fmt.Errorf("save %s: %w", path, err)
-	}
-	return path, nil
+	return checkLogName(check.StepID, check.Position), text, nil
 }
 
 // checkTotals counts the checks of each step's latest attempt: a step that

@@ -364,7 +364,7 @@ func TestRemoteAdvisorCannotAskQuestionsAndIsCancelledWithTheRun(t *testing.T) {
 	if !strings.Contains(failed.Steps[0].Summary, "advisors cannot ask questions") {
 		t.Fatalf("unexpected failure %q", failed.Steps[0].Summary)
 	}
-	if inbox, err := service.Inbox(); err != nil || len(inbox) != 0 {
+	if inbox, err := service.inbox(); err != nil || len(inbox) != 0 {
 		t.Fatalf("a remote agent's question must not reach the inbox: %+v %v", inbox, err)
 	}
 	if canceled := fake.Canceled(); len(canceled) != 1 || canceled[0] != remotetest.TaskID {

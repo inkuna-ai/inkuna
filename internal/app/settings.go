@@ -71,14 +71,3 @@ func withoutSecret[T any](items []T, name func(T) string, removed string) []T {
 	}
 	return kept
 }
-
-// ChooseDirectory opens the native folder picker and returns the chosen
-// absolute path, or "" when the user cancels. It only works inside the
-// desktop app; the view falls back to typing the path.
-func (service *Service) ChooseDirectory(title string) (string, error) {
-	dialogs, err := service.dialogsOrRefuse()
-	if err != nil {
-		return "", err
-	}
-	return dialogs.ChooseDirectory(title)
-}

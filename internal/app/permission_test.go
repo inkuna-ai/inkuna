@@ -107,7 +107,7 @@ func TestStillDeniedPermissionIsNotAskedTwice(t *testing.T) {
 	if completed.Steps[0].Summary != "Still blocked" || len(runtime.Started()) != 2 {
 		t.Fatalf("a grant that did not help must end the step, not loop: %#v", completed.Steps[0])
 	}
-	if inbox, err := service.Inbox(); err != nil || len(inbox) != 0 {
+	if inbox, err := service.inbox(); err != nil || len(inbox) != 0 {
 		t.Fatalf("the same permission was asked again: %#v %v", inbox, err)
 	}
 }

@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/inkuna-ai/inkuna/internal/domain"
 )
 
 // Check statuses. A check is queued until its command starts, then running,
@@ -84,7 +86,7 @@ func (store *Store) Check(ctx context.Context, id string) (CheckRecord, error) {
 		return CheckRecord{}, err
 	}
 	if len(checks) == 0 {
-		return CheckRecord{}, fmt.Errorf("check %s not found", id)
+		return CheckRecord{}, fmt.Errorf("%w: check %s", domain.ErrNotFound, id)
 	}
 	return checks[0], nil
 }

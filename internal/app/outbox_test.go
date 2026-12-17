@@ -166,7 +166,7 @@ func sinkBacklog(t *testing.T, service *Service, name string) int {
 }
 
 func healthOf(service *Service, name string) (HealthCheck, bool) {
-	for _, check := range service.Doctor() {
+	for _, check := range Doctor(service) {
 		if check.Name == name {
 			return check, true
 		}

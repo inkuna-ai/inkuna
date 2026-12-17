@@ -196,7 +196,7 @@ func TestAFailedSignInIsAskedAgainAndASkipRunsWithoutTheServer(t *testing.T) {
 	var again InputView
 	deadline := time.Now().Add(settleTimeout)
 	for again.ID == "" || again.ID == first.ID {
-		inbox, err := service.Inbox()
+		inbox, err := service.inbox()
 		if err != nil {
 			t.Fatal(err)
 		}

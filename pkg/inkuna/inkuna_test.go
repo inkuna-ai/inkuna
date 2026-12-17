@@ -22,17 +22,30 @@ func TestRunRefusesWithoutAssets(t *testing.T) {
 
 // TestThePageCannotCallTheLifecycleMethods reads the bindings Wails
 // generated, which CI regenerates and compares, so they are what the page
-// gets. Wails binds every exported method of the service, so its lifecycle
-// is functions instead: from the page, Shutdown would end every run and
-// close the store with the window still open.
+// gets. Wails binds every exported method of the bound types, so their
+// lifecycle is functions instead: from the page, Shutdown or Close would end
+// every run and close the store with the window still open.
 func TestThePageCannotCallTheLifecycleMethods(t *testing.T) {
-	bindings, err := os.ReadFile("../../frontend/wailsjs/go/app/Service.d.ts")
+	serviceBindings, err := os.ReadFile("../../frontend/wailsjs/go/app/Service.d.ts")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, method := range []string{"Startup", "Shutdown"} {
-		if strings.Contains(string(bindings), "export function "+method+"(") {
-			t.Errorf("the page can call %s", method)
+	for _, method := range []string{
+		"Startup", "Shutdown",
+		"Doctor", "ValidateWorkflow", "Inbox", "DocIndex", "Skills",
+		"Capabilities", "ChooseDirectory", "SaveCSV", "SaveCheckLog",
+	} {
+		if strings.Contains(string(serviceBindings), "export function "+method+"(") {
+			t.Errorf("the page can call Service.%s", method)
+		}
+	}
+	desktopBindings, err := os.ReadFile("../../frontend/wailsjs/go/desktop/App.d.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, method := range []string{"New", "Attach", "FailOpen", "Close", "Startup", "Shutdown"} {
+		if strings.Contains(string(desktopBindings), "export function "+method+"(") {
+			t.Errorf("the page can call desktop.App.%s", method)
 		}
 	}
 }

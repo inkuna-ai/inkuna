@@ -35,8 +35,6 @@ export function AuthenticationStatus():Promise<app.AuthenticationView>;
 
 export function CancelWorkflowRun(arg1:string):Promise<app.WorkflowRunView>;
 
-export function Capabilities():Promise<app.CapabilitiesView>;
-
 export function CatalogItems(arg1:string):Promise<app.CatalogListing>;
 
 export function CheckLog(arg1:string,arg2:number):Promise<app.CheckLogView>;
@@ -44,8 +42,6 @@ export function CheckLog(arg1:string,arg2:number):Promise<app.CheckLogView>;
 export function CheckPullRequests(arg1:boolean):Promise<app.PullRequestCheck>;
 
 export function CheckRules(arg1:string,arg2:string):Promise<app.RulesProblem>;
-
-export function ChooseDirectory(arg1:string):Promise<string>;
 
 export function CommentTarget(arg1:string,arg2:string,arg3:string,arg4:number):Promise<string>;
 
@@ -73,13 +69,9 @@ export function DocContent(arg1:string,arg2:string):Promise<docs.Content>;
 
 export function DocGraph(arg1:string,arg2:string):Promise<app.DocGraphView>;
 
-export function DocIndex(arg1:string):Promise<app.DocIndexView>;
-
 export function DocReads(arg1:string,arg2:string):Promise<Array<domain.DocRead>>;
 
 export function Docs(arg1:string):Promise<app.DocsView>;
-
-export function Doctor():Promise<Array<app.HealthCheck>>;
 
 export function ExpandRules(arg1:string,arg2:string):Promise<rules.Document>;
 
@@ -92,8 +84,6 @@ export function GateArtifacts(arg1:string,arg2:string):Promise<Array<app.GateSte
 export function GlobalDefinitionUsers(arg1:string,arg2:string):Promise<Array<app.DefinitionUser>>;
 
 export function ImportLinearIssue(arg1:string):Promise<app.LinearIssueView>;
-
-export function Inbox():Promise<Array<app.InputView>>;
 
 export function InspectRepository(arg1:string):Promise<app.RepositoryCandidate>;
 
@@ -195,10 +185,6 @@ export function Runtimes():Promise<Array<app.RuntimeView>>;
 
 export function SaveAgent(arg1:string,arg2:string,arg3:string,arg4:string):Promise<app.AgentView>;
 
-export function SaveCSV(arg1:string,arg2:string):Promise<string>;
-
-export function SaveCheckLog(arg1:string):Promise<string>;
-
 export function SaveComment(arg1:string,arg2:app.CommentDraft):Promise<void>;
 
 export function SaveConfiguration(arg1:string):Promise<app.ConfigurationView>;
@@ -225,8 +211,6 @@ export function ShareSettings(arg1:string,arg2:string,arg3:string):Promise<app.B
 
 export function SignInUserMCPServer(arg1:string,arg2:string):Promise<void>;
 
-export function Skills(arg1:string):Promise<Array<app.SkillView>>;
-
 export function StageLibrary(arg1:string,arg2:string):Promise<app.StageLibraryView>;
 
 export function StartApproval(arg1:string):Promise<app.WorkflowRunView>;
@@ -248,8 +232,6 @@ export function Threads():Promise<Array<app.ThreadView>>;
 export function UpdateBranch(arg1:string,arg2:string):Promise<app.BranchSyncView>;
 
 export function ValidateConfiguration(arg1:string):Promise<Array<config.FieldError>>;
-
-export function ValidateWorkflow(arg1:string):Promise<void>;
 
 export function WithdrawApproval(arg1:string):Promise<app.ApprovalView>;
 

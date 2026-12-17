@@ -365,6 +365,9 @@ describe("Inkuna desktop flows", () => {
           }),
         },
       },
+      desktop: {
+        App: {},
+      },
     };
   });
 
@@ -424,7 +427,7 @@ describe("Inkuna desktop flows", () => {
     });
     const stubCapabilities = (info: CapabilitiesInfo) => {
       const Capabilities = vi.fn(async () => info);
-      window.go!.app!.Service!.Capabilities = Capabilities;
+      window.go!.desktop!.App!.Capabilities = Capabilities;
       return Capabilities;
     };
 
@@ -3274,7 +3277,7 @@ describe("Inkuna desktop flows", () => {
       };
       return configuration as never;
     };
-    window.go!.app!.Service!.ChooseDirectory = async () => "/agents/team";
+    window.go!.desktop!.App!.ChooseDirectory = async () => "/agents/team";
 
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /Settings/ }));

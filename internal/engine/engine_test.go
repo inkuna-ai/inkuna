@@ -136,3 +136,47 @@ func TestDuplicateStartupIsIdempotentAndBlockedAfterShutdown(t *testing.T) {
 		t.Fatalf("Acquire after Close = %v, want ErrClosed", err)
 	}
 }
+
+func TestOpenWithPreparedAdoptsAndPreservesStartFailure(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	// Happy path: Open starts and adopts the prepared engine.
+	dataDir := t.TempDir()
+	prepared, err := New(isolated(t, dataDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	opened, err := Open(WithPrepared(ctx, prepared), isolated(t, dataDir))
+	if err != nil {
+		t.Fatalf("Open(WithPrepared): %v", err)
+	}
+	if opened != prepared {
+		t.Fatalf("Open(WithPrepared) returned a different engine")
+	}
+	if err := opened.Close(ctx); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	// Failure path: if Start fails (e.g. data dir in use), Open returns an
+	// error and leaves prepared unclosed so its Service keeps the startup error
+	// for the desktop view until the caller closes it.
+	busyDir := t.TempDir()
+	owner, err := Open(ctx, isolated(t, busyDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = owner.Close(ctx) }()
+
+	blocked, err := New(isolated(t, busyDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = blocked.Close(ctx) }()
+	if got, err := Open(WithPrepared(ctx, blocked), isolated(t, busyDir)); !errors.Is(err, app.ErrDataDirInUse) || got != nil {
+		t.Fatalf("Open(WithPrepared) beside owner = %v, %v; want ErrDataDirInUse and nil", got, err)
+	}
+	if _, err := blocked.Service().Dashboard(); !errors.Is(err, app.ErrDataDirInUse) {
+		t.Fatalf("prepared service lost startup error: %v, want ErrDataDirInUse", err)
+	}
+}
