@@ -791,71 +791,6 @@ export namespace app {
 		    return a;
 		}
 	}
-	export class CapabilityView {
-	    id: string;
-	    label: string;
-	    extension: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new CapabilityView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.label = source["label"];
-	        this.extension = source["extension"];
-	    }
-	}
-	export class ProductView {
-	    name: string;
-	    version: string;
-	    inkuna: boolean;
-	
-	    static createFrom(source: any = {}) {
-	        return new ProductView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.name = source["name"];
-	        this.version = source["version"];
-	        this.inkuna = source["inkuna"];
-	    }
-	}
-	export class CapabilitiesView {
-	    product: ProductView;
-	    capabilities: CapabilityView[];
-	
-	    static createFrom(source: any = {}) {
-	        return new CapabilitiesView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.product = this.convertValues(source["product"], ProductView);
-	        this.capabilities = this.convertValues(source["capabilities"], CapabilityView);
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	
 	export class CardChange {
 	    field: string;
 	    before: string;
@@ -1702,38 +1637,6 @@ export namespace app {
 		    return a;
 		}
 	}
-	export class DocIndexView {
-	    path: string;
-	    docs: docs.Doc[];
-	
-	    static createFrom(source: any = {}) {
-	        return new DocIndexView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.path = source["path"];
-	        this.docs = this.convertValues(source["docs"], docs.Doc);
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
 	export class DocReadView {
 	    taskId: string;
 	    stepId: string;
@@ -2273,7 +2176,6 @@ export namespace app {
 		    return a;
 		}
 	}
-	
 	export class ProjectRemoval {
 	    project: ProjectView;
 	    deletedTasks: number;
@@ -3313,26 +3215,6 @@ export namespace app {
 	}
 	
 	
-	export class SkillView {
-	    id: string;
-	    name: string;
-	    description: string;
-	    taskKinds: string[];
-	    requiredCapabilities: string[];
-	
-	    static createFrom(source: any = {}) {
-	        return new SkillView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.name = source["name"];
-	        this.description = source["description"];
-	        this.taskKinds = source["taskKinds"];
-	        this.requiredCapabilities = source["requiredCapabilities"];
-	    }
-	}
 	export class StageLibraryView {
 	    definitions: LibraryDefinition[];
 	    problems: rules.LibraryProblem[];
@@ -6601,6 +6483,76 @@ export namespace domain {
 		    return a;
 		}
 	}
+
+}
+
+export namespace engine {
+	
+	export class Capability {
+	    id: string;
+	    label: string;
+	    extension: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Capability(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.label = source["label"];
+	        this.extension = source["extension"];
+	    }
+	}
+	export class ProductInfo {
+	    name: string;
+	    version: string;
+	    inkuna: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ProductInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.version = source["version"];
+	        this.inkuna = source["inkuna"];
+	    }
+	}
+	export class Capabilities {
+	    product: ProductInfo;
+	    capabilities: Capability[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Capabilities(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.product = this.convertValues(source["product"], ProductInfo);
+	        this.capabilities = this.convertValues(source["capabilities"], Capability);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 
 }
 

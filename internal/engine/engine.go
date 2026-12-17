@@ -82,12 +82,36 @@ func FromService(service *app.Service) *Engine {
 	}
 }
 
+// preparedKey carries a pre-built *Engine through Open's context during the
+// desktop migration (docs/adr/014-desktop-engine-migration.md, #127-#140) so
+// pkg/inkuna can bind internal/app.Service before wails.Run and still open
+// *pkg/engine.Local via pkg/engine.Open in OnStartup over that same engine.
+// Removed in #141 once internal/app.Service is unbound.
+type preparedKey struct{}
+
+// WithPrepared attaches a pre-built *Engine to ctx so Open starts and adopts
+// it instead of building a second engine on the data directory. If Start fails,
+// Open leaves engine unclosed so its caller (which owns engine's Close) keeps
+// any startup error intact until shutdown.
+func WithPrepared(ctx context.Context, engine *Engine) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, preparedKey{}, engine)
+}
+
 // Open builds and starts an engine, and returns no engine when either fails.
 // ctx bounds opening only; the engine's work runs under its own lifetime,
 // which Close ends.
 func Open(ctx context.Context, options Options) (*Engine, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("open the engine: %w", err)
+	}
+	if prepared, ok := ctx.Value(preparedKey{}).(*Engine); ok && prepared != nil {
+		if err := prepared.Start(ctx); err != nil {
+			return nil, fmt.Errorf("open the engine: %w", err)
+		}
+		return prepared, nil
 	}
 	engine, err := New(options)
 	if err != nil {

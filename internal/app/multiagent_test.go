@@ -46,7 +46,7 @@ func waitForInbox(t *testing.T, service *Service, count int) []InputView {
 	t.Helper()
 	deadline := time.Now().Add(settleTimeout)
 	for {
-		inbox, err := service.Inbox()
+		inbox, err := service.inbox()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -111,7 +111,7 @@ func TestWorkerHumanInputPausesRunAndResumesWithAnswer(t *testing.T) {
 	if err != nil || len(messages) != 1 || len(messages[0].Task.History) != 3 {
 		t.Fatalf("A2A history should hold question, pause message, and answer: %#v err=%v", messages, err)
 	}
-	inbox, err = service.Inbox()
+	inbox, err = service.inbox()
 	if err != nil || len(inbox) != 0 {
 		t.Fatalf("inbox should be empty: %#v %v", inbox, err)
 	}

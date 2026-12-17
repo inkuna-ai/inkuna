@@ -395,11 +395,15 @@ type CapabilityView struct {
 	Extension string `json:"extension"`
 }
 
-// Capabilities returns the product and every capability registered in this
-// build. The view shows an extension's screen only when its capability is
-// listed here.
-func (service *Service) Capabilities() CapabilitiesView {
-	registry := service.extensions
+// CapabilitiesOf returns the product and every capability registered in this
+// build. It is a package function rather than a method on Service so Wails
+// does not bind it directly: the desktop adapter serves it through pkg/engine
+// (docs/adr/014-desktop-engine-migration.md).
+func CapabilitiesOf(service *Service) CapabilitiesView {
+	var registry *extensionRegistry
+	if service != nil {
+		registry = service.extensions
+	}
 	if registry == nil {
 		// A Service built without New, as tests build one, has Inkuna's own
 		// product and nothing registered.

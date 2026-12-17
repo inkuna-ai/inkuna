@@ -114,7 +114,7 @@ func TestDocIndexFollowsTheDeclaredDocsDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := workflowTestService(t, repo, &fakeruntime.Runtime{})
-	view, err := service.DocIndex("project")
+	view, err := service.docIndex("project")
 	if err != nil || view.Path != filepath.Join(repo, "docs") || len(view.Docs) != 2 {
 		t.Fatalf("default index = %#v, %v", view, err)
 	}
@@ -122,12 +122,12 @@ func TestDocIndexFollowsTheDeclaredDocsDirectory(t *testing.T) {
 		t.Fatalf("index entries = %#v", view.Docs)
 	}
 	service.config.File.Repositories = []config.RepositoryConfig{{Name: "repo", Path: repo, Docs: "handbook"}}
-	view, err = service.DocIndex("project")
+	view, err = service.docIndex("project")
 	if err != nil || view.Path != filepath.Join(repo, "handbook") || len(view.Docs) != 1 || view.Docs[0].Path != "intro.md" {
 		t.Fatalf("override index = %#v, %v", view, err)
 	}
 	service.config.File.Repositories[0].Docs = "../outside"
-	if _, err := service.DocIndex("project"); err == nil || !strings.Contains(err.Error(), "escapes") {
+	if _, err := service.docIndex("project"); err == nil || !strings.Contains(err.Error(), "escapes") {
 		t.Fatalf("escaping docs dir must fail, got %v", err)
 	}
 }

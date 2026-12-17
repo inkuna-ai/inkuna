@@ -46,7 +46,7 @@ func TestConfigurationAndDoctorReportTheBuild(t *testing.T) {
 	if view.Build != version.Current() {
 		t.Fatalf("build = %+v, want %+v", view.Build, version.Current())
 	}
-	checks := service.Doctor()
+	checks := Doctor(service)
 	if len(checks) == 0 || checks[0] != (HealthCheck{Name: "Inkuna", Status: "ready", Detail: "dev (commit dev)"}) {
 		t.Fatalf("doctor must lead with the build: %+v", checks)
 	}
@@ -122,9 +122,6 @@ func TestRemoveSecretDeclarationForgetsValueDeclarationAndRuntimeExports(t *test
 	}
 	if _, err := service.RemoveSecretDeclaration(" "); err == nil {
 		t.Fatal("an empty name must be rejected")
-	}
-	if _, err := service.ChooseDirectory("Pick"); err == nil {
-		t.Fatal("the folder picker must report that it needs the desktop runtime")
 	}
 }
 

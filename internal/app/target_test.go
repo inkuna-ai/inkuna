@@ -413,7 +413,7 @@ func TestAQuestionAboutTheFeedbackWaitsForTheUser(t *testing.T) {
 		t.Fatalf("the reply after the answer stands: %+v %v", items, err)
 	}
 	// The question was asked once.
-	if inbox, err := service.Inbox(); err != nil || len(inbox) != 0 {
+	if inbox, err := service.inbox(); err != nil || len(inbox) != 0 {
 		t.Fatalf("inbox %+v %v", inbox, err)
 	}
 }

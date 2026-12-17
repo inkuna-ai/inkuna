@@ -75,16 +75,16 @@ func TestNoExtensionsIsInkunaItself(t *testing.T) {
 		Product:      ProductView{Name: "Inkuna", Version: version.Current().Version, Inkuna: true},
 		Capabilities: []CapabilityView{},
 	}
-	if got := service.Capabilities(); !reflect.DeepEqual(got, want) {
-		t.Fatalf("Capabilities() without New = %+v, want %+v", got, want)
+	if got := CapabilitiesOf(service); !reflect.DeepEqual(got, want) {
+		t.Fatalf("CapabilitiesOf() without New = %+v, want %+v", got, want)
 	}
 	registry, err := registerExtensions(extension.Product{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	service.extensions = registry
-	if got := service.Capabilities(); !reflect.DeepEqual(got, want) {
-		t.Fatalf("Capabilities() with no extensions = %+v, want %+v", got, want)
+	if got := CapabilitiesOf(service); !reflect.DeepEqual(got, want) {
+		t.Fatalf("CapabilitiesOf() with no extensions = %+v, want %+v", got, want)
 	}
 }
 
@@ -101,7 +101,7 @@ func TestCapabilitiesListsEveryExtensionsInOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := (&Service{extensions: registry}).Capabilities()
+	got := CapabilitiesOf(&Service{extensions: registry})
 	want := CapabilitiesView{
 		Product: ProductView{Name: "Acme Desk", Version: "2.1.0"},
 		Capabilities: []CapabilityView{

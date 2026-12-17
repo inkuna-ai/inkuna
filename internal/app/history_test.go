@@ -196,7 +196,7 @@ func TestARoundAsksAgainOfferingThePreviousAnswer(t *testing.T) {
 	asked := func() InputView {
 		t.Helper()
 		waitForWorkflowRun(t, service, run.ID, "waiting")
-		inbox, err := service.Inbox()
+		inbox, err := service.inbox()
 		if err != nil || len(inbox) != 1 {
 			t.Fatalf("one question waits: %+v %v", inbox, err)
 		}

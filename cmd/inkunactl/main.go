@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/inkuna-ai/inkuna/internal/app"
 	"github.com/inkuna-ai/inkuna/internal/artifact"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/engine"
@@ -272,5 +273,5 @@ func runDoctor(stdout io.Writer) error {
 	}
 	defer func() { _ = doctor.Close(ctx) }()
 	_ = doctor.Start(ctx)
-	return writeJSON(stdout, doctor.Service().Doctor())
+	return writeJSON(stdout, app.Doctor(doctor.Service()))
 }

@@ -8,7 +8,7 @@ status: current
 
 # App lifecycle
 
-This document follows Inkuna from launch to quit: what starts, in what order, what it owns while it runs, and what it ends on the way out. It also marks each place where that lifecycle depends on the desktop window. One type, `internal/app.Service`, is both the engine that plans and runs workflows and the facade Wails binds to the React view. It no longer imports Wails: `internal/engine` builds it with no window, `pkg/engine` opens that engine for a caller in another module, and the desktop gives it the window's dialogs and events. The rest of the headless engine described in [ADR-001](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/001-headless-engine-api.md) is pulled out of it in steps, so this map is where to look first when a change moves something across that line.
+This document follows Inkuna from launch to quit: what starts, in what order, what it owns while it runs, and what it ends on the way out. It also marks each place where that lifecycle depends on the desktop window. One type, `internal/app.Service`, still serves the unmigrated desktop bindings while the desktop moves onto `pkg/engine` step by step through `internal/desktop.App` ([ADR-014](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/014-desktop-engine-migration.md)). `internal/app` imports no Wails and owns no native dialogs: `internal/engine` builds the engine with no window, `pkg/engine` opens it for headless and desktop callers, and `pkg/inkuna` binds `internal/desktop.App` (with the window's dialogs) beside the shrinking `Service`. The rest of the headless engine described in [ADR-001](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/001-headless-engine-api.md) is pulled out of `Service` in steps, so this map is where to look first when a change moves something across that line.
 
 ## Who builds a service
 
@@ -18,7 +18,7 @@ Four callers build a `Service`. Only one of them has a window, and only that one
 
 | Caller | How | Data directory | Events | Wails |
 | --- | --- | --- | --- | --- |
-| The desktop app | `pkg/inkuna.Run`: `internal/engine.New` with `WithDialogs` and `WithEmitter` from the window, then `wails.Run`, whose `OnStartup` starts the engine and whose `OnShutdown` closes it | discovered (`INKUNA_DATA_DIR`, `inkuna.yaml`, the default) or `Options.DataDir` | sent to the view | yes |
+| The desktop app | `pkg/inkuna.Run`: builds the engine (`internal/engine.New` with `WithEmitter` from the window) and `internal/desktop.App` (with the window's dialogs), runs `wails.Run`, opens `*pkg/engine.Local` via `pkg/engine.Open` in `OnStartup`, and closes it in `OnShutdown` | discovered (`INKUNA_DATA_DIR`, `inkuna.yaml`, the default) or `Options.DataDir` | sent to the view | yes |
 | A caller of `pkg/engine` | `engine.Open`, then `Close` | discovered, or `Options.DataDir` | dropped | no |
 | `inkunactl doctor` | `internal/engine.New` on a directory under the system temp directory, then `Start` and `Close` (`cmd/inkunactl/main.go`). A failed start is reported by the checks, not returned. | a throwaway one | dropped | no |
 | The offline fixture | `app.New` with `WithClock`, `WithRuntimes`, `WithConfiguration`, `WithSecrets`, `WithEnvironment`, then `app.Startup` (`internal/testutil/fixture`) | per test | dropped | no |
@@ -34,14 +34,14 @@ sequenceDiagram
     participant Wails as wails.Run
     participant Svc as engine.Start (app.Startup)
     participant Init as initialize
-    Root->>New: dataDir, product, extensions, the window's dialogs and emitter
+    Root->>New: dataDir, product, extensions, the window's emitter
     New->>New: registerExtensions (refuses a broken build first)
     New->>New: config.Load, configureExtensions
     New->>New: applyConfig (runtimes, secret store, notifier, task slots)
-    Root->>Wails: options.App (assets, SingleInstanceLock, Bind)
+    Root->>Wails: options.App (assets, SingleInstanceLock, Bind Service and desktop.App)
     Wails->>Root: OnStartup(ctx), once a second launch was turned away
     Root->>Root: give ctx to the window's dialogs and emitter
-    Root->>Svc: Start
+    Root->>Svc: pkg/engine.Open (adopts prepared engine and starts it)
     Svc->>Init: initialize()
     Init->>Init: lockDataDir (inkuna.lock)
     Init->>Init: proc.EndLeftOver (workers a crash left running)
@@ -117,13 +117,13 @@ The service tells the view that something changed. It does not send what changed
 
 ## Methods only the window can serve
 
-Three bindings open native dialogs, through the `app.Dialogs` the desktop gives `New` (`WithDialogs`). Without one, they return `app.ErrNoWindow`:
+Three bindings on `internal/desktop.App` open native dialogs, through the `desktop.Dialogs` the desktop passes `desktop.New`. Without one, they return `desktop.ErrNoWindow`:
 
 | Method | Dialog | What a caller without a window would pass instead |
 | --- | --- | --- |
-| `ChooseDirectory` (`internal/app/settings.go`) | `Dialogs.ChooseDirectory` | the path. The view already accepts a typed one. |
-| `SaveCSV` (`internal/app/cost.go`) | `Dialogs.SaveFile`, then `writeExport` | the path, with the content the view built |
-| `SaveCheckLog` (`internal/app/checks.go`) | `Dialogs.SaveFile`, then the stored log | the path. `CheckLog` already returns the content. |
+| `ChooseDirectory` (`internal/desktop/desktop.go`) | `Dialogs.ChooseDirectory` | the path. The view already accepts a typed one. |
+| `SaveCSV` (`internal/desktop/desktop.go`) | `Dialogs.SaveFile`, then `writeExport` | the path, with the content the view built |
+| `SaveCheckLog` (`internal/desktop/desktop.go`) | `Dialogs.SaveFile`, then `(*pkg/engine.Local).StoredCheckLog` | the path, with `(*pkg/engine.Local).StoredCheckLog` |
 
 `pkg/inkuna` is the only code that imports Wails: its `window` (`pkg/inkuna/window.go`) implements the dialogs and the emitter with the Wails runtime. Opening a URL and copying to the clipboard happen in the view (`frontend/src/bridge.ts`). `TestTheHeadlessPackagesDoNotDependOnWails` (`pkg/engine/nowails_test.go`) fails when `pkg/engine` or `inkunactl` depends on Wails on Linux, macOS, or Windows, and `TestInkunactlBuildsForLinuxWithoutCgo` builds `inkunactl` for Linux with cgo off, as a server without a C compiler or GUI libraries would.
 

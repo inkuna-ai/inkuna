@@ -500,10 +500,10 @@ func (service *Service) stageLibrary() rules.Library {
 	return rules.LoadLibrary(service.config.StageDirectories)
 }
 
-// DocIndex lists the docs under a project's documentation root with their
+// docIndex lists the docs under a project's documentation root with their
 // frontmatter. Bodies are never included; a doc with problems is listed with
 // them rather than hiding the rest.
-func (service *Service) DocIndex(projectID string) (DocIndexView, error) {
+func (service *Service) docIndex(projectID string) (DocIndexView, error) {
 	if err := service.ready(); err != nil {
 		return DocIndexView{}, err
 	}
@@ -526,9 +526,9 @@ type DocsView struct {
 }
 
 // Docs returns a project's doc tree with each doc's frontmatter and
-// problems, from the same index as DocIndex.
+// problems, from the same index as docIndex.
 func (service *Service) Docs(projectID string) (DocsView, error) {
-	view, err := service.DocIndex(projectID)
+	view, err := service.docIndex(projectID)
 	if err != nil {
 		return DocsView{}, err
 	}
@@ -661,8 +661,8 @@ func (service *Service) docBriefs(project storage.Project, workingDirectory stri
 	return briefs, nil
 }
 
-// Inbox lists unanswered questions, newest first.
-func (service *Service) Inbox() ([]InputView, error) {
+// inbox lists unanswered questions, newest first.
+func (service *Service) inbox() ([]InputView, error) {
 	if err := service.ready(); err != nil {
 		return nil, err
 	}

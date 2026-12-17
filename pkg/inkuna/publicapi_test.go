@@ -48,8 +48,15 @@ func TestPublicAPINamesNoInternalType(t *testing.T) {
 			public = append(public, listed.ImportPath)
 		}
 	}
-	if !slices.Contains(public, "github.com/inkuna-ai/inkuna/pkg/extension") || !slices.Contains(public, "github.com/inkuna-ai/inkuna/pkg/inkuna") {
-		t.Fatalf("go list found %v, want pkg/extension and pkg/inkuna among them", public)
+	for _, required := range []string{
+		"github.com/inkuna-ai/inkuna/pkg/engine",
+		"github.com/inkuna-ai/inkuna/pkg/event",
+		"github.com/inkuna-ai/inkuna/pkg/extension",
+		"github.com/inkuna-ai/inkuna/pkg/inkuna",
+	} {
+		if !slices.Contains(public, required) {
+			t.Fatalf("go list found %v, want %s among them", public, required)
+		}
 	}
 	imports := importer.ForCompiler(token.NewFileSet(), "gc", func(path string) (io.ReadCloser, error) {
 		file, ok := exports[path]

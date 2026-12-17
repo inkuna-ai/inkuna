@@ -50,10 +50,6 @@ export function CancelWorkflowRun(arg1) {
   return window['go']['app']['Service']['CancelWorkflowRun'](arg1);
 }
 
-export function Capabilities() {
-  return window['go']['app']['Service']['Capabilities']();
-}
-
 export function CatalogItems(arg1) {
   return window['go']['app']['Service']['CatalogItems'](arg1);
 }
@@ -68,10 +64,6 @@ export function CheckPullRequests(arg1) {
 
 export function CheckRules(arg1, arg2) {
   return window['go']['app']['Service']['CheckRules'](arg1, arg2);
-}
-
-export function ChooseDirectory(arg1) {
-  return window['go']['app']['Service']['ChooseDirectory'](arg1);
 }
 
 export function CommentTarget(arg1, arg2, arg3, arg4) {
@@ -126,20 +118,12 @@ export function DocGraph(arg1, arg2) {
   return window['go']['app']['Service']['DocGraph'](arg1, arg2);
 }
 
-export function DocIndex(arg1) {
-  return window['go']['app']['Service']['DocIndex'](arg1);
-}
-
 export function DocReads(arg1, arg2) {
   return window['go']['app']['Service']['DocReads'](arg1, arg2);
 }
 
 export function Docs(arg1) {
   return window['go']['app']['Service']['Docs'](arg1);
-}
-
-export function Doctor() {
-  return window['go']['app']['Service']['Doctor']();
 }
 
 export function ExpandRules(arg1, arg2) {
@@ -164,10 +148,6 @@ export function GlobalDefinitionUsers(arg1, arg2) {
 
 export function ImportLinearIssue(arg1) {
   return window['go']['app']['Service']['ImportLinearIssue'](arg1);
-}
-
-export function Inbox() {
-  return window['go']['app']['Service']['Inbox']();
 }
 
 export function InspectRepository(arg1) {
@@ -370,14 +350,6 @@ export function SaveAgent(arg1, arg2, arg3, arg4) {
   return window['go']['app']['Service']['SaveAgent'](arg1, arg2, arg3, arg4);
 }
 
-export function SaveCSV(arg1, arg2) {
-  return window['go']['app']['Service']['SaveCSV'](arg1, arg2);
-}
-
-export function SaveCheckLog(arg1) {
-  return window['go']['app']['Service']['SaveCheckLog'](arg1);
-}
-
 export function SaveComment(arg1, arg2) {
   return window['go']['app']['Service']['SaveComment'](arg1, arg2);
 }
@@ -430,10 +402,6 @@ export function SignInUserMCPServer(arg1, arg2) {
   return window['go']['app']['Service']['SignInUserMCPServer'](arg1, arg2);
 }
 
-export function Skills(arg1) {
-  return window['go']['app']['Service']['Skills'](arg1);
-}
-
 export function StageLibrary(arg1, arg2) {
   return window['go']['app']['Service']['StageLibrary'](arg1, arg2);
 }
@@ -476,10 +444,6 @@ export function UpdateBranch(arg1, arg2) {
 
 export function ValidateConfiguration(arg1) {
   return window['go']['app']['Service']['ValidateConfiguration'](arg1);
-}
-
-export function ValidateWorkflow(arg1) {
-  return window['go']['app']['Service']['ValidateWorkflow'](arg1);
 }
 
 export function WithdrawApproval(arg1) {

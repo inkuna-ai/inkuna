@@ -104,10 +104,8 @@ import {
   AuthenticateLinear,
   AuthenticationStatus as GetAuthenticationStatus,
   CancelWorkflowRun,
-  Capabilities,
   CheckLog,
   CheckPullRequests,
-  ChooseDirectory,
   CommentTarget,
   Configuration,
   Dashboard,
@@ -169,8 +167,6 @@ import {
   RunTask as RunTaskOf,
   RunUsage,
   RunViewed,
-  SaveCSV,
-  SaveCheckLog,
   TaskCost,
   TaskCosts,
   PreviewDeleteRun,
@@ -204,6 +200,12 @@ import {
   WorkflowRun as GetWorkflowRun,
   WorkflowRuns,
 } from "../wailsjs/go/app/Service";
+import {
+  Capabilities,
+  ChooseDirectory,
+  SaveCSV,
+  SaveCheckLog,
+} from "../wailsjs/go/desktop/App";
 import { BrowserOpenURL, ClipboardSetText } from "../wailsjs/runtime/runtime";
 
 declare global {
@@ -262,7 +264,6 @@ declare global {
           RunCommits?(runID: string): Promise<BranchCommit[]>;
           RunChecks?(runID: string): Promise<Check[]>;
           CheckLog?(checkID: string, from: number): Promise<CheckLogInfo>;
-          SaveCheckLog?(checkID: string): Promise<string>;
           RunChanges?(runID: string, scope: DiffScope): Promise<DiffChange>;
           RunFilePatch?(
             runID: string,
@@ -340,8 +341,6 @@ declare global {
             from: string,
             to: string,
           ): Promise<PeriodCost>;
-          SaveCSV?(defaultName: string, content: string): Promise<string>;
-          Inbox?(): Promise<InputRequest[]>;
           Threads?(): Promise<Thread[]>;
           Thread?(taskID: string): Promise<ThreadDetail>;
           AnswerInput?(request: {
@@ -367,7 +366,6 @@ declare global {
             name: string,
           ): Promise<void>;
           RemoveSecretDeclaration?(name: string): Promise<ConfigurationInfo>;
-          ChooseDirectory?(title: string): Promise<string>;
           Docs?(projectID: string): Promise<DocsInfo>;
           DocContent?(projectID: string, path: string): Promise<DocContentInfo>;
           DocGraph?(projectID: string, scope: string): Promise<DocGraphInfo>;
@@ -439,7 +437,6 @@ declare global {
             name: string,
             definitionJSON: string,
           ): Promise<void>;
-          Capabilities?(): Promise<CapabilitiesInfo>;
           Configuration?(): Promise<ConfigurationInfo>;
           SaveConfiguration?(fileJSON: string): Promise<ConfigurationInfo>;
           ValidateConfiguration?(fileJSON: string): Promise<ConfigFieldError[]>;
@@ -472,6 +469,14 @@ declare global {
           DeleteSecret?(name: string): Promise<ConfigurationInfo>;
         };
       };
+      desktop?: {
+        App?: {
+          Capabilities?(): Promise<CapabilitiesInfo>;
+          ChooseDirectory?(title: string): Promise<string>;
+          SaveCSV?(defaultName: string, content: string): Promise<string>;
+          SaveCheckLog?(checkID: string): Promise<string>;
+        };
+      };
     };
   }
 }
@@ -484,6 +489,10 @@ const fallback: DashboardData = {
 
 function service() {
   return window.go?.app?.Service;
+}
+
+function desktop() {
+  return window.go?.desktop?.App;
 }
 
 export async function getDashboard(): Promise<DashboardData> {
@@ -882,7 +891,7 @@ export async function getCheckLog(
 
 /** Saves a finished check's log where the user picks; "" when they cancel. */
 export async function saveCheckLog(checkID: string): Promise<string> {
-  if (!service()?.SaveCheckLog)
+  if (!desktop()?.SaveCheckLog)
     throw new Error("Saving a log is available in the Inkuna desktop app");
   return SaveCheckLog(checkID);
 }
@@ -1063,7 +1072,7 @@ export async function saveCSV(
   defaultName: string,
   content: string,
 ): Promise<string> {
-  if (!service()?.SaveCSV)
+  if (!desktop()?.SaveCSV)
     throw new Error("Exporting is available in the Inkuna desktop app");
   return SaveCSV(defaultName, content);
 }
@@ -1650,7 +1659,7 @@ const previewCapabilities: CapabilitiesInfo = {
 
 /** The product and every capability the build's extensions registered. */
 export async function getCapabilities(): Promise<CapabilitiesInfo> {
-  if (!service()?.Capabilities) return previewCapabilities;
+  if (!desktop()?.Capabilities) return previewCapabilities;
   return Capabilities() as unknown as Promise<CapabilitiesInfo>;
 }
 
@@ -1824,7 +1833,7 @@ export async function removeSecretDeclaration(
 
 /** Native folder picker; resolves to "" when the user cancels. */
 export async function chooseDirectory(title: string): Promise<string> {
-  if (!service()?.ChooseDirectory)
+  if (!desktop()?.ChooseDirectory)
     throw new Error(
       "The folder picker is available in the Inkuna desktop app; type the path instead",
     );
