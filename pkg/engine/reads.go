@@ -25,13 +25,32 @@ import (
 // store, so it sees what any engine on the data directory recorded, and
 // maps it to the public types.
 
-// store is the engine's store, or ErrClosed.
+// store is the engine's store, or ErrClosed. Callers outside an already-acquired
+// operation use acquireStore so Close waits for them before closing the store.
 func (local *Local) store() (*storage.Store, error) {
 	store, err := local.engine.Store()
 	if errors.Is(err, internalengine.ErrClosed) {
 		return nil, ErrClosed
 	}
 	return store, err
+}
+
+// acquireStore acquires an in-flight slot and returns the engine's store,
+// or ErrClosed once Close has begun.
+func (local *Local) acquireStore() (*storage.Store, func(), error) {
+	release, err := local.engine.Acquire()
+	if errors.Is(err, internalengine.ErrClosed) {
+		return nil, nil, ErrClosed
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	store, err := local.store()
+	if err != nil {
+		release()
+		return nil, nil, err
+	}
+	return store, release, nil
 }
 
 // notFound maps the store's not-found to the engine's.
@@ -44,10 +63,11 @@ func notFound(err error, what string) error {
 
 // Run reads one run.
 func (local *Local) Run(ctx context.Context, id RunID) (Run, error) {
-	store, err := local.store()
+	store, release, err := local.acquireStore()
 	if err != nil {
 		return Run{}, err
 	}
+	defer release()
 	execution, err := store.Execution(ctx, string(id))
 	if err != nil {
 		return Run{}, notFound(err, "run "+string(id))
@@ -133,10 +153,11 @@ const (
 
 // Runs lists runs, newest first, a page at a time.
 func (local *Local) Runs(ctx context.Context, query RunQuery) (RunPage, error) {
-	store, err := local.store()
+	store, release, err := local.acquireStore()
 	if err != nil {
 		return RunPage{}, err
 	}
+	defer release()
 	limit := query.Limit
 	switch {
 	case limit < 0:
@@ -200,10 +221,11 @@ func decodeRunsCursor(cursor Cursor) (storage.Execution, error) {
 
 // Decisions lists what runs wait on, or waited on, oldest first.
 func (local *Local) Decisions(ctx context.Context, query DecisionQuery) ([]Decision, error) {
-	store, err := local.store()
+	store, release, err := local.acquireStore()
 	if err != nil {
 		return nil, err
 	}
+	defer release()
 	filter := storage.InputFilter{Run: string(query.Run), Project: string(query.Project)}
 	for _, state := range query.States {
 		switch state {
@@ -307,10 +329,11 @@ const (
 // and is never sent ErrSubscriberBehind. Next returns io.EOF once the run
 // has ended and every event is sent.
 func (local *Local) RunEvents(ctx context.Context, id RunID, after Cursor) (EventStream, error) {
-	store, err := local.store()
+	store, release, err := local.acquireStore()
 	if err != nil {
 		return nil, err
 	}
+	defer release()
 	sequence, err := eventSequence(after)
 	if err != nil {
 		return nil, err
@@ -354,35 +377,46 @@ func (stream *eventStream) Next(ctx context.Context) (event.Event, error) {
 		if err := ctx.Err(); err != nil {
 			return event.Event{}, err
 		}
+		select {
+		case <-stream.local.engine.Closing():
+			return event.Event{}, ErrClosed
+		default:
+		}
 		if len(stream.pending) > 0 {
 			next := stream.pending[0]
 			stream.pending = stream.pending[1:]
 			stream.after = next.Sequence
 			return next, nil
 		}
-		store, err := stream.local.store()
+		store, release, err := stream.local.acquireStore()
 		if err != nil {
 			return event.Event{}, err
 		}
 		// Read together, so an ended run's last move is in what is read.
 		last, state, err := store.RunProgress(reading, stream.run)
 		if err != nil {
+			release()
 			return event.Event{}, notFound(err, "run "+stream.run)
 		}
 		if last > stream.after {
 			events, err := store.RunEvents(reading, stream.run, stream.after, eventPage)
+			release()
 			if err != nil {
 				return event.Event{}, notFound(err, "run "+stream.run)
 			}
 			stream.pending = events
 			continue
 		}
+		release()
 		if slices.Contains(endedStates, state) {
 			return event.Event{}, io.EOF
 		}
 		timer := time.NewTimer(stream.poll)
 		select {
 		case <-timer.C:
+		case <-stream.local.engine.Closing():
+			timer.Stop()
+			return event.Event{}, ErrClosed
 		case <-reading.Done():
 			timer.Stop()
 			if err := stream.context.Err(); err != nil {
@@ -426,10 +460,11 @@ var _ Engine = (*Local)(nil)
 // the reader asks, so a slow reader holds up nothing and never falls
 // behind. It does not end on its own.
 func (local *Local) Changes(ctx context.Context, query ChangeQuery, after Cursor) (ChangeStream, error) {
-	store, err := local.store()
+	store, release, err := local.acquireStore()
 	if err != nil {
 		return nil, err
 	}
+	defer release()
 	if err := store.PruneNotices(ctx); err != nil {
 		return nil, err
 	}
@@ -484,6 +519,11 @@ func (stream *changeStream) Next(ctx context.Context) (Change, error) {
 		if err := ctx.Err(); err != nil {
 			return Change{}, err
 		}
+		select {
+		case <-stream.local.engine.Closing():
+			return Change{}, ErrClosed
+		default:
+		}
 		if len(stream.pending) > 0 {
 			next := stream.pending[0]
 			stream.pending = stream.pending[1:]
@@ -493,11 +533,12 @@ func (stream *changeStream) Next(ctx context.Context) (Change, error) {
 				Run: RunID(next.Run), Decision: DecisionID(next.Decision), Time: next.Time,
 			}, nil
 		}
-		store, err := stream.local.store()
+		store, release, err := stream.local.acquireStore()
 		if err != nil {
 			return Change{}, err
 		}
 		notices, err := store.Notices(reading, stream.after, stream.filter, eventPage)
+		release()
 		switch {
 		case errors.Is(err, notice.ErrExpired):
 			return Change{}, fmt.Errorf("%w: changes after %d are no longer kept", ErrCursorExpired, stream.after)
@@ -510,6 +551,9 @@ func (stream *changeStream) Next(ctx context.Context) (Change, error) {
 		timer := time.NewTimer(stream.poll)
 		select {
 		case <-timer.C:
+		case <-stream.local.engine.Closing():
+			timer.Stop()
+			return Change{}, ErrClosed
 		case <-reading.Done():
 			timer.Stop()
 			if err := stream.context.Err(); err != nil {

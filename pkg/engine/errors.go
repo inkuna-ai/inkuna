@@ -3,6 +3,8 @@ package engine
 import (
 	"errors"
 	"fmt"
+
+	"github.com/inkuna-ai/inkuna/internal/app"
 )
 
 // Errors an Engine returns, wrapped with what it was doing. Test for them
@@ -12,7 +14,7 @@ var (
 	// history was deleted.
 	ErrNotFound = errors.New("not found")
 	// ErrClosed: the engine was closed.
-	ErrClosed = errors.New("the engine is closed")
+	ErrClosed = app.ErrClosed
 	// ErrOperationConflict: the operation ID was used before for a
 	// different request.
 	ErrOperationConflict = errors.New("the operation ID was used for a different request")

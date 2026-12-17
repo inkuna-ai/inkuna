@@ -1,6 +1,6 @@
 ---
 title: App lifecycle
-lastUpdated: 2026-12-14
+lastUpdated: 2026-12-17
 author: Brandon Manning
 tags: [architecture, engine, lifecycle]
 status: current
@@ -52,9 +52,9 @@ sequenceDiagram
     Svc->>Svc: adoptProjects, refreshSources
 ```
 
-- **`app.New` touches no state.** It registers the extensions, loads and checks the configuration, and builds what the configuration derives (`applyConfig`): one adapter per declared runtime, the secret store (the keychain unless an extension or `WithSecrets` gives one), the notifier, and the task-slot semaphore. It opens nothing on disk except `inkuna.yaml`.
+- **`app.New` touches no state.** It registers the extensions, loads and checks the configuration (`config.LoadDataDir(dataDir)`, which reads `<dataDir>/inkuna.yaml` when present and `INKUNA_CONFIG` is unset, and falls back to `config.Load` otherwise), and builds what the configuration derives (`applyConfig`): one adapter per declared runtime, the secret store (the keychain unless an extension or `WithSecrets` gives one), the notifier, and the task-slot semaphore. It opens nothing on disk except `inkuna.yaml`.
 - **The desktop starts the engine in `OnStartup`.** Wails needs the service to bind before `wails.Run`, and its single-instance check runs inside `wails.Run`. Starting earlier would take the data directory first, so a second launch would fail with `ErrDataDirInUse` instead of bringing the first window forward. `engine.Open`, for a caller with no window, builds and starts in one call.
-- **`Startup` owns the data directory.** `initialize` takes the lock before anything else, because opening the store marks every live run interrupted (`MarkInterruptedExecutions`) and ends workers a crashed Inkuna left running (`proc.EndLeftOver`). Doing either beside another live Inkuna would break that Inkuna's runs.
+- **`Startup` owns the data directory.** `initialize` takes the lock before anything else, because opening the store marks every live run interrupted (`MarkInterruptedExecutions`) and ends workers a crashed Inkuna left running (`proc.EndLeftOver`). Doing either beside another live Inkuna would break that Inkuna's runs. Calling `Startup` more than once returns the first call's result, and calling it after shutdown returns `ErrClosed`.
 - **A failed startup is returned, and kept, not retried.** `Startup` returns the error and stores it in `initErr`. `engine.Open` returns it, and no engine. The desktop does not: every binding returns it through `ready()`, so the view can show it, and nothing clears it: the app has to be started again. `ready()` calls `initialize` itself only when `Startup` never ran.
 - **`adoptProjects` and `refreshSources` run after `initialize`.** Adopting may save `inkuna.yaml`, which takes `configMu`. `refreshSources` starts the one background refresh of definition-source snapshots, which `sourcesCancel` stops.
 
@@ -74,7 +74,7 @@ flowchart TD
     Store --> Unlock["unlockData: release inkuna.lock"]
 ```
 
-The order matters. Runs end before the audit queue drains and before the extension notifiers close, so what they recorded and notified last is queued. The audit queue drains before the store closes under the delivery loops. The lock is released last, so a second Inkuna cannot open the store while this one still writes to it.
+The order matters. `Close` first stops accepting new work (returning `ErrClosed` immediately to new calls and waking live `RunEvents` and `Changes` streams) and marks the service closing so no new run can register. Under `ShutdownCancel` (the default, and what the desktop uses) it cancels active runs immediately; under `ShutdownDrain` it waits for active runs to finish until `Close`'s context expires, then cancels whatever remains and returns `ctx.Err()` after completing cleanup. Runs end before the audit queue drains and before the extension notifiers close, so what they recorded and notified last is queued. The audit queue drains and `stopSinks` flushes accepted outbox progress before in-flight calls drain and the store closes. The lock is released last, so a second Inkuna cannot open the store while this one still writes to it.
 
 `app.Abandon` is the crash a test can cause on purpose: it closes the store and releases the lock first, and only then stops the work, so every live run stays as it was last stored for the next startup to recover ([testing.md](testing.md)).
 

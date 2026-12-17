@@ -813,6 +813,11 @@ func (service *Service) startApproved(ctx context.Context, given approval.Approv
 		}
 	}
 	service.runsMu.Lock()
+	if service.closing.Load() {
+		service.runsMu.Unlock()
+		cancel()
+		return WorkflowRunView{}, ErrClosed
+	}
 	if service.runs == nil {
 		service.runs = make(map[string]*liveExecution)
 	}
@@ -853,9 +858,7 @@ func (service *Service) startApproved(ctx context.Context, given approval.Approv
 		return WorkflowRunView{}, fmt.Errorf("record execution: %w", err)
 	}
 	service.auditDecision("run.start", starter, record, "Started the run", map[string]string{"workflow": spec.ID, "rule": spec.RuleName, "rerunOf": rerunOf, "approval": given.ID, "approver": given.Approver})
-	service.runsWG.Add(1)
-	go func() {
-		defer service.runsWG.Done()
+	if !service.startRunGoroutine(func() {
 		defer close(run.done)
 		select {
 		case slots <- struct{}{}:
@@ -865,7 +868,11 @@ func (service *Service) startApproved(ctx context.Context, given approval.Approv
 			return
 		}
 		service.executeWorkflow(runContext, runID, project, task, spec, workflowengine.Round{Restart: allSteps(spec)})
-	}()
+	}) {
+		cancel()
+		close(run.done)
+		return WorkflowRunView{}, ErrClosed
+	}
 	service.emit("inkuna:runs", runID)
 	return view, nil
 }

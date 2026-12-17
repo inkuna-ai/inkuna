@@ -134,6 +134,7 @@ func (delivery *outboxDelivery) wake(kind storage.OutboxKind) {
 // sinkRetryMax, and nothing after it is offered until it is accepted.
 func (delivery *outboxDelivery) run(ctx context.Context, store *storage.Store, sink *sinkDelivery, through int64) {
 	progress := sinkProgress{store: store, sink: sink.name, through: through, saved: through}
+	defer progress.save()
 	for ctx.Err() == nil {
 		records, err := store.Outbox(ctx, sink.kind, progress.through, outboxBatch)
 		if err != nil {

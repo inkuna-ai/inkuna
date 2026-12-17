@@ -412,6 +412,14 @@ func (service *Service) launchRound(execution storage.Execution, resumed resumpt
 		story: resumed.story, resumed: resumed.notes,
 	}
 	service.runsMu.Lock()
+	if service.closing.Load() {
+		service.runsMu.Unlock()
+		service.timelineMu.Unlock()
+		cancel()
+		close(run.done)
+		service.releaseCheckout(execution.ID)
+		return view
+	}
 	if service.runs == nil {
 		service.runs = make(map[string]*liveExecution)
 	}
@@ -421,9 +429,7 @@ func (service *Service) launchRound(execution storage.Execution, resumed resumpt
 	service.runsMu.Unlock()
 	service.timelineMu.Unlock()
 	service.persistRun(execution.ID)
-	service.runsWG.Add(1)
-	go func() {
-		defer service.runsWG.Done()
+	if !service.startRunGoroutine(func() {
 		defer close(run.done)
 		// An approval at the last gate leaves nothing to run, and finishing
 		// the run need not wait for a slot.
@@ -441,7 +447,12 @@ func (service *Service) launchRound(execution storage.Execution, resumed resumpt
 			}
 		}
 		service.executeWorkflow(runContext, execution.ID, project, task, plan, scope)
-	}()
+	}) {
+		cancel()
+		close(run.done)
+		service.releaseCheckout(execution.ID)
+		return shown
+	}
 	service.emit("inkuna:runs", execution.ID)
 	return shown
 }

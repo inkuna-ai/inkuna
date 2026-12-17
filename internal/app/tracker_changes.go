@@ -301,11 +301,9 @@ func (service *Service) applyApproved(ctx context.Context, execution storage.Exe
 	if len(claimed) == 0 {
 		return
 	}
-	service.runsWG.Add(1)
-	go func() {
-		defer service.runsWG.Done()
+	service.startRunGoroutine(func() {
 		service.applyTrackerChanges(execution.ID, claimed)
-	}()
+	})
 }
 
 // applyTrackerChanges makes claimed changes in the order their steps asked

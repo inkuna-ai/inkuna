@@ -112,3 +112,27 @@ func TestOpenRefusesACancelledContext(t *testing.T) {
 		t.Fatalf("open with a cancelled context: %v, %v", engine, err)
 	}
 }
+
+func TestDuplicateStartupIsIdempotentAndBlockedAfterShutdown(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	built, err := New(isolated(t, t.TempDir()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Startup(built.Service()); err != nil {
+		t.Fatalf("first Startup: %v", err)
+	}
+	if err := app.Startup(built.Service()); err != nil {
+		t.Fatalf("second Startup: %v", err)
+	}
+	if err := built.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Startup(built.Service()); !errors.Is(err, app.ErrClosed) {
+		t.Fatalf("Startup after Close = %v, want app.ErrClosed", err)
+	}
+	if _, err := built.Acquire(); !errors.Is(err, ErrClosed) {
+		t.Fatalf("Acquire after Close = %v, want ErrClosed", err)
+	}
+}
