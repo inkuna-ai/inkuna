@@ -1,6 +1,6 @@
 ---
 title: "ADR-012: The engine on *Local keeps one plan, stores operation IDs with their objects, and logs changes for 7 days"
-lastUpdated: 2026-12-16
+lastUpdated: 2026-12-17
 author: Brandon Manning
 tags: [architecture, engine, storage]
 status: current
@@ -10,7 +10,7 @@ status: current
 
 The issue that needs this decision: #108. It settles what [ADR-010](010-engine-public-types.md) left to the issue that implements `Engine` on `*Local`: the plan document's fields, how operation IDs are stored, and how the streams are served. It amends [ADR-011](011-approvals.md) on which digest an approval binds.
 
-Amended by [ADR-013](013-rerun-plans.md): a rerun's plan is stored as a plan of its own, beside the task's.
+Amended by [ADR-013](013-rerun-plans.md): a rerun's plan is stored as a plan of its own, beside the task's. Amended by [ADR-014](014-desktop-engine-migration.md): `Revise` allows `task.title` edits on a planned task, recomputing its branch in the same transaction.
 
 ## Context
 
@@ -121,7 +121,7 @@ Version 1 of the document is a JSON object:
 | Question | Settled by |
 | --- | --- |
 | A plan document version 2, and how long version 1 is still read | the change that needs one |
-| Whether `Changes` coalesces a burst of notices for one run | the desktop's move onto `Engine`, if it needs it |
+| Whether `Changes` coalesces a burst of notices for one run | [ADR-014](014-desktop-engine-migration.md) (#128, if the desktop needs it) |
 | Who may read which notices in a hosted engine | ADR-002 |
 
 ## Consequences
