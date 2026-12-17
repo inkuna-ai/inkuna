@@ -107,7 +107,8 @@ The desktop tells the view that something changed. It does not send what changed
 | `inkuna:runs` | a run ID, or `""` for "reload the list" | the `Changes` bridge | a run is created, changes state or round, or is deleted (`run.created`, `run.changed`, `run.deleted`) |
 | | | `Service.emit` | a step starts or finishes, a branch or worktree changes, a pull request is checked, a tracker change is applied, a story is completed, a project is removed, a task with no runs is deleted |
 | `inkuna:inbox` | a decision ID, or `""` for "reload the inbox" | the `Changes` bridge | a question for a person is asked or answered (`decision.waiting`, `decision.answered`) |
-| `inkuna:config` | `""` | the `Changes` bridge | the configuration is saved (`config.saved`) |
+| `inkuna:config` | `""` | the `Changes` bridge | the configuration is saved (`config.saved`, written once `inkuna.yaml` is replaced) |
+| | | `Service.emit` | the service has taken the saved configuration and reconciled the projects, so a view that read it between the two reads it again |
 | `inkuna:checks` | a run ID | `Service.emit` | a run's checks start or finish |
 | `inkuna:check` | a check ID | `Service.emit` | a running check writes output |
 | `inkuna:messages` | `ThreadEvent` (task, context, agent, state) | `Service.emit` | an A2A task changes, through the bus observer `notifyThread` |

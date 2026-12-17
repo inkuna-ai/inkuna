@@ -287,6 +287,10 @@ func (service *Service) saveConfigurationLocked(file config.File) (Configuration
 			return ConfigurationView{}, err
 		}
 	}
+	// The config.saved notice went out once the file was written, before
+	// the service took the new configuration, so a view that read it again
+	// then may hold the old one. This tells it to read again now.
+	service.emit("inkuna:config", "")
 	view := service.configurationView()
 	view.RestartRequired = relocation != nil
 	return view, nil

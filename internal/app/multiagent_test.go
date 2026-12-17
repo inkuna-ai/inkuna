@@ -396,6 +396,32 @@ func TestStartWorkflowRejectsUnstaffedOrUnknownAgents(t *testing.T) {
 	}
 }
 
+// The engine's config.saved notice is written once the file is, before the
+// service takes the new configuration, so the view is told again once it
+// has: what it reads then is what was saved.
+func TestSavingTheConfigurationTellsTheViewOnceItIsInstalled(t *testing.T) {
+	t.Parallel()
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
+	service.config.ConfigPath = filepath.Join(service.dataDir, "inkuna.yaml")
+	var seen []int
+	service.emitMu.Lock()
+	service.emitter = func(name string, _ any) {
+		if name == "inkuna:config" {
+			seen = append(seen, service.configurationView().File.Concurrency.MaxTasks)
+		}
+	}
+	service.emitMu.Unlock()
+	file := config.DefaultFile()
+	file.Concurrency.MaxTasks = 7
+	encoded, _ := json.Marshal(file)
+	if _, err := service.SaveConfiguration(string(encoded)); err != nil {
+		t.Fatal(err)
+	}
+	if len(seen) != 1 || seen[0] != 7 {
+		t.Fatalf("inkuna:config was sent with the view reading maxTasks %v, want 7 once", seen)
+	}
+}
+
 func TestSetupSavesConfigurationAndSecretsWithoutLeakingValues(t *testing.T) {
 	t.Parallel()
 	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
