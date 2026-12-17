@@ -992,7 +992,6 @@ func (service *Service) serveHumanTask(ctx context.Context, bus *a2a.Bus, task a
 			if err := service.store.SaveInput(context.Background(), input); err != nil {
 				return err
 			}
-			service.emit("inkuna:inbox", input.ID)
 			return bus.UpdateStatus(ctx, task.ID, a2a.StateInputRequired, waiting)
 		}
 		if err := bus.UpdateStatus(ctx, task.ID, a2a.StateInputRequired, waiting); err != nil {
@@ -1020,8 +1019,6 @@ func (service *Service) raiseInput(input storage.InputRequest) error {
 	service.persistRun(input.ExecutionID)
 	_ = service.appendRunEvent(input.ExecutionID, syntheticEvent(service.liveStepRunID(input.ExecutionID, input.StepID), 0, domain.EventWarning, "Input required: "+truncateSummary(input.Question, 200)))
 	_ = service.dependenciesFor(input.ExecutionID).notifier.Notify(notify.Notification{Title: "Inkuna needs your input", Body: input.Question, Kind: "input-required", Reference: input.ID})
-	service.emit("inkuna:inbox", input.ID)
-	service.emit("inkuna:runs", input.ExecutionID)
 	return nil
 }
 

@@ -876,7 +876,6 @@ func (service *Service) startApproved(ctx context.Context, given approval.Approv
 		}
 		service.executeWorkflow(runContext, runID, project, task, spec, workflowengine.Round{Restart: allSteps(spec)})
 	})
-	service.emit("inkuna:runs", runID)
 	return view, nil
 }
 
@@ -1038,7 +1037,6 @@ func (service *Service) cancelLive(ctx context.Context, runID string) (WorkflowR
 	if service.store != nil {
 		_ = service.store.CancelPendingInputs(context.Background(), runID)
 	}
-	service.emit("inkuna:inbox", runID)
 	return view, nil
 }
 
@@ -1158,7 +1156,6 @@ func (service *Service) finishRun(runID, state, errorMessage string) {
 	if state == "completed" || state == "failed" {
 		_ = service.dependenciesFor(runID).notifier.Notify(notify.Notification{Title: title, Body: body, Kind: kind, Reference: runID})
 	}
-	service.emit("inkuna:runs", runID)
 }
 
 func (service *Service) executeWorkflowStep(ctx context.Context, executionID string, project storage.Project, task domain.TaskSpec, spec domain.WorkflowSpec, step domain.WorkflowStep) (domain.HandoffResult, error) {

@@ -386,7 +386,6 @@ func (service *Service) loopRound(ctx context.Context, runID string, next int, i
 	}
 	service.runsMu.Unlock()
 	service.persistRun(runID)
-	service.emit("inkuna:runs", runID)
 }
 
 // checkTail is the end of a failed check's kept log, without its colours,

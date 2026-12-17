@@ -42,6 +42,7 @@ sequenceDiagram
     Wails->>Root: OnStartup(ctx), once a second launch was turned away
     Root->>Root: give ctx to the window's dialogs and emitter
     Root->>Svc: pkg/engine.Open (adopts prepared engine and starts it)
+    Root->>Root: desktop.Attach starts the Changes bridge
     Svc->>Init: initialize()
     Init->>Init: lockDataDir (inkuna.lock)
     Init->>Init: proc.EndLeftOver (workers a crash left running)
@@ -99,21 +100,24 @@ The single-instance lock is a convenience: it brings the running window forward.
 
 ## Events
 
-The service tells the view that something changed. It does not send what changed: the view reads it again through a binding.
+The desktop tells the view that something changed. It does not send what changed: the view reads it again through a binding. Two sources feed the same seven event names ([ADR-014](adr/014-desktop-engine-migration.md#3-events)):
 
-| Event | Payload | Sent when |
-| --- | --- | --- |
-| `inkuna:runs` | a run ID, or `""` for "reload the list" | a run starts, changes state, or is deleted, a branch or worktree changes, a tracker change is applied |
-| `inkuna:inbox` | an input ID or a run ID | a question for a person is asked or answered |
-| `inkuna:config` | the path of `inkuna.yaml` | the configuration is saved |
-| `inkuna:checks` | a run ID | a run's checks start or finish |
-| `inkuna:check` | a check ID | a running check writes output |
-| `inkuna:messages` | `ThreadEvent` (task, context, agent, state) | an A2A task changes, through the bus observer `notifyThread` |
-| `inkuna:usage` | a run ID | a model call's usage is recorded |
+| Event | Payload | Sent by | Sent when |
+| --- | --- | --- | --- |
+| `inkuna:runs` | a run ID, or `""` for "reload the list" | the `Changes` bridge | a run is created, changes state or round, or is deleted (`run.created`, `run.changed`, `run.deleted`) |
+| | | `Service.emit` | a step starts or finishes, a branch or worktree changes, a pull request is checked, a tracker change is applied, a story is completed, a project is removed, a task with no runs is deleted |
+| `inkuna:inbox` | a decision ID, or `""` for "reload the inbox" | the `Changes` bridge | a question for a person is asked or answered (`decision.waiting`, `decision.answered`) |
+| `inkuna:config` | `""` | the `Changes` bridge | the configuration is saved (`config.saved`) |
+| `inkuna:checks` | a run ID | `Service.emit` | a run's checks start or finish |
+| `inkuna:check` | a check ID | `Service.emit` | a running check writes output |
+| `inkuna:messages` | `ThreadEvent` (task, context, agent, state) | `Service.emit` | an A2A task changes, through the bus observer `notifyThread` |
+| `inkuna:usage` | a run ID | `Service.emit` | a model call's usage is recorded |
 
 `frontend/src/events.ts` subscribes to all seven names. Without `window.runtime` it subscribes to nothing, and each view polls instead.
 
-**Events go to one emitter, and only the desktop gives one.** `Service.emit` calls the emitter `WithEmitter` gave `New`. The desktop's sends through `wailsruntime.EventsEmit`, with the context Wails starts the window with, and drops an event sent before then, which no page is listening for yet. A service built any other way, by `pkg/engine`, `inkunactl doctor`, or the fixture, drops every event. There is one emitter, so there is no way for a second listener to subscribe.
+**The `Changes` bridge.** `desktop.Attach`, in `OnStartup`, starts one goroutine (`followChanges`, `internal/desktop/events.go`) that subscribes to `Engine.Changes` from now and sends each notice the view follows as its event, one for one: a burst is a handful of notices per run and each listener only refetches, so they are not coalesced. A kind it does not know is skipped. It resubscribes from the cursor of the last notice it sent, so nothing is lost between subscriptions: after `ErrSubscriberBehind`, and, a second later, after any error but the engine closing. After `ErrCursorExpired` notices were lost, so it subscribes from now and then sends `inkuna:runs`, `inkuna:inbox`, and `inkuna:config` with `""` for the view to read everything again. `desktop.Close`, in `OnShutdown`, cancels it and waits for it to return before closing the engine. A notice is written in the same transaction as the change it names, so the view hears of it only once it is committed, within the stream's poll interval (100 ms).
+
+**The rest go to one emitter, and only the desktop gives one.** `Service.emit` calls the emitter `WithEmitter` gave `New`; the service no longer sends what a notice already says. The desktop's emitter sends through `wailsruntime.EventsEmit`, with the context Wails starts the window with, and drops an event sent before then, which no page is listening for yet. A service built any other way, by `pkg/engine`, `inkunactl doctor`, or the fixture, drops every event. Before `internal/app.Service` is unbound, these move to a `(*Local).LocalEvents` stream that the desktop translates the same way.
 
 ## Methods only the window can serve
 
@@ -197,7 +201,7 @@ These are the couplings above, listed for the work that follows ([ADR-001](https
 
 | Coupling | Today | The engine |
 | --- | --- | --- |
-| Events | One emitter, which only the desktop gives | Subscribers of its own, fed whether or not a window exists |
+| Events | Run, decision, and configuration changes: `Engine.Changes`, which the desktop translates. The rest: one emitter, which only the desktop gives | Subscribers of its own, fed whether or not a window exists |
 | Wails import | Done: only `pkg/inkuna` imports it, and gives the engine its dialogs and emitter | No Wails in the engine's import graph |
 | Lifecycle context | Done: no context stands for a window. Calls run under the service's lifetime, which `Shutdown` cancels | A context the engine owns, cancelled at `Close` |
 | Startup errors | Returned from `engine.Open`. The desktop keeps them in `initErr` for the view | Returned from `Open` |

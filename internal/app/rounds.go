@@ -459,6 +459,5 @@ func (service *Service) launchRound(reservation *runReservation, execution stora
 		}
 		service.executeWorkflow(runContext, execution.ID, project, task, plan, scope)
 	})
-	service.emit("inkuna:runs", execution.ID)
 	return shown
 }
