@@ -1,6 +1,6 @@
 ---
 title: "ADR-001: A headless engine in pkg/engine, behind a small Engine interface"
-lastUpdated: 2026-12-13
+lastUpdated: 2026-12-17
 author: Brandon Manning
 tags: [architecture, engine, extensions]
 status: current
@@ -263,7 +263,7 @@ Runtime support follows separately.
 | The run state machine, recovery, and idempotency toward outside systems | ADR-006 |
 | The event envelope | ADR-007 |
 | The runtime interface | its own issue |
-| Configuration and definition edits, and the read-only queries the view uses: on `*Local`, or in `Engine` | the issue that moves the desktop onto the engine |
+| Configuration and definition edits, and the read-only queries the view uses: on `*Local`, or in `Engine` | [ADR-014](014-desktop-engine-migration.md) |
 | Whether the store becomes an extension point, and what that would make public | [ADR-009](009-store-behind-an-interface.md) |
 
 ## Consequences
