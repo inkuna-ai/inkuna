@@ -333,7 +333,7 @@ func (service *Service) checkWorkspace(ctx context.Context, execution storage.Ex
 }
 
 // launchRound puts a run that ended or paused back in memory, in round, and
-// runs it as StartWorkflow runs a first round: a new round after a request
+// runs it as a start runs a first round: a new round after a request
 // for changes, or the rest of the same round after an approval. The steps
 // outside the restart set show as completed, with the results it reuses.
 func (service *Service) launchRound(reservation *runReservation, execution storage.Execution, resumed resumption, plan domain.WorkflowSpec, round int, scope workflowengine.Round, feedback map[string][]storage.FeedbackItem) WorkflowRunView {

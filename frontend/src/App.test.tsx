@@ -360,9 +360,6 @@ describe("Inkuna desktop flows", () => {
             authenticated: false,
             detail: "Not authenticated",
           }),
-          PlanWorkflow: async () => workflowPlan,
-          StartWorkflow: async () => queuedRun,
-          ReviseWorkflow: reviseWorkflowStub,
           LatestWorkflowRun: async () => queuedRun,
           // The run as Go shows it once the engine cancelled it.
           WorkflowRun: async () => (cancelled ? cancelledRun : queuedRun),
@@ -371,6 +368,9 @@ describe("Inkuna desktop flows", () => {
       },
       desktop: {
         App: {
+          PlanWorkflow: async () => workflowPlan,
+          StartWorkflow: async () => queuedRun,
+          ReviseWorkflow: reviseWorkflowStub,
           CancelWorkflowRun: async (runID: string) => {
             cancelled = true;
             return { id: runID };
@@ -655,11 +655,11 @@ describe("Inkuna desktop flows", () => {
         taskId: "task-b",
       },
     };
-    const service = window.go!.app!.Service!;
     let planned = 0;
-    service.PlanWorkflow = async () => (planned++ === 0 ? workflowPlan : planB);
+    window.go!.desktop!.App!.PlanWorkflow = async () =>
+      planned++ === 0 ? workflowPlan : planB;
     let finishStart: (run: WorkflowRun) => void = () => {};
-    service.StartWorkflow = () =>
+    window.go!.desktop!.App!.StartWorkflow = () =>
       new Promise<WorkflowRun>((resolve) => (finishStart = resolve));
     render(<App />);
     const plan = async (objective: string) => {
@@ -740,7 +740,7 @@ describe("Inkuna desktop flows", () => {
     let finishRerun: (run: WorkflowRun) => void = () => {};
     service.RerunWorkflowRun = () =>
       new Promise<WorkflowRun>((resolve) => (finishRerun = resolve));
-    service.PlanWorkflow = async () => planB;
+    window.go!.desktop!.App!.PlanWorkflow = async () => planB;
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /Tasks/ }));
     fireEvent.click(
@@ -823,11 +823,11 @@ describe("Inkuna desktop flows", () => {
   it("re-staffs a step with another agent and approves it", async () => {
     let startedWorkflow = "";
     const revised: string[] = [];
-    window.go!.app!.Service!.ReviseWorkflow = async (workflowJSON) => {
+    window.go!.desktop!.App!.ReviseWorkflow = async (workflowJSON) => {
       revised.push(workflowJSON);
       return reviseWorkflowStub(workflowJSON);
     };
-    window.go!.app!.Service!.StartWorkflow = async (workflowJSON) => {
+    window.go!.desktop!.App!.StartWorkflow = async (workflowJSON) => {
       startedWorkflow = workflowJSON;
       return queuedRun;
     };
@@ -868,9 +868,9 @@ describe("Inkuna desktop flows", () => {
 
   it("keeps a plan's edits while another screen is open and approves them", async () => {
     let startedWorkflow = "";
-    window.go!.app!.Service!.ReviseWorkflow = async (workflowJSON) =>
+    window.go!.desktop!.App!.ReviseWorkflow = async (workflowJSON) =>
       reviseWorkflowStub(workflowJSON);
-    window.go!.app!.Service!.StartWorkflow = async (workflowJSON) => {
+    window.go!.desktop!.App!.StartWorkflow = async (workflowJSON) => {
       startedWorkflow = workflowJSON;
       return queuedRun;
     };
@@ -916,7 +916,7 @@ describe("Inkuna desktop flows", () => {
   });
 
   it("keeps the approval blocked when Go refuses an edit", async () => {
-    window.go!.app!.Service!.ReviseWorkflow = async () => {
+    window.go!.desktop!.App!.ReviseWorkflow = async () => {
       throw new Error("agent reviewer is read-only");
     };
     render(<App />);
@@ -956,7 +956,7 @@ describe("Inkuna desktop flows", () => {
       restaff?: boolean;
     }> = [];
     window.go!.app!.Service!.Rules = async () => rulesInfo as never;
-    window.go!.app!.Service!.PlanWorkflow = async (request) => {
+    window.go!.desktop!.App!.PlanWorkflow = async (request) => {
       requests.push(request);
       return {
         ...workflowPlan,
@@ -1047,7 +1047,7 @@ describe("Inkuna desktop flows", () => {
 
   it("starts the approved workflow before showing and cancelling the live run", async () => {
     let startedWorkflow = "";
-    window.go!.app!.Service!.StartWorkflow = async (workflowJSON) => {
+    window.go!.desktop!.App!.StartWorkflow = async (workflowJSON) => {
       startedWorkflow = workflowJSON;
       return {
         ...queuedRun,
@@ -3711,7 +3711,7 @@ describe("Inkuna desktop flows", () => {
   it("keeps the dashboard's project when New request is clicked before the dashboard renders", async () => {
     let deliver = () => {};
     const planned: string[] = [];
-    window.go!.app!.Service!.PlanWorkflow = async (request) => {
+    window.go!.desktop!.App!.PlanWorkflow = async (request) => {
       planned.push(request.projectId);
       return workflowPlan;
     };
@@ -3743,7 +3743,7 @@ describe("Inkuna desktop flows", () => {
   });
 
   it("keeps the composer visible when the desktop returns an invalid plan", async () => {
-    window.go!.app!.Service!.PlanWorkflow = async () =>
+    window.go!.desktop!.App!.PlanWorkflow = async () =>
       ({ task: {}, workflow: {} }) as unknown as WorkflowPlan;
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /New request/ }));

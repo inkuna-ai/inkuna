@@ -20,11 +20,13 @@ var ErrPlanChanged = errors.New("the plan changed since it was read")
 // or started: it is not revised.
 var ErrPlanNotPlanned = errors.New("the plan was approved and started, so it is not revised")
 
-// RevisePlan replaces a planned workflow with its revision, if the stored
-// plan, with its task, is still at the digest from
-// (docs/adr/012-engine-on-local.md). The check and the write are one
-// transaction, so two revisions from one digest cannot both land.
-func (store *Store) RevisePlan(ctx context.Context, revised domain.WorkflowSpec, from string) error {
+// RevisePlan replaces a planned workflow with its revision, and, when
+// retitled is set, its task with the retitled one, if the stored plan, with
+// its task, is still at the digest from (docs/adr/012-engine-on-local.md,
+// docs/adr/014-desktop-engine-migration.md). The check and the writes are
+// one transaction, so two revisions from one digest cannot both land, and a
+// new title never lands without the branch named from it.
+func (store *Store) RevisePlan(ctx context.Context, revised domain.WorkflowSpec, retitled *domain.TaskSpec, from string) error {
 	transaction, err := store.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -57,6 +59,21 @@ func (store *Store) RevisePlan(ctx context.Context, revised domain.WorkflowSpec,
 	}
 	if digest != from {
 		return ErrPlanChanged
+	}
+	if retitled != nil {
+		if retitled.ID != task.ID {
+			return fmt.Errorf("plan %s is of task %s, not %s", revised.ID, task.ID, retitled.ID)
+		}
+		if err := domain.ValidateTask(*retitled); err != nil {
+			return err
+		}
+		data, err := json.Marshal(*retitled)
+		if err != nil {
+			return err
+		}
+		if _, err := transaction.ExecContext(ctx, `UPDATE tasks SET spec_json=?, updated_at=? WHERE id=?`, data, timestamp(store.now()), task.ID); err != nil {
+			return fmt.Errorf("save the task of plan %s: %w", revised.ID, err)
+		}
 	}
 	if err := saveWorkflow(ctx, transaction, "planned", revised); err != nil {
 		return fmt.Errorf("save plan %s: %w", revised.ID, err)

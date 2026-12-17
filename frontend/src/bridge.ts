@@ -124,7 +124,6 @@ import {
   ImportLinearIssue,
   LatestWorkflowRun,
   ParseAgent,
-  PlanWorkflow,
   ProjectBranches,
   ProjectSync,
   ReadArtifact,
@@ -169,7 +168,6 @@ import {
   PreviewRemoteAgent,
   RemoteAgents,
   RepinRemoteAgent,
-  ReviseWorkflow,
   Runtimes,
   SaveAgent,
   SaveComment,
@@ -180,10 +178,8 @@ import {
   SaveSecret,
   SaveTypeSafeKey,
   SetFileViewed,
-  SetPlanTitle,
   SetRemoteAgentEnabled,
   ShareSettings,
-  StartWorkflow,
   StorageUsage as GetStorageUsage,
   TestRuntime,
   ListUserMCPServers,
@@ -201,10 +197,14 @@ import {
   CancelWorkflowRun,
   Capabilities,
   ChooseDirectory,
+  PlanWorkflow,
   RequestChanges,
   ResumeWorkflowRun,
+  ReviseWorkflow,
   SaveCSV,
   SaveCheckLog,
+  SetPlanTitle,
+  StartWorkflow,
 } from "../wailsjs/go/desktop/App";
 import { BrowserOpenURL, ClipboardSetText } from "../wailsjs/runtime/runtime";
 
@@ -235,9 +235,6 @@ declare global {
           AuthenticateGitHub(): Promise<ProviderAuthentication>;
           AuthenticateLinear(apiKey: string): Promise<ProviderAuthentication>;
           ForgetLinearAuthentication(): Promise<ProviderAuthentication>;
-          PlanWorkflow(request: WorkflowRequest): Promise<WorkflowPlan>;
-          StartWorkflow(workflowJSON: string): Promise<WorkflowRun>;
-          ReviseWorkflow?(workflowJSON: string): Promise<WorkflowSpec>;
           WorkflowRun(runID: string): Promise<WorkflowRun>;
           RemoveRunWorktree?(runID: string): Promise<WorkflowRun>;
           PreviewDeleteTasks?(taskIDs: string[]): Promise<TaskDeletePreview[]>;
@@ -307,10 +304,6 @@ declare global {
             workflowJSON: string,
           ): Promise<RuleEdits>;
           RunTask?(runID: string): Promise<TaskSpec>;
-          SetPlanTitle?(
-            workflowID: string,
-            title: string,
-          ): Promise<{ task: TaskSpec; branching?: BranchPlan }>;
           RunComments?(runID: string, to: string): Promise<RunComments>;
           SaveComment?(runID: string, draft: CommentDraft): Promise<void>;
           DeleteComment?(runID: string, id: string): Promise<void>;
@@ -475,6 +468,13 @@ declare global {
             runID: string,
             request: FeedbackRequest,
           ): Promise<EngineRun>;
+          PlanWorkflow?(request: WorkflowRequest): Promise<WorkflowPlan>;
+          ReviseWorkflow?(workflowJSON: string): Promise<WorkflowSpec>;
+          SetPlanTitle?(
+            workflowID: string,
+            title: string,
+          ): Promise<{ task: TaskSpec; branching?: BranchPlan }>;
+          StartWorkflow?(workflowJSON: string): Promise<EngineRun>;
         };
       };
     };
@@ -624,7 +624,7 @@ export async function setPlanTitle(
   workflowID: string,
   title: string,
 ): Promise<{ task: TaskSpec; branching?: BranchPlan }> {
-  if (!service()?.SetPlanTitle)
+  if (!desktop()?.SetPlanTitle)
     throw new Error("Workflow planning is available in the Inkuna desktop app");
   return SetPlanTitle(workflowID, title) as unknown as Promise<{
     task: TaskSpec;
@@ -642,30 +642,32 @@ export async function getRunTask(runID: string): Promise<TaskSpec> {
 export async function planWorkflow(
   request: WorkflowRequest,
 ): Promise<WorkflowPlan> {
-  if (!service()?.PlanWorkflow)
+  if (!desktop()?.PlanWorkflow)
     throw new Error("Workflow planning is available in the Inkuna desktop app");
-  return normalizeWorkflowPlan(await PlanWorkflow(request));
+  return normalizeWorkflowPlan(await PlanWorkflow(request as never));
 }
 
+/** Approve & run: Go approves the plan as shown, then starts a run of it. */
 export async function startWorkflow(
   workflowJSON: string,
 ): Promise<WorkflowRun> {
-  if (!service()?.StartWorkflow)
+  if (!desktop()?.StartWorkflow)
     throw new Error(
       "Workflow execution is available in the Inkuna desktop app",
     );
-  return normalizeWorkflowRun(await StartWorkflow(workflowJSON));
+  const run = await StartWorkflow(workflowJSON);
+  return getWorkflowRun(run.id);
 }
 
 /**
- * Rebuilds a planned workflow around the approval screen's edits (agent,
- * runtime, and complexity per agent step). Go derives the rest, so what comes
- * back is exactly what StartWorkflow will accept.
+ * Stores the approval screen's edits (agent, runtime, and complexity per
+ * agent step) as the plan's next version. Go derives the rest, so what comes
+ * back is exactly what Approve & run approves.
  */
 export async function reviseWorkflow(
   workflowJSON: string,
 ): Promise<WorkflowSpec> {
-  if (!service()?.ReviseWorkflow)
+  if (!desktop()?.ReviseWorkflow)
     throw new Error("Workflow editing is available in the Inkuna desktop app");
   const spec = recordValue(await ReviseWorkflow(workflowJSON), "workflow");
   if (!Array.isArray(spec.steps))

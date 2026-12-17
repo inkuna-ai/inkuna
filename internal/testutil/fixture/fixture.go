@@ -11,7 +11,6 @@ package fixture
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -23,6 +22,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/app"
 	"github.com/inkuna-ai/inkuna/internal/config"
 	"github.com/inkuna-ai/inkuna/internal/domain"
+	"github.com/inkuna-ai/inkuna/internal/plandoc"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
 	"github.com/inkuna-ai/inkuna/internal/secrets"
 	"github.com/inkuna-ai/inkuna/internal/storage"
@@ -216,21 +216,27 @@ func (fixture *Fixture) Crash() {
 // Plan plans an implementation task with objective under the project.
 func (fixture *Fixture) Plan(objective string) app.WorkflowPlanView {
 	fixture.t.Helper()
-	plan, err := fixture.Service.PlanWorkflow(app.WorkflowRequestView{ProjectID: fixture.ProjectID, Objective: objective, Kind: domain.TaskImplementation})
+	plan, err := app.EnginePlan(context.Background(), fixture.Service, app.WorkflowRequestView{ProjectID: fixture.ProjectID, Objective: objective, Kind: domain.TaskImplementation})
 	if err != nil {
 		fixture.t.Fatalf("fixture: plan %q: %v", objective, err)
 	}
 	return plan
 }
 
-// Start approves plan as it was planned and starts its run.
+// Start approves plan as it was planned and starts its run, as the
+// desktop's Approve & run does through the engine.
 func (fixture *Fixture) Start(plan app.WorkflowPlanView) app.WorkflowRunView {
 	fixture.t.Helper()
-	encoded, err := json.Marshal(plan.Workflow)
+	ctx := context.Background()
+	digest, err := plandoc.Digest(plan.Task, plan.Workflow)
 	if err != nil {
-		fixture.t.Fatalf("fixture: encode the plan: %v", err)
+		fixture.t.Fatalf("fixture: digest the plan: %v", err)
 	}
-	run, err := fixture.Service.StartWorkflow(string(encoded))
+	given, err := app.EngineApprove(ctx, fixture.Service, plan.Workflow.ID, digest)
+	if err != nil {
+		fixture.t.Fatalf("fixture: approve the plan: %v", err)
+	}
+	run, err := app.EngineStart(ctx, fixture.Service, given.ID, nil)
 	if err != nil {
 		fixture.t.Fatalf("fixture: start the run: %v", err)
 	}

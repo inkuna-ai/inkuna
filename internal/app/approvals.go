@@ -12,7 +12,6 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/inkuna-ai/inkuna/internal/config"
 	"github.com/inkuna-ai/inkuna/internal/domain"
@@ -23,31 +22,6 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/tracker"
 	"github.com/inkuna-ai/inkuna/pkg/extension"
 )
-
-// ApprovalView is a person's approval of one version of a plan
-// (docs/adr/011-approvals.md), as the view and the engine see it.
-type ApprovalView struct {
-	ID         string `json:"id"`
-	WorkflowID string `json:"workflowId"`
-	TaskID     string `json:"taskId"`
-	RerunOf    string `json:"rerunOf,omitempty"`
-	// Digest names the approved version of the plan.
-	Digest   string `json:"digest"`
-	Approver string `json:"approver"`
-	// ApprovedAt is RFC 3339.
-	ApprovedAt string `json:"approvedAt"`
-	// State is pending, used, or withdrawn.
-	State string `json:"state"`
-	// RunID is the run it started, once used.
-	RunID string `json:"runId,omitempty"`
-}
-
-func approvalView(given approval.Approval) ApprovalView {
-	return ApprovalView{
-		ID: given.ID, WorkflowID: given.WorkflowID, TaskID: given.TaskID, RerunOf: given.RerunOf, Digest: given.Digest,
-		Approver: given.Approver, ApprovedAt: given.ApprovedAt.Format(time.RFC3339Nano), State: string(given.State), RunID: given.Run,
-	}
-}
 
 // ErrPlanChanged is a start refused because the plan its approval was
 // revised from changed after the approval: it was planned again.
@@ -147,27 +121,7 @@ func changedParts(before, now map[string]string) []string {
 	return changed
 }
 
-// ApprovePlan records the person's approval of the plan they see: the
-// persisted plan as they edited it. It checks the plan as starting one
-// always has, asks the policies at plan.approve, and records an approval
-// bound to the plan's version, the policy digest, and the approver.
-// StartApproval starts a run from it.
-func (service *Service) ApprovePlan(workflowJSON string) (ApprovalView, error) {
-	if err := service.ready(); err != nil {
-		return ApprovalView{}, err
-	}
-	var approved domain.WorkflowSpec
-	if err := json.Unmarshal([]byte(workflowJSON), &approved); err != nil {
-		return ApprovalView{}, fmt.Errorf("decode workflow: %w", err)
-	}
-	given, err := service.approvePlan(service.context(), approved, nil, "", "", "")
-	if err != nil {
-		return ApprovalView{}, err
-	}
-	return approvalView(given), nil
-}
-
-// approvePlan is ApprovePlan for a plan edited from base: the persisted plan
+// approvePlan approves a plan edited from base: the persisted plan
 // when base is nil, else the plan of the stopped run rerunOf, which a run
 // from the approval starts over from. want, when set, is the digest of base
 // the caller saw: the engine's Approve names it, and a base at another
@@ -266,26 +220,6 @@ func (service *Service) bindApproval(ctx context.Context, approved domain.Workfl
 	}, project.ID, nil
 }
 
-// StartApproval starts a run from a pending approval. The starter must be
-// its approver, or a principal inkuna.yaml names under approvals.starters.
-// It is refused when the plan the approval was revised from changed since
-// (ErrPlanChanged), when the policy digest changed, naming what, or when a
-// policy refuses at run.start. The approval is spent in the transaction
-// that records the run.
-func (service *Service) StartApproval(approvalID string) (WorkflowRunView, error) {
-	if err := service.ready(); err != nil {
-		return WorkflowRunView{}, err
-	}
-	given, err := service.store.Approval(service.context(), approvalID)
-	if errors.Is(err, domain.ErrNotFound) {
-		return WorkflowRunView{}, notFound("approval %q was not found", approvalID)
-	}
-	if err != nil {
-		return WorkflowRunView{}, err
-	}
-	return service.startApproval(service.context(), given)
-}
-
 // startApproval checks a stored approval before the run starts. ctx
 // carries the engine's operation to the store; cancelling it ends the wait
 // for the policies, and nothing once the run is being recorded.
@@ -369,42 +303,43 @@ func startDecision(projectID string, given approval.Approval, starter extension.
 	}}
 }
 
-// WithdrawApproval takes back a pending approval, which then starts
-// nothing. Only its approver may.
-func (service *Service) WithdrawApproval(approvalID string) (ApprovalView, error) {
+// EngineWithdraw takes back a pending approval, which then starts nothing.
+// Only its approver may. It is a function, not a method, so Wails never
+// offers it to the view: pkg/engine's *Local serves it
+// (docs/adr/014-desktop-engine-migration.md).
+func EngineWithdraw(ctx context.Context, service *Service, approvalID string) (approval.Approval, error) {
 	if err := service.ready(); err != nil {
-		return ApprovalView{}, err
+		return approval.Approval{}, err
 	}
-	principal, err := service.principal(service.context())
+	principal, err := service.principal(ctx)
 	if err != nil {
-		return ApprovalView{}, err
+		return approval.Approval{}, err
 	}
-	ctx := service.context()
 	given, err := service.store.Approval(ctx, approvalID)
 	if errors.Is(err, domain.ErrNotFound) {
-		return ApprovalView{}, fmt.Errorf("approval %q was not found", approvalID)
+		return approval.Approval{}, notFound("approval %q was not found", approvalID)
 	}
 	if err != nil {
-		return ApprovalView{}, err
+		return approval.Approval{}, err
 	}
 	if given.Approver != principal.ID {
-		return ApprovalView{}, fmt.Errorf("%s gave this approval, and only they may withdraw it", given.Approver)
+		return approval.Approval{}, refuse(RefusedState, "%s gave this approval, and only they may withdraw it", given.Approver)
 	}
 	release, err := service.claimApproval(approvalID)
 	if err != nil {
-		return ApprovalView{}, err
+		return approval.Approval{}, err
 	}
 	defer release()
 	withdrawn, err := service.store.WithdrawApproval(ctx, approvalID)
 	if errors.Is(err, approval.ErrNotPending) {
-		return ApprovalView{}, errors.New("this approval was already used or withdrawn")
+		return approval.Approval{}, refuse(RefusedState, "this approval was already used or withdrawn")
 	}
 	if err != nil {
-		return ApprovalView{}, err
+		return approval.Approval{}, err
 	}
 	project, _ := service.store.ProjectForTask(ctx, withdrawn.TaskID)
 	service.auditApproval("approval.withdraw", principal, project.ID, withdrawn, "Withdrew the approval")
-	return approvalView(withdrawn), nil
+	return withdrawn, nil
 }
 
 // auditApproval records a decision about an approval that started no run

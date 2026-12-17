@@ -344,18 +344,8 @@ const (
 	planningEventLimit       = 200
 )
 
-// PlanWorkflow builds and persists a workflow: rules choose the flow, the
-// orchestrator staffs it, and routing picks the models. The plan is not
-// executable until StartWorkflow receives the user's approval.
-func (service *Service) PlanWorkflow(request WorkflowRequestView) (WorkflowPlanView, error) {
-	if err := service.ready(); err != nil {
-		return WorkflowPlanView{}, err
-	}
-	return service.planWorkflow(service.context(), request)
-}
-
-// planWorkflow is PlanWorkflow under parent, which carries the engine's
-// operation to the store. Cancelling it ends planning's calls; once the
+// planWorkflow builds and persists a plan (EnginePlan) under parent, which
+// carries the engine's operation to the store. Cancelling it ends planning's calls; once the
 // plan is built and being saved, it no longer stops it.
 func (service *Service) planWorkflow(parent context.Context, request WorkflowRequestView) (WorkflowPlanView, error) {
 	if strings.TrimSpace(request.ProjectID) == "" {
@@ -581,29 +571,6 @@ func agentCandidates(registry agent.Registry) []AgentCandidateView {
 	return candidates
 }
 
-// StartWorkflow records the approval and schedules execution. The approved
-// workflow is rebuilt from the persisted plan and the user's edits (agent,
-// runtime, complexity, permission, commands, and allowed paths per agent
-// step, and commands per evaluation step) exactly as ReviseWorkflow shows
-// it; an approval that no longer matches that derivation is refused. Runs
-// beyond the configured task limit wait in the queued state.
-func (service *Service) StartWorkflow(workflowJSON string) (WorkflowRunView, error) {
-	if err := service.ready(); err != nil {
-		return WorkflowRunView{}, err
-	}
-	var approved domain.WorkflowSpec
-	if err := json.Unmarshal([]byte(workflowJSON), &approved); err != nil {
-		return WorkflowRunView{}, fmt.Errorf("decode workflow: %w", err)
-	}
-	// Approve & run: an approval, then a start from it, as any caller makes
-	// them (docs/adr/011-approvals.md).
-	given, err := service.approvePlan(service.context(), approved, nil, "", "", "")
-	if err != nil {
-		return WorkflowRunView{}, err
-	}
-	return service.startApproval(service.context(), given)
-}
-
 // reserveStart claims workflowID for one approval, refusing when it has a
 // run that has not ended or another approval holds it. The run registered
 // later is checked again, which also covers a run started by a resume.
@@ -726,7 +693,7 @@ func (service *Service) startApproved(ctx context.Context, given approval.Approv
 		return WorkflowRunView{}, refuse(RefusedState, "this approval was used or withdrawn meanwhile; approve the plan again to run it")
 	}
 	// The plan the approval was revised from once more, now that the
-	// reservation keeps SetPlanTitle and a Revise from changing it until the
+	// reservation keeps a Revise, or a title change, from changing it until the
 	// run is recorded: a title saved, or a rerun plan revised, after the
 	// snapshot was taken is not what was approved.
 	switch {

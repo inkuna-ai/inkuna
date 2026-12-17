@@ -18,10 +18,6 @@ export function Agents(arg1) {
   return window['go']['app']['Service']['Agents'](arg1);
 }
 
-export function ApprovePlan(arg1) {
-  return window['go']['app']['Service']['ApprovePlan'](arg1);
-}
-
 export function AuthenticateClaude() {
   return window['go']['app']['Service']['AuthenticateClaude']();
 }
@@ -162,10 +158,6 @@ export function PlanRerun(arg1) {
   return window['go']['app']['Service']['PlanRerun'](arg1);
 }
 
-export function PlanWorkflow(arg1) {
-  return window['go']['app']['Service']['PlanWorkflow'](arg1);
-}
-
 export function PreviewCatalogItem(arg1, arg2, arg3, arg4) {
   return window['go']['app']['Service']['PreviewCatalogItem'](arg1, arg2, arg3, arg4);
 }
@@ -240,10 +232,6 @@ export function RetryTrackerChange(arg1, arg2) {
 
 export function ReviseRerun(arg1, arg2) {
   return window['go']['app']['Service']['ReviseRerun'](arg1, arg2);
-}
-
-export function ReviseWorkflow(arg1) {
-  return window['go']['app']['Service']['ReviseWorkflow'](arg1);
 }
 
 export function Rules(arg1) {
@@ -366,10 +354,6 @@ export function SetFileViewed(arg1, arg2, arg3, arg4) {
   return window['go']['app']['Service']['SetFileViewed'](arg1, arg2, arg3, arg4);
 }
 
-export function SetPlanTitle(arg1, arg2) {
-  return window['go']['app']['Service']['SetPlanTitle'](arg1, arg2);
-}
-
 export function SetRemoteAgentEnabled(arg1, arg2) {
   return window['go']['app']['Service']['SetRemoteAgentEnabled'](arg1, arg2);
 }
@@ -384,14 +368,6 @@ export function SignInUserMCPServer(arg1, arg2) {
 
 export function StageLibrary(arg1, arg2) {
   return window['go']['app']['Service']['StageLibrary'](arg1, arg2);
-}
-
-export function StartApproval(arg1) {
-  return window['go']['app']['Service']['StartApproval'](arg1);
-}
-
-export function StartWorkflow(arg1) {
-  return window['go']['app']['Service']['StartWorkflow'](arg1);
 }
 
 export function StorageUsage() {
@@ -424,10 +400,6 @@ export function UpdateBranch(arg1, arg2) {
 
 export function ValidateConfiguration(arg1) {
   return window['go']['app']['Service']['ValidateConfiguration'](arg1);
-}
-
-export function WithdrawApproval(arg1) {
-  return window['go']['app']['Service']['WithdrawApproval'](arg1);
 }
 
 export function WorkflowRun(arg1) {

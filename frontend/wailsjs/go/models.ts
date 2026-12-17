@@ -452,34 +452,6 @@ export namespace app {
 		    return a;
 		}
 	}
-	export class ApprovalView {
-	    id: string;
-	    workflowId: string;
-	    taskId: string;
-	    rerunOf?: string;
-	    digest: string;
-	    approver: string;
-	    approvedAt: string;
-	    state: string;
-	    runId?: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new ApprovalView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.workflowId = source["workflowId"];
-	        this.taskId = source["taskId"];
-	        this.rerunOf = source["rerunOf"];
-	        this.digest = source["digest"];
-	        this.approver = source["approver"];
-	        this.approvedAt = source["approvedAt"];
-	        this.state = source["state"];
-	        this.runId = source["runId"];
-	    }
-	}
 	export class ArtifactView {
 	    digest: string;
 	    taskId: string;
@@ -2076,38 +2048,6 @@ export namespace app {
 	        this.command = source["command"];
 	        this.permission = source["permission"];
 	    }
-	}
-	export class PlanTitleView {
-	    task: domain.TaskSpec;
-	    branching?: domain.BranchPlan;
-	
-	    static createFrom(source: any = {}) {
-	        return new PlanTitleView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.task = this.convertValues(source["task"], domain.TaskSpec);
-	        this.branching = this.convertValues(source["branching"], domain.BranchPlan);
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
 	}
 	export class ProjectRemoval {
 	    project: ProjectView;
@@ -4307,6 +4247,38 @@ export namespace desktop {
 	        this.round = source["round"];
 	        this.answer = source["answer"];
 	    }
+	}
+	export class PlanTitle {
+	    task: domain.TaskSpec;
+	    branching?: domain.BranchPlan;
+	
+	    static createFrom(source: any = {}) {
+	        return new PlanTitle(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.task = this.convertValues(source["task"], domain.TaskSpec);
+	        this.branching = this.convertValues(source["branching"], domain.BranchPlan);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class ResumeRequest {
 	    round: number;

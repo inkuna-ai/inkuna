@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strings"
 	"testing"
 	"time"
 
@@ -383,5 +384,69 @@ func TestAWaitingRequestStopsWithItsContext(t *testing.T) {
 	defer locks.mu.Unlock()
 	if len(locks.held) != 0 {
 		t.Fatalf("locks left held: %v", locks.held)
+	}
+}
+
+// retitled is document with its task's title changed, and, when objective is
+// set, its objective too.
+func retitled(t *testing.T, document json.RawMessage, title, objective string) json.RawMessage {
+	t.Helper()
+	read, err := plandoc.Decode(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read.Task.Title = title
+	if objective != "" {
+		read.Task.Objective = objective
+	}
+	edited, _, err := plandoc.Encode(read.Task, read.Workflow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return edited
+}
+
+// A revision may give the task a new title, which Go cleans; any other
+// change to the task is refused, and a title Go refuses is refused as
+// invalid.
+func TestARevisionRetitlesThePlansTask(t *testing.T) {
+	t.Parallel()
+	offline, local := offlineEngine(t)
+	ctx := context.Background()
+	plan, err := local.Plan(ctx, planRequest(offline, "cli:title-plan", "Add a flag"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var refusal *Refusal
+	for id, document := range map[OperationID]json.RawMessage{
+		"cli:title-objective": retitled(t, plan.Document, plan.Title, "Something else entirely"),
+		"cli:title-long":      retitled(t, plan.Document, strings.Repeat("a", 500), ""),
+	} {
+		if _, err := local.Revise(ctx, ReviseRequest{OperationID: id, Plan: plan.ID, Digest: plan.Digest, Document: document}); !errors.As(err, &refusal) || refusal.Code != RefusalInvalid {
+			t.Fatalf("%s = %v, want refused as invalid", id, err)
+		}
+	}
+	renamed, err := local.Revise(ctx, ReviseRequest{OperationID: "cli:title", Plan: plan.ID, Digest: plan.Digest, Document: retitled(t, plan.Document, "  Wave   goodbye ", "")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if renamed.Title != "Wave goodbye" || renamed.Digest == plan.Digest {
+		t.Fatalf("renamed = %q at %s, want the cleaned title at a new digest", renamed.Title, renamed.Digest)
+	}
+	read, err := plandoc.Decode(renamed.Document)
+	if err != nil || read.Task.Title != "Wave goodbye" {
+		t.Fatalf("the renamed document's task = %+v %v", read.Task, err)
+	}
+	// The digest the title was changed from is stale now.
+	if _, err := local.Revise(ctx, ReviseRequest{OperationID: "cli:title-stale", Plan: plan.ID, Digest: plan.Digest, Document: retitled(t, plan.Document, "Again", "")}); !errors.Is(err, ErrPlanChanged) {
+		t.Fatalf("a retitle from the old digest = %v, want ErrPlanChanged", err)
+	}
+	approved, err := local.Approve(ctx, ApproveRequest{OperationID: "cli:title-approve", Plan: plan.ID, Digest: renamed.Digest})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := local.Start(ctx, StartRequest{OperationID: "cli:title-start", Approval: approved.ID})
+	if err != nil || run.Title != "Wave goodbye" {
+		t.Fatalf("the run = %+v %v, want it titled as renamed", run, err)
 	}
 }

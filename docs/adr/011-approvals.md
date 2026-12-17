@@ -142,7 +142,7 @@ Every stage decision is bound the same way: a review's approval or request for c
 
 ### The desktop
 
-**Approve & run** stays one button, which makes two calls. It approves the plan the person sees, then starts from that approval at once. Nothing changes for the person. The approval is recorded and checked as any other.
+**Approve & run** stays one button, which makes two calls. It approves the plan the person sees, then starts from that approval at once. Nothing changes for the person. The approval is recorded and checked as any other. Since #130 the desktop makes them through `Engine.Approve` and `Engine.Start`, each under its own operation ID, after storing any edit the screen sent that the engine had not, so the approval names what the person saw ([ADR-014](014-desktop-engine-migration.md#4-desktop-engine-semantics)). `(*Local).WithdrawApproval` takes back a pending approval; the service no longer binds it.
 
 ### Left open
 

@@ -76,7 +76,7 @@ Version 1 of the document is a JSON object:
 
 - Its fields are the task's and the workflow's as Inkuna stores them. None is promised one by one ([ADR-010](010-engine-public-types.md#plans)).
 - A document of another `documentVersion` is refused with `invalid`.
-- `Revise` applies the checks the approval screen's edits get (`validateApprovalChanges`, `reviseFrom`): only each agent step's agent, runtime, score, and access, and each evaluation step's commands, may change. Go rebuilds the plan from the stored one and those edits, and returns its rebuild, never the caller's copy.
+- `Revise` applies the checks the approval screen's edits get (`validateApprovalChanges`, `reviseFrom`): only each agent step's agent, runtime, score, and access, and each evaluation step's commands, may change, and, on a task's plan, the task's title ([ADR-014](014-desktop-engine-migration.md#4-desktop-engine-semantics)): Go cleans it and names the planned branch again from it, and stores the task with the plan in the same transaction. Go rebuilds the plan from the stored one and those edits, and returns its rebuild, never the caller's copy.
 
 ### One digest
 
