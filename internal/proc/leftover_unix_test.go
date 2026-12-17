@@ -162,7 +162,15 @@ func endLeftOver(t *testing.T, id string, want int) {
 func TestEndLeftOverEndsWhatACrashedInkunaLeftRunning(t *testing.T) {
 	id := uniqueID()
 	polite := startMarked(t, id)
-	stubborn := startMarked(t, id, "PROC_TEST_IGNORE_TERM=1", "PROC_TEST_CHILD=1", "PROC_TEST_CHILD_UNMARK=1", "PROC_TEST_CHILD_IGNORE_TERM=1")
+	// Pad stubborn's environment ahead of the mark (which startMarked appends
+	// last) so the mark sits well past small-buffer read boundaries.
+	stubborn := startMarked(t, id,
+		"PROC_TEST_PAD="+strings.Repeat("x", 8192),
+		"PROC_TEST_IGNORE_TERM=1",
+		"PROC_TEST_CHILD=1",
+		"PROC_TEST_CHILD_UNMARK=1",
+		"PROC_TEST_CHILD_IGNORE_TERM=1",
+	)
 	other := startMarked(t, id+"-elsewhere")
 
 	start := time.Now()

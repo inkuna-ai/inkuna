@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"slices"
 	"syscall"
 	"time"
 )
@@ -36,11 +37,11 @@ func EndLeftOver(id string, grace time.Duration) (int, error) {
 		return 0, nil
 	}
 	groups := leftOverGroups(targets, entry)
-	for _, process := range targets {
-		_ = signalProcess(process.pid, syscall.SIGTERM)
-	}
 	for _, group := range groups {
 		_ = signalProcess(-group, syscall.SIGTERM)
+	}
+	for _, process := range targets {
+		_ = signalProcess(process.pid, syscall.SIGTERM)
 	}
 	deadline := time.Now().Add(grace)
 	for anyAlive(targets, groups) && time.Now().Before(deadline) {
@@ -54,11 +55,16 @@ func EndLeftOver(id string, grace time.Duration) (int, error) {
 	if err != nil {
 		return len(targets), err
 	}
+	// Judge the groups before sending SIGKILL so a leader we are about to
+	// kill is not read mid-exit, where Linux's /proc/<pid>/environ can return
+	// a truncated prefix without the mark. Kill the groups first so a leader
+	// and its children end together rather than racing a fork.
+	killGroups := leftOverGroups(slices.Concat(still, targets), entry)
+	for _, group := range killGroups {
+		_ = signalProcess(-group, syscall.SIGKILL)
+	}
 	for _, process := range still {
 		_ = signalProcess(process.pid, syscall.SIGKILL)
-	}
-	for _, group := range leftOverGroups(append(still, targets...), entry) {
-		_ = signalProcess(-group, syscall.SIGKILL)
 	}
 	return len(targets), nil
 }
