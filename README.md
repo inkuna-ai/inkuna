@@ -6,6 +6,7 @@ Inkuna is a local-first AI agent harness: a cross-platform desktop app for runni
 
 [inkuna.ai](https://inkuna.ai/) has an overview and the downloads, and [docs.inkuna.ai](https://docs.inkuna.ai/) has the documentation:
 
+- [Architecture and capabilities](docs/capabilities.md): what Inkuna is, model and CLI support, license, isolation, memory, extensions, path to production, and limits
 - [Architecture](docs/architecture.md) with component, sequence, state, and data-model diagrams
 - [The A2A protocol](docs/a2a.md) and how Inkuna implements it
 - [Installing Inkuna](docs/install.md): `inkunactl install`, the prerequisites on each platform, and where the app and CLI go
