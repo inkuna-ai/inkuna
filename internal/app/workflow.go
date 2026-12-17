@@ -813,7 +813,8 @@ func (service *Service) startApproved(ctx context.Context, given approval.Approv
 		}
 	}
 	service.runsMu.Lock()
-	if service.closing.Load() {
+	reservation, ok := service.reserveRunLocked()
+	if !ok {
 		service.runsMu.Unlock()
 		cancel()
 		return WorkflowRunView{}, ErrClosed
@@ -824,6 +825,7 @@ func (service *Service) startApproved(ctx context.Context, given approval.Approv
 	for _, current := range service.runs {
 		if current.view.WorkflowID == spec.ID && !terminalRunState(current.view.State) {
 			service.runsMu.Unlock()
+			reservation.release()
 			cancel()
 			return WorkflowRunView{}, fmt.Errorf("workflow %q already has an active run", spec.ID)
 		}
@@ -834,6 +836,7 @@ func (service *Service) startApproved(ctx context.Context, given approval.Approv
 	record := executionRecord(run.view)
 	record.ApprovedBy, record.StartedBy = given.Approver, starter.ID
 	service.runsMu.Unlock()
+	defer reservation.release()
 	// Only now, with the run registered, may a project removal, which takes
 	// configMu and then reads the runs, go ahead: it sees this run and
 	// refuses, or it ran before refuseRemoved above and this start refused.
@@ -858,8 +861,12 @@ func (service *Service) startApproved(ctx context.Context, given approval.Approv
 		return WorkflowRunView{}, fmt.Errorf("record execution: %w", err)
 	}
 	service.auditDecision("run.start", starter, record, "Started the run", map[string]string{"workflow": spec.ID, "rule": spec.RuleName, "rerunOf": rerunOf, "approval": given.ID, "approver": given.Approver})
-	if !service.startRunGoroutine(func() {
+	reservation.launch(func() {
 		defer close(run.done)
+		if runContext.Err() != nil {
+			service.finishRun(runID, "cancelled", "")
+			return
+		}
 		select {
 		case slots <- struct{}{}:
 			defer func() { <-slots }()
@@ -868,11 +875,7 @@ func (service *Service) startApproved(ctx context.Context, given approval.Approv
 			return
 		}
 		service.executeWorkflow(runContext, runID, project, task, spec, workflowengine.Round{Restart: allSteps(spec)})
-	}) {
-		cancel()
-		close(run.done)
-		return WorkflowRunView{}, ErrClosed
-	}
+	})
 	service.emit("inkuna:runs", runID)
 	return view, nil
 }

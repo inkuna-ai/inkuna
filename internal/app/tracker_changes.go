@@ -292,6 +292,13 @@ func (service *Service) applyApproved(ctx context.Context, execution storage.Exe
 	if len(ids) == 0 {
 		return
 	}
+	// Reserve the runsWG slot before claiming the changes as applying so
+	// shutdown never strands claimed changes without a goroutine.
+	reservation, ok := service.reserveRun()
+	if !ok {
+		return
+	}
+	defer reservation.release()
 	claimed, err := service.store.MoveTrackerChanges(ctx, execution.ID, ids, storage.TrackerChangePending, storage.TrackerChangeApplying, "")
 	if err != nil {
 		_ = service.appendRunEvent(execution.ID, syntheticEvent(stepRunID(execution.ID, execution.Round, gateIDs[0]), 0, domain.EventWarning,
@@ -301,7 +308,7 @@ func (service *Service) applyApproved(ctx context.Context, execution storage.Exe
 	if len(claimed) == 0 {
 		return
 	}
-	service.startRunGoroutine(func() {
+	reservation.launch(func() {
 		service.applyTrackerChanges(execution.ID, claimed)
 	})
 }

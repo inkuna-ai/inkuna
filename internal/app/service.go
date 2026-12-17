@@ -215,6 +215,7 @@ type Service struct {
 	lifecycleMu sync.Mutex
 	started     bool
 	closing     atomic.Bool
+	cancelling  atomic.Bool
 	initErr     error
 	// unlockData releases the data directory's lock, which this Inkuna
 	// holds from opening the store until it quits.
@@ -483,10 +484,13 @@ func ShutdownWithPolicy(service *Service, ctx context.Context, drain bool, befor
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	// Mark closing under runsMu so any top-level startRunGoroutine either
-	// registers in runsWG before Wait begins or sees closing and refuses.
+	// Mark closing under runsMu so any reserveRun either registers in runsWG
+	// before Wait begins or sees closing and refuses before committing state.
 	service.runsMu.Lock()
 	service.closing.Store(true)
+	if !drain {
+		service.cancelling.Store(true)
+	}
 	service.runsMu.Unlock()
 
 	var drainErr error
@@ -500,6 +504,9 @@ func ShutdownWithPolicy(service *Service, ctx context.Context, drain bool, befor
 		case <-done:
 		case <-ctx.Done():
 			drainErr = ctx.Err()
+			service.runsMu.Lock()
+			service.cancelling.Store(true)
+			service.runsMu.Unlock()
 			service.cancelAllRuns()
 			service.closeRuntimes()
 			<-done
@@ -550,20 +557,50 @@ func ShutdownWithPolicy(service *Service, ctx context.Context, drain bool, befor
 	return closeErr
 }
 
-// startRunGoroutine launches fn tracked by runsWG unless shutdown has begun.
-func (service *Service) startRunGoroutine(fn func()) bool {
+// runReservation holds one slot in Service.runsWG reserved before a run,
+// round, or tracker-change batch is committed to the store. Once reserved,
+// Shutdown waits for the slot to be released or launched and completed, so
+// committed work is never stranded without a goroutine.
+type runReservation struct {
+	service *Service
+	used    bool
+}
+
+// reserveRun checks that shutdown has not started and increments runsWG under
+// runsMu. Callers defer release() and hand the reservation to launch once the
+// work is committed.
+func (service *Service) reserveRun() (*runReservation, bool) {
 	service.runsMu.Lock()
+	defer service.runsMu.Unlock()
+	return service.reserveRunLocked()
+}
+
+// reserveRunLocked is reserveRun for callers that already hold runsMu.
+func (service *Service) reserveRunLocked() (*runReservation, bool) {
 	if service.closing.Load() {
-		service.runsMu.Unlock()
-		return false
+		return nil, false
 	}
 	service.runsWG.Add(1)
-	service.runsMu.Unlock()
+	return &runReservation{service: service}, true
+}
+
+// release frees an unused reservation. Calling it after launch or more than
+// once does nothing.
+func (reservation *runReservation) release() {
+	if reservation == nil || reservation.used {
+		return
+	}
+	reservation.used = true
+	reservation.service.runsWG.Done()
+}
+
+// launch starts fn on a goroutine that balances the reserved runsWG slot.
+func (reservation *runReservation) launch(fn func()) {
+	reservation.used = true
 	go func() {
-		defer service.runsWG.Done()
+		defer reservation.service.runsWG.Done()
 		fn()
 	}()
-	return true
 }
 
 // Abandon leaves service as a crash would, for tests of what the next
