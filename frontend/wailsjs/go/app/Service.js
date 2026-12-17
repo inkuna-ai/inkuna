@@ -18,16 +18,8 @@ export function Agents(arg1) {
   return window['go']['app']['Service']['Agents'](arg1);
 }
 
-export function AnswerInput(arg1) {
-  return window['go']['app']['Service']['AnswerInput'](arg1);
-}
-
 export function ApprovePlan(arg1) {
   return window['go']['app']['Service']['ApprovePlan'](arg1);
-}
-
-export function ApproveReview(arg1, arg2) {
-  return window['go']['app']['Service']['ApproveReview'](arg1, arg2);
 }
 
 export function AuthenticateClaude() {
@@ -44,10 +36,6 @@ export function AuthenticateLinear(arg1) {
 
 export function AuthenticationStatus() {
   return window['go']['app']['Service']['AuthenticationStatus']();
-}
-
-export function CancelWorkflowRun(arg1) {
-  return window['go']['app']['Service']['CancelWorkflowRun'](arg1);
 }
 
 export function CatalogItems(arg1) {
@@ -234,10 +222,6 @@ export function RepinRemoteAgent(arg1, arg2) {
   return window['go']['app']['Service']['RepinRemoteAgent'](arg1, arg2);
 }
 
-export function RequestChanges(arg1, arg2) {
-  return window['go']['app']['Service']['RequestChanges'](arg1, arg2);
-}
-
 export function RerunRuleEdits(arg1, arg2) {
   return window['go']['app']['Service']['RerunRuleEdits'](arg1, arg2);
 }
@@ -248,10 +232,6 @@ export function RerunWorkflowRun(arg1, arg2) {
 
 export function ResolveThread(arg1, arg2, arg3) {
   return window['go']['app']['Service']['ResolveThread'](arg1, arg2, arg3);
-}
-
-export function ResumeWorkflowRun(arg1, arg2) {
-  return window['go']['app']['Service']['ResumeWorkflowRun'](arg1, arg2);
 }
 
 export function RetryTrackerChange(arg1, arg2) {

@@ -270,6 +270,9 @@ func decisionOf(input storage.InputRequest, logged event.Verdict) Decision {
 		SchemaVersion: SchemaVersion, ID: DecisionID(input.ID), Run: RunID(input.ExecutionID), Stage: input.StepID, Round: input.Round,
 		Kind: gate.Kind, State: DecisionPending, AskedBy: input.AskedBy, Question: input.Question, Options: input.Options,
 	}
+	if gate.Kind == event.GateReview {
+		decision.Target = input.ReviewTarget
+	}
 	for _, ask := range input.Permissions {
 		if ask.Command != "" {
 			decision.Asks = append(decision.Asks, ask.Command)

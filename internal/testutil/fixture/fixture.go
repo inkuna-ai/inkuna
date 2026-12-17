@@ -10,6 +10,7 @@
 package fixture
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,6 +25,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
 	"github.com/inkuna-ai/inkuna/internal/secrets"
+	"github.com/inkuna-ai/inkuna/internal/storage"
 	"github.com/inkuna-ai/inkuna/internal/testutil/fakeclock"
 	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 	"github.com/inkuna-ai/inkuna/pkg/extension"
@@ -233,6 +235,38 @@ func (fixture *Fixture) Start(plan app.WorkflowPlanView) app.WorkflowRunView {
 		fixture.t.Fatalf("fixture: start the run: %v", err)
 	}
 	return run
+}
+
+// ApproveReview approves the review the run is paused at in round, as the
+// desktop's review bar does through the engine.
+func (fixture *Fixture) ApproveReview(runID string, round int) error {
+	store, err := app.StoreOf(fixture.Service)
+	if err != nil {
+		return err
+	}
+	ctx := context.Background()
+	inputs, err := store.InputsWhere(ctx, storage.InputFilter{Run: runID, States: []string{storage.InputPending}})
+	if err != nil {
+		return err
+	}
+	for _, input := range inputs {
+		if input.Review && input.Round == round {
+			return app.EngineReview(ctx, fixture.Service, app.InputAnswer{InputID: input.ID, RunID: runID, StepID: input.StepID, Round: round}, true, nil)
+		}
+	}
+	return fmt.Errorf("fixture: run %s is not paused for review in round %d", runID, round)
+}
+
+// RequestChanges sends the run back with what to fix, as the desktop's
+// review bar does through the engine.
+func (fixture *Fixture) RequestChanges(runID string, request app.FeedbackRequest) error {
+	return app.EngineSendBack(context.Background(), fixture.Service, runID, request)
+}
+
+// Resume resumes a stopped run, as the desktop's resume bar does through the
+// engine.
+func (fixture *Fixture) Resume(runID string, request app.ResumeRequest) error {
+	return app.EngineResume(context.Background(), fixture.Service, runID, request)
 }
 
 // Wait is how long WaitFor waits on the test's own clock. Nothing in a

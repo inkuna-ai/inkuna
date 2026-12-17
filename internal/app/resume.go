@@ -147,26 +147,20 @@ func (service *Service) resumeOutlook(ctx context.Context, execution storage.Exe
 	return view, nil
 }
 
-// ResumeWorkflowRun resumes a run that failed, was cancelled, or was
-// interrupted, where it stopped: it starts a new round that runs the steps
-// that stopped or never started, with everything after them, and keeps the
-// commits on the run's branch and the results of the completed steps outside
-// that set, on the same worktree under the plan the run was approved with
+// resumeRun resumes a run that failed, was cancelled, or was interrupted,
+// where it stopped: it starts a new round that runs the steps that stopped
+// or never started, with everything after them, and keeps the commits on
+// the run's branch and the results of the completed steps outside that set,
+// on the same worktree under the plan the run was approved with
 // (docs/feedback-loop.md). The steps that stopped in a round of feedback get
 // that round's items again. What is uncommitted in the workspace is kept for
 // the steps that run again, or thrown away first when the person chose to.
 // A run it cannot resume is refused with the reason, and nothing changes.
-func (service *Service) ResumeWorkflowRun(runID string, request ResumeRequest) (WorkflowRunView, error) {
-	if err := service.ready(); err != nil {
-		return WorkflowRunView{}, err
-	}
-	return service.resumeRun(service.context(), runID, nil, request, nil)
-}
-
-// resumeRun is ResumeWorkflowRun, or, given the plan a person approved for
-// a rerun, the same resume under that plan: the steps they edited run again
-// with everything after them, and the round records the plan it replaced
-// (RerunWorkflowRun).
+// ctx carries the engine's operation to the store.
+//
+// Given the plan a person approved for a rerun, it is the same resume under
+// that plan: the steps they edited run again with everything after them,
+// and the round records the plan it replaced (RerunWorkflowRun).
 //
 // check, when set, is asked under configMu once the plan is settled, before
 // anything is written: an approval's policy digest and run.start decision,

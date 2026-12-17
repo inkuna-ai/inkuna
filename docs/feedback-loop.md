@@ -1,6 +1,6 @@
 ---
 title: Feedback rounds
-lastUpdated: 2026-11-27
+lastUpdated: 2026-12-17
 author: Brandon Manning
 tags: [feedback, engine, rules, design]
 status: current
@@ -466,6 +466,7 @@ sequenceDiagram
 - **Run list.** A run paused at a gate shows "awaiting review", and a run past round 1 shows its round.
 - **Calls.** Each round's turns count from 1, so a call made in a later round is labelled with its round ("Round 2 · Turn 1 · implementer"), and the run detail's usage table gains a Round column once a run has been sent back.
 - **Line comments.** Drafts on lines of the Changes view, sent with Request changes as items with excerpts, shown as threads that the target's replies resolve or answer. A comment on a line a later round changes becomes outdated. `inkunactl diff` shows sent comments read-only. See [Line comments](#line-comments).
+- **Through the engine.** The bars and Messages call `CancelWorkflowRun`, `ResumeWorkflowRun`, `AnswerInput`, `ApproveReview`, and `RequestChanges` on the desktop adapter (`internal/desktop/runs.go`), which calls `pkg/engine` under a fresh operation ID each time, as a headless caller does ([ADR-014](adr/014-desktop-engine-migration.md)): `Cancel`, `Resume`, and `Decide`, which answers an inbox item, approves the review the run is paused at in the round the person saw, or sends it back with the items typed. A reply to a review in Messages is `Decide` with its changes for the review's `Target`, the stage before the gate that writes, as it always was; a gate with no target can only be approved. A run that ended has no review to answer, and a review sent back with only the run's draft comments has no items, which `Decide` refuses, so both go through `(*Local).SendBack`, which reopens the run as described above. The engine returns the run's state, and the view reads the run again to show it.
 
 ## Storage
 

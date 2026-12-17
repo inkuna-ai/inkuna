@@ -70,7 +70,7 @@ func TestStagesFanOutAndJoinAtTheReviewGate(t *testing.T) {
 		t.Fatal("the stage after the gate ran before approval")
 	}
 
-	if _, err := offline.Service.ApproveReview(run.ID, 1); err != nil {
+	if err := offline.ApproveReview(run.ID, 1); err != nil {
 		t.Fatal(err)
 	}
 	done := offline.WaitFor(run.ID, "completed")
@@ -101,7 +101,7 @@ func TestUsageAndCostAddUpOverTheRun(t *testing.T) {
 	}
 	run := offline.Start(offline.Plan("Add the feature"))
 	offline.WaitFor(run.ID, "reviewing")
-	if _, err := offline.Service.ApproveReview(run.ID, 1); err != nil {
+	if err := offline.ApproveReview(run.ID, 1); err != nil {
 		t.Fatal(err)
 	}
 	offline.WaitFor(run.ID, "completed")
@@ -177,7 +177,7 @@ func TestARunACrashInterruptedResumes(t *testing.T) {
 	if resume.Refusal != "" || !resume.Stopped {
 		t.Fatalf("the interrupted run cannot be resumed: %+v", resume)
 	}
-	if _, err := offline.Service.ResumeWorkflowRun(run.ID, app.ResumeRequest{Round: resume.Round}); err != nil {
+	if err := offline.Resume(run.ID, app.ResumeRequest{Round: resume.Round}); err != nil {
 		t.Fatal(err)
 	}
 	offline.WaitFor(run.ID, "reviewing")
@@ -202,7 +202,7 @@ func TestARunAtItsGateWaitsThroughARestart(t *testing.T) {
 	if after.State != storage.Reviewing {
 		t.Fatalf("after a restart the run is %s, want %s", after.State, storage.Reviewing)
 	}
-	if _, err := offline.Service.ApproveReview(run.ID, 1); err != nil {
+	if err := offline.ApproveReview(run.ID, 1); err != nil {
 		t.Fatal(err)
 	}
 	offline.WaitFor(run.ID, "completed")

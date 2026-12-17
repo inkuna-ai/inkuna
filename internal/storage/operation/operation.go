@@ -31,6 +31,9 @@ const (
 	KindDecide Kind = "decide"
 	KindCancel Kind = "cancel"
 	KindResume Kind = "resume"
+	// KindSendBack sends a run back for another round, which the store
+	// writes with the run's move into it.
+	KindSendBack Kind = "send-back"
 )
 
 // RefusalRetention is how long a refused operation is kept. After it, the

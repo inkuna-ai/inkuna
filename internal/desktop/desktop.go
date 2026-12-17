@@ -20,9 +20,10 @@ var ErrNotStarted = errors.New("the Inkuna engine has not started yet")
 // App is the Wails-bound desktop facade over *pkg/engine.Local and the window's
 // native dialogs.
 type App struct {
-	dialogs  Dialogs
-	emit     Emitter
-	fallback engine.Capabilities
+	dialogs    Dialogs
+	emit       Emitter
+	fallback   engine.Capabilities
+	operations *operations
 
 	mu       sync.RWMutex
 	local    *engine.Local
@@ -48,11 +49,12 @@ func New(dialogs Dialogs, emit Emitter, fallback engine.Capabilities) *App {
 		emit = func(string, any) {}
 	}
 	return &App{
-		dialogs:  dialogs,
-		emit:     emit,
-		fallback: fallback,
-		lifetime: ctx,
-		cancel:   cancel,
+		dialogs:    dialogs,
+		emit:       emit,
+		fallback:   fallback,
+		operations: newOperations(),
+		lifetime:   ctx,
+		cancel:     cancel,
 	}
 }
 

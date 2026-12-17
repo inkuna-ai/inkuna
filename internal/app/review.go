@@ -152,19 +152,11 @@ func reviewQuestion(step domain.WorkflowStep, round int) string {
 	return question + ", or reply with what " + step.FeedbackTarget + " should change."
 }
 
-// ApproveReview approves a run paused at review gates, every gate it is
+// approveReview approves a run paused at review gates, every gate it is
 // paused at, and carries it on past them in the same round. round is the
 // round the person saw the run paused in (docs/adr/011-approvals.md): an
 // approval meant for another round, or of a run that is not reviewing, is
-// refused with the reason, and nothing changes.
-func (service *Service) ApproveReview(runID string, round int) (WorkflowRunView, error) {
-	if err := service.ready(); err != nil {
-		return WorkflowRunView{}, err
-	}
-	return service.approveReview(service.context(), runID, round)
-}
-
-// approveReview is ApproveReview under ctx, which carries the engine's
+// refused with the reason, and nothing changes. ctx carries the engine's
 // operation to the store. Cancelling it ends the wait for the policies, and
 // nothing once the run is moving on.
 func (service *Service) approveReview(ctx context.Context, runID string, round int) (WorkflowRunView, error) {

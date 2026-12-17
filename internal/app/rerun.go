@@ -138,7 +138,7 @@ func (service *Service) ReviseRerun(runID, workflowJSON string) (RerunRevision, 
 
 // RerunWorkflowRun runs a stopped run again under the plan the person
 // approved for it, which Go rebuilds and checks as it does a first
-// approval. A resume is ResumeWorkflowRun under that plan: a new round of
+// approval. A resume is resumeRun under that plan: a new round of
 // the same run, on its worktree, keeping the results of the completed steps
 // that neither stopped nor were edited, and recording the plan it replaced.
 // Starting over is a new run of the task, from a fresh workspace, that runs

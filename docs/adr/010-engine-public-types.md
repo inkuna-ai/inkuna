@@ -1,6 +1,6 @@
 ---
 title: "ADR-010: The engine's public types: plans as a summary and a document, typed IDs, one Decide"
-lastUpdated: 2026-12-15
+lastUpdated: 2026-12-17
 author: Brandon Manning
 tags: [architecture, engine]
 status: current
@@ -167,6 +167,7 @@ type Decision struct {
 	Question      string
 	Options       []string
 	Asks          []string // the commands or tools a permission asks for
+	Target        string   // review: the stage a reply's changes go to (added in #129)
 	Verdict       event.Verdict // once answered
 }
 

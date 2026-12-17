@@ -71,6 +71,7 @@ The desktop is the same workflow with more screens, and it learns of changes it 
 - **The plan editor edits the document.** The approval screen shows the summary, edits the document, and sends each change to `Revise`. The reason Go gives for refusing an edit is shown beside the field, as it is today.
 - **The inbox is `Decisions`.** Each kind of item is answered with its own control: a text box, Allow or Deny, Sign in or Skip, a check's options, or Approve and Request changes with the items to send.
 - **Local things stay local.** Run diffs, worktrees, the timeline's content, history deletion, and settings use `*Local`'s own methods, never `Engine`.
+- **Sending back an ended run is local too.** `Decide` with `Review.Changes` answers a review a client was asked. The desktop also sends back a run that completed, failed, or was interrupted, which waits on no decision, with `(*Local).SendBack` under an operation ID ([feedback-loop.md](feedback-loop.md#reopening-an-ended-run)).
 
 ## A client of a remote engine
 
