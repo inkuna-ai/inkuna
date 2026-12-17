@@ -384,6 +384,39 @@ func (local *Local) Resume(ctx context.Context, request ResumeRequest) (Run, err
 	}, readRun)
 }
 
+// SendBackRequest sends a run back for another round.
+type SendBackRequest struct {
+	SchemaVersion int         `json:"schemaVersion,omitempty"`
+	OperationID   OperationID `json:"operationId"`
+	Run           RunID       `json:"run"`
+	// Round is the round the person saw the run in, so a second send-back
+	// of it is refused rather than starting another.
+	Round int `json:"round"`
+	// Changes are what to fix and the stage to fix each. The run's draft
+	// comments go with them, so they may be empty when it has some.
+	Changes []ReviewChange `json:"changes,omitempty"`
+}
+
+// SendBack sends a run back to the stages that wrote it, with what to fix,
+// and runs those stages and every stage after them again on the same
+// branch, reusing every other stage's result (docs/feedback-loop.md). It
+// takes a run that ended, completed, failed, or interrupted, which has no
+// decision to answer, or one paused for review, as the desktop's review bar
+// sends either. A cancelled run, or one in another round, is refused.
+//
+// It is on *Local rather than Engine (docs/adr/014-desktop-engine-migration.md):
+// Decide with Review.Changes answers a review a client was asked, and only
+// the desktop offers sending back a run nobody was asked about.
+func (local *Local) SendBack(ctx context.Context, request SendBackRequest) (Run, error) {
+	return operate(ctx, local, request.OperationID, request.SchemaVersion, operation.KindSendBack, string(request.Run), request, func(ctx context.Context) (string, error) {
+		feedback := app.FeedbackRequest{Round: request.Round}
+		for _, change := range request.Changes {
+			feedback.Items = append(feedback.Items, app.FeedbackRequestItem{Target: change.Stage, Text: change.Text})
+		}
+		return string(request.Run), app.EngineSendBack(ctx, local.engine.Service(), string(request.Run), feedback)
+	}, readRun)
+}
+
 // readRun reads a run an operation made or changed, as it is now.
 func readRun(ctx context.Context, store *storage.Store, object string) (Run, error) {
 	execution, err := store.Execution(ctx, object)

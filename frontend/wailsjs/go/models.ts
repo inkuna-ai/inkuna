@@ -1779,53 +1779,6 @@ export namespace app {
 		    return a;
 		}
 	}
-	export class FeedbackRequestItem {
-	    target: string;
-	    text: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new FeedbackRequestItem(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.target = source["target"];
-	        this.text = source["text"];
-	    }
-	}
-	export class FeedbackRequest {
-	    round: number;
-	    items: FeedbackRequestItem[];
-	
-	    static createFrom(source: any = {}) {
-	        return new FeedbackRequest(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.round = source["round"];
-	        this.items = this.convertValues(source["items"], FeedbackRequestItem);
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	
 	export class FeedbackRoundView {
 	    round: number;
 	    items: storage.FeedbackItem[];
@@ -1911,26 +1864,6 @@ export namespace app {
 		}
 	}
 	
-	export class InputAnswer {
-	    inputId: string;
-	    runId: string;
-	    stepId: string;
-	    round: number;
-	    answer: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new InputAnswer(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.inputId = source["inputId"];
-	        this.runId = source["runId"];
-	        this.stepId = source["stepId"];
-	        this.round = source["round"];
-	        this.answer = source["answer"];
-	    }
-	}
 	export class InputView {
 	    id: string;
 	    executionId: string;
@@ -2622,22 +2555,6 @@ export namespace app {
 		    }
 		    return a;
 		}
-	}
-	export class ResumeRequest {
-	    round: number;
-	    discard: boolean;
-	    changes: string[];
-	
-	    static createFrom(source: any = {}) {
-	        return new ResumeRequest(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.round = source["round"];
-	        this.discard = source["discard"];
-	        this.changes = source["changes"];
-	    }
 	}
 	
 	
@@ -4320,6 +4237,93 @@ export namespace config {
 	
 	
 	
+
+}
+
+export namespace desktop {
+	
+	export class FeedbackItem {
+	    target: string;
+	    text: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new FeedbackItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.target = source["target"];
+	        this.text = source["text"];
+	    }
+	}
+	export class FeedbackRequest {
+	    round: number;
+	    items: FeedbackItem[];
+	
+	    static createFrom(source: any = {}) {
+	        return new FeedbackRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.round = source["round"];
+	        this.items = this.convertValues(source["items"], FeedbackItem);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class InputAnswer {
+	    inputId: string;
+	    runId: string;
+	    stepId: string;
+	    round: number;
+	    answer: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new InputAnswer(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.inputId = source["inputId"];
+	        this.runId = source["runId"];
+	        this.stepId = source["stepId"];
+	        this.round = source["round"];
+	        this.answer = source["answer"];
+	    }
+	}
+	export class ResumeRequest {
+	    round: number;
+	    discard: boolean;
+	    changes: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ResumeRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.round = source["round"];
+	        this.discard = source["discard"];
+	        this.changes = source["changes"];
+	    }
+	}
 
 }
 
@@ -6553,6 +6557,134 @@ export namespace engine {
 		}
 	}
 	
+	export class Decision {
+	    schemaVersion: number;
+	    id: string;
+	    run: string;
+	    stage: string;
+	    round: number;
+	    kind: string;
+	    state: string;
+	    askedBy?: string;
+	    question: string;
+	    options?: string[];
+	    asks?: string[];
+	    verdict?: string;
+	    answeredBy?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Decision(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.schemaVersion = source["schemaVersion"];
+	        this.id = source["id"];
+	        this.run = source["run"];
+	        this.stage = source["stage"];
+	        this.round = source["round"];
+	        this.kind = source["kind"];
+	        this.state = source["state"];
+	        this.askedBy = source["askedBy"];
+	        this.question = source["question"];
+	        this.options = source["options"];
+	        this.asks = source["asks"];
+	        this.verdict = source["verdict"];
+	        this.answeredBy = source["answeredBy"];
+	    }
+	}
+	
+	export class Run {
+	    schemaVersion: number;
+	    id: string;
+	    plan: string;
+	    digest: string;
+	    project: string;
+	    task: string;
+	    title: string;
+	    state: string;
+	    round: number;
+	    waiting?: string[];
+	    branch?: string;
+	    // Go type: time
+	    startedAt: any;
+	    // Go type: time
+	    finishedAt: any;
+	    cost: event.Usage;
+	    lastEvent?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Run(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.schemaVersion = source["schemaVersion"];
+	        this.id = source["id"];
+	        this.plan = source["plan"];
+	        this.digest = source["digest"];
+	        this.project = source["project"];
+	        this.task = source["task"];
+	        this.title = source["title"];
+	        this.state = source["state"];
+	        this.round = source["round"];
+	        this.waiting = source["waiting"];
+	        this.branch = source["branch"];
+	        this.startedAt = this.convertValues(source["startedAt"], null);
+	        this.finishedAt = this.convertValues(source["finishedAt"], null);
+	        this.cost = this.convertValues(source["cost"], event.Usage);
+	        this.lastEvent = source["lastEvent"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
+export namespace event {
+	
+	export class Usage {
+	    inputTokens: number;
+	    cacheWriteTokens: number;
+	    cacheReadTokens: number;
+	    outputTokens: number;
+	    turns: number;
+	    costMicros?: number;
+	    costSource?: string;
+	    premiumRequests?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Usage(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.inputTokens = source["inputTokens"];
+	        this.cacheWriteTokens = source["cacheWriteTokens"];
+	        this.cacheReadTokens = source["cacheReadTokens"];
+	        this.outputTokens = source["outputTokens"];
+	        this.turns = source["turns"];
+	        this.costMicros = source["costMicros"];
+	        this.costSource = source["costSource"];
+	        this.premiumRequests = source["premiumRequests"];
+	    }
+	}
 
 }
 

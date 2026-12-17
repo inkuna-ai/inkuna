@@ -42,21 +42,16 @@ type FeedbackRequestItem struct {
 	Text   string `json:"text"`
 }
 
-// RequestChanges sends a run that ended or is paused at a review gate back
+// requestChanges sends a run that ended or is paused at a review gate back
 // to the steps that wrote it, with what to fix, and runs those steps and
 // every step after them again on the same branch, reusing every other
 // step's result (docs/feedback-loop.md). A run it cannot reopen is refused
-// with the reason, and nothing changes.
-func (service *Service) RequestChanges(runID string, request FeedbackRequest) (WorkflowRunView, error) {
-	if err := service.ready(); err != nil {
-		return WorkflowRunView{}, err
-	}
-	return service.requestChanges(service.context(), runID, request, "")
-}
-
-// requestChanges is RequestChanges, or, given a review question, a reply to
-// it: that review must still be open, with the run paused at it, when the
-// round changes, and the reply is for the round the run is paused in.
+// with the reason, and nothing changes. ctx carries the engine's operation
+// to the store.
+//
+// Given a review question, it is a reply to it: that review must still be
+// open, with the run paused at it, when the round changes, and the reply is
+// for the round the run is paused in.
 func (service *Service) requestChanges(ctx context.Context, runID string, request FeedbackRequest, review string) (WorkflowRunView, error) {
 	principal, err := service.principal(ctx)
 	if err != nil {

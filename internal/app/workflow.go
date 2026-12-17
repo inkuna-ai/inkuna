@@ -978,12 +978,9 @@ func (service *Service) LatestWorkflowRun() (WorkflowRunView, error) {
 	return copyRunView(latest.view), nil
 }
 
-func (service *Service) CancelWorkflowRun(runID string) (WorkflowRunView, error) {
-	return service.cancelRun(service.context(), runID)
-}
-
-// cancelRun is CancelWorkflowRun under ctx, which carries the engine's
-// operation to the store.
+// cancelRun stops a run. A live run is signalled, and its state follows
+// when it ends; a run paused for review is cancelled at once. ctx carries
+// the engine's operation to the store.
 func (service *Service) cancelRun(ctx context.Context, runID string) (WorkflowRunView, error) {
 	// A run paused at a review gate has nothing running to stop, and after a
 	// restart it is not in memory at all.

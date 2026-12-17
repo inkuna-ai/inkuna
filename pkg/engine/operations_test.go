@@ -123,7 +123,7 @@ func TestAPlanIsRevisedApprovedAndStartedUnderOperationIDs(t *testing.T) {
 	}
 
 	// Follow it to its end.
-	if _, err := offline.Service.ApproveReview(string(run.ID), 1); err != nil {
+	if err := offline.ApproveReview(string(run.ID), 1); err != nil {
 		t.Fatal(err)
 	}
 	stream, err := local.RunEvents(ctx, run.ID, "")

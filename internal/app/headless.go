@@ -377,6 +377,17 @@ func EngineReview(ctx context.Context, service *Service, decision InputAnswer, a
 	return err
 }
 
+// EngineSendBack sends a run that ended, or is paused for review, back to
+// the stages the changes name, with its draft comments, as RequestChanges
+// does, in the round the person saw it in.
+func EngineSendBack(ctx context.Context, service *Service, runID string, request FeedbackRequest) error {
+	if err := service.ready(); err != nil {
+		return err
+	}
+	_, err := service.requestChanges(ctx, runID, request, "")
+	return err
+}
+
 // EngineCancel stops a run, as CancelWorkflowRun does. A live run is
 // signalled, and its stored state follows when it ends, so the operation
 // is written once the signal is given; a paused run's cancel is written

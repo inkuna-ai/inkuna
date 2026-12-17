@@ -33,7 +33,9 @@ func started(t *testing.T, offline *fixture.Fixture, local *Local, name string) 
 	return run
 }
 
-// waitingOn waits until run waits on a decision of kind, and returns it.
+// waitingOn waits until run waits on a decision of kind, and returns it. A
+// review is asked a moment before the run is stored as reviewing, and is
+// answered only once it is, so for a review it waits for that too.
 func waitingOn(t *testing.T, local *Local, run RunID, kind event.GateKind) Decision {
 	t.Helper()
 	deadline := time.Now().Add(fixture.Wait)
@@ -43,9 +45,15 @@ func waitingOn(t *testing.T, local *Local, run RunID, kind event.GateKind) Decis
 			t.Fatal(err)
 		}
 		for _, decision := range pending {
-			if decision.Kind == kind {
-				return decision
+			if decision.Kind != kind {
+				continue
 			}
+			if kind == event.GateReview {
+				if stored, err := local.Run(context.Background(), run); err != nil || stored.State != RunReviewing {
+					continue
+				}
+			}
+			return decision
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
@@ -146,6 +154,48 @@ func TestDecideApprovesOrSendsBackAReview(t *testing.T) {
 	waitForState(t, local, run.ID, RunCompleted)
 	if again, err := local.Decide(ctx, approve); err != nil || again.ID != next.ID || again.Verdict != event.VerdictApproved {
 		t.Fatalf("a repeated approval = %+v %v", again, err)
+	}
+}
+
+// A run that ended is sent back, with no decision to answer, under an
+// operation ID: a repeat returns the run as it is now, and a send-back of a
+// round the run left is refused.
+func TestSendBackReopensARunThatEnded(t *testing.T) {
+	t.Parallel()
+	offline, local := offlineEngine(t)
+	run := started(t, offline, local, "send-back")
+	review := waitingOn(t, local, run.ID, event.GateReview)
+	ctx := context.Background()
+	approve := decide(review, "cli:approve")
+	approve.Review = &Review{Approve: true}
+	if _, err := local.Decide(ctx, approve); err != nil {
+		t.Fatal(err)
+	}
+	waitForState(t, local, run.ID, RunCompleted)
+
+	var refusal *Refusal
+	if _, err := local.SendBack(ctx, SendBackRequest{OperationID: "cli:send-back-empty", Run: run.ID, Round: 1}); !errors.As(err, &refusal) {
+		t.Fatalf("a send-back with nothing to fix = %v, want refused", err)
+	}
+	back := SendBackRequest{OperationID: "cli:send-back", Run: run.ID, Round: 1, Changes: []ReviewChange{{Stage: "implement", Text: "Handle an empty name."}}}
+	sent, err := local.SendBack(ctx, back)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sent.ID != run.ID {
+		t.Fatalf("sent back = %+v", sent)
+	}
+	waitForRound(t, offline, local, run.ID, 2)
+	if again, err := local.SendBack(ctx, back); err != nil || again.ID != run.ID || again.Round != 2 {
+		t.Fatalf("a repeated send-back = %+v %v, want the run as it is now", again, err)
+	}
+	late := back
+	late.OperationID = "cli:send-back-late"
+	if _, err := local.SendBack(ctx, late); !errors.As(err, &refusal) || refusal.Code != RefusalState {
+		t.Fatalf("sending back round 1 of a run in round 2 = %v, want refused as state", err)
+	}
+	if _, err := local.SendBack(ctx, SendBackRequest{OperationID: "cli:send-back-unknown", Run: "run-never", Round: 1, Changes: back.Changes}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("sending back an unknown run = %v, want ErrNotFound", err)
 	}
 }
 

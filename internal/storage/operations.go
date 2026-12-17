@@ -83,7 +83,7 @@ func (store *Store) recordOperation(ctx context.Context, q querier, kind operati
 // stored already. Writers take the database's write lock one at a time
 // (_txlock=immediate), so no other can store the ID between the check and
 // the write.
-// recordRunOperation writes the Decide, Cancel, or Resume ctx carries, in
+// recordRunOperation writes the Decide, Cancel, Resume, or SendBack ctx carries, in
 // the transaction q that moves run or delivers an answer in it, naming the
 // object the operation names and the run's task. Without one it does
 // nothing. The engine gives a request one operation, and a run's own work
@@ -92,7 +92,7 @@ func (store *Store) recordOperation(ctx context.Context, q querier, kind operati
 func (store *Store) recordRunOperation(ctx context.Context, q querier, run string) error {
 	// A Start writes its own with the run it makes, unless it resumes a
 	// stopped run, which it does with the run's move.
-	for _, kind := range []operation.Kind{operation.KindDecide, operation.KindCancel, operation.KindResume, operation.KindStart} {
+	for _, kind := range []operation.Kind{operation.KindDecide, operation.KindCancel, operation.KindResume, operation.KindSendBack, operation.KindStart} {
 		pending, ok := operation.From(ctx, kind)
 		if !ok {
 			continue

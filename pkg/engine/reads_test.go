@@ -130,11 +130,11 @@ func TestDecisionsFollowAReviewThroughItsRounds(t *testing.T) {
 	if len(pending) != 1 || pending[0].Kind != event.GateReview || pending[0].Stage != "approval" || pending[0].Round != 1 || pending[0].State != DecisionPending {
 		t.Fatalf("pending = %+v", pending)
 	}
-	if _, err := offline.Service.RequestChanges(paused.ID, app.FeedbackRequest{Round: 1, Items: []app.FeedbackRequestItem{{Target: "implement", Text: "Handle an empty name."}}}); err != nil {
+	if err := offline.RequestChanges(paused.ID, app.FeedbackRequest{Round: 1, Items: []app.FeedbackRequestItem{{Target: "implement", Text: "Handle an empty name."}}}); err != nil {
 		t.Fatal(err)
 	}
 	waitForRound(t, offline, local, RunID(paused.ID), 2)
-	if _, err := offline.Service.ApproveReview(paused.ID, 2); err != nil {
+	if err := offline.ApproveReview(paused.ID, 2); err != nil {
 		t.Fatal(err)
 	}
 	offline.WaitFor(paused.ID, "completed")
@@ -199,7 +199,7 @@ func TestRunEventsSendsEveryEventOnceInOrder(t *testing.T) {
 	}
 	// Approved meanwhile: the rest is stored while the reader is slow.
 	go func() {
-		if _, err := offline.Service.ApproveReview(paused.ID, 1); err != nil {
+		if err := offline.ApproveReview(paused.ID, 1); err != nil {
 			t.Error(err)
 		}
 	}()
@@ -419,12 +419,12 @@ func TestALaterRoundDoesNotRewriteAVerdict(t *testing.T) {
 	t.Parallel()
 	offline, local := offlineEngine(t)
 	paused := reviewing(t, offline, local, "Add a flag")
-	if _, err := offline.Service.ApproveReview(paused.ID, 1); err != nil {
+	if err := offline.ApproveReview(paused.ID, 1); err != nil {
 		t.Fatal(err)
 	}
 	offline.WaitFor(paused.ID, "completed")
 	waitForState(t, local, RunID(paused.ID), RunCompleted)
-	if _, err := offline.Service.RequestChanges(paused.ID, app.FeedbackRequest{Round: 1, Items: []app.FeedbackRequestItem{{Target: "implement", Text: "One more thing."}}}); err != nil {
+	if err := offline.RequestChanges(paused.ID, app.FeedbackRequest{Round: 1, Items: []app.FeedbackRequestItem{{Target: "implement", Text: "One more thing."}}}); err != nil {
 		t.Fatal(err)
 	}
 	waitForRound(t, offline, local, RunID(paused.ID), 2)

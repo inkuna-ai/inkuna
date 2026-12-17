@@ -305,7 +305,25 @@ const queuedRun: WorkflowRun = {
 };
 
 describe("Inkuna desktop flows", () => {
+  let cancelled = false;
+  const cancelledRun = {
+    ...queuedRun,
+    state: "cancelled",
+    finishedAt: "2026-01-01T00:01:00Z",
+    events: [
+      {
+        version: 1,
+        runId: "run-test-worker",
+        sequence: 0,
+        timestamp: "2026-01-01T00:00:30Z",
+        kind: "lifecycle",
+        summary: "Worktree preserved for inspection",
+      },
+    ],
+  };
+
   beforeEach(() => {
+    cancelled = false;
     window.go = {
       app: {
         Service: {
@@ -346,27 +364,18 @@ describe("Inkuna desktop flows", () => {
           StartWorkflow: async () => queuedRun,
           ReviseWorkflow: reviseWorkflowStub,
           LatestWorkflowRun: async () => queuedRun,
-          WorkflowRun: async () => queuedRun,
+          // The run as Go shows it once the engine cancelled it.
+          WorkflowRun: async () => (cancelled ? cancelledRun : queuedRun),
           WorkflowRuns: async () => [queuedRun],
-          CancelWorkflowRun: async () => ({
-            ...queuedRun,
-            state: "cancelled",
-            finishedAt: "2026-01-01T00:01:00Z",
-            events: [
-              {
-                version: 1,
-                runId: "run-test-worker",
-                sequence: 0,
-                timestamp: "2026-01-01T00:00:30Z",
-                kind: "lifecycle",
-                summary: "Worktree preserved for inspection",
-              },
-            ],
-          }),
         },
       },
       desktop: {
-        App: {},
+        App: {
+          CancelWorkflowRun: async (runID: string) => {
+            cancelled = true;
+            return { id: runID };
+          },
+        },
       },
     };
   });
@@ -1255,7 +1264,7 @@ describe("Inkuna desktop flows", () => {
       ],
     });
     const sent: unknown[] = [];
-    window.go!.app!.Service!.AnswerInput = async (request) => {
+    window.go!.desktop!.App!.AnswerInput = async (request) => {
       sent.push(request);
       answers.push(`${request.inputId}=${request.answer}`);
       return { ...question, state: "answered", answer: request.answer };
@@ -1368,7 +1377,7 @@ describe("Inkuna desktop flows", () => {
         },
       ],
     });
-    window.go!.app!.Service!.AnswerInput = async ({
+    window.go!.desktop!.App!.AnswerInput = async ({
       inputId: inputID,
       answer,
     }) => {
@@ -1445,11 +1454,11 @@ describe("Inkuna desktop flows", () => {
       artifacts: [],
       inputs: [gate(target)],
     });
-    window.go!.app!.Service!.ApproveReview = async (runID) => {
+    window.go!.desktop!.App!.ApproveReview = async (runID) => {
       calls.push(`approve ${runID}`);
       return queuedRun;
     };
-    window.go!.app!.Service!.AnswerInput = async ({
+    window.go!.desktop!.App!.AnswerInput = async ({
       inputId: inputID,
       answer,
     }) => {
@@ -1530,7 +1539,7 @@ describe("Inkuna desktop flows", () => {
       artifacts: [],
       inputs: [pause],
     });
-    window.go!.app!.Service!.AnswerInput = async ({
+    window.go!.desktop!.App!.AnswerInput = async ({
       inputId: inputID,
       answer,
     }) => {

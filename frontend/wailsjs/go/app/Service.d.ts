@@ -19,11 +19,7 @@ export function AgentLocations(arg1:string):Promise<app.AgentLocationsView>;
 
 export function Agents(arg1:string):Promise<Array<app.AgentView>>;
 
-export function AnswerInput(arg1:app.InputAnswer):Promise<app.InputView>;
-
 export function ApprovePlan(arg1:string):Promise<app.ApprovalView>;
-
-export function ApproveReview(arg1:string,arg2:number):Promise<app.WorkflowRunView>;
 
 export function AuthenticateClaude():Promise<app.ProviderAuthenticationView>;
 
@@ -32,8 +28,6 @@ export function AuthenticateGitHub():Promise<app.ProviderAuthenticationView>;
 export function AuthenticateLinear(arg1:string):Promise<app.ProviderAuthenticationView>;
 
 export function AuthenticationStatus():Promise<app.AuthenticationView>;
-
-export function CancelWorkflowRun(arg1:string):Promise<app.WorkflowRunView>;
 
 export function CatalogItems(arg1:string):Promise<app.CatalogListing>;
 
@@ -127,15 +121,11 @@ export function RemoveSecretDeclaration(arg1:string):Promise<app.ConfigurationVi
 
 export function RepinRemoteAgent(arg1:string,arg2:string):Promise<Array<app.RemoteAgentView>>;
 
-export function RequestChanges(arg1:string,arg2:app.FeedbackRequest):Promise<app.WorkflowRunView>;
-
 export function RerunRuleEdits(arg1:string,arg2:string):Promise<app.RuleEditsView>;
 
 export function RerunWorkflowRun(arg1:string,arg2:app.RerunRequest):Promise<app.WorkflowRunView>;
 
 export function ResolveThread(arg1:string,arg2:string,arg3:boolean):Promise<void>;
-
-export function ResumeWorkflowRun(arg1:string,arg2:app.ResumeRequest):Promise<app.WorkflowRunView>;
 
 export function RetryTrackerChange(arg1:string,arg2:string):Promise<app.TrackerChangeView>;
 

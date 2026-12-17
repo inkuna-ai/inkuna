@@ -97,13 +97,10 @@ import {
   RemoveProject,
   AgentLocations as GetAgentLocations,
   Agents,
-  AnswerInput,
-  ApproveReview,
   AuthenticateClaude,
   AuthenticateGitHub,
   AuthenticateLinear,
   AuthenticationStatus as GetAuthenticationStatus,
-  CancelWorkflowRun,
   CheckLog,
   CheckPullRequests,
   CommentTarget,
@@ -138,7 +135,6 @@ import {
   RetryTrackerChange,
   ResolveThread,
   Rules,
-  RequestChanges,
   RulesFromYAML,
   RulesToYAML,
   StageLibrary,
@@ -155,7 +151,6 @@ import {
   RunFileExcerpt,
   RunFilePatch,
   RunMessages,
-  ResumeWorkflowRun,
   PlanRerun as PlanRerunOf,
   RerunRuleEdits as RerunRuleEditsOf,
   RerunWorkflowRun as RerunWorkflowRunOf,
@@ -201,8 +196,13 @@ import {
   WorkflowRuns,
 } from "../wailsjs/go/app/Service";
 import {
+  AnswerInput,
+  ApproveReview,
+  CancelWorkflowRun,
   Capabilities,
   ChooseDirectory,
+  RequestChanges,
+  ResumeWorkflowRun,
   SaveCSV,
   SaveCheckLog,
 } from "../wailsjs/go/desktop/App";
@@ -239,7 +239,6 @@ declare global {
           StartWorkflow(workflowJSON: string): Promise<WorkflowRun>;
           ReviseWorkflow?(workflowJSON: string): Promise<WorkflowSpec>;
           WorkflowRun(runID: string): Promise<WorkflowRun>;
-          CancelWorkflowRun(runID: string): Promise<WorkflowRun>;
           RemoveRunWorktree?(runID: string): Promise<WorkflowRun>;
           PreviewDeleteTasks?(taskIDs: string[]): Promise<TaskDeletePreview[]>;
           PreviewDeleteRun?(runID: string): Promise<TaskDeletePreview>;
@@ -293,10 +292,6 @@ declare global {
           RunRounds?(runID: string): Promise<RunRound[]>;
           RunReview?(runID: string): Promise<RunReview>;
           RunResume?(runID: string): Promise<RunResume>;
-          ResumeWorkflowRun?(
-            runID: string,
-            request: ResumeRequest,
-          ): Promise<WorkflowRun>;
           RunFailure?(runID: string): Promise<RunFailure>;
           PlanRerun?(runID: string): Promise<RerunPlan>;
           ReviseRerun?(
@@ -330,10 +325,6 @@ declare global {
             side: string,
             line: number,
           ): Promise<string>;
-          RequestChanges?(
-            runID: string,
-            request: FeedbackRequest,
-          ): Promise<WorkflowRun>;
           RunUsage?(runID: string): Promise<RunUsageInfo>;
           TaskCost?(taskID: string): Promise<TaskCostInfo>;
           TaskCosts?(
@@ -343,14 +334,6 @@ declare global {
           ): Promise<PeriodCost>;
           Threads?(): Promise<Thread[]>;
           Thread?(taskID: string): Promise<ThreadDetail>;
-          AnswerInput?(request: {
-            inputId: string;
-            runId: string;
-            stepId: string;
-            round: number;
-            answer: string;
-          }): Promise<InputRequest>;
-          ApproveReview?(runID: string, round: number): Promise<WorkflowRun>;
           Agents?(projectID: string): Promise<AgentInfo[]>;
           AgentLocations?(projectID: string): Promise<AgentLocations>;
           ParseAgent?(content: string): Promise<AgentDefinition>;
@@ -475,6 +458,23 @@ declare global {
           ChooseDirectory?(title: string): Promise<string>;
           SaveCSV?(defaultName: string, content: string): Promise<string>;
           SaveCheckLog?(checkID: string): Promise<string>;
+          CancelWorkflowRun?(runID: string): Promise<EngineRun>;
+          ResumeWorkflowRun?(
+            runID: string,
+            request: ResumeRequest,
+          ): Promise<EngineRun>;
+          AnswerInput?(request: {
+            inputId: string;
+            runId: string;
+            stepId: string;
+            round: number;
+            answer: string;
+          }): Promise<unknown>;
+          ApproveReview?(runID: string, round: number): Promise<EngineRun>;
+          RequestChanges?(
+            runID: string,
+            request: FeedbackRequest,
+          ): Promise<EngineRun>;
         };
       };
     };
@@ -685,10 +685,17 @@ export async function getLatestWorkflowRun(): Promise<WorkflowRun> {
   return normalizeWorkflowRun(await LatestWorkflowRun());
 }
 
+/**
+ * The engine answers a run control with the run's state alone, so the view
+ * reads the run as the screen shows it again once the engine has moved it.
+ */
+type EngineRun = { id: string };
+
 export async function cancelWorkflowRun(runID: string): Promise<WorkflowRun> {
-  if (!service()?.CancelWorkflowRun)
+  if (!desktop()?.CancelWorkflowRun)
     throw new Error("Run cancellation is available in the Inkuna desktop app");
-  return normalizeWorkflowRun(await CancelWorkflowRun(runID));
+  await CancelWorkflowRun(runID);
+  return getWorkflowRun(runID);
 }
 
 /**
@@ -1112,16 +1119,16 @@ export async function getThread(taskID: string): Promise<ThreadDetail> {
 export async function answerInput(
   input: Pick<InputRequest, "id" | "executionId" | "stepId" | "round">,
   answer: string,
-): Promise<InputRequest> {
-  if (!service()?.AnswerInput)
+): Promise<void> {
+  if (!desktop()?.AnswerInput)
     throw new Error("Replies are available in the Inkuna desktop app");
-  return AnswerInput({
+  await AnswerInput({
     inputId: input.id,
     runId: input.executionId,
     stepId: input.stepId,
     round: input.round ?? 0,
     answer,
-  }) as unknown as Promise<InputRequest>;
+  });
 }
 
 /** Approves a run's review in the round the person saw it paused in. */
@@ -1129,9 +1136,10 @@ export async function approveReview(
   runID: string,
   round: number,
 ): Promise<WorkflowRun> {
-  if (!service()?.ApproveReview)
+  if (!desktop()?.ApproveReview)
     throw new Error("Reviews are available in the Inkuna desktop app");
-  return ApproveReview(runID, round) as unknown as Promise<WorkflowRun>;
+  await ApproveReview(runID, round);
+  return getWorkflowRun(runID);
 }
 
 /** What the review bar may offer on a run now, with Go's reason when not. */
@@ -1250,8 +1258,9 @@ export async function resumeWorkflowRun(
   runID: string,
   request: ResumeRequest,
 ): Promise<WorkflowRun> {
-  if (!service()?.ResumeWorkflowRun) throw new Error(resumeUnavailable);
-  return normalizeWorkflowRun(await ResumeWorkflowRun(runID, request as never));
+  if (!desktop()?.ResumeWorkflowRun) throw new Error(resumeUnavailable);
+  await ResumeWorkflowRun(runID, request as never);
+  return getWorkflowRun(runID);
 }
 
 const commentsUnavailable = "Comments are available in the Inkuna desktop app";
@@ -1317,12 +1326,10 @@ export async function requestChanges(
   runID: string,
   request: FeedbackRequest,
 ): Promise<WorkflowRun> {
-  if (!service()?.RequestChanges)
+  if (!desktop()?.RequestChanges)
     throw new Error("Reviews are available in the Inkuna desktop app");
-  return RequestChanges(
-    runID,
-    request as never,
-  ) as unknown as Promise<WorkflowRun>;
+  await RequestChanges(runID, request as never);
+  return getWorkflowRun(runID);
 }
 
 export async function listAgents(projectID: string): Promise<AgentInfo[]> {

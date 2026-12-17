@@ -691,20 +691,12 @@ type InputAnswer struct {
 	Answer  string `json:"answer"`
 }
 
-// AnswerInput delivers the user's answer over the A2A bus, resuming the
+// answerInput delivers the user's answer over the A2A bus, resuming the
 // paused task. It is refused unless the item is still pending for the run
 // and stage the answer names, in the round it names, and the run is still
-// in that round; the answer is recorded with who gave it.
-func (service *Service) AnswerInput(request InputAnswer) (InputView, error) {
-	if err := service.ready(); err != nil {
-		return InputView{}, err
-	}
-	return service.answerInput(service.context(), request)
-}
-
-// answerInput is AnswerInput under ctx, which carries the engine's
-// operation to the store. Cancelling it ends nothing once the answer is
-// being delivered.
+// in that round; the answer is recorded with who gave it. ctx carries the
+// engine's operation to the store. Cancelling it ends nothing once the
+// answer is being delivered.
 func (service *Service) answerInput(ctx context.Context, request InputAnswer) (InputView, error) {
 	inputID := request.InputID
 	answer := strings.TrimSpace(request.Answer)
