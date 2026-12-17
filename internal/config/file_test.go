@@ -680,3 +680,22 @@ func TestJevSettingsValidateAndTheEnvironmentTurnsJevOff(t *testing.T) {
 		t.Fatal("a value that is not a boolean must be refused")
 	}
 }
+
+func TestLoadDataDirReadsItsOwnConfigWhenPresent(t *testing.T) {
+	t.Setenv(EnvConfigFile, "")
+	dataDir := t.TempDir()
+	file := DefaultFile()
+	file.DataDir = dataDir
+	file.Orchestrator.Disabled = true
+	configPath := filepath.Join(dataDir, "inkuna.yaml")
+	if err := WriteFile(configPath, file); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadDataDir(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.ConfigPath != configPath || !loaded.ConfigExists || !loaded.Orchestrator.Disabled {
+		t.Fatalf("LoadDataDir = %+v, want %s loaded with orchestrator disabled", loaded, configPath)
+	}
+}

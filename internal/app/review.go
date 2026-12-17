@@ -227,6 +227,15 @@ func (service *Service) approveReview(ctx context.Context, runID string, round i
 		"run": runID, "task": execution.TaskID, "workflow": execution.WorkflowID, "round": strconv.Itoa(max(execution.Round, 1)), "gates": policyList(strings.Split(inputSteps(gates), ",")...),
 		"approvedBy": execution.ApprovedBy,
 	}}, &principal)
+	var reservation *runReservation
+	if err == nil {
+		var ok bool
+		reservation, ok = service.reserveRun()
+		if !ok {
+			err = ErrClosed
+		}
+	}
+	defer reservation.release()
 	if err == nil {
 		// From here the run moves on whether or not the caller waits.
 		ctx = context.WithoutCancel(ctx)
@@ -242,9 +251,9 @@ func (service *Service) approveReview(ctx context.Context, runID string, round i
 	service.closeReviews(ctx, execution, gates, storage.InputAnswered, principal.ID, storage.ReviewApproved, domain.HandoffCompleted, approved)
 	// The tracker changes of the steps before the gates are what the person
 	// saw beside Approve; they are made apart from the round.
-	service.applyApproved(ctx, execution, plan, gates)
+	service.applyApproved(ctx, reservation, execution, plan, gates)
 	service.auditDecision("review.approve", principal, execution, "Approved the review", map[string]string{"gates": inputSteps(gates)})
-	return service.launchRound(execution, resumed, plan, execution.Round, workflowengine.Round{Prior: prior, Restart: restart}, feedback), nil
+	return service.launchRound(reservation, execution, resumed, plan, execution.Round, workflowengine.Round{Prior: prior, Restart: restart}, feedback), nil
 }
 
 // roundFeedback is what a round was sent back with, by target, so a target

@@ -164,6 +164,14 @@ func (service *Service) requestChanges(ctx context.Context, runID string, reques
 	if err != nil {
 		return WorkflowRunView{}, err
 	}
+	// Reserve the runsWG slot before committing the round so shutdown cannot
+	// strand a queued round without a goroutine.
+	reservation, ok := service.reserveRun()
+	if !ok {
+		service.releaseCheckout(runID)
+		return WorkflowRunView{}, ErrClosed
+	}
+	defer reservation.release()
 	// From here the run moves on whether or not the caller waits.
 	ctx = context.WithoutCancel(ctx)
 	started, err := service.store.StartRound(ctx, runID, execution.Round, items)
@@ -186,7 +194,7 @@ func (service *Service) requestChanges(ctx context.Context, runID string, reques
 	}
 	service.auditDecision("review.changes", principal, execution, fmt.Sprintf("Sent the run back for round %d", round),
 		map[string]string{"targets": strings.Join(targets, ","), "items": strconv.Itoa(len(items)), "review": review})
-	return service.launchRound(execution, resumed, plan, round, workflowengine.Round{Prior: prior, Restart: restart}, feedback), nil
+	return service.launchRound(reservation, execution, resumed, plan, round, workflowengine.Round{Prior: prior, Restart: restart}, feedback), nil
 }
 
 // currentResults is the result of each step that holds a completed one as
@@ -333,7 +341,7 @@ func (service *Service) checkWorkspace(ctx context.Context, execution storage.Ex
 // runs it as StartWorkflow runs a first round: a new round after a request
 // for changes, or the rest of the same round after an approval. The steps
 // outside the restart set show as completed, with the results it reuses.
-func (service *Service) launchRound(execution storage.Execution, resumed resumption, plan domain.WorkflowSpec, round int, scope workflowengine.Round, feedback map[string][]storage.FeedbackItem) WorkflowRunView {
+func (service *Service) launchRound(reservation *runReservation, execution storage.Execution, resumed resumption, plan domain.WorkflowSpec, round int, scope workflowengine.Round, feedback map[string][]storage.FeedbackItem) WorkflowRunView {
 	project, task, registry := resumed.project, resumed.task, resumed.registry
 	skills := make(map[string]string, len(resumed.packages))
 	descriptions := make(map[string]string, len(resumed.packages))
@@ -416,18 +424,27 @@ func (service *Service) launchRound(execution storage.Execution, resumed resumpt
 		service.runs = make(map[string]*liveExecution)
 	}
 	service.runs[execution.ID] = run
+	if service.cancelling.Load() {
+		cancel()
+	}
 	slots := service.taskSlots
 	shown := copyRunView(run.view)
 	service.runsMu.Unlock()
 	service.timelineMu.Unlock()
 	service.persistRun(execution.ID)
-	service.runsWG.Add(1)
-	go func() {
-		defer service.runsWG.Done()
+	reservation.launch(func() {
 		defer close(run.done)
 		// An approval at the last gate leaves nothing to run, and finishing
 		// the run need not wait for a slot.
 		if len(scope.Restart) > 0 {
+			if runContext.Err() != nil {
+				// The checkout was claimed before the round queued, and only
+				// executeWorkflow would release it.
+				service.releaseCheckout(execution.ID)
+				service.finishRun(execution.ID, "cancelled", "")
+				service.reportStory(execution.ID)
+				return
+			}
 			select {
 			case slots <- struct{}{}:
 				defer func() { <-slots }()
@@ -441,7 +458,7 @@ func (service *Service) launchRound(execution storage.Execution, resumed resumpt
 			}
 		}
 		service.executeWorkflow(runContext, execution.ID, project, task, plan, scope)
-	}()
+	})
 	service.emit("inkuna:runs", execution.ID)
 	return shown
 }

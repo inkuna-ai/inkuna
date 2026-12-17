@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/inkuna-ai/inkuna/internal/a2a"
@@ -211,6 +212,10 @@ type Service struct {
 	assignments map[string]*workerAssignment
 	emitMu      sync.RWMutex
 	emitter     func(name string, data any)
+	lifecycleMu sync.Mutex
+	started     bool
+	closing     atomic.Bool
+	cancelling  atomic.Bool
 	initErr     error
 	// unlockData releases the data directory's lock, which this Inkuna
 	// holds from opening the store until it quits.
@@ -341,7 +346,7 @@ func New(dataDir string, product extension.Product, extensions []extension.Exten
 	var configuration config.Config
 	if chosen.configuration != nil {
 		configuration = *chosen.configuration
-	} else if configuration, err = config.Load(); err != nil {
+	} else if configuration, err = config.LoadDataDir(dataDir); err != nil {
 		return nil, err
 	}
 	// An extension's section is wrong the way any other line of inkuna.yaml
@@ -439,8 +444,18 @@ func (service *Service) applyConfig(configuration config.Config) {
 // the bus, and the definition-source refresh. It returns the error that
 // stopped it, which the service also keeps: every binding returns it
 // (ready), so the desktop's view shows it. Nothing clears it, so a service
-// whose startup failed has to be built again. Call it once.
+// whose startup failed has to be built again. Calling it again returns what
+// the first call did, and calling it after Shutdown returns ErrClosed.
 func Startup(service *Service) error {
+	service.lifecycleMu.Lock()
+	defer service.lifecycleMu.Unlock()
+	if service.closing.Load() {
+		return ErrClosed
+	}
+	if service.started {
+		return service.initErr
+	}
+	service.started = true
 	service.initErr = service.initialize()
 	// Adopting may save inkuna.yaml, which takes configMu. It runs here, not
 	// in initialize, because a save can be what opens the store, and it
@@ -456,9 +471,54 @@ func Startup(service *Service) error {
 // them, and gives up the store and the data directory. It is safe on a
 // service whose Startup failed or never ran.
 func Shutdown(service *Service) {
-	service.cancelAllRuns()
-	service.closeRuntimes()
-	service.runsWG.Wait()
+	_ = ShutdownWithPolicy(service, context.Background(), false, nil)
+}
+
+// ShutdownWithPolicy stops service from accepting new work, either drains
+// active runs until ctx expires (when drain is true) or cancels them at once,
+// waits for every child process and background task to finish, flushes state,
+// closes the store, and releases the data-directory lock. beforeClose, if
+// non-nil, runs after active runs and background workers have stopped and
+// before the store closes.
+func ShutdownWithPolicy(service *Service, ctx context.Context, drain bool, beforeClose func()) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	// Mark closing under runsMu so any reserveRun either registers in runsWG
+	// before Wait begins or sees closing and refuses before committing state.
+	service.runsMu.Lock()
+	service.closing.Store(true)
+	if !drain {
+		service.cancelling.Store(true)
+	}
+	service.runsMu.Unlock()
+
+	var drainErr error
+	if drain {
+		done := make(chan struct{})
+		go func() {
+			service.runsWG.Wait()
+			close(done)
+		}()
+		select {
+		case <-done:
+		case <-ctx.Done():
+			drainErr = ctx.Err()
+			service.runsMu.Lock()
+			service.cancelling.Store(true)
+			service.runsMu.Unlock()
+			service.cancelAllRuns()
+			service.closeRuntimes()
+			<-done
+		}
+		if drainErr == nil {
+			service.closeRuntimes()
+		}
+	} else {
+		service.cancelAllRuns()
+		service.closeRuntimes()
+		service.runsWG.Wait()
+	}
 	// After the runs and the changes still being audited, so what they
 	// recorded last is queued, and before the store closes under the loops.
 	service.auditWG.Wait()
@@ -480,13 +540,75 @@ func Shutdown(service *Service) {
 	// After the runs, so what they notified last is queued.
 	service.extensions.closeNotifiers()
 	service.stopSinks()
+	if beforeClose != nil {
+		beforeClose()
+	}
+	var closeErr error
 	if service.store != nil {
-		_ = service.store.Close()
+		closeErr = service.store.Close()
 	}
 	if service.unlockData != nil {
 		service.unlockData()
 		service.unlockData = nil
 	}
+	if drainErr != nil {
+		return drainErr
+	}
+	return closeErr
+}
+
+// runReservation holds one slot in Service.runsWG reserved before a run,
+// round, or tracker-change batch is committed to the store. Once reserved,
+// Shutdown waits for the slot to be released or launched and completed, so
+// committed work is never stranded without a goroutine.
+type runReservation struct {
+	service *Service
+	used    bool
+}
+
+// reserveRun checks that shutdown has not started and increments runsWG under
+// runsMu. Callers defer release() and hand the reservation to launch once the
+// work is committed.
+func (service *Service) reserveRun() (*runReservation, bool) {
+	service.runsMu.Lock()
+	defer service.runsMu.Unlock()
+	return service.reserveRunLocked()
+}
+
+// reserveRunLocked is reserveRun for callers that already hold runsMu.
+func (service *Service) reserveRunLocked() (*runReservation, bool) {
+	if service.closing.Load() {
+		return nil, false
+	}
+	service.runsWG.Add(1)
+	return &runReservation{service: service}, true
+}
+
+// release frees an unused reservation. Calling it after launch or more than
+// once does nothing.
+func (reservation *runReservation) release() {
+	if reservation == nil || reservation.used {
+		return
+	}
+	reservation.used = true
+	reservation.service.runsWG.Done()
+}
+
+// launch starts fn on a goroutine that balances the reserved runsWG slot.
+func (reservation *runReservation) launch(fn func()) {
+	reservation.used = true
+	go func() {
+		defer reservation.service.runsWG.Done()
+		fn()
+	}()
+}
+
+// fork reserves an additional runsWG slot for companion work launched by a
+// caller that already holds an active reservation (so runsWG is already > 0
+// and cannot race Wait even if shutdown started after the parent reserved).
+func (reservation *runReservation) fork() *runReservation {
+	reservation.service.runsWG.Add(1)
+	return &runReservation{service: reservation.service}
 }
 
 // Abandon leaves service as a crash would, for tests of what the next
@@ -1021,6 +1143,9 @@ const DataDirLockFile = "inkuna.lock"
 // directory's lock.
 var ErrDataDirInUse = errors.New("another Inkuna is using this data directory")
 
+// ErrClosed is returned once the service or engine has begun shutting down.
+var ErrClosed = errors.New("the engine is closed")
+
 // InstanceID names the Inkuna using service's data directory, for the
 // desktop's single-instance lock: a second launch on the same directory
 // brings the first one's window forward instead, while Inkunas on different
@@ -1098,6 +1223,9 @@ func (service *Service) ensureBus() {
 }
 
 func (service *Service) ready() error {
+	if service.closing.Load() {
+		return ErrClosed
+	}
 	if service.initErr != nil {
 		return service.initErr
 	}

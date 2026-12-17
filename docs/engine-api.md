@@ -1,6 +1,6 @@
 ---
 title: The engine API
-lastUpdated: 2026-12-16
+lastUpdated: 2026-12-17
 author: Brandon Manning
 tags: [architecture, engine, api]
 status: draft
@@ -10,7 +10,7 @@ status: draft
 
 `pkg/engine` lets a program drive Inkuna's engine without the desktop window: plan a task, let a person look at the plan and edit it, start it, follow it, answer what it waits on, and cancel or resume it. This document walks the three callers it is built for through those steps. [ADR-001](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/001-headless-engine-api.md) decides who owns an engine and what it guarantees. [ADR-010](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/010-engine-public-types.md) decides the types used here. The run events it streams are [ADR-009](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/009-store-behind-an-interface.md)'s envelope (`pkg/event`).
 
-`pkg/engine` defines the `Engine` interface and every type below, and an engine opens and closes (`engine.Open`, `(*Local).Close`). `*Local` implements `Engine`: the reads (`Run`, `Runs`, `Decisions`, `RunEvents`, and `Changes`) and every operation (`Plan`, `Revise`, `Approve`, `Start`, `Decide`, `Cancel`, and `Resume`), each operation under an operation ID stored as [ADR-012](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/012-engine-on-local.md) decides. `Decide` names the decision as the person saw it, in its run, stage, and round, and approving one review gate approves the run's pause. A live run's `Cancel` signals it and is stored once accepted; its state follows when the run ends. A rerun of a stopped run is planned with `From`, which stores the plan the run ran as a plan of its own, then revised and approved as any plan; its approval is started with `Resume`, starting over as a new run or resuming the run in place ([ADR-013](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/013-rerun-plans.md)).
+`pkg/engine` defines the `Engine` interface and every type below, and an engine opens and closes (`engine.Open`, `(*Local).Close`). `Options.ShutdownPolicy` chooses whether `Close(ctx)` cancels active runs at once (`ShutdownCancel`, the default) or stops accepting new work and waits for active runs to finish until `ctx` expires before cancelling what remains (`ShutdownDrain`), flushing state and releasing the data-directory lock before returning. `*Local` implements `Engine`: the reads (`Run`, `Runs`, `Decisions`, `RunEvents`, and `Changes`) and every operation (`Plan`, `Revise`, `Approve`, `Start`, `Decide`, `Cancel`, and `Resume`), each operation under an operation ID stored as [ADR-012](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/012-engine-on-local.md) decides. `Decide` names the decision as the person saw it, in its run, stage, and round, and approving one review gate approves the run's pause. A live run's `Cancel` signals it and is stored once accepted; its state follows when the run ends. A rerun of a stopped run is planned with `From`, which stores the plan the run ran as a plan of its own, then revised and approved as any plan; its approval is started with `Resume`, starting over as a new run or resuming the run in place ([ADR-013](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/013-rerun-plans.md)).
 
 ## The methods
 

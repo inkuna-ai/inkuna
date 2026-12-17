@@ -49,10 +49,11 @@ func operate[T any](ctx context.Context, local *Local, id OperationID, schema in
 		return zero, err
 	}
 	defer unlock()
-	store, err := local.store()
+	store, release, err := local.acquireStore()
 	if err != nil {
 		return zero, err
 	}
+	defer release()
 	hash, err := requestHash(request)
 	if err != nil {
 		return zero, err

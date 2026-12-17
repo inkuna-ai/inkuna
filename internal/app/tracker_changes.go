@@ -271,7 +271,7 @@ func gatedTrackerChanges(plan domain.WorkflowSpec, changes []storage.TrackerChan
 // and applies them apart from the run, which has moved on, so a slow
 // tracker never holds the approval. A change that fails does not undo the
 // approval or stop the others.
-func (service *Service) applyApproved(ctx context.Context, execution storage.Execution, plan domain.WorkflowSpec, gates []storage.InputRequest) {
+func (service *Service) applyApproved(ctx context.Context, parent *runReservation, execution storage.Execution, plan domain.WorkflowSpec, gates []storage.InputRequest) {
 	if len(gates) == 0 {
 		return
 	}
@@ -292,6 +292,10 @@ func (service *Service) applyApproved(ctx context.Context, execution storage.Exe
 	if len(ids) == 0 {
 		return
 	}
+	// Reuse the admitted approval's reservation so approved tracker changes
+	// are claimed and applied even if shutdown began after ResumeReview.
+	child := parent.fork()
+	defer child.release()
 	claimed, err := service.store.MoveTrackerChanges(ctx, execution.ID, ids, storage.TrackerChangePending, storage.TrackerChangeApplying, "")
 	if err != nil {
 		_ = service.appendRunEvent(execution.ID, syntheticEvent(stepRunID(execution.ID, execution.Round, gateIDs[0]), 0, domain.EventWarning,
@@ -301,11 +305,9 @@ func (service *Service) applyApproved(ctx context.Context, execution storage.Exe
 	if len(claimed) == 0 {
 		return
 	}
-	service.runsWG.Add(1)
-	go func() {
-		defer service.runsWG.Done()
+	child.launch(func() {
 		service.applyTrackerChanges(execution.ID, claimed)
-	}()
+	})
 }
 
 // applyTrackerChanges makes claimed changes in the order their steps asked

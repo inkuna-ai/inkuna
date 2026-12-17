@@ -8,7 +8,6 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"sync"
 
@@ -17,8 +16,8 @@ import (
 	"github.com/inkuna-ai/inkuna/pkg/extension"
 )
 
-// ErrClosed is what Start returns once the engine was closed.
-var ErrClosed = errors.New("the engine is closed")
+// ErrClosed is what Start, Acquire, and Store return once the engine was closed.
+var ErrClosed = app.ErrClosed
 
 // Options is what an engine is built from.
 type Options struct {
@@ -29,6 +28,10 @@ type Options struct {
 	Product extension.Product
 	// Extensions are registered in order before anything on disk is read.
 	Extensions []extension.Extension
+	// DrainOnClose makes Close wait for active runs to finish until Close's
+	// context expires before cancelling what is still running. When false,
+	// Close cancels active runs at once.
+	DrainOnClose bool
 	// App are options for the service: the desktop's dialogs and events, or
 	// a test's clock and runtimes.
 	App []app.Option
@@ -37,12 +40,16 @@ type Options struct {
 // Engine is a built engine. New builds it, Start starts it, and Close shuts
 // it down; Open does the first two.
 type Engine struct {
-	service *app.Service
-	mu      sync.Mutex
-	started bool
+	service      *app.Service
+	drainOnClose bool
+	mu           sync.Mutex
+	started      bool
 	// startErr is what the first Start returned.
 	startErr error
 	closed   bool
+	closing  chan struct{}
+	done     chan struct{}
+	inFlight sync.WaitGroup
 }
 
 // New builds an engine without starting it: it registers the extensions and
@@ -55,14 +62,24 @@ func New(options Options) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Engine{service: service}, nil
+	return &Engine{
+		service:      service,
+		drainOnClose: options.DrainOnClose,
+		closing:      make(chan struct{}),
+		done:         make(chan struct{}),
+	}, nil
 }
 
 // FromService is an engine around a service already started, for tests
 // that build the service themselves, as the offline fixture does. Close
 // shuts the service down.
 func FromService(service *app.Service) *Engine {
-	return &Engine{service: service, started: true}
+	return &Engine{
+		service: service,
+		started: true,
+		closing: make(chan struct{}),
+		done:    make(chan struct{}),
+	}
 }
 
 // Open builds and starts an engine, and returns no engine when either fails.
@@ -119,16 +136,51 @@ func (engine *Engine) Store() (*storage.Store, error) {
 	return app.StoreOf(engine.service)
 }
 
-// Close shuts the engine down and returns once every run and every process
-// it started has ended, and it has given up the data directory. Calling it
-// again does nothing.
-func (engine *Engine) Close(context.Context) error {
+// Acquire registers an in-flight engine call and returns its release function,
+// or ErrClosed once Close has begun. Close waits for acquired calls to finish
+// before closing the store.
+func (engine *Engine) Acquire() (func(), error) {
 	engine.mu.Lock()
-	defer engine.mu.Unlock()
 	if engine.closed {
-		return nil
+		engine.mu.Unlock()
+		return nil, ErrClosed
+	}
+	engine.inFlight.Add(1)
+	engine.mu.Unlock()
+	return engine.inFlight.Done, nil
+}
+
+// Closing is closed as soon as Close begins, so live streams can stop
+// waiting immediately and return ErrClosed.
+func (engine *Engine) Closing() <-chan struct{} {
+	return engine.closing
+}
+
+// Close stops the engine from accepting new work, drains or cancels active
+// runs according to Options.DrainOnClose, waits for every process it started
+// and every in-flight call to end, flushes state, closes the store, and gives
+// up the data directory. Calling it again waits for shutdown to finish and
+// returns nil (or ctx.Err() if ctx expires while waiting).
+func (engine *Engine) Close(ctx context.Context) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	engine.mu.Lock()
+	if engine.closed {
+		done := engine.done
+		engine.mu.Unlock()
+		select {
+		case <-done:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
 	engine.closed = true
-	app.Shutdown(engine.service)
-	return nil
+	close(engine.closing)
+	engine.mu.Unlock()
+
+	err := app.ShutdownWithPolicy(engine.service, ctx, engine.drainOnClose, engine.inFlight.Wait)
+	close(engine.done)
+	return err
 }

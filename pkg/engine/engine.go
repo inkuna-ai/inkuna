@@ -12,11 +12,24 @@ package engine
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/inkuna-ai/inkuna/internal/app"
 	internalengine "github.com/inkuna-ai/inkuna/internal/engine"
 	"github.com/inkuna-ai/inkuna/pkg/extension"
+)
+
+// ShutdownPolicy says how Close handles runs still active when it is called.
+type ShutdownPolicy string
+
+const (
+	// ShutdownCancel cancels active runs at once, as the desktop does on quit.
+	// It is the default when Options.ShutdownPolicy is empty.
+	ShutdownCancel ShutdownPolicy = "cancel"
+	// ShutdownDrain stops accepting new work and waits for active runs to
+	// finish until Close's context expires, then cancels what is still running.
+	ShutdownDrain ShutdownPolicy = "drain"
 )
 
 // Options is what Open opens an engine with. It is pkg/inkuna.Options
@@ -33,6 +46,10 @@ type Options struct {
 	// Open refuses when two share a name, one's Register returns an error,
 	// or Inkuna refuses what one registered.
 	Extensions []extension.Extension
+	// ShutdownPolicy controls whether Close cancels active runs immediately
+	// (ShutdownCancel, the default) or waits for them to finish until Close's
+	// context expires before cancelling what remains (ShutdownDrain).
+	ShutdownPolicy ShutdownPolicy
 }
 
 // ErrDataDirInUse is what Open returns, wrapped, while another engine or
@@ -56,10 +73,20 @@ type Local struct {
 // the sinks. It returns an engine that has done all of that, or an error
 // and no engine. ctx bounds opening only.
 func Open(ctx context.Context, options Options) (*Local, error) {
+	var drain bool
+	switch options.ShutdownPolicy {
+	case "", ShutdownCancel:
+		drain = false
+	case ShutdownDrain:
+		drain = true
+	default:
+		return nil, fmt.Errorf("open the engine: unknown shutdown policy %q", options.ShutdownPolicy)
+	}
 	engine, err := internalengine.Open(ctx, internalengine.Options{
-		DataDir:    options.DataDir,
-		Product:    options.Product,
-		Extensions: options.Extensions,
+		DataDir:      options.DataDir,
+		Product:      options.Product,
+		Extensions:   options.Extensions,
+		DrainOnClose: drain,
 	})
 	if err != nil {
 		return nil, err
@@ -67,9 +94,12 @@ func Open(ctx context.Context, options Options) (*Local, error) {
 	return &Local{engine: engine}, nil
 }
 
-// Close shuts the engine down. It cancels every run, and returns once every
-// process the engine started has ended and it has given up the data
-// directory. Calling it again does nothing.
+// Close stops accepting new work, drains or cancels active runs according to
+// Options.ShutdownPolicy, flushes state, and returns once every process the
+// engine started has ended and it has given up the data directory. With
+// ShutdownDrain, if ctx expires before active runs finish, Close cancels what
+// remains, finishes cleanup, and returns ctx.Err(). Calling Close again does
+// nothing.
 func (local *Local) Close(ctx context.Context) error {
 	return local.engine.Close(ctx)
 }

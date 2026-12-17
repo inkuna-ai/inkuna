@@ -139,6 +139,25 @@ func Load() (Config, error) {
 	return FromFile(dataDir, path, exists, file)
 }
 
+// LoadDataDir resolves configuration from dataDir/inkuna.yaml when dataDir is
+// set, that file exists, and INKUNA_CONFIG does not override it. Otherwise it
+// falls back to Load, so a caller on a throwaway directory such as inkunactl
+// doctor still reads the user's configuration.
+func LoadDataDir(dataDir string) (Config, error) {
+	if strings.TrimSpace(dataDir) != "" && strings.TrimSpace(os.Getenv(EnvConfigFile)) == "" {
+		path := filepath.Join(dataDir, "inkuna.yaml")
+		file, exists, err := ReadFile(path)
+		if err != nil {
+			return Config{}, err
+		}
+		if exists {
+			EnsureSearchPath()
+			return FromFile(dataDir, path, true, file)
+		}
+	}
+	return Load()
+}
+
 // DefaultDataDir is where Inkuna keeps its data when neither the environment
 // nor a locator names another directory. Startup always looks here first.
 func DefaultDataDir() (string, error) {

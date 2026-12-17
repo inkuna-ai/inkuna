@@ -300,6 +300,13 @@ func (service *Service) resumeRun(ctx context.Context, runID string, check func(
 	// holds workspaceMu. A discard git cannot undo, so the changes are kept
 	// in a snapshot first, and a resume refused once they are gone puts them
 	// back and says so.
+	// Reserve the runsWG slot before discarding workspace changes or writing
+	// the resumed round, so shutdown cannot strand it.
+	reservation, ok := service.reserveRun()
+	if !ok {
+		return refuse(ErrClosed)
+	}
+	defer reservation.release()
 	// From here the resume writes, whether or not the caller waits.
 	ctx = context.WithoutCancel(ctx)
 	var snapshot worktree.Snapshot
@@ -333,7 +340,7 @@ func (service *Service) resumeRun(ctx context.Context, runID string, check func(
 		decision, summary = "run.rerun", "Approved a rerun"
 	}
 	service.auditDecision(decision, principal, execution, summary, map[string]string{"steps": strings.Join(edited, ",")})
-	return service.launchRound(execution, resumed, plan, round+1, scope, carried), nil
+	return service.launchRound(reservation, execution, resumed, plan, round+1, scope, carried), nil
 }
 
 // putBack restores, from its snapshot, what a discard threw away for a
