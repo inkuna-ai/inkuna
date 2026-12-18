@@ -112,7 +112,7 @@ func logFinish(ctx context.Context, q querier, stepRun, state string, at time.Ti
 		return err
 	}
 	var finished int
-	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM run_events WHERE attempt=? AND kind=?`, attempt.ID, event.KindStageFinished).Scan(&finished); err != nil {
+	if err := q.QueryRowContext(ctx, countAttemptKind, attempt.ID, event.KindStageFinished).Scan(&finished); err != nil {
 		return fmt.Errorf("read the attempt's end: %w", err)
 	}
 	if finished > 0 {
@@ -123,7 +123,7 @@ func logFinish(ctx context.Context, q querier, stepRun, state string, at time.Ti
 		return err
 	}
 	var code string
-	err = q.QueryRowContext(ctx, `SELECT error_code FROM run_events WHERE attempt=? AND kind=? ORDER BY sequence DESC LIMIT 1`, attempt.ID, event.KindStageError).Scan(&code)
+	err = q.QueryRowContext(ctx, lastAttemptError, attempt.ID, event.KindStageError).Scan(&code)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("read the attempt's last error: %w", err)
 	}
@@ -138,7 +138,7 @@ func logFinish(ctx context.Context, q querier, stepRun, state string, at time.Ti
 func priorOf(ctx context.Context, q querier, attempt string) (eventlog.Prior, error) {
 	var prior eventlog.Prior
 	var startedAt string
-	err := q.QueryRowContext(ctx, `SELECT sequence, time FROM run_events WHERE attempt=? AND kind=? ORDER BY sequence LIMIT 1`, attempt, event.KindStageStarted).Scan(&prior.Started, &startedAt)
+	err := q.QueryRowContext(ctx, firstAttemptStart, attempt, event.KindStageStarted).Scan(&prior.Started, &startedAt)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return prior, nil
@@ -336,8 +336,32 @@ func (store *Store) readRefs(ctx context.Context, run string, events []event.Eve
 	return rows.Err()
 }
 
+// The log's lookups by attempt and kind, which logging each event makes, so
+// a test can check runEventsAttemptIndex serves them.
+const (
+	countAttemptKind  = `SELECT count(*) FROM run_events WHERE attempt=? AND kind=?`
+	lastAttemptError  = `SELECT error_code FROM run_events WHERE attempt=? AND kind=? ORDER BY sequence DESC LIMIT 1`
+	firstAttemptStart = `SELECT sequence, time FROM run_events WHERE attempt=? AND kind=? ORDER BY sequence LIMIT 1`
+)
+
+// backfillPage reads the next batch of one run's stored events, in the
+// order they were stored.
+const backfillPage = `SELECT e.rowid, e.event_json, r.state, COALESCE(r.finished_at, ''),
+  e.sequence = (SELECT MAX(o.sequence) FROM events o WHERE o.run_id = e.run_id)
+FROM runs r JOIN events e ON e.run_id = r.id
+WHERE r.execution_id = ? AND e.rowid > ?
+ORDER BY e.rowid LIMIT ?`
+
 // backfillBatch is how many stored events the backfill reads at a time.
 const backfillBatch = 500
+
+// runEventsAttemptIndex serves the lookups the log makes by attempt and
+// kind, for every event the backfill writes and every one a run writes
+// after. Migration 044 creates it for a database that applied 036 without
+// it, and the backfill creates it first, so 044 then finds it there. The
+// partial index on attempts does not serve them: SQLite uses it only when
+// it can tell attempt is not empty, which a bound attempt does not say.
+const runEventsAttemptIndex = `CREATE INDEX IF NOT EXISTS run_events_attempt_kind_idx ON run_events(attempt, kind, sequence)`
 
 // backfillRunEvents writes the facts of every event stored before the run
 // event log existed into it, run by run in the order they were stored, and
@@ -345,62 +369,100 @@ const backfillBatch = 500
 // Then it logs the end of every finished step run that stored no event,
 // such as a review gate's. It runs once, in the transaction of the
 // migration that adds the log, and changes no stored event.
+//
+// A database from before the log can hold hundreds of thousands of events,
+// and the person waits for this to finish before Inkuna opens, so each run
+// is read through its own step runs, never by sorting every event, and the
+// log's lookups are indexed before it begins.
 func backfillRunEvents(ctx context.Context, transaction *sql.Tx) error {
+	if _, err := transaction.ExecContext(ctx, runEventsAttemptIndex); err != nil {
+		return fmt.Errorf("index the run event log: %w", err)
+	}
+	runs, err := backfillRuns(ctx, transaction)
+	if err != nil {
+		return err
+	}
+	for _, run := range runs {
+		if err := backfillRun(ctx, transaction, run); err != nil {
+			return err
+		}
+	}
+	return backfillSilentFinishes(ctx, transaction)
+}
+
+// backfillRuns lists every run that has stored events' step runs, in the
+// order the backfill takes them.
+func backfillRuns(ctx context.Context, transaction *sql.Tx) ([]string, error) {
+	rows, err := transaction.QueryContext(ctx, `SELECT id FROM executions ORDER BY id`)
+	if err != nil {
+		return nil, fmt.Errorf("read the runs to backfill: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var runs []string
+	for rows.Next() {
+		var run string
+		if err := rows.Scan(&run); err != nil {
+			return nil, fmt.Errorf("read the runs to backfill: %w", err)
+		}
+		runs = append(runs, run)
+	}
+	return runs, rows.Err()
+}
+
+// backfillRun logs the stored events of one run in the order they were
+// stored, a batch at a time.
+func backfillRun(ctx context.Context, transaction *sql.Tx, run string) error {
 	type stored struct {
 		rowid    int64
-		run      string
 		event    domain.RunEvent
 		state    string
 		finished string
 		last     bool
 	}
-	var afterRun string
 	var afterRow int64
 	for {
-		rows, err := transaction.QueryContext(ctx, `SELECT e.rowid, r.execution_id, e.event_json, r.state, COALESCE(r.finished_at, ''),
-  e.sequence = (SELECT MAX(o.sequence) FROM events o WHERE o.run_id = e.run_id)
-FROM events e JOIN runs r ON r.id = e.run_id JOIN executions x ON x.id = r.execution_id
-WHERE (r.execution_id > ? OR (r.execution_id = ? AND e.rowid > ?))
-ORDER BY r.execution_id, e.rowid LIMIT ?`, afterRun, afterRun, afterRow, backfillBatch)
+		// Only this run's events are sorted: its step runs through
+		// runs_execution_idx, and each one's events through events' key.
+		rows, err := transaction.QueryContext(ctx, backfillPage, run, afterRow, backfillBatch)
 		if err != nil {
-			return fmt.Errorf("read stored events: %w", err)
+			return fmt.Errorf("read the stored events of run %s: %w", run, err)
 		}
 		var batch []stored
 		for rows.Next() {
 			var row stored
 			var data []byte
-			if err := rows.Scan(&row.rowid, &row.run, &data, &row.state, &row.finished, &row.last); err != nil {
+			if err := rows.Scan(&row.rowid, &data, &row.state, &row.finished, &row.last); err != nil {
 				_ = rows.Close()
-				return fmt.Errorf("read stored events: %w", err)
+				return fmt.Errorf("read the stored events of run %s: %w", run, err)
 			}
 			if err := json.Unmarshal(data, &row.event); err != nil {
 				_ = rows.Close()
-				return fmt.Errorf("read a stored event of run %s: %w", row.run, err)
+				return fmt.Errorf("read a stored event of run %s: %w", run, err)
 			}
 			batch = append(batch, row)
 		}
 		if err := rows.Close(); err != nil {
-			return fmt.Errorf("read stored events: %w", err)
+			return fmt.Errorf("read the stored events of run %s: %w", run, err)
 		}
 		if len(batch) == 0 {
-			return backfillSilentFinishes(ctx, transaction)
+			return nil
 		}
 		for _, row := range batch {
 			if err := logRunEvent(ctx, transaction, row.event); err != nil {
-				return fmt.Errorf("backfill run %s: %w", row.run, err)
+				return fmt.Errorf("backfill run %s: %w", run, err)
 			}
 			if !row.last || row.finished == "" {
 				continue
 			}
 			finished, err := time.Parse(time.RFC3339Nano, row.finished)
 			if err != nil {
-				return fmt.Errorf("backfill run %s: read when step run %s finished: %w", row.run, row.event.RunID, err)
+				return fmt.Errorf("backfill run %s: read when step run %s finished: %w", run, row.event.RunID, err)
 			}
 			if err := logFinish(ctx, transaction, row.event.RunID, row.state, finished); err != nil {
-				return fmt.Errorf("backfill run %s: %w", row.run, err)
+				return fmt.Errorf("backfill run %s: %w", run, err)
 			}
 		}
-		afterRun, afterRow = batch[len(batch)-1].run, batch[len(batch)-1].rowid
+		afterRow = batch[len(batch)-1].rowid
 	}
 }
 

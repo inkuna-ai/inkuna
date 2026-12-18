@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -186,4 +187,45 @@ func TestTheLocalBridgeRetriesAndStopsWhenTheEngineCloses(t *testing.T) {
 		t.Fatalf("the view was sent %+v", got)
 	}
 	source.awaitAsked(t, 2)
+}
+
+// everything is what the view is sent to read everything again.
+var everything = []sent{
+	{EventRuns, ""}, {EventInbox, ""}, {EventConfig, ""},
+	{EventChecks, ""}, {EventMessages, engine.ThreadNotice{}}, {EventUsage, ""},
+}
+
+// The view reads while the engine opens, which a first launch after an
+// update can take minutes over, and is told so; once the engine opens, or
+// fails to, it is told to read everything again, so it shows the engine's
+// screens or why it did not open, rather than the error it read first.
+func TestTheViewReadsAgainOnceTheEngineOpensOrFails(t *testing.T) {
+	t.Parallel()
+	opening := New(nil, newRecorder().emit, engine.Capabilities{})
+	if _, err := opening.WorkflowRuns(); !errors.Is(err, ErrNotStarted) || !strings.Contains(err.Error(), "upgrades your data") {
+		t.Fatalf("reading while the engine opens = %v, want ErrNotStarted saying it may be upgrading", err)
+	}
+
+	local, err := engine.Open(context.Background(), engine.Options{DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := newRecorder()
+	opened := New(nil, view.emit, engine.Capabilities{})
+	attach(opened, local, newFakeSource(), newFakeLocalSource())
+	t.Cleanup(func() { _ = Close(opened, context.Background()) })
+	if got := view.await(t, len(everything)); !reflect.DeepEqual(got, everything) {
+		t.Fatalf("once the engine opened the view was sent %+v, want %+v", got, everything)
+	}
+
+	view = newRecorder()
+	failed := New(nil, view.emit, engine.Capabilities{})
+	refused := errors.New("the database was not upgraded")
+	FailOpen(failed, refused)
+	if got := view.await(t, len(everything)); !reflect.DeepEqual(got, everything) {
+		t.Fatalf("once the engine failed to open the view was sent %+v, want %+v", got, everything)
+	}
+	if _, err := failed.WorkflowRuns(); !errors.Is(err, refused) {
+		t.Fatalf("reading after the engine failed to open = %v, want %v", err, refused)
+	}
 }

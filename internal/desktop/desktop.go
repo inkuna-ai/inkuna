@@ -14,8 +14,10 @@ import (
 )
 
 // ErrNotStarted is returned when a binding that needs the engine runs before
-// the window has finished opening it.
-var ErrNotStarted = errors.New("the Inkuna engine has not started yet")
+// the window has finished opening it. Opening can take minutes the first
+// time a build upgrades a long history, so it says so; the view is told to
+// read again once the engine opens, or fails to (attach, FailOpen).
+var ErrNotStarted = errors.New("the Inkuna engine is still starting: the first launch after an update can take a few minutes while it upgrades your data")
 
 // App is the Wails-bound desktop facade over *pkg/engine.Local and the window's
 // native dialogs.
@@ -72,10 +74,20 @@ func Attach(app *App, local *engine.Local) {
 // attach is Attach with the changes read from source and the local events
 // from events, which a test fails.
 func attach(app *App, local *engine.Local, source changeSource, events localSource) {
+	if !startFollowing(app, local, source, events) {
+		return
+	}
+	// The view read before the engine opened, and got ErrNotStarted.
+	reloadEverything(app.emit)
+}
+
+// startFollowing records local as the adapter's engine and starts the bridges, and
+// reports whether it did: not once the adapter closed or already follows one.
+func startFollowing(app *App, local *engine.Local, source changeSource, events localSource) bool {
 	app.mu.Lock()
 	defer app.mu.Unlock()
 	if app.closed || app.following != nil {
-		return
+		return false
 	}
 	app.local = local
 	app.openErr = nil
@@ -88,6 +100,7 @@ func attach(app *App, local *engine.Local, source changeSource, events localSour
 		bridges.Wait()
 		close(following)
 	}()
+	return true
 }
 
 // FailOpen records a startup error from pkg/engine.Open so bindings that need
@@ -95,11 +108,15 @@ func attach(app *App, local *engine.Local, source changeSource, events localSour
 // than a method so Wails never binds it.
 func FailOpen(app *App, err error) {
 	app.mu.Lock()
-	defer app.mu.Unlock()
 	if app.closed {
+		app.mu.Unlock()
 		return
 	}
 	app.openErr = err
+	app.mu.Unlock()
+	// The view read while the engine was opening, and should now show why
+	// it did not.
+	reloadEverything(app.emit)
 }
 
 // Close ends the desktop adapter's lifetime, waits for it to stop sending the
