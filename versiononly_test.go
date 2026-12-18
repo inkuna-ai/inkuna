@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -32,6 +33,9 @@ func git(t *testing.T, directory string, args ...string) {
 // version that differs between them, and any other change do not.
 func TestOnlyAVersionBumpSkipsCI(t *testing.T) {
 	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("the bash on a Windows PATH can be WSL's, which cannot run the script; Linux and macOS check it, and CI runs it on Linux")
+	}
 	for _, tool := range []string{"bash", "jq"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("the version check needs %s, which this machine lacks; CI's Ubuntu runner has it", tool)
