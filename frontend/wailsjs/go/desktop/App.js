@@ -62,6 +62,10 @@ export function CheckPullRequests(arg1) {
   return window['go']['desktop']['App']['CheckPullRequests'](arg1);
 }
 
+export function CheckRules(arg1, arg2) {
+  return window['go']['desktop']['App']['CheckRules'](arg1, arg2);
+}
+
 export function ChooseDirectory(arg1) {
   return window['go']['desktop']['App']['ChooseDirectory'](arg1);
 }
@@ -106,6 +110,10 @@ export function DeleteTasks(arg1, arg2) {
   return window['go']['desktop']['App']['DeleteTasks'](arg1, arg2);
 }
 
+export function ExpandRules(arg1, arg2) {
+  return window['go']['desktop']['App']['ExpandRules'](arg1, arg2);
+}
+
 export function FetchProject(arg1) {
   return window['go']['desktop']['App']['FetchProject'](arg1);
 }
@@ -116,6 +124,10 @@ export function ForgetLinearAuthentication() {
 
 export function GateArtifacts(arg1, arg2) {
   return window['go']['desktop']['App']['GateArtifacts'](arg1, arg2);
+}
+
+export function GlobalDefinitionUsers(arg1, arg2) {
+  return window['go']['desktop']['App']['GlobalDefinitionUsers'](arg1, arg2);
 }
 
 export function ImportLinearIssue(arg1) {
@@ -234,6 +246,18 @@ export function ReviseWorkflow(arg1) {
   return window['go']['desktop']['App']['ReviseWorkflow'](arg1);
 }
 
+export function Rules(arg1) {
+  return window['go']['desktop']['App']['Rules'](arg1);
+}
+
+export function RulesFromYAML(arg1, arg2) {
+  return window['go']['desktop']['App']['RulesFromYAML'](arg1, arg2);
+}
+
+export function RulesToYAML(arg1, arg2) {
+  return window['go']['desktop']['App']['RulesToYAML'](arg1, arg2);
+}
+
 export function RunArtifacts(arg1) {
   return window['go']['desktop']['App']['RunArtifacts'](arg1);
 }
@@ -322,8 +346,16 @@ export function SaveConfiguration(arg1) {
   return window['go']['desktop']['App']['SaveConfiguration'](arg1);
 }
 
+export function SaveGlobalDefinition(arg1, arg2, arg3) {
+  return window['go']['desktop']['App']['SaveGlobalDefinition'](arg1, arg2, arg3);
+}
+
 export function SaveRemoteAgent(arg1) {
   return window['go']['desktop']['App']['SaveRemoteAgent'](arg1);
+}
+
+export function SaveRules(arg1, arg2) {
+  return window['go']['desktop']['App']['SaveRules'](arg1, arg2);
 }
 
 export function SaveRuntime(arg1, arg2) {
@@ -356,6 +388,10 @@ export function ShareSettings(arg1, arg2, arg3) {
 
 export function SignInUserMCPServer(arg1, arg2) {
   return window['go']['desktop']['App']['SignInUserMCPServer'](arg1, arg2);
+}
+
+export function StageLibrary(arg1, arg2) {
+  return window['go']['desktop']['App']['StageLibrary'](arg1, arg2);
 }
 
 export function StartWorkflow(arg1) {

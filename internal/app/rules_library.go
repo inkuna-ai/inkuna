@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -55,15 +56,17 @@ type LibraryDefinition struct {
 // builtinReadOnly is why a built-in definition cannot be edited.
 const builtinReadOnly = "Built-in definitions are part of Inkuna and cannot be edited. Copy one to the repository to change it for this repository's flows."
 
-// StageLibrary lists the shared stages and groups the edited rules can
+// StageLibraryOf lists the shared stages and groups the edited rules can
 // use: the built-in and global ones, and the document's own. Each says
 // which flows use it, so the editor can say where a definition is used
 // before it is changed or removed. The document need not be valid yet.
-func (service *Service) StageLibrary(projectID, documentJSON string) (StageLibraryView, error) {
+func StageLibraryOf(ctx context.Context, service *Service, projectID, documentJSON string) (StageLibraryView, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return StageLibraryView{}, err
 	}
-	project, err := service.store.Project(service.context(), projectID)
+	project, err := service.store.Project(ctx, projectID)
 	if err != nil {
 		return StageLibraryView{}, fmt.Errorf("load project: %w", err)
 	}
@@ -127,13 +130,15 @@ type FlowLocation struct {
 	Entry int `json:"entry"`
 }
 
-// CheckRules applies the checks a save does to edited rules and says where
+// CheckRulesOf applies the checks a save does to edited rules and says where
 // the first mistake is. Valid rules give an empty message.
-func (service *Service) CheckRules(projectID, documentJSON string) (RulesProblem, error) {
+func CheckRulesOf(ctx context.Context, service *Service, projectID, documentJSON string) (RulesProblem, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return RulesProblem{}, err
 	}
-	if _, err := service.store.Project(service.context(), projectID); err != nil {
+	if _, err := service.store.Project(ctx, projectID); err != nil {
 		return RulesProblem{}, fmt.Errorf("load project: %w", err)
 	}
 	_, _, err := service.editedRules(projectID, documentJSON)
@@ -158,10 +163,10 @@ func locateProblem(err error) RulesProblem {
 	return problem
 }
 
-// ExpandRules returns the edited rules as planning sees them, every use
+// ExpandRulesOf returns the edited rules as planning sees them, every use
 // expanded into plain stages that say where they came from, for the
 // editor's preview. Rules that would not save are refused with the reason.
-func (service *Service) ExpandRules(projectID, documentJSON string) (rules.Document, error) {
+func ExpandRulesOf(_ context.Context, service *Service, projectID, documentJSON string) (rules.Document, error) {
 	_, document, err := service.editedRules(projectID, documentJSON)
 	if err != nil {
 		return rules.Document{}, err
@@ -181,14 +186,16 @@ type DefinitionUser struct {
 	Problem string `json:"problem,omitempty"`
 }
 
-// GlobalDefinitionUsers lists the registered repositories whose saved rules
+// GlobalDefinitionUsersOf lists the registered repositories whose saved rules
 // use the global definition name in file, so an edit to it says whom it
 // changes. A repository whose rules do not load is listed with the reason.
-func (service *Service) GlobalDefinitionUsers(file, name string) ([]DefinitionUser, error) {
+func GlobalDefinitionUsersOf(ctx context.Context, service *Service, file, name string) ([]DefinitionUser, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return nil, err
 	}
-	projects, err := service.store.Projects(service.context())
+	projects, err := service.store.Projects(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list projects: %w", err)
 	}
@@ -221,12 +228,12 @@ type libraryEdit struct {
 	Group *rules.Group `json:"group,omitempty"`
 }
 
-// SaveGlobalDefinition replaces the global definition name in the library
+// SaveGlobalDefinitionOf replaces the global definition name in the library
 // file with the one sent, checked as the library checks it. A built-in
 // definition, which has no file, is refused: it is copied to a
 // repository's rules instead. Plans already made that used the old one are
 // refused at approval, as for any library edit.
-func (service *Service) SaveGlobalDefinition(file, name, definitionJSON string) error {
+func SaveGlobalDefinitionOf(_ context.Context, service *Service, file, name, definitionJSON string) error {
 	if err := service.ready(); err != nil {
 		return err
 	}

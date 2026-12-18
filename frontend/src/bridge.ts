@@ -93,15 +93,6 @@ import {
   DocGraph,
   DocReads,
   Docs,
-  Rules,
-  RulesFromYAML,
-  RulesToYAML,
-  StageLibrary,
-  CheckRules,
-  ExpandRules,
-  GlobalDefinitionUsers,
-  SaveGlobalDefinition,
-  SaveRules,
 } from "../wailsjs/go/app/Service";
 import {
   AddCatalogItem,
@@ -119,6 +110,7 @@ import {
   CatalogItems,
   CheckLog,
   CheckPullRequests,
+  CheckRules,
   ChooseDirectory,
   CommentTarget,
   Configuration,
@@ -130,9 +122,11 @@ import {
   DeleteRuntime,
   DeleteSecret,
   DeleteTasks,
+  ExpandRules,
   FetchProject,
   ForgetLinearAuthentication,
   GateArtifacts,
+  GlobalDefinitionUsers,
   ImportLinearIssue,
   InspectRepository,
   ListUserMCPServers,
@@ -162,6 +156,9 @@ import {
   RetryTrackerChange,
   ReviseRerun as ReviseRerunOf,
   ReviseWorkflow,
+  Rules,
+  RulesFromYAML,
+  RulesToYAML,
   RunArtifacts,
   RunChanges,
   RunChecks,
@@ -184,7 +181,9 @@ import {
   SaveCheckLog,
   SaveComment,
   SaveConfiguration,
+  SaveGlobalDefinition,
   SaveRemoteAgent,
+  SaveRules,
   SaveRuntime,
   SaveSecret,
   SaveTypeSafeKey,
@@ -193,6 +192,7 @@ import {
   SetRemoteAgentEnabled,
   ShareSettings,
   SignInUserMCPServer,
+  StageLibrary,
   StartWorkflow,
   StorageUsage as GetStorageUsage,
   TaskCost,
@@ -218,40 +218,6 @@ declare global {
           DocContent?(projectID: string, path: string): Promise<DocContentInfo>;
           DocGraph?(projectID: string, scope: string): Promise<DocGraphInfo>;
           DocReads?(projectID: string, path: string): Promise<DocRead[]>;
-          Rules?(projectID: string): Promise<RulesInfo>;
-          SaveRules?(
-            projectID: string,
-            documentJSON: string,
-          ): Promise<RulesInfo>;
-          RulesToYAML?(
-            projectID: string,
-            documentJSON: string,
-          ): Promise<string>;
-          RulesFromYAML?(
-            projectID: string,
-            content: string,
-          ): Promise<RulesDocument>;
-          StageLibrary?(
-            projectID: string,
-            documentJSON: string,
-          ): Promise<StageLibraryInfo>;
-          CheckRules?(
-            projectID: string,
-            documentJSON: string,
-          ): Promise<RulesProblem>;
-          ExpandRules?(
-            projectID: string,
-            documentJSON: string,
-          ): Promise<RulesDocument>;
-          GlobalDefinitionUsers?(
-            file: string,
-            name: string,
-          ): Promise<DefinitionUser[]>;
-          SaveGlobalDefinition?(
-            file: string,
-            name: string,
-            definitionJSON: string,
-          ): Promise<void>;
         };
       };
       desktop?: {
@@ -473,6 +439,40 @@ declare global {
             source: string,
             global: boolean,
           ): Promise<CatalogResult>;
+          Rules?(projectID: string): Promise<RulesInfo>;
+          SaveRules?(
+            projectID: string,
+            documentJSON: string,
+          ): Promise<RulesInfo>;
+          StageLibrary?(
+            projectID: string,
+            documentJSON: string,
+          ): Promise<StageLibraryInfo>;
+          CheckRules?(
+            projectID: string,
+            documentJSON: string,
+          ): Promise<RulesProblem>;
+          ExpandRules?(
+            projectID: string,
+            documentJSON: string,
+          ): Promise<RulesDocument>;
+          GlobalDefinitionUsers?(
+            file: string,
+            name: string,
+          ): Promise<DefinitionUser[]>;
+          SaveGlobalDefinition?(
+            file: string,
+            name: string,
+            definitionJSON: string,
+          ): Promise<void>;
+          RulesToYAML?(
+            projectID: string,
+            documentJSON: string,
+          ): Promise<string>;
+          RulesFromYAML?(
+            projectID: string,
+            content: string,
+          ): Promise<RulesDocument>;
         };
       };
     };
@@ -1511,7 +1511,7 @@ export function openExternal(url: string) {
 }
 
 export async function getRules(projectID: string): Promise<RulesInfo> {
-  if (!service()?.Rules)
+  if (!desktop()?.Rules)
     throw new Error("Rules are available in the Inkuna desktop app");
   return Rules(projectID) as unknown as Promise<RulesInfo>;
 }
@@ -1523,7 +1523,7 @@ export async function saveRules(
   projectID: string,
   document: RulesDocument,
 ): Promise<RulesInfo> {
-  if (!service()?.SaveRules) throw new Error(rulesUnavailable);
+  if (!desktop()?.SaveRules) throw new Error(rulesUnavailable);
   return SaveRules(
     projectID,
     JSON.stringify(document),
@@ -1535,7 +1535,7 @@ export async function rulesToYAML(
   projectID: string,
   document: RulesDocument,
 ): Promise<string> {
-  if (!service()?.RulesToYAML) throw new Error(rulesUnavailable);
+  if (!desktop()?.RulesToYAML) throw new Error(rulesUnavailable);
   return RulesToYAML(projectID, JSON.stringify(document));
 }
 
@@ -1543,7 +1543,7 @@ export async function rulesFromYAML(
   projectID: string,
   content: string,
 ): Promise<RulesDocument> {
-  if (!service()?.RulesFromYAML) throw new Error(rulesUnavailable);
+  if (!desktop()?.RulesFromYAML) throw new Error(rulesUnavailable);
   return RulesFromYAML(projectID, content) as unknown as Promise<RulesDocument>;
 }
 
@@ -1555,7 +1555,7 @@ export async function getStageLibrary(
   projectID: string,
   document: RulesDocument,
 ): Promise<StageLibraryInfo> {
-  if (!service()?.StageLibrary) throw new Error(rulesUnavailable);
+  if (!desktop()?.StageLibrary) throw new Error(rulesUnavailable);
   return StageLibrary(
     projectID,
     JSON.stringify(document),
@@ -1567,7 +1567,7 @@ export async function checkRules(
   projectID: string,
   document: RulesDocument,
 ): Promise<RulesProblem> {
-  if (!service()?.CheckRules) throw new Error(rulesUnavailable);
+  if (!desktop()?.CheckRules) throw new Error(rulesUnavailable);
   return CheckRules(
     projectID,
     JSON.stringify(document),
@@ -1579,7 +1579,7 @@ export async function expandRules(
   projectID: string,
   document: RulesDocument,
 ): Promise<RulesDocument> {
-  if (!service()?.ExpandRules) throw new Error(rulesUnavailable);
+  if (!desktop()?.ExpandRules) throw new Error(rulesUnavailable);
   return ExpandRules(
     projectID,
     JSON.stringify(document),
@@ -1591,7 +1591,7 @@ export async function globalDefinitionUsers(
   file: string,
   name: string,
 ): Promise<DefinitionUser[]> {
-  if (!service()?.GlobalDefinitionUsers) throw new Error(rulesUnavailable);
+  if (!desktop()?.GlobalDefinitionUsers) throw new Error(rulesUnavailable);
   return GlobalDefinitionUsers(file, name) as unknown as Promise<
     DefinitionUser[]
   >;
@@ -1603,7 +1603,7 @@ export async function saveGlobalDefinition(
   name: string,
   definition: { stage: RuleStage } | { group: RuleGroup },
 ): Promise<void> {
-  if (!service()?.SaveGlobalDefinition) throw new Error(rulesUnavailable);
+  if (!desktop()?.SaveGlobalDefinition) throw new Error(rulesUnavailable);
   return SaveGlobalDefinition(file, name, JSON.stringify(definition));
 }
 
