@@ -47,13 +47,14 @@ type RerunRequest struct {
 // cancelled, or was interrupted, under plan, the rerun plan the engine
 // stored for it: the plan with its project, the agents a step may take, and
 // the MCP servers declared, and what resuming under it would do. It is a
-// function, not a method, so Wails never offers it to the view; the desktop
-// composes the screen from it until *Local serves it in public types
-// (docs/adr/014-desktop-engine-migration.md).
+// function, not a method, so Wails never offers it to the view; pkg/engine
+// serves it as the rerun screen's document (docs/adr/015-view-documents.md).
 func RerunScreen(ctx context.Context, service *Service, runID string, plan domain.WorkflowSpec) (RerunView, error) {
 	if err := service.ready(); err != nil {
 		return RerunView{}, err
 	}
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	execution, resume, err := service.stoppedRun(runID)
 	if err != nil {
 		return RerunView{}, err
@@ -101,6 +102,8 @@ func RerunOutlook(ctx context.Context, service *Service, runID string, edited, r
 	if err := service.ready(); err != nil {
 		return RerunRevision{}, err
 	}
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	execution, resume, err := service.stoppedRun(runID)
 	if err != nil {
 		return RerunRevision{}, err

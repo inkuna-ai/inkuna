@@ -47,7 +47,7 @@ func TestTheApprovalScreenGoesThroughTheEngine(t *testing.T) {
 	offline, adapter, local := attached(t)
 	ctx := context.Background()
 
-	plan, err := adapter.PlanWorkflow(app.WorkflowRequestView{ProjectID: offline.ProjectID, Objective: "Add a flag", Kind: domain.TaskImplementation})
+	plan, err := as[app.WorkflowPlanView](t)(adapter.PlanWorkflow(app.WorkflowRequestView{ProjectID: offline.ProjectID, Objective: "Add a flag", Kind: domain.TaskImplementation}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestTheApprovalScreenGoesThroughTheEngine(t *testing.T) {
 func TestApproveAndRunStoresTheEditShownFirst(t *testing.T) {
 	t.Parallel()
 	offline, adapter, local := attached(t)
-	plan, err := adapter.PlanWorkflow(app.WorkflowRequestView{ProjectID: offline.ProjectID, Objective: "Add a flag", Kind: domain.TaskImplementation})
+	plan, err := as[app.WorkflowPlanView](t)(adapter.PlanWorkflow(app.WorkflowRequestView{ProjectID: offline.ProjectID, Objective: "Add a flag", Kind: domain.TaskImplementation}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +155,7 @@ func TestAPlanChangedElsewhereIsNotEditedOver(t *testing.T) {
 	t.Parallel()
 	offline, adapter, local := attached(t)
 	ctx := context.Background()
-	plan, err := adapter.PlanWorkflow(app.WorkflowRequestView{ProjectID: offline.ProjectID, Objective: "Add a flag", Kind: domain.TaskImplementation})
+	plan, err := as[app.WorkflowPlanView](t)(adapter.PlanWorkflow(app.WorkflowRequestView{ProjectID: offline.ProjectID, Objective: "Add a flag", Kind: domain.TaskImplementation}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +194,7 @@ func TestAPlanChangedElsewhereIsNotEditedOver(t *testing.T) {
 func TestApproveAndRunStartsNothingTheScreenDidNotShow(t *testing.T) {
 	t.Parallel()
 	offline, adapter, local := attached(t)
-	plan, err := adapter.PlanWorkflow(app.WorkflowRequestView{ProjectID: offline.ProjectID, Objective: "Add a flag", Kind: domain.TaskImplementation})
+	plan, err := as[app.WorkflowPlanView](t)(adapter.PlanWorkflow(app.WorkflowRequestView{ProjectID: offline.ProjectID, Objective: "Add a flag", Kind: domain.TaskImplementation}))
 	if err != nil {
 		t.Fatal(err)
 	}

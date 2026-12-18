@@ -1,0 +1,10 @@
+[].agent
+[].artifacts
+[].artifacts[].digest
+[].artifacts[].kind
+[].artifacts[].mediaType
+[].artifacts[].name
+[].artifacts[].size
+[].round
+[].stepId
+[].title

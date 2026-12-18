@@ -553,6 +553,11 @@ func (service *Service) planWorkflow(parent context.Context, request WorkflowReq
 	for _, entry := range service.config.File.MCPServers {
 		view.MCPServers = append(view.MCPServers, entry.Brief())
 	}
+	// Kept with the plan, for its approval screen to be read again from the
+	// store (PlanScreenOf); the plan stands without them.
+	if err := service.store.SavePlanning(ctx, result.Workflow.ID, planningOf(view.Decision, view.Events, view.StaffingReused)); err != nil {
+		log.Printf("inkuna: %v", err)
+	}
 	return view, nil
 }
 

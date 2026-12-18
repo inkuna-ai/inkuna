@@ -84,8 +84,17 @@ The plan screen's extras, what planning decided and spent, come from what the en
 
 | Question | Settled by |
 | --- | --- |
-| Which planning results the plan document stores that are not stored today, and how | step 2 of #148 |
+| Which planning results the plan document stores that are not stored today, and how | step 2 of #148 (below) |
 | Whether a document kind later gets a typed summary beside it, for a caller that needs one | the issue that has such a caller |
+
+### What step 2 settled
+
+- **The run, inbox, plan, and rerun screens are 18 kinds** in `pkg/engine/documents.go`: `run`, `runs`, `runTask`, `stepContext`, `artifacts`, `artifact`, `gateArtifacts`, `rounds`, `failure`, `review`, `resume`, `messages`, `threads`, `thread`, `planScreen`, `rerun`, `rerunOutlook`, and `ruleEdits`, each at version 1. The plan's own document (ADR-010) stays `Plan.Document`; the approval screen around it is `planScreen`.
+- **Each kind's shape is recorded** as the key paths its body writes, in `pkg/engine/testdata/documents/<kind>.v<version>.keys`. `TestEveryDocumentKeepsItsVersionsKeys` fails when a body stops writing a recorded key, even under `-update`, so removing or renaming a key raises the version; a key added is recorded with `-update`.
+- **Planning keeps what the screen shows with the plan.** Migration 043 adds `workflows.planning_json`: the orchestrator's staffing decision, the events planning emitted, and when a reused decision was first made. The notes, the usage, and the workflow were already stored. The agent candidates and the MCP servers are read as they are when the screen is read, as the rerun screen already did. A plan made before 043 shows no decision or events.
+- **A binding returns a body as `any`.** Wails sends `json.RawMessage` as it is, but types it as `jsontext.Value`, which the view has no definition of; as `any`, the view reads it with its own types in `frontend/src/types.ts`, which it already did, and the generated models lose the service's view classes.
+- **Errors reach the view through `forView`**, as #133–#140's do: a refusal shows its reason, and a read of something the engine does not have says it was not found.
+- Planning still takes the service's request type, and Approve & run still checks the plan with `app.CheckApprovalShown`; both leave with the lent service in step 4.
 
 ## Consequences
 

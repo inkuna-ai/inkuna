@@ -79,7 +79,7 @@ export function FetchProject(arg1:string):Promise<engine.Branches>;
 
 export function ForgetLinearAuthentication():Promise<engine.ProviderAuthentication>;
 
-export function GateArtifacts(arg1:string,arg2:string):Promise<Array<app.GateStep>>;
+export function GateArtifacts(arg1:string,arg2:string):Promise<any>;
 
 export function GlobalDefinitionUsers(arg1:string,arg2:string):Promise<Array<engine.DefinitionUser>>;
 
@@ -93,9 +93,9 @@ export function MarkStoryDone(arg1:string):Promise<app.StoryDoneView>;
 
 export function ParseAgent(arg1:string):Promise<agent.Definition>;
 
-export function PlanRerun(arg1:string):Promise<app.RerunView>;
+export function PlanRerun(arg1:string):Promise<any>;
 
-export function PlanWorkflow(arg1:app.WorkflowRequestView):Promise<app.WorkflowPlanView>;
+export function PlanWorkflow(arg1:app.WorkflowRequestView):Promise<any>;
 
 export function PreviewCatalogItem(arg1:string,arg2:string,arg3:string,arg4:boolean):Promise<catalog.Result>;
 
@@ -111,7 +111,7 @@ export function ProjectBranches(arg1:string):Promise<engine.Branches>;
 
 export function ProjectSync(arg1:string,arg2:boolean):Promise<engine.ProjectSync>;
 
-export function ReadArtifact(arg1:string):Promise<app.ArtifactView>;
+export function ReadArtifact(arg1:string):Promise<any>;
 
 export function RemoteAgents():Promise<Array<app.RemoteAgentView>>;
 
@@ -127,7 +127,7 @@ export function RepinRemoteAgent(arg1:string,arg2:string):Promise<Array<app.Remo
 
 export function RequestChanges(arg1:string,arg2:desktop.FeedbackRequest):Promise<engine.Run>;
 
-export function RerunRuleEdits(arg1:string,arg2:string):Promise<app.RuleEditsView>;
+export function RerunRuleEdits(arg1:string,arg2:string):Promise<any>;
 
 export function RerunWorkflowRun(arg1:string,arg2:app.RerunRequest):Promise<engine.Run>;
 
@@ -137,7 +137,7 @@ export function ResumeWorkflowRun(arg1:string,arg2:desktop.ResumeRequest):Promis
 
 export function RetryTrackerChange(arg1:string,arg2:string):Promise<app.TrackerChangeView>;
 
-export function ReviseRerun(arg1:string,arg2:string):Promise<app.RerunRevision>;
+export function ReviseRerun(arg1:string,arg2:string):Promise<any>;
 
 export function ReviseWorkflow(arg1:string):Promise<domain.WorkflowSpec>;
 
@@ -147,7 +147,7 @@ export function RulesFromYAML(arg1:string,arg2:string):Promise<rules.Document>;
 
 export function RulesToYAML(arg1:string,arg2:string):Promise<string>;
 
-export function RunArtifacts(arg1:string):Promise<Array<app.ArtifactView>>;
+export function RunArtifacts(arg1:string):Promise<any>;
 
 export function RunChanges(arg1:string,arg2:engine.DiffScope):Promise<engine.Diff>;
 
@@ -157,23 +157,23 @@ export function RunComments(arg1:string,arg2:string):Promise<engine.Comments>;
 
 export function RunCommits(arg1:string):Promise<Array<engine.Commit>>;
 
-export function RunContext(arg1:string,arg2:string):Promise<app.StepContextView>;
+export function RunContext(arg1:string,arg2:string):Promise<any>;
 
-export function RunFailure(arg1:string):Promise<app.RunFailureView>;
+export function RunFailure(arg1:string):Promise<any>;
 
 export function RunFileExcerpt(arg1:string,arg2:engine.DiffScope,arg3:string,arg4:number,arg5:number,arg6:number):Promise<engine.FileExcerpt>;
 
 export function RunFilePatch(arg1:string,arg2:engine.DiffScope,arg3:string,arg4:boolean):Promise<engine.FilePatch>;
 
-export function RunMessages(arg1:string):Promise<Array<app.RunTaskView>>;
+export function RunMessages(arg1:string):Promise<any>;
 
-export function RunResume(arg1:string):Promise<app.ResumeView>;
+export function RunResume(arg1:string):Promise<any>;
 
-export function RunReview(arg1:string):Promise<app.ReviewView>;
+export function RunReview(arg1:string):Promise<any>;
 
-export function RunRounds(arg1:string):Promise<Array<app.RoundView>>;
+export function RunRounds(arg1:string):Promise<any>;
 
-export function RunTask(arg1:string):Promise<domain.TaskSpec>;
+export function RunTask(arg1:string):Promise<any>;
 
 export function RunUsage(arg1:string):Promise<app.RunUsageView>;
 
@@ -225,14 +225,14 @@ export function TaskCosts(arg1:string,arg2:string,arg3:string):Promise<domain.Pe
 
 export function TestRuntime(arg1:string):Promise<engine.RuntimeTest>;
 
-export function Thread(arg1:string):Promise<app.ThreadDetailView>;
+export function Thread(arg1:string):Promise<any>;
 
-export function Threads():Promise<Array<app.ThreadView>>;
+export function Threads():Promise<any>;
 
 export function UpdateBranch(arg1:string,arg2:string):Promise<engine.Branches>;
 
 export function ValidateConfiguration(arg1:string):Promise<Array<config.FieldError>>;
 
-export function WorkflowRun(arg1:string):Promise<app.WorkflowRunView>;
+export function WorkflowRun(arg1:string):Promise<any>;
 
-export function WorkflowRuns():Promise<Array<app.WorkflowRunView>>;
+export function WorkflowRuns():Promise<any>;
