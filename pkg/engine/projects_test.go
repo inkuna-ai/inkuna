@@ -107,6 +107,10 @@ func TestSettingsAreSharedThroughLocal(t *testing.T) {
 			t.Fatalf("git %v: %v\n%s", args, err, output)
 		}
 	}
+	// The share commits in the repository as whoever its config names; a
+	// CI runner has no global identity.
+	git(offline.Repository, "config", "user.name", "Test")
+	git(offline.Repository, "config", "user.email", "test@example.com")
 	git(offline.Repository, "init", "--bare", "-b", "main", origin)
 	git(offline.Repository, "remote", "add", "origin", origin)
 	git(offline.Repository, "push", "-q", "origin", "main")
