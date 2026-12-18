@@ -14,7 +14,8 @@ import (
 // (frontend/src/events.ts). Their names and payloads predate the engine and
 // stay as they are, so the view needs no change.
 const (
-	// EventChecks says a run's checks changed. Its payload is the run's ID.
+	// EventChecks says a run's checks changed. Its payload is the run's ID,
+	// or "" when the view should read every run's checks again.
 	EventChecks = "inkuna:checks"
 	// EventCheckOutput says a running check wrote more output. Its payload
 	// is the check's ID.
@@ -58,11 +59,14 @@ func localEventFor(event engine.LocalEvent) (string, any, bool) {
 }
 
 // reloadLocal tells the view to read again what local events cover, after
-// some were lost. The check views need no word: they poll while a check
-// runs, and read again when they open.
+// some were lost: a listener that follows one run or check takes "" as
+// every one (frontend/src/events.ts, concerns). A check's log needs no word:
+// it is read while the check runs, and again when its state changes, which
+// the checks reread shows.
 func reloadLocal(emit Emitter) {
 	emit(EventRuns, "")
 	emit(EventConfig, "")
+	emit(EventChecks, "")
 	emit(EventMessages, engine.ThreadNotice{})
 	emit(EventUsage, "")
 }

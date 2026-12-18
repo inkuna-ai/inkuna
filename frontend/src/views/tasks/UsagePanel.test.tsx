@@ -186,6 +186,9 @@ describe("UsagePanel", () => {
       const panel = await screen.findByLabelText("Token usage");
       expect(getRunUsage).toHaveBeenCalledTimes(2);
       expect(panel).toHaveTextContent("cancelled");
+      // An empty payload is every run's usage, as after Go lost events.
+      act(() => listeners.forEach((listener) => listener("")));
+      await waitFor(() => expect(getRunUsage).toHaveBeenCalledTimes(3));
     } finally {
       delete window.runtime;
     }

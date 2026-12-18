@@ -154,7 +154,7 @@ func TestTheLocalBridgeTellsTheViewToReloadWhenItFellBehind(t *testing.T) {
 	followLocal(t, source, view.emit)
 	want := []sent{
 		{EventUsage, "run-1"},
-		{EventRuns, ""}, {EventConfig, ""}, {EventMessages, engine.ThreadNotice{}}, {EventUsage, ""},
+		{EventRuns, ""}, {EventConfig, ""}, {EventChecks, ""}, {EventMessages, engine.ThreadNotice{}}, {EventUsage, ""},
 		{EventChecks, "run-2"},
 	}
 	if got := view.await(t, len(want)); !reflect.DeepEqual(got, want) {

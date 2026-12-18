@@ -19,6 +19,15 @@ export function subscribe(
   }
 }
 
+/**
+ * Whether an event's payload concerns subject, such as the run a view shows:
+ * it names it, or is empty, which Go sends when every view should read again
+ * what the event covers, as after it lost some events.
+ */
+export function concerns(data: unknown, subject: string): boolean {
+  return data === subject || data === "";
+}
+
 export function useInkunaEvent(
   name: string,
   callback: (data?: unknown) => void,
@@ -35,7 +44,7 @@ export function useUsageVersion(runID: string): number {
   const [seen, setSeen] = useState({ runID, count: 0 });
   const onUsage = useCallback(
     (data?: unknown) => {
-      if (data === runID)
+      if (concerns(data, runID))
         setSeen((current) => ({
           runID,
           count: current.runID === runID ? current.count + 1 : 1,

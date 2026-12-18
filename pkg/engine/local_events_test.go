@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/inkuna-ai/inkuna/internal/app"
 	"github.com/inkuna-ai/inkuna/internal/domain"
@@ -130,5 +131,47 @@ func TestALocalEventReaderThatFallsBehindIsToldSo(t *testing.T) {
 		if read > 1 {
 			t.Fatalf("a stream that keeps one event read %d before falling behind", read+1)
 		}
+	}
+}
+
+// Close ends a stream a reader is waiting on, and the context given
+// LocalEvents ends it too: Next returns, as a ChangeStream's does, and
+// returns again at once after.
+func TestClosingALocalEventStreamEndsAWaitingNext(t *testing.T) {
+	t.Parallel()
+	_, local := offlineEngine(t)
+	stream, err := local.LocalEvents(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	waiting := make(chan error, 1)
+	go func() {
+		_, err := stream.Next(context.Background())
+		waiting <- err
+	}()
+	if err := stream.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-waiting:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("a Next waiting when the stream closed = %v, want context.Canceled", err)
+		}
+	case <-time.After(fixture.Wait):
+		t.Fatal("a Next waiting when the stream closed never returned")
+	}
+	if _, err := stream.Next(context.Background()); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Next after Close = %v, want context.Canceled", err)
+	}
+
+	subscribed, cancel := context.WithCancel(context.Background())
+	ended, err := local.LocalEvents(subscribed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ended.Close() }()
+	cancel()
+	if _, err := ended.Next(context.Background()); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Next once the context given LocalEvents ended = %v, want context.Canceled", err)
 	}
 }

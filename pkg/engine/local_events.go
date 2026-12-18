@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"sync"
 
 	"github.com/inkuna-ai/inkuna/internal/app"
 	internalengine "github.com/inkuna-ai/inkuna/internal/engine"
@@ -68,8 +67,10 @@ type ThreadNotice struct {
 }
 
 // LocalEventStream is the engine's local events from when it was made. It
-// does not end on its own: Close, the engine closing, or the reader falling
-// behind (ErrSubscriberBehind) end it.
+// does not end on its own: cancelling the context given LocalEvents, Close,
+// the engine closing, or the reader falling behind (ErrSubscriberBehind)
+// end it. Once Close or that context ended it, Next returns the context's
+// error, as a ChangeStream's does.
 type LocalEventStream interface {
 	Next(ctx context.Context) (LocalEvent, error)
 	Close() error
@@ -91,22 +92,37 @@ func (local *Local) LocalEvents(ctx context.Context) (LocalEventStream, error) {
 	if buffer <= 0 {
 		buffer = localEventBuffer
 	}
-	return &localEventStream{local: local, subscription: local.engine.Subscribe(buffer)}, nil
+	subscription := local.engine.Subscribe(buffer)
+	streamContext, cancel := context.WithCancel(ctx)
+	// Ended by Close or by the caller's context, the subscription leaves
+	// the hub at once, so nothing is kept for a stream no one reads.
+	context.AfterFunc(streamContext, subscription.Close)
+	return &localEventStream{local: local, subscription: subscription, context: streamContext, cancel: cancel}, nil
 }
 
 type localEventStream struct {
 	local        *Local
 	subscription *internalengine.Subscription
-	once         sync.Once
+	// context ends when the stream does: Close cancels it, as does the
+	// context given LocalEvents.
+	context context.Context
+	cancel  context.CancelFunc
 }
 
 // Next returns the next local event, waiting for one. Notices the view
 // does not follow, or with a payload it cannot read, are skipped.
 func (stream *localEventStream) Next(ctx context.Context) (LocalEvent, error) {
 	for {
+		// Checked first: select picks among ready cases at random, and a
+		// stream that ended returns no notice it still holds.
+		if err := stream.context.Err(); err != nil {
+			return LocalEvent{}, err
+		}
 		select {
 		case <-ctx.Done():
 			return LocalEvent{}, ctx.Err()
+		case <-stream.context.Done():
+			return LocalEvent{}, stream.context.Err()
 		case <-stream.local.engine.Closing():
 			return LocalEvent{}, ErrClosed
 		case <-stream.subscription.Behind():
@@ -119,9 +135,10 @@ func (stream *localEventStream) Next(ctx context.Context) (LocalEvent, error) {
 	}
 }
 
-// Close stops the stream. Closing it again does nothing.
+// Close stops the stream, and a Next waiting on it returns. Closing it
+// again does nothing.
 func (stream *localEventStream) Close() error {
-	stream.once.Do(stream.subscription.Close)
+	stream.cancel()
 	return nil
 }
 

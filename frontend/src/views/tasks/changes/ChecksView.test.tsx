@@ -207,6 +207,31 @@ describe("ChecksView", () => {
     expect(within(docs).getAllByRole("listitem")).toHaveLength(2);
   });
 
+  it("reads the checks again when Go names the run, or every run", async () => {
+    // Go's inkuna:checks event names the run whose checks changed, or is
+    // empty when every view should read its checks again.
+    const listeners: Array<(data?: unknown) => void> = [];
+    window.runtime = {
+      EventsOnMultiple: (name: string, callback: (data?: unknown) => void) => {
+        if (name === "inkuna:checks") listeners.push(callback);
+        return () => {};
+      },
+    };
+    try {
+      bridge.getRunChecks.mockResolvedValue([]);
+      render(<ChecksView runID="run-1" />);
+      await waitFor(() => expect(bridge.getRunChecks).toHaveBeenCalledTimes(1));
+      act(() => listeners.forEach((listener) => listener("run-other")));
+      expect(bridge.getRunChecks).toHaveBeenCalledTimes(1);
+      act(() => listeners.forEach((listener) => listener("run-1")));
+      await waitFor(() => expect(bridge.getRunChecks).toHaveBeenCalledTimes(2));
+      act(() => listeners.forEach((listener) => listener("")));
+      await waitFor(() => expect(bridge.getRunChecks).toHaveBeenCalledTimes(3));
+    } finally {
+      delete window.runtime;
+    }
+  });
+
   it("shows a run's checks before it has written anything", async () => {
     bridge.getRunChecks.mockResolvedValue([check(0)]);
     const run: WorkflowRun = {
