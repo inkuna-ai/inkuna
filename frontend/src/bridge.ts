@@ -89,23 +89,17 @@ import {
 } from "./types";
 import {
   AddCatalogItem,
-  AddProject,
   CatalogItems,
-  InspectRepository,
   PreviewCatalogItem,
-  PreviewRemoveProject,
-  RemoveProject,
   AgentLocations as GetAgentLocations,
   Agents,
   AuthenticateClaude,
   AuthenticateGitHub,
   AuthenticateLinear,
   AuthenticationStatus as GetAuthenticationStatus,
-  CheckPullRequests,
   Configuration,
   Dashboard,
   DeleteAgent,
-  DeleteBranch,
   DeleteRemoteAgent,
   DeleteRuntime,
   DeleteSecret,
@@ -113,15 +107,9 @@ import {
   DocGraph,
   DocReads,
   Docs,
-  FetchProject,
   ForgetLinearAuthentication,
-  ImportLinearIssue,
   ParseAgent,
-  ProjectBranches,
-  ProjectSync,
-  MarkStoryDone,
   RemoveSecretDeclaration,
-  RetryTrackerChange,
   Rules,
   RulesFromYAML,
   RulesToYAML,
@@ -142,37 +130,47 @@ import {
   SaveSecret,
   SaveTypeSafeKey,
   SetRemoteAgentEnabled,
-  ShareSettings,
   TestRuntime,
   ListUserMCPServers,
   SignInUserMCPServer,
-  UpdateBranch,
   ValidateConfiguration,
 } from "../wailsjs/go/app/Service";
 import {
+  AddProject,
   AnswerInput,
   ApproveReview,
   CancelWorkflowRun,
   Capabilities,
   CheckLog,
+  CheckPullRequests,
   ChooseDirectory,
   CommentTarget,
+  DeleteBranch,
   DeleteComment,
   DeleteRun,
   DeleteTasks,
+  FetchProject,
   GateArtifacts,
+  ImportLinearIssue,
+  InspectRepository,
+  MarkStoryDone,
   PlanRerun as PlanRerunOf,
   PlanWorkflow,
   PreviewDeleteRun,
   PreviewDeleteTasks,
+  PreviewRemoveProject,
+  ProjectBranches,
+  ProjectSync,
   ReadArtifact,
   RemoveKeptWorktree,
+  RemoveProject,
   RemoveRunWorktree,
   RequestChanges,
   RerunRuleEdits as RerunRuleEditsOf,
   RerunWorkflowRun as RerunWorkflowRunOf,
   ResolveThread,
   ResumeWorkflowRun,
+  RetryTrackerChange,
   ReviseRerun as ReviseRerunOf,
   ReviseWorkflow,
   RunArtifacts,
@@ -196,12 +194,14 @@ import {
   SaveComment,
   SetFileViewed,
   SetPlanTitle,
+  ShareSettings,
   StartWorkflow,
   StorageUsage as GetStorageUsage,
   TaskCost,
   TaskCosts,
   Thread as GetThread,
   Threads,
+  UpdateBranch,
   WorkflowRun as GetWorkflowRun,
   WorkflowRuns,
 } from "../wailsjs/go/desktop/App";
@@ -214,31 +214,11 @@ declare global {
       app?: {
         Service?: {
           Dashboard(): Promise<DashboardData>;
-          AddProject(
-            name: string,
-            repository: string,
-            runtime: Runtime,
-          ): Promise<Project>;
-          InspectRepository?(folder: string): Promise<RepositoryCandidate>;
-          PreviewRemoveProject?(
-            projectID: string,
-          ): Promise<ProjectRemovalPreview>;
-          RemoveProject?(
-            projectID: string,
-            deleteHistory: boolean,
-          ): Promise<ProjectRemoval>;
-          ImportLinearIssue(reference: string): Promise<LinearIssue>;
           AuthenticationStatus(): Promise<AuthenticationStatus>;
           AuthenticateClaude(): Promise<ProviderAuthentication>;
           AuthenticateGitHub(): Promise<ProviderAuthentication>;
           AuthenticateLinear(apiKey: string): Promise<ProviderAuthentication>;
           ForgetLinearAuthentication(): Promise<ProviderAuthentication>;
-          CheckPullRequests?(force: boolean): Promise<PullRequestCheck>;
-          MarkStoryDone?(runID: string): Promise<StoryDone>;
-          RetryTrackerChange?(
-            runID: string,
-            changeID: string,
-          ): Promise<TrackerChange>;
           Agents?(projectID: string): Promise<AgentInfo[]>;
           AgentLocations?(projectID: string): Promise<AgentLocations>;
           ParseAgent?(content: string): Promise<AgentDefinition>;
@@ -258,26 +238,6 @@ declare global {
           DocContent?(projectID: string, path: string): Promise<DocContentInfo>;
           DocGraph?(projectID: string, scope: string): Promise<DocGraphInfo>;
           DocReads?(projectID: string, path: string): Promise<DocRead[]>;
-          ProjectBranches?(projectID: string): Promise<BranchSyncInfo>;
-          FetchProject?(projectID: string): Promise<BranchSyncInfo>;
-          DeleteBranch?(
-            projectID: string,
-            branch: string,
-            commit: string,
-          ): Promise<BranchSyncInfo>;
-          ProjectSync?(
-            projectID: string,
-            fetchIfStale: boolean,
-          ): Promise<ProjectSyncInfo>;
-          UpdateBranch?(
-            projectID: string,
-            branch: string,
-          ): Promise<BranchSyncInfo>;
-          ShareSettings?(
-            projectID: string,
-            mode: string,
-            digest: string,
-          ): Promise<BranchSyncInfo>;
           Rules?(projectID: string): Promise<RulesInfo>;
           SaveRules?(
             projectID: string,
@@ -473,6 +433,46 @@ declare global {
           RemoveRunWorktree?(runID: string): Promise<EngineRun>;
           StorageUsage?(): Promise<StorageUsage>;
           RemoveKeptWorktree?(path: string): Promise<void>;
+          AddProject?(
+            name: string,
+            repository: string,
+            runtime: Runtime,
+          ): Promise<Project>;
+          InspectRepository?(folder: string): Promise<RepositoryCandidate>;
+          PreviewRemoveProject?(
+            projectID: string,
+          ): Promise<ProjectRemovalPreview>;
+          RemoveProject?(
+            projectID: string,
+            deleteHistory: boolean,
+          ): Promise<ProjectRemoval>;
+          CheckPullRequests?(force: boolean): Promise<PullRequestCheck>;
+          DeleteBranch?(
+            projectID: string,
+            branch: string,
+            commit: string,
+          ): Promise<BranchSyncInfo>;
+          FetchProject?(projectID: string): Promise<BranchSyncInfo>;
+          ImportLinearIssue?(reference: string): Promise<LinearIssue>;
+          ProjectBranches?(projectID: string): Promise<BranchSyncInfo>;
+          ProjectSync?(
+            projectID: string,
+            fetchIfStale: boolean,
+          ): Promise<ProjectSyncInfo>;
+          MarkStoryDone?(runID: string): Promise<StoryDone>;
+          RetryTrackerChange?(
+            runID: string,
+            changeID: string,
+          ): Promise<TrackerChange>;
+          ShareSettings?(
+            projectID: string,
+            mode: string,
+            digest: string,
+          ): Promise<BranchSyncInfo>;
+          UpdateBranch?(
+            projectID: string,
+            branch: string,
+          ): Promise<BranchSyncInfo>;
         };
       };
     };
@@ -504,7 +504,7 @@ export async function addProject(
   repository: string,
   runtime: Runtime,
 ): Promise<Project> {
-  if (service()?.AddProject)
+  if (desktop()?.AddProject)
     return AddProject(name, repository, runtime) as Promise<Project>;
   return {
     id: `preview-${Date.now()}`,
@@ -522,7 +522,7 @@ const projectsUnavailable =
 export async function inspectRepository(
   folder: string,
 ): Promise<RepositoryCandidate> {
-  if (!service()?.InspectRepository) throw new Error(projectsUnavailable);
+  if (!desktop()?.InspectRepository) throw new Error(projectsUnavailable);
   return InspectRepository(folder) as unknown as Promise<RepositoryCandidate>;
 }
 
@@ -530,7 +530,7 @@ export async function inspectRepository(
 export async function previewRemoveProject(
   projectID: string,
 ): Promise<ProjectRemovalPreview> {
-  if (!service()?.PreviewRemoveProject) throw new Error(projectsUnavailable);
+  if (!desktop()?.PreviewRemoveProject) throw new Error(projectsUnavailable);
   const preview = (await PreviewRemoveProject(
     projectID,
   )) as unknown as ProjectRemovalPreview;
@@ -542,7 +542,7 @@ export async function removeProject(
   projectID: string,
   deleteHistory: boolean,
 ): Promise<ProjectRemoval> {
-  if (!service()?.RemoveProject) throw new Error(projectsUnavailable);
+  if (!desktop()?.RemoveProject) throw new Error(projectsUnavailable);
   return RemoveProject(
     projectID,
     deleteHistory,
@@ -552,7 +552,7 @@ export async function removeProject(
 export async function importLinearIssue(
   reference: string,
 ): Promise<LinearIssue> {
-  if (!service()?.ImportLinearIssue)
+  if (!desktop()?.ImportLinearIssue)
     throw new Error("Linear import is available in the Inkuna desktop app");
   return ImportLinearIssue(reference) as Promise<LinearIssue>;
 }
@@ -710,7 +710,7 @@ export async function removeRunWorktree(runID: string): Promise<WorkflowRun> {
  * tracker has not already. Go's reason comes back as the error.
  */
 export async function markStoryDone(runID: string): Promise<StoryDone> {
-  if (!service()?.MarkStoryDone)
+  if (!desktop()?.MarkStoryDone)
     throw new Error("Mark done is available in the Inkuna desktop app");
   const done = recordValue(await MarkStoryDone(runID), "Mark done result");
   return {
@@ -729,7 +729,7 @@ export async function retryTrackerChange(
   runID: string,
   changeID: string,
 ): Promise<TrackerChange> {
-  if (!service()?.RetryTrackerChange)
+  if (!desktop()?.RetryTrackerChange)
     throw new Error("Tracker changes are available in the Inkuna desktop app");
   return (await RetryTrackerChange(
     runID,
@@ -840,7 +840,7 @@ export async function removeKeptWorktree(path: string): Promise<void> {
 export async function checkPullRequests(
   force = false,
 ): Promise<PullRequestCheck> {
-  if (!service()?.CheckPullRequests)
+  if (!desktop()?.CheckPullRequests)
     return { checked: 0, linked: 0, removed: [], problems: [] };
   const check = (await CheckPullRequests(force)) as unknown as PullRequestCheck;
   return {
@@ -1390,13 +1390,13 @@ function normalizeBranchSync(value: unknown): BranchSyncInfo {
 export async function getProjectBranches(
   projectID: string,
 ): Promise<BranchSyncInfo> {
-  if (!service()?.ProjectBranches) throw new Error(branchesUnavailable);
+  if (!desktop()?.ProjectBranches) throw new Error(branchesUnavailable);
   return normalizeBranchSync(await ProjectBranches(projectID));
 }
 
 /** Fetches origin, then measures again; a failed fetch is in fetchError. */
 export async function fetchProject(projectID: string): Promise<BranchSyncInfo> {
-  if (!service()?.FetchProject) throw new Error(branchesUnavailable);
+  if (!desktop()?.FetchProject) throw new Error(branchesUnavailable);
   return normalizeBranchSync(await FetchProject(projectID));
 }
 
@@ -1405,7 +1405,7 @@ export async function updateBranch(
   projectID: string,
   branch: string,
 ): Promise<BranchSyncInfo> {
-  if (!service()?.UpdateBranch) throw new Error(branchesUnavailable);
+  if (!desktop()?.UpdateBranch) throw new Error(branchesUnavailable);
   return normalizeBranchSync(await UpdateBranch(projectID, branch));
 }
 
@@ -1419,7 +1419,7 @@ export async function shareSettings(
   mode: ShareMode,
   digest: string,
 ): Promise<BranchSyncInfo> {
-  if (!service()?.ShareSettings) throw new Error(branchesUnavailable);
+  if (!desktop()?.ShareSettings) throw new Error(branchesUnavailable);
   return normalizeBranchSync(await ShareSettings(projectID, mode, digest));
 }
 
@@ -1432,7 +1432,7 @@ export async function deleteBranch(
   branch: string,
   commit: string,
 ): Promise<BranchSyncInfo> {
-  if (!service()?.DeleteBranch) throw new Error(branchesUnavailable);
+  if (!desktop()?.DeleteBranch) throw new Error(branchesUnavailable);
   return normalizeBranchSync(await DeleteBranch(projectID, branch, commit));
 }
 
@@ -1444,7 +1444,7 @@ export async function getProjectSync(
   projectID: string,
   fetchIfStale: boolean,
 ): Promise<ProjectSyncInfo | null> {
-  if (!service()?.ProjectSync) return null;
+  if (!desktop()?.ProjectSync) return null;
   return (await ProjectSync(
     projectID,
     fetchIfStale,

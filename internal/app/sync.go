@@ -47,10 +47,12 @@ type ProjectSyncView struct {
 	FetchError string               `json:"fetchError,omitempty"`
 }
 
-// ProjectBranches measures a project's local branches against what the last
+// ProjectBranchesOf measures a project's local branches against what the last
 // fetch brought in from origin, without touching the network.
-func (service *Service) ProjectBranches(projectID string) (BranchSyncView, error) {
-	ctx, cancel := context.WithTimeout(service.context(), 30*time.Second)
+func ProjectBranchesOf(ctx context.Context, service *Service, projectID string) (BranchSyncView, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	project, root, err := service.syncProject(ctx, projectID)
 	if err != nil {
@@ -59,11 +61,13 @@ func (service *Service) ProjectBranches(projectID string) (BranchSyncView, error
 	return service.branchSync(ctx, project, root)
 }
 
-// FetchProject fetches every branch of the project's origin, then measures
+// FetchProjectOf fetches every branch of the project's origin, then measures
 // its branches again. Only remote-tracking refs move; a failed fetch is
 // reported in the view, not as an error, so the local state still shows.
-func (service *Service) FetchProject(projectID string) (BranchSyncView, error) {
-	ctx, cancel := context.WithTimeout(service.context(), fetchTimeout)
+func FetchProjectOf(ctx context.Context, service *Service, projectID string) (BranchSyncView, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
 	defer cancel()
 	project, root, err := service.syncProject(ctx, projectID)
 	if err != nil {
@@ -85,11 +89,13 @@ func (service *Service) FetchProject(projectID string) (BranchSyncView, error) {
 	return view, nil
 }
 
-// UpdateBranch fast-forwards one of the project's branches to its upstream,
+// UpdateBranchOf fast-forwards one of the project's branches to its upstream,
 // as worktree.UpdateBranch does, and refuses a branch an active run is
 // writing on, since moving it would pull the run's ground from under it.
-func (service *Service) UpdateBranch(projectID, branch string) (BranchSyncView, error) {
-	ctx, cancel := context.WithTimeout(service.context(), time.Minute)
+func UpdateBranchOf(ctx context.Context, service *Service, projectID, branch string) (BranchSyncView, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	project, root, err := service.syncProject(ctx, projectID)
 	if err != nil {
@@ -116,11 +122,13 @@ func (service *Service) UpdateBranch(projectID, branch string) (BranchSyncView, 
 	return view, nil
 }
 
-// DeleteBranch deletes one of the project's branches that has no upstream,
+// DeleteBranchOf deletes one of the project's branches that has no upstream,
 // as worktree.DeleteBranch does, once the user has confirmed it at commit.
 // It refuses a branch an active run works on.
-func (service *Service) DeleteBranch(projectID, branch, commit string) (BranchSyncView, error) {
-	ctx, cancel := context.WithTimeout(service.context(), time.Minute)
+func DeleteBranchOf(ctx context.Context, service *Service, projectID, branch, commit string) (BranchSyncView, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	project, root, err := service.syncProject(ctx, projectID)
 	if err != nil {
@@ -173,12 +181,14 @@ func (service *Service) removeBranchWorktree(ctx context.Context, project storag
 	return worktree.Remove(ctx, root, path)
 }
 
-// ProjectSync summarizes how a project's repository stands against origin.
+// ProjectSyncOf summarizes how a project's repository stands against origin.
 // With fetchIfStale it first fetches origin when neither a fetch nor an
 // attempt has happened in the last syncFreshness, so a card that refreshes
 // with every dashboard update does not fetch every time.
-func (service *Service) ProjectSync(projectID string, fetchIfStale bool) (ProjectSyncView, error) {
-	ctx, cancel := context.WithTimeout(service.context(), fetchTimeout)
+func ProjectSyncOf(ctx context.Context, service *Service, projectID string, fetchIfStale bool) (ProjectSyncView, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
 	defer cancel()
 	project, root, err := service.syncProject(ctx, projectID)
 	if err != nil {

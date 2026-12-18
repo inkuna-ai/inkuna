@@ -1,6 +1,6 @@
 ---
 title: Branching and worktrees
-lastUpdated: 2026-11-25
+lastUpdated: 2026-12-17
 author: Brandon Manning
 tags: [branching, worktree, config, planning, ui]
 status: current
@@ -179,7 +179,7 @@ Under `merged`, after recording the links the check removes the worktrees their 
 ```mermaid
 sequenceDiagram
     participant V as Tasks view
-    participant S as Service
+    participant S as engine.Local (via internal/desktop)
     participant H as gh
     participant G as git
     V->>S: CheckPullRequests(force)
@@ -208,12 +208,14 @@ The run view's workspace notes say what was archived or emptied, or why the dire
 
 ## Keeping branches in sync
 
+The Branches view reads and changes branches through `*pkg/engine.Local` (`ProjectBranches`, `FetchProject`, `UpdateBranch`, `DeleteBranch`, `ShareSettings`, `ProjectSync`), as it checks pull requests (`CheckPullRequests`), with public types that write the JSON the view read before (ADR-014).
+
 Runs fetch only `origin/<base>`, and only as they create a worktree, so nothing else tells a user that their `main` is behind `origin/main`, that a branch they pushed moved on another machine, or that a run's branch has fallen behind the base. The **Branches** view, under Work, shows that for one project, fast-forwards a branch that is only behind, and shares the settings edits sitting in the project checkout ([Sharing settings edits](#sharing-settings-edits)). It talks to origin through git and the credentials git already has (an SSH key, a credential helper, or the GitHub CLI's login once `gh auth setup-git` has run), so GitHub is not required: any `origin` works, and a repository without one is still listed, compared with its base locally.
 
 ```mermaid
 sequenceDiagram
     participant V as Branches view
-    participant S as Service
+    participant S as engine.Local (via internal/desktop)
     participant G as git
     V->>S: ProjectBranches(projectID)
     S->>G: for-each-ref, worktree list, rev-list (no network)
@@ -275,7 +277,7 @@ Settings edits in the project checkout are in effect at once, since Inkuna plans
 ```mermaid
 sequenceDiagram
     participant V as Branches view
-    participant S as Service
+    participant S as engine.Local (via internal/desktop)
     participant G as git
     participant H as gh
     V->>V: confirm the files (the approval)

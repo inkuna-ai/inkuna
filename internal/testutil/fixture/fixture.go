@@ -135,7 +135,7 @@ func New(t testing.TB, options Options) *Fixture {
 		t.Fatalf("fixture: set up the repository: %v", err)
 	}
 	fixture.open()
-	project, err := fixture.Service.AddProject("Fixture", fixture.Repository, string(domain.RuntimeCodex))
+	project, err := app.AddProjectOf(context.Background(), fixture.Service, "Fixture", fixture.Repository, string(domain.RuntimeCodex))
 	if err != nil {
 		t.Fatalf("fixture: add the project: %v", err)
 	}

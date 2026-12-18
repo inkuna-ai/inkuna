@@ -850,12 +850,14 @@ func runtimeLabel(spec agentruntime.Spec) string {
 	return string(spec.Name)
 }
 
-func (service *Service) ImportLinearIssue(reference string) (LinearIssueView, error) {
+func ImportLinearIssueOf(ctx context.Context, service *Service, reference string) (LinearIssueView, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	client, err := service.linearClient(service.linearCredential())
 	if err != nil {
 		return LinearIssueView{}, err
 	}
-	ctx, cancel := context.WithTimeout(service.context(), service.config.LinearTimeout)
+	ctx, cancel := context.WithTimeout(ctx, service.config.LinearTimeout)
 	defer cancel()
 	issue, err := client.Issue(ctx, reference)
 	if err != nil {
