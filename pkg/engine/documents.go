@@ -78,6 +78,27 @@ const (
 	// DocumentRuleEdits is a rerun's access changes made to the rule its
 	// run was planned from, for the Rules editor.
 	DocumentRuleEdits DocumentKind = "ruleEdits"
+	// DocumentConfiguration is inkuna.yaml as the settings form edits it,
+	// with the status of every declared secret and never a value.
+	DocumentConfiguration DocumentKind = "configuration"
+	// DocumentRuntimes is every runtime: the built-ins and those inkuna.yaml
+	// declares.
+	DocumentRuntimes DocumentKind = "runtimes"
+	// DocumentRunUsage is each model call a run made, with its usage and
+	// cost.
+	DocumentRunUsage DocumentKind = "runUsage"
+	// DocumentTaskCost is what a task cost, by run, agent, runtime, model,
+	// and stage.
+	DocumentTaskCost DocumentKind = "taskCost"
+	// DocumentPeriodCost is what each task cost over a period, and their sum.
+	DocumentPeriodCost DocumentKind = "periodCost"
+	// DocumentLinearIssue is a Linear issue read to plan a task from.
+	DocumentLinearIssue DocumentKind = "linearIssue"
+	// DocumentStoryDone is what marking a run's story done changed.
+	DocumentStoryDone DocumentKind = "storyDone"
+	// DocumentTrackerChange is one of a run's tracker changes, after it was
+	// tried again.
+	DocumentTrackerChange DocumentKind = "trackerChange"
 )
 
 // documentVersions is each kind's body version. A kind without one is not
@@ -86,6 +107,8 @@ var documentVersions = map[DocumentKind]int{
 	DocumentRun: 1, DocumentRuns: 1, DocumentRunTask: 1, DocumentStepContext: 1, DocumentArtifacts: 1, DocumentArtifact: 1,
 	DocumentGateArtifacts: 1, DocumentRounds: 1, DocumentFailure: 1, DocumentReview: 1, DocumentResume: 1, DocumentMessages: 1,
 	DocumentThreads: 1, DocumentThread: 1, DocumentPlanScreen: 1, DocumentRerun: 1, DocumentRerunOutlook: 1, DocumentRuleEdits: 1,
+	DocumentConfiguration: 1, DocumentRuntimes: 1, DocumentRunUsage: 1, DocumentTaskCost: 1, DocumentPeriodCost: 1,
+	DocumentLinearIssue: 1, DocumentStoryDone: 1, DocumentTrackerChange: 1,
 }
 
 // DocumentVersion is the body version the engine writes for kind, and false

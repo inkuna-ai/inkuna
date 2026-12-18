@@ -95,6 +95,14 @@ The plan screen's extras, what planning decided and spent, come from what the en
 - **A binding returns a body as `any`.** Wails sends `json.RawMessage` as it is, but types it as `jsontext.Value`, which the view has no definition of; as `any`, the view reads it with its own types in `frontend/src/types.ts`, which it already did, and the generated models lose the service's view classes.
 - **Errors reach the view through `forView`**, as #133–#140's do: a refusal shows its reason, and a read of something the engine does not have says it was not found.
 - Planning still takes the service's request type, and Approve & run still checks the plan with `app.CheckApprovalShown`; both leave with the lent service in step 4.
+- `app.RerunOutlook` refuses an edit, or a stored revision, without the run's steps in order, before comparing them step by step: as a public method it takes any JSON.
+
+### What step 3 settled
+
+- **Settings, cost, and the tracker results are 8 more kinds**, each at version 1: `configuration`, `runtimes`, `runUsage`, `taskCost`, `periodCost`, `linearIssue`, `storyDone`, and `trackerChange` (`pkg/engine/settings.go`).
+- **An edit takes the bytes the form sends and answers with the document it reads next.** `SaveConfiguration(ctx, file)` takes the configuration document's `file`; `SaveRuntime(ctx, name, runtime)` an entry of the runtimes document; `DeleteRuntime` the name. Each refuses a request that has already ended and, once started, completes. The desktop's secret changes reread the configuration through `ConfigurationView`.
+- **Two results stay typed**, as small results: `ValidateConfiguration` returns `[]FieldError{Field, Message}`, and `CommentTarget` the stage's name.
+- **The configuration document carries no secret's value.** Its shape holds each secret's declaration and status only, and its environment overrides are a fixed list of variables that carry none (`config.Overrides`); `TestTheConfigurationIsADocumentOnLocal` saves a secret and checks the body does not hold it.
 
 ## Consequences
 

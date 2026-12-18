@@ -1,13 +1,16 @@
 package desktop
 
-import "testing"
+import (
+	"testing"
 
-// Runtimes read through the lent service, and sign-ins and probes through
-// *Local.
+	"github.com/inkuna-ai/inkuna/internal/app"
+)
+
+// Runtimes, sign-ins, and probes read through *Local.
 func TestProvidersGoThroughTheAdapter(t *testing.T) {
 	t.Parallel()
 	_, adapter, _ := attached(t)
-	runtimes, err := adapter.Runtimes()
+	runtimes, err := as[[]app.RuntimeView](t)(adapter.Runtimes())
 	if err != nil || len(runtimes) == 0 {
 		t.Fatalf("the runtimes = %d %v", len(runtimes), err)
 	}

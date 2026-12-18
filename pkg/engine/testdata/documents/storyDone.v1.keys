@@ -1,0 +1,11 @@
+merged
+notes
+pullRequest
+pullRequest.headRefName
+pullRequest.isCrossRepository
+pullRequest.mergedAt
+pullRequest.number
+pullRequest.state
+pullRequest.title
+pullRequest.url
+summary
