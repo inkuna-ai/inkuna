@@ -4,10 +4,12 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	service "github.com/inkuna-ai/inkuna/internal/app"
+	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 	"github.com/inkuna-ai/inkuna/internal/testutil/fixture"
 	"github.com/inkuna-ai/inkuna/pkg/engine"
@@ -124,4 +126,34 @@ func TestTheRerunScreenNeedsTheLentService(t *testing.T) {
 
 func appRerun(round int, workflow string, startOver bool) service.RerunRequest {
 	return service.RerunRequest{Round: round, Workflow: workflow, StartOver: startOver}
+}
+
+// A rerun starts nothing when Go's rebuilding of the plan sent is not what
+// the screen showed.
+func TestARerunStartsNothingTheScreenDidNotShow(t *testing.T) {
+	t.Parallel()
+	offline, adapter, local := attached(t)
+	runID := cancelled(t, offline, adapter, local, "Add a flag")
+	screen, err := adapter.PlanRerun(runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale := screen.Plan.Workflow
+	stale.Steps = append([]domain.WorkflowStep(nil), stale.Steps...)
+	for index := range stale.Steps {
+		if stale.Steps[index].ID == "implement" {
+			stale.Steps[index].UserMCP = []string{"notes-from-another-machine"}
+		}
+	}
+	shown, err := json.Marshal(stale)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := adapter.RerunWorkflowRun(runID, appRerun(screen.Resume.Round, string(shown), false)); err == nil || !strings.Contains(err.Error(), "review the plan again") {
+		t.Fatalf("a rerun plan Go rebuilt differently = %v, want refused for review", err)
+	}
+	storedRun(t, local, runID, engine.RunCancelled, 1)
+	if kinds := operationsOf(t, offline); len(kinds["approve"]) != 0 || len(kinds["start"]) != 0 {
+		t.Fatalf("operations = %v, want no approval or start", kinds)
+	}
 }

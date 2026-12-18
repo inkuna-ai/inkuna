@@ -176,7 +176,8 @@ func (app *App) SetPlanTitle(workflowID, title string) (PlanTitle, error) {
 // screen shows it, then starts a run from the approval, each under its own
 // operation ID (docs/adr/011-approvals.md). An edit the screen sent that the
 // engine has not stored is stored first, so the approval names what the
-// person saw.
+// person saw, and the run starts only if Go's rebuilding of it is what the
+// screen showed.
 func (app *App) StartWorkflow(workflowJSON string) (engine.Run, error) {
 	var approved domain.WorkflowSpec
 	if err := json.Unmarshal([]byte(workflowJSON), &approved); err != nil {
@@ -197,6 +198,11 @@ func (app *App) StartWorkflow(workflowJSON string) (engine.Run, error) {
 	approved.Branching = held.workflow.Branching
 	if shown, err := plandoc.Digest(held.task, approved); err != nil || shown != held.digest {
 		if err := app.revise(ctx, local, held, held.task, approved); err != nil {
+			return engine.Run{}, err
+		}
+		// What Go stored must be what the person saw, or they would approve
+		// what they did not.
+		if err := service.CheckApprovalShown(held.workflow, approved); err != nil {
 			return engine.Run{}, err
 		}
 	}

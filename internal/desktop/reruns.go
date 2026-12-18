@@ -91,7 +91,8 @@ func (app *App) ReviseRerun(runID, workflowJSON string) (service.RerunRevision, 
 // starts from the approval, resuming the run in place, a new round on its
 // worktree, or starting it over as a new run (StartOver), each under its
 // own operation ID. An edit the screen sent that the engine has not stored
-// is stored first.
+// is stored first, and the run starts only if Go's rebuilding of it is what
+// the screen showed.
 func (app *App) RerunWorkflowRun(runID string, request service.RerunRequest) (engine.Run, error) {
 	var approved domain.WorkflowSpec
 	if err := json.Unmarshal([]byte(request.Workflow), &approved); err != nil {
@@ -109,6 +110,11 @@ func (app *App) RerunWorkflowRun(runID string, request service.RerunRequest) (en
 	defer held.mu.Unlock()
 	if shown, err := plandoc.Digest(held.task, approved); err != nil || shown != held.digest {
 		if err := app.revise(ctx, local, held, held.task, approved); err != nil {
+			return engine.Run{}, err
+		}
+		// What Go stored must be what the person saw, or they would approve
+		// what they did not.
+		if err := service.CheckApprovalShown(held.workflow, approved); err != nil {
 			return engine.Run{}, err
 		}
 	}
