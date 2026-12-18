@@ -73,9 +73,9 @@ type PlanSuggestion struct {
 	Permission domain.Permission `json:"permission,omitempty"`
 }
 
-// RunFailure says why a run that failed, was cancelled, or was interrupted
+// RunFailureOf says why a run that failed, was cancelled, or was interrupted
 // stopped, and suggests changes to its plan from that.
-func (service *Service) RunFailure(runID string) (RunFailureView, error) {
+func RunFailureOf(service *Service, runID string) (RunFailureView, error) {
 	if err := service.ready(); err != nil {
 		return RunFailureView{}, err
 	}

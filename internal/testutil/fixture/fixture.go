@@ -314,7 +314,7 @@ func (fixture *Fixture) waitUntil(runID, what string, done func(app.WorkflowRunV
 	fixture.t.Helper()
 	deadline := time.Now().Add(Wait)
 	for {
-		run, err := fixture.Service.WorkflowRun(runID)
+		run, err := app.WorkflowRunOf(fixture.Service, runID)
 		if err != nil {
 			fixture.t.Fatalf("fixture: read run %s: %v", runID, err)
 		}

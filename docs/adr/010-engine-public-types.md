@@ -71,7 +71,7 @@ Plan, Revise, Start, Decide, Cancel, and Resume change state or spend money, so 
   - editing `inkuna.yaml` and definitions;
   - a run's worktree, its diff, and its timeline with content.
 
-  `(*Local).Timeline` serves the content the run event envelope leaves out ([ADR-009](009-store-behind-an-interface.md#redaction)): each event's summary as the view shows it, by the event's sequence. Who may delete history in a shared store is ADR-002's question.
+  `(*Local).Timeline` serves the content the run event envelope leaves out ([ADR-009](009-store-behind-an-interface.md#redaction)): each event's summary as the view shows it, by the event's sequence. Since #132 it reads a page at a time after a cursor, `Timeline(ctx, run, after, limit)`, and returns a `Timeline` of `TimelineEntry{Event Cursor, Summary string}` with the cursor `RunEvents` gives the same event; the run's own moves have no content and no entry. Who may delete history in a shared store is ADR-002's question.
 
 ### IDs
 

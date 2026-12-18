@@ -47,8 +47,8 @@ type RoundView struct {
 	Edited []string `json:"edited,omitempty"`
 }
 
-// RunRounds lists a run's rounds, oldest first, as SQLite keeps them.
-func (service *Service) RunRounds(runID string) ([]RoundView, error) {
+// RunRoundsOf lists a run's rounds, oldest first, as SQLite keeps them.
+func RunRoundsOf(service *Service, runID string) ([]RoundView, error) {
 	if err := service.ready(); err != nil {
 		return nil, err
 	}

@@ -93,9 +93,9 @@ func branchFor(task domain.TaskSpec, plan *domain.BranchPlan) error {
 	return nil
 }
 
-// RunTask is the task a run carries out: its title, and the details the run
+// RunTaskOf is the task a run carries out: its title, and the details the run
 // header folds under it.
-func (service *Service) RunTask(runID string) (domain.TaskSpec, error) {
+func RunTaskOf(service *Service, runID string) (domain.TaskSpec, error) {
 	if err := service.ready(); err != nil {
 		return domain.TaskSpec{}, err
 	}

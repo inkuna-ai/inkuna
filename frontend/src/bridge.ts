@@ -120,13 +120,10 @@ import {
   Docs,
   FetchProject,
   ForgetLinearAuthentication,
-  GateArtifacts,
   ImportLinearIssue,
-  LatestWorkflowRun,
   ParseAgent,
   ProjectBranches,
   ProjectSync,
-  ReadArtifact,
   RemoveKeptWorktree,
   RemoveRunWorktree,
   MarkStoryDone,
@@ -141,20 +138,12 @@ import {
   ExpandRules,
   GlobalDefinitionUsers,
   SaveGlobalDefinition,
-  RunArtifacts,
   RunChanges,
   RunChecks,
   RunComments as RunCommentsOf,
   RunCommits,
-  RunContext,
   RunFileExcerpt,
   RunFilePatch,
-  RunMessages,
-  RunFailure as RunFailureOf,
-  RunResume as RunResumeOf,
-  RunReview as RunReviewOf,
-  RunRounds,
-  RunTask as RunTaskOf,
   RunUsage,
   RunViewed,
   TaskCost,
@@ -180,12 +169,8 @@ import {
   TestRuntime,
   ListUserMCPServers,
   SignInUserMCPServer,
-  Thread as GetThread,
-  Threads,
   UpdateBranch,
   ValidateConfiguration,
-  WorkflowRun as GetWorkflowRun,
-  WorkflowRuns,
 } from "../wailsjs/go/app/Service";
 import {
   AnswerInput,
@@ -193,18 +178,32 @@ import {
   CancelWorkflowRun,
   Capabilities,
   ChooseDirectory,
+  GateArtifacts,
   PlanRerun as PlanRerunOf,
   PlanWorkflow,
+  ReadArtifact,
   RequestChanges,
   RerunRuleEdits as RerunRuleEditsOf,
   RerunWorkflowRun as RerunWorkflowRunOf,
   ResumeWorkflowRun,
   ReviseRerun as ReviseRerunOf,
   ReviseWorkflow,
+  RunArtifacts,
+  RunContext,
+  RunFailure as RunFailureOf,
+  RunMessages,
+  RunResume as RunResumeOf,
+  RunReview as RunReviewOf,
+  RunRounds,
+  RunTask as RunTaskOf,
   SaveCSV,
   SaveCheckLog,
   SetPlanTitle,
   StartWorkflow,
+  Thread as GetThread,
+  Threads,
+  WorkflowRun as GetWorkflowRun,
+  WorkflowRuns,
 } from "../wailsjs/go/desktop/App";
 import { BrowserOpenURL, ClipboardSetText } from "../wailsjs/runtime/runtime";
 
@@ -229,13 +228,11 @@ declare global {
             deleteHistory: boolean,
           ): Promise<ProjectRemoval>;
           ImportLinearIssue(reference: string): Promise<LinearIssue>;
-          LatestWorkflowRun(): Promise<WorkflowRun>;
           AuthenticationStatus(): Promise<AuthenticationStatus>;
           AuthenticateClaude(): Promise<ProviderAuthentication>;
           AuthenticateGitHub(): Promise<ProviderAuthentication>;
           AuthenticateLinear(apiKey: string): Promise<ProviderAuthentication>;
           ForgetLinearAuthentication(): Promise<ProviderAuthentication>;
-          WorkflowRun(runID: string): Promise<WorkflowRun>;
           RemoveRunWorktree?(runID: string): Promise<WorkflowRun>;
           PreviewDeleteTasks?(taskIDs: string[]): Promise<TaskDeletePreview[]>;
           PreviewDeleteRun?(runID: string): Promise<TaskDeletePreview>;
@@ -255,8 +252,6 @@ declare global {
             runID: string,
             changeID: string,
           ): Promise<TrackerChange>;
-          WorkflowRuns?(): Promise<WorkflowRun[]>;
-          RunContext?(runID: string, stepID: string): Promise<StepContext>;
           RunCommits?(runID: string): Promise<BranchCommit[]>;
           RunChecks?(runID: string): Promise<Check[]>;
           CheckLog?(checkID: string, from: number): Promise<CheckLogInfo>;
@@ -282,15 +277,6 @@ declare global {
             blob: string,
             viewed: boolean,
           ): Promise<void>;
-          RunArtifacts?(runID: string): Promise<ArtifactInfo[]>;
-          ReadArtifact?(digest: string): Promise<ArtifactInfo>;
-          RunMessages?(runID: string): Promise<RunTask[]>;
-          GateArtifacts?(runID: string, gateID: string): Promise<GateStep[]>;
-          RunRounds?(runID: string): Promise<RunRound[]>;
-          RunReview?(runID: string): Promise<RunReview>;
-          RunResume?(runID: string): Promise<RunResume>;
-          RunFailure?(runID: string): Promise<RunFailure>;
-          RunTask?(runID: string): Promise<TaskSpec>;
           RunComments?(runID: string, to: string): Promise<RunComments>;
           SaveComment?(runID: string, draft: CommentDraft): Promise<void>;
           DeleteComment?(runID: string, id: string): Promise<void>;
@@ -312,8 +298,6 @@ declare global {
             from: string,
             to: string,
           ): Promise<PeriodCost>;
-          Threads?(): Promise<Thread[]>;
-          Thread?(taskID: string): Promise<ThreadDetail>;
           Agents?(projectID: string): Promise<AgentInfo[]>;
           AgentLocations?(projectID: string): Promise<AgentLocations>;
           ParseAgent?(content: string): Promise<AgentDefinition>;
@@ -475,6 +459,20 @@ declare global {
             runID: string,
             workflowJSON: string,
           ): Promise<RuleEdits>;
+          WorkflowRuns?(): Promise<WorkflowRun[]>;
+          RunContext?(runID: string, stepID: string): Promise<StepContext>;
+          RunArtifacts?(runID: string): Promise<ArtifactInfo[]>;
+          ReadArtifact?(digest: string): Promise<ArtifactInfo>;
+          RunMessages?(runID: string): Promise<RunTask[]>;
+          GateArtifacts?(runID: string, gateID: string): Promise<GateStep[]>;
+          RunRounds?(runID: string): Promise<RunRound[]>;
+          RunReview?(runID: string): Promise<RunReview>;
+          RunResume?(runID: string): Promise<RunResume>;
+          RunFailure?(runID: string): Promise<RunFailure>;
+          RunTask?(runID: string): Promise<TaskSpec>;
+          Threads?(): Promise<Thread[]>;
+          Thread?(taskID: string): Promise<ThreadDetail>;
+          WorkflowRun?(runID: string): Promise<WorkflowRun>;
         };
       };
     };
@@ -634,7 +632,7 @@ export async function setPlanTitle(
 
 /** The task a run carries out: its title and the details behind it. */
 export async function getRunTask(runID: string): Promise<TaskSpec> {
-  if (!service()?.RunTask)
+  if (!desktop()?.RunTask)
     throw new Error("Task details are available in the Inkuna desktop app");
   return RunTaskOf(runID) as unknown as Promise<TaskSpec>;
 }
@@ -676,15 +674,9 @@ export async function reviseWorkflow(
 }
 
 export async function getWorkflowRun(runID: string): Promise<WorkflowRun> {
-  if (!service()?.WorkflowRun)
+  if (!desktop()?.WorkflowRun)
     throw new Error("Runs are available in the Inkuna desktop app");
   return normalizeWorkflowRun(await GetWorkflowRun(runID));
-}
-
-export async function getLatestWorkflowRun(): Promise<WorkflowRun> {
-  if (!service()?.LatestWorkflowRun)
-    throw new Error("Runs are available in the Inkuna desktop app");
-  return normalizeWorkflowRun(await LatestWorkflowRun());
 }
 
 /**
@@ -858,7 +850,7 @@ export async function checkPullRequests(
 }
 
 export async function listWorkflowRuns(): Promise<WorkflowRun[]> {
-  if (!service()?.WorkflowRuns) return [];
+  if (!desktop()?.WorkflowRuns) return [];
   const runs = (await WorkflowRuns()) as unknown;
   if (!Array.isArray(runs)) return [];
   return runs.map((run) => normalizeWorkflowRun(run));
@@ -868,7 +860,7 @@ export async function getRunContext(
   runID: string,
   stepID: string,
 ): Promise<StepContext> {
-  if (!service()?.RunContext)
+  if (!desktop()?.RunContext)
     throw new Error("Step context is available in the Inkuna desktop app");
   return RunContext(runID, stepID) as unknown as Promise<StepContext>;
 }
@@ -983,12 +975,12 @@ export async function setFileViewed(
 }
 
 export async function getRunArtifacts(runID: string): Promise<ArtifactInfo[]> {
-  if (!service()?.RunArtifacts) return [];
+  if (!desktop()?.RunArtifacts) return [];
   return RunArtifacts(runID) as unknown as Promise<ArtifactInfo[]>;
 }
 
 export async function readArtifact(digest: string): Promise<ArtifactInfo> {
-  if (!service()?.ReadArtifact)
+  if (!desktop()?.ReadArtifact)
     throw new Error("Artifacts are available in the Inkuna desktop app");
   return ReadArtifact(digest) as unknown as Promise<ArtifactInfo>;
 }
@@ -1001,19 +993,19 @@ export async function getGateArtifacts(
   runID: string,
   gateID: string,
 ): Promise<GateStep[]> {
-  if (!service()?.GateArtifacts) return [];
+  if (!desktop()?.GateArtifacts) return [];
   return GateArtifacts(runID, gateID) as unknown as Promise<GateStep[]>;
 }
 
 export async function getRunMessages(runID: string): Promise<RunTask[]> {
-  if (!service()?.RunMessages) return [];
+  if (!desktop()?.RunMessages) return [];
   const tasks = (await RunMessages(runID)) as unknown;
   return Array.isArray(tasks) ? (tasks as RunTask[]) : [];
 }
 
 /** A run's rounds as SQLite keeps them, oldest first. */
 export async function getRunRounds(runID: string): Promise<RunRound[]> {
-  if (!service()?.RunRounds) return [];
+  if (!desktop()?.RunRounds) return [];
   const rounds = (await RunRounds(runID)) as unknown;
   return Array.isArray(rounds) ? (rounds as RunRound[]) : [];
 }
@@ -1098,13 +1090,13 @@ function noTotals() {
 }
 
 export async function listThreads(): Promise<Thread[]> {
-  if (!service()?.Threads) return [];
+  if (!desktop()?.Threads) return [];
   const threads = (await Threads()) as unknown;
   return Array.isArray(threads) ? (threads as Thread[]) : [];
 }
 
 export async function getThread(taskID: string): Promise<ThreadDetail> {
-  if (!service()?.Thread)
+  if (!desktop()?.Thread)
     throw new Error("Messages are available in the Inkuna desktop app");
   const detail = (await GetThread(taskID)) as unknown as ThreadDetail;
   return {
@@ -1146,7 +1138,7 @@ export async function approveReview(
 
 /** What the review bar may offer on a run now, with Go's reason when not. */
 export async function getRunReview(runID: string): Promise<RunReview> {
-  if (!service()?.RunReview)
+  if (!desktop()?.RunReview)
     throw new Error("Reviews are available in the Inkuna desktop app");
   const review = (await RunReviewOf(runID)) as unknown as RunReview;
   return {
@@ -1161,7 +1153,7 @@ const resumeUnavailable =
 
 /** What resuming a stopped run would do now, with Go's reason when not. */
 export async function getRunResume(runID: string): Promise<RunResume> {
-  if (!service()?.RunResume) throw new Error(resumeUnavailable);
+  if (!desktop()?.RunResume) throw new Error(resumeUnavailable);
   return normalizeResume((await RunResumeOf(runID)) as unknown as RunResume);
 }
 
@@ -1180,7 +1172,7 @@ const rerunUnavailable =
 
 /** Why a stopped run did not finish, and the plan changes Go suggests. */
 export async function getRunFailure(runID: string): Promise<RunFailure> {
-  if (!service()?.RunFailure) throw new Error(rerunUnavailable);
+  if (!desktop()?.RunFailure) throw new Error(rerunUnavailable);
   const failure = (await RunFailureOf(runID)) as unknown as RunFailure;
   return {
     ...failure,

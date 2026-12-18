@@ -360,14 +360,13 @@ describe("Inkuna desktop flows", () => {
             authenticated: false,
             detail: "Not authenticated",
           }),
-          LatestWorkflowRun: async () => queuedRun,
-          // The run as Go shows it once the engine cancelled it.
-          WorkflowRun: async () => (cancelled ? cancelledRun : queuedRun),
-          WorkflowRuns: async () => [queuedRun],
         },
       },
       desktop: {
         App: {
+          // The run as Go shows it once the engine cancelled it.
+          WorkflowRun: async () => (cancelled ? cancelledRun : queuedRun),
+          WorkflowRuns: async () => [queuedRun],
           PlanWorkflow: async () => workflowPlan,
           StartWorkflow: async () => queuedRun,
           ReviseWorkflow: reviseWorkflowStub,
@@ -714,11 +713,9 @@ describe("Inkuna desktop flows", () => {
         taskId: "task-b",
       },
     };
-    const service = window.go!.app!.Service!;
-    service.WorkflowRuns = async () => [failed];
-    service.WorkflowRun = async () => failed;
-    service.LatestWorkflowRun = async () => failed;
-    service.RunFailure = async () => ({
+    window.go!.desktop!.App!.WorkflowRuns = async () => [failed];
+    window.go!.desktop!.App!.WorkflowRun = async () => failed;
+    window.go!.desktop!.App!.RunFailure = async () => ({
       round: 1,
       stopped: true,
       steps: [],
@@ -731,7 +728,7 @@ describe("Inkuna desktop flows", () => {
       kept: [],
       changes: [],
     };
-    service.RunResume = async () => resume;
+    window.go!.desktop!.App!.RunResume = async () => resume;
     window.go!.desktop!.App!.PlanRerun = async () => ({
       runId: failed.id,
       plan: workflowPlan,
@@ -1099,9 +1096,9 @@ describe("Inkuna desktop flows", () => {
       branch: "feature/fix-cancellation",
       lastCommit: commit,
     };
-    window.go!.app!.Service!.WorkflowRuns = async () => [runWithCommit];
-    window.go!.app!.Service!.WorkflowRun = async () => runWithCommit;
-    window.go!.app!.Service!.RunContext = async (runID, stepID) => ({
+    window.go!.desktop!.App!.WorkflowRuns = async () => [runWithCommit];
+    window.go!.desktop!.App!.WorkflowRun = async () => runWithCommit;
+    window.go!.desktop!.App!.RunContext = async (runID, stepID) => ({
       stepId: stepID,
       agent: "implementer",
       envelope: {
@@ -1222,7 +1219,7 @@ describe("Inkuna desktop flows", () => {
       pendingInputs: answers.length ? 0 : 1,
       activeRuns: 1,
     });
-    window.go!.app!.Service!.Threads = async () => [
+    window.go!.desktop!.App!.Threads = async () => [
       thread(),
       {
         taskId: "a2a-2",
@@ -1236,7 +1233,7 @@ describe("Inkuna desktop flows", () => {
         preview: "Looks good",
       },
     ];
-    window.go!.app!.Service!.Thread = async (taskID) => ({
+    window.go!.desktop!.App!.Thread = async (taskID) => ({
       ...thread(),
       taskId: taskID,
       stepId: "worker",
@@ -1338,8 +1335,8 @@ describe("Inkuna desktop flows", () => {
       runTitle: "Fix cancellation",
       pendingInput: question,
     };
-    window.go!.app!.Service!.Threads = async () => [summary];
-    window.go!.app!.Service!.Thread = async () => ({
+    window.go!.desktop!.App!.Threads = async () => [summary];
+    window.go!.desktop!.App!.Thread = async () => ({
       ...summary,
       stepId: "worker",
       messages: [
@@ -1405,7 +1402,7 @@ describe("Inkuna desktop flows", () => {
 
   it("marks a run awaiting review and its round in the run list", async () => {
     const reviewing = { ...queuedRun, state: "reviewing", round: 3 };
-    window.go!.app!.Service!.WorkflowRuns = async () => [reviewing];
+    window.go!.desktop!.App!.WorkflowRuns = async () => [reviewing];
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /Tasks/ }));
     const card = await screen.findByRole("button", {
@@ -1446,8 +1443,8 @@ describe("Inkuna desktop flows", () => {
       preview: "Approval, round 1",
       pendingInput: calls.length ? undefined : gate(target),
     });
-    window.go!.app!.Service!.Threads = async () => [thread()];
-    window.go!.app!.Service!.Thread = async () => ({
+    window.go!.desktop!.App!.Threads = async () => [thread()];
+    window.go!.desktop!.App!.Thread = async () => ({
       ...thread(),
       stepId: "approval",
       messages: [],
@@ -1531,8 +1528,8 @@ describe("Inkuna desktop flows", () => {
       preview: "Round 1: a check of verify failed",
       pendingInput: calls.length ? undefined : pause,
     });
-    window.go!.app!.Service!.Threads = async () => [thread()];
-    window.go!.app!.Service!.Thread = async () => ({
+    window.go!.desktop!.App!.Threads = async () => [thread()];
+    window.go!.desktop!.App!.Thread = async () => ({
       ...thread(),
       stepId: "verify",
       messages: [],
@@ -1596,15 +1593,15 @@ describe("Inkuna desktop flows", () => {
       pendingInput: gate,
     };
     const asked: string[] = [];
-    window.go!.app!.Service!.Threads = async () => [thread];
-    window.go!.app!.Service!.Thread = async () => ({
+    window.go!.desktop!.App!.Threads = async () => [thread];
+    window.go!.desktop!.App!.Thread = async () => ({
       ...thread,
       stepId: "approval",
       messages: [],
       artifacts: [],
       inputs: [gate],
     });
-    window.go!.app!.Service!.GateArtifacts = async (runID, gateID) => {
+    window.go!.desktop!.App!.GateArtifacts = async (runID, gateID) => {
       asked.push(`${runID}/${gateID}`);
       return [
         {
@@ -1624,7 +1621,7 @@ describe("Inkuna desktop flows", () => {
         },
       ];
     };
-    window.go!.app!.Service!.ReadArtifact = async (digest) => ({
+    window.go!.desktop!.App!.ReadArtifact = async (digest) => ({
       digest,
       taskId: "task-test",
       stepId: "plan",
@@ -1694,8 +1691,8 @@ describe("Inkuna desktop flows", () => {
       preview: permission.question,
       pendingInput: permission,
     };
-    window.go!.app!.Service!.Threads = async () => [thread];
-    window.go!.app!.Service!.Thread = async () => ({
+    window.go!.desktop!.App!.Threads = async () => [thread];
+    window.go!.desktop!.App!.Thread = async () => ({
       ...thread,
       stepId: "plan",
       messages: [],
@@ -1754,15 +1751,15 @@ describe("Inkuna desktop flows", () => {
       pendingInput: stage,
     };
     const asked: string[] = [];
-    window.go!.app!.Service!.Threads = async () => [thread];
-    window.go!.app!.Service!.Thread = async () => ({
+    window.go!.desktop!.App!.Threads = async () => [thread];
+    window.go!.desktop!.App!.Thread = async () => ({
       ...thread,
       stepId: "confirm-plan",
       messages: [],
       artifacts: [],
       inputs: [stage],
     });
-    window.go!.app!.Service!.GateArtifacts = async (runID, gateID) => {
+    window.go!.desktop!.App!.GateArtifacts = async (runID, gateID) => {
       asked.push(`${runID}/${gateID}`);
       return [
         {
@@ -1818,7 +1815,7 @@ describe("Inkuna desktop flows", () => {
       runId: "run-test",
       runTitle: "Fix cancellation",
     };
-    window.go!.app!.Service!.RunMessages = async () => [
+    window.go!.desktop!.App!.RunMessages = async () => [
       {
         task: {
           id: "a2a-1",
@@ -1829,8 +1826,8 @@ describe("Inkuna desktop flows", () => {
         },
       },
     ];
-    window.go!.app!.Service!.Threads = async () => [summary];
-    window.go!.app!.Service!.Thread = async () => ({
+    window.go!.desktop!.App!.Threads = async () => [summary];
+    window.go!.desktop!.App!.Thread = async () => ({
       ...summary,
       messages: [message],
       artifacts: [],
@@ -1876,8 +1873,8 @@ describe("Inkuna desktop flows", () => {
       updatedAt: "2026-01-01T00:00:10Z",
       pendingInput: expired,
     };
-    window.go!.app!.Service!.Threads = async () => [summary];
-    window.go!.app!.Service!.Thread = async () => ({
+    window.go!.desktop!.App!.Threads = async () => [summary];
+    window.go!.desktop!.App!.Thread = async () => ({
       ...summary,
       messages: [],
       artifacts: [],
@@ -2893,8 +2890,8 @@ describe("Inkuna desktop flows", () => {
       runTitle: "Fix cancellation",
       preview: "Add rate limiting.",
     };
-    window.go!.app!.Service!.Threads = async () => [summary];
-    window.go!.app!.Service!.Thread = async () => ({
+    window.go!.desktop!.App!.Threads = async () => [summary];
+    window.go!.desktop!.App!.Thread = async () => ({
       ...summary,
       stepId: "advice",
       messages: [

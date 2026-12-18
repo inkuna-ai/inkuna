@@ -439,3 +439,57 @@ ORDER BY r.execution_id, r.started_at, r.id`, event.KindStageFinished)
 	}
 	return nil
 }
+
+// TimelineEntry is the content of one logged event of a run: the step run's
+// event the log's facts were taken from, by the logged event's number.
+type TimelineEntry struct {
+	Sequence int64
+	Event    domain.RunEvent
+}
+
+// RunTimeline returns the content of a run's logged events after the one
+// numbered after, in order, reading up to limit of them: each event logged
+// from a step run's event, joined to that event's content. Events with no
+// content, such as the run's own moves, are read but left out. last is the
+// number of the last event read, 0 when none was, and read how many were.
+func (store *Store) RunTimeline(ctx context.Context, run string, after int64, limit int) (entries []TimelineEntry, last int64, read int, err error) {
+	if limit <= 0 {
+		limit = 500
+	}
+	var exists int
+	if err := store.db.QueryRowContext(ctx, `SELECT count(*) FROM executions WHERE id=?`, run).Scan(&exists); err != nil {
+		return nil, 0, 0, fmt.Errorf("read run %s: %w", run, err)
+	}
+	if exists == 0 {
+		return nil, 0, 0, fmt.Errorf("%w: run %s", domain.ErrNotFound, run)
+	}
+	rows, err := store.db.QueryContext(ctx, `SELECT re.sequence, e.event_json FROM run_events re
+LEFT JOIN events e ON e.run_id = re.attempt AND e.sequence = re.attempt_sequence AND re.attempt <> ''
+WHERE re.run_id=? AND re.sequence>? ORDER BY re.sequence LIMIT ?`, run, after, limit)
+	if err != nil {
+		return nil, 0, 0, fmt.Errorf("read the timeline of run %s: %w", run, err)
+	}
+	defer func() { _ = rows.Close() }()
+	entries = []TimelineEntry{}
+	for rows.Next() {
+		var sequence int64
+		var data []byte
+		if err := rows.Scan(&sequence, &data); err != nil {
+			return nil, 0, 0, fmt.Errorf("read the timeline of run %s: %w", run, err)
+		}
+		last = sequence
+		read++
+		if len(data) == 0 {
+			continue
+		}
+		var stored domain.RunEvent
+		if err := json.Unmarshal(data, &stored); err != nil {
+			return nil, 0, 0, fmt.Errorf("decode event %d of run %s: %w", sequence, run, err)
+		}
+		entries = append(entries, TimelineEntry{Sequence: sequence, Event: stored})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, 0, fmt.Errorf("read the timeline of run %s: %w", run, err)
+	}
+	return entries, last, read, nil
+}

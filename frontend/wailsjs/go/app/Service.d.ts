@@ -71,15 +71,11 @@ export function FetchProject(arg1:string):Promise<app.BranchSyncView>;
 
 export function ForgetLinearAuthentication():Promise<app.ProviderAuthenticationView>;
 
-export function GateArtifacts(arg1:string,arg2:string):Promise<Array<app.GateStep>>;
-
 export function GlobalDefinitionUsers(arg1:string,arg2:string):Promise<Array<app.DefinitionUser>>;
 
 export function ImportLinearIssue(arg1:string):Promise<app.LinearIssueView>;
 
 export function InspectRepository(arg1:string):Promise<app.RepositoryCandidate>;
-
-export function LatestWorkflowRun():Promise<app.WorkflowRunView>;
 
 export function ListUserMCPServers(arg1:string):Promise<Array<runtime.UserServer>>;
 
@@ -100,8 +96,6 @@ export function PreviewRemoveProject(arg1:string):Promise<app.ProjectRemovalPrev
 export function ProjectBranches(arg1:string):Promise<app.BranchSyncView>;
 
 export function ProjectSync(arg1:string,arg2:boolean):Promise<app.ProjectSyncView>;
-
-export function ReadArtifact(arg1:string):Promise<app.ArtifactView>;
 
 export function RemoteAgents():Promise<Array<app.RemoteAgentView>>;
 
@@ -125,8 +119,6 @@ export function RulesFromYAML(arg1:string,arg2:string):Promise<rules.Document>;
 
 export function RulesToYAML(arg1:string,arg2:string):Promise<string>;
 
-export function RunArtifacts(arg1:string):Promise<Array<app.ArtifactView>>;
-
 export function RunChanges(arg1:string,arg2:diff.Scope):Promise<diff.Change>;
 
 export function RunChecks(arg1:string):Promise<Array<app.CheckView>>;
@@ -135,23 +127,9 @@ export function RunComments(arg1:string,arg2:string):Promise<app.CommentsView>;
 
 export function RunCommits(arg1:string):Promise<Array<app.BranchCommit>>;
 
-export function RunContext(arg1:string,arg2:string):Promise<app.StepContextView>;
-
-export function RunFailure(arg1:string):Promise<app.RunFailureView>;
-
 export function RunFileExcerpt(arg1:string,arg2:diff.Scope,arg3:string,arg4:number,arg5:number,arg6:number):Promise<diff.FileExcerpt>;
 
 export function RunFilePatch(arg1:string,arg2:diff.Scope,arg3:string,arg4:boolean):Promise<diff.FilePatch>;
-
-export function RunMessages(arg1:string):Promise<Array<app.RunTaskView>>;
-
-export function RunResume(arg1:string):Promise<app.ResumeView>;
-
-export function RunReview(arg1:string):Promise<app.ReviewView>;
-
-export function RunRounds(arg1:string):Promise<Array<app.RoundView>>;
-
-export function RunTask(arg1:string):Promise<domain.TaskSpec>;
 
 export function RunUsage(arg1:string):Promise<app.RunUsageView>;
 
@@ -195,14 +173,6 @@ export function TaskCosts(arg1:string,arg2:string,arg3:string):Promise<domain.Pe
 
 export function TestRuntime(arg1:string):Promise<app.RuntimeTestView>;
 
-export function Thread(arg1:string):Promise<app.ThreadDetailView>;
-
-export function Threads():Promise<Array<app.ThreadView>>;
-
 export function UpdateBranch(arg1:string,arg2:string):Promise<app.BranchSyncView>;
 
 export function ValidateConfiguration(arg1:string):Promise<Array<config.FieldError>>;
-
-export function WorkflowRun(arg1:string):Promise<app.WorkflowRunView>;
-
-export function WorkflowRuns():Promise<Array<app.WorkflowRunView>>;

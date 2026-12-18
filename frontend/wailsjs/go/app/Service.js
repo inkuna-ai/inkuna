@@ -122,10 +122,6 @@ export function ForgetLinearAuthentication() {
   return window['go']['app']['Service']['ForgetLinearAuthentication']();
 }
 
-export function GateArtifacts(arg1, arg2) {
-  return window['go']['app']['Service']['GateArtifacts'](arg1, arg2);
-}
-
 export function GlobalDefinitionUsers(arg1, arg2) {
   return window['go']['app']['Service']['GlobalDefinitionUsers'](arg1, arg2);
 }
@@ -136,10 +132,6 @@ export function ImportLinearIssue(arg1) {
 
 export function InspectRepository(arg1) {
   return window['go']['app']['Service']['InspectRepository'](arg1);
-}
-
-export function LatestWorkflowRun() {
-  return window['go']['app']['Service']['LatestWorkflowRun']();
 }
 
 export function ListUserMCPServers(arg1) {
@@ -180,10 +172,6 @@ export function ProjectBranches(arg1) {
 
 export function ProjectSync(arg1, arg2) {
   return window['go']['app']['Service']['ProjectSync'](arg1, arg2);
-}
-
-export function ReadArtifact(arg1) {
-  return window['go']['app']['Service']['ReadArtifact'](arg1);
 }
 
 export function RemoteAgents() {
@@ -230,10 +218,6 @@ export function RulesToYAML(arg1, arg2) {
   return window['go']['app']['Service']['RulesToYAML'](arg1, arg2);
 }
 
-export function RunArtifacts(arg1) {
-  return window['go']['app']['Service']['RunArtifacts'](arg1);
-}
-
 export function RunChanges(arg1, arg2) {
   return window['go']['app']['Service']['RunChanges'](arg1, arg2);
 }
@@ -250,40 +234,12 @@ export function RunCommits(arg1) {
   return window['go']['app']['Service']['RunCommits'](arg1);
 }
 
-export function RunContext(arg1, arg2) {
-  return window['go']['app']['Service']['RunContext'](arg1, arg2);
-}
-
-export function RunFailure(arg1) {
-  return window['go']['app']['Service']['RunFailure'](arg1);
-}
-
 export function RunFileExcerpt(arg1, arg2, arg3, arg4, arg5, arg6) {
   return window['go']['app']['Service']['RunFileExcerpt'](arg1, arg2, arg3, arg4, arg5, arg6);
 }
 
 export function RunFilePatch(arg1, arg2, arg3, arg4) {
   return window['go']['app']['Service']['RunFilePatch'](arg1, arg2, arg3, arg4);
-}
-
-export function RunMessages(arg1) {
-  return window['go']['app']['Service']['RunMessages'](arg1);
-}
-
-export function RunResume(arg1) {
-  return window['go']['app']['Service']['RunResume'](arg1);
-}
-
-export function RunReview(arg1) {
-  return window['go']['app']['Service']['RunReview'](arg1);
-}
-
-export function RunRounds(arg1) {
-  return window['go']['app']['Service']['RunRounds'](arg1);
-}
-
-export function RunTask(arg1) {
-  return window['go']['app']['Service']['RunTask'](arg1);
 }
 
 export function RunUsage(arg1) {
@@ -370,26 +326,10 @@ export function TestRuntime(arg1) {
   return window['go']['app']['Service']['TestRuntime'](arg1);
 }
 
-export function Thread(arg1) {
-  return window['go']['app']['Service']['Thread'](arg1);
-}
-
-export function Threads() {
-  return window['go']['app']['Service']['Threads']();
-}
-
 export function UpdateBranch(arg1, arg2) {
   return window['go']['app']['Service']['UpdateBranch'](arg1, arg2);
 }
 
 export function ValidateConfiguration(arg1) {
   return window['go']['app']['Service']['ValidateConfiguration'](arg1);
-}
-
-export function WorkflowRun(arg1) {
-  return window['go']['app']['Service']['WorkflowRun'](arg1);
-}
-
-export function WorkflowRuns() {
-  return window['go']['app']['Service']['WorkflowRuns']();
 }
