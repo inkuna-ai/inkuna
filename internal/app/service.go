@@ -207,11 +207,14 @@ type Service struct {
 	assignments map[string]*workerAssignment
 	emitMu      sync.RWMutex
 	emitter     func(name string, data any)
-	lifecycleMu sync.Mutex
-	started     bool
-	closing     atomic.Bool
-	cancelling  atomic.Bool
-	initErr     error
+	// backupFailure decides whether to migrate a database that could not
+	// be backed up first (WithBackupFailure); nil refuses.
+	backupFailure func(reason error) bool
+	lifecycleMu   sync.Mutex
+	started       bool
+	closing       atomic.Bool
+	cancelling    atomic.Bool
+	initErr       error
 	// unlockData releases the data directory's lock, which this Inkuna
 	// holds from opening the store until it quits.
 	unlockData func()
@@ -359,6 +362,7 @@ func New(dataDir string, product extension.Product, extensions []extension.Exten
 		givenRuntimes: chosen.runtimes,
 		environ:       chosen.environ,
 		emitter:       chosen.emitter,
+		backupFailure: chosen.backupFailure,
 	}
 	if chosen.secrets != nil {
 		service.secretStore = chosen.secrets
@@ -1075,7 +1079,7 @@ func (service *Service) initialize() error {
 	} else if ended > 0 {
 		log.Printf("inkuna: ended %d worker(s) a crash left running", ended)
 	}
-	store, err := storage.Open(filepath.Join(service.dataDir, "inkuna.db"), storage.WithClock(service.clock))
+	store, err := storage.Open(filepath.Join(service.dataDir, "inkuna.db"), storage.WithClock(service.clock), storage.WithBackupFailure(service.backupFailure))
 	if err != nil {
 		unlock()
 		return err

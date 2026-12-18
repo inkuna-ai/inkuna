@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -138,5 +139,21 @@ func TestTasksDeleteAsksOnceForABranchTwoTasksShare(t *testing.T) {
 	}
 	if branches := git(t, repository, "branch", "--list", "bug/42-fix"); branches != "" {
 		t.Fatalf("the one answer deletes it: %q\n%s", branches, output.String())
+	}
+}
+
+// Upgrading a database that could not be backed up first asks, after
+// saying why and what it costs, and only yes upgrades.
+func TestUpgradingWithoutABackupAsksFirst(t *testing.T) {
+	t.Parallel()
+	reason := errors.New("no space left on device")
+	for answer, upgrades := range map[string]bool{"y\n": true, "yes\n": true, "n\n": false, "\n": false, "": false} {
+		var out strings.Builder
+		if got := upgradeWithoutBackup(bufio.NewReader(strings.NewReader(answer)), &out, reason); got != upgrades {
+			t.Errorf("answering %q upgrades %v, want %v", answer, got, upgrades)
+		}
+		if !strings.Contains(out.String(), reason.Error()) || !strings.Contains(out.String(), "no older version") || !strings.Contains(out.String(), "[y/N]") {
+			t.Errorf("the warning for %q = %q", answer, out.String())
+		}
 	}
 }

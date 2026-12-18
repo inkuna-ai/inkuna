@@ -62,6 +62,8 @@ func Run(opts Options) error {
 		DataDir:    opts.DataDir,
 		Product:    opts.Product,
 		Extensions: opts.Extensions,
+		// The database is migrated in OnStartup, once the window can ask.
+		OnBackupFailure: win.migrateWithoutBackup,
 	})
 	if err != nil {
 		return fmt.Errorf("run inkuna: %w", err)

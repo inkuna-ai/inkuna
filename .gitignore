@@ -11,6 +11,9 @@
 *.db
 *.db-shm
 *.db-wal
+# Except the databases older builds wrote, which the upgrade tests migrate
+# (pkg/engine/testdata/upgrade/README.md).
+!/pkg/engine/testdata/upgrade/*.db
 *.tsbuildinfo
 .DS_Store
 .inkuna/out/

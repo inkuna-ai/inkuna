@@ -29,9 +29,11 @@ func readDatabase() (*storage.Store, string, error) {
 // writeDatabase takes the data directory lock, then opens Inkuna's database
 // as the app does, migrating it, so a command that changes history never
 // writes beside a running Inkuna or migrates a database under it. While the
-// app runs it fails with inkuna.ErrDataDirInUse and opens nothing. done
-// closes the store and releases the lock.
-func writeDatabase() (store *storage.Store, path string, done func(), err error) {
+// app runs it fails with inkuna.ErrDataDirInUse and opens nothing. A
+// database it would migrate but cannot back up first is migrated only if
+// upgrade says so, given why (storage.WithBackupFailure). done closes the
+// store and releases the lock.
+func writeDatabase(upgrade func(reason error) bool) (store *storage.Store, path string, done func(), err error) {
 	dataDir, path, err := databasePath()
 	if err != nil {
 		return nil, "", nil, err
@@ -40,7 +42,7 @@ func writeDatabase() (store *storage.Store, path string, done func(), err error)
 	if err != nil {
 		return nil, "", nil, err
 	}
-	store, err = storage.Open(path)
+	store, err = storage.Open(path, storage.WithBackupFailure(upgrade))
 	if err != nil {
 		unlock()
 		return nil, "", nil, fmt.Errorf("open %s: %w", path, err)

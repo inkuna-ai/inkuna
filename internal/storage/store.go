@@ -8,9 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -29,10 +31,16 @@ var migrations embed.FS
 // the writes were made in even where the wall clock is coarse, as on
 // Windows.
 type Store struct {
-	db     *sql.DB
+	db *sql.DB
+	// path is the database's file, or "" for one in memory, which is never
+	// backed up.
+	path   string
 	outbox outbox
 	// clock stamps every record the store writes; nil is clock.System.
 	clock clock.Clock
+	// backupFailure decides whether to migrate a database that could not be
+	// backed up first; nil refuses (WithBackupFailure).
+	backupFailure func(error) bool
 }
 
 // Option customizes a Store.
@@ -41,6 +49,15 @@ type Option func(*Store)
 // WithClock stamps the store's records with c rather than clock.System, so
 // a test's records carry the times its fake clock gave.
 func WithClock(c clock.Clock) Option { return func(store *Store) { store.clock = c } }
+
+// WithBackupFailure has decide say whether to migrate a database that could
+// not be backed up first: it is given why, and true migrates it without a
+// copy, which no older build can then open. Without it, or when it says
+// false, such a database is not migrated (BackupError). It is asked before
+// anything changes, so a person can be.
+func WithBackupFailure(decide func(reason error) bool) Option {
+	return func(store *Store) { store.backupFailure = decide }
+}
 
 // now is the time from the store's clock.
 func (store *Store) now() time.Time { return clock.Or(store.clock).Now() }
@@ -94,6 +111,9 @@ func Open(path string, options ...Option) (*Store, error) {
 	}
 	database.SetMaxOpenConns(8)
 	store := &Store{db: database}
+	if path != ":memory:" {
+		store.path = path
+	}
 	for _, option := range options {
 		option(store)
 	}
@@ -186,10 +206,23 @@ func (store *Store) Migrate(ctx context.Context) error {
 	for _, name := range applied {
 		done[name] = true
 	}
-	for _, name := range names {
-		if done[name] {
-			continue
+	pending := slices.DeleteFunc(slices.Clone(names), func(name string) bool { return done[name] })
+	// A database an older build used is copied before it changes, since an
+	// older build refuses it once migrated: the copy is the way back. A new
+	// one has nothing to keep. A copy that cannot be made stops the
+	// migration rather than leave no way back.
+	if len(pending) > 0 && len(applied) > 0 && store.path != "" {
+		backup, err := store.backUp(ctx, applied[len(applied)-1])
+		switch {
+		case err == nil:
+			log.Printf("inkuna: copied the database to %s before migrating it", backup)
+		case store.backupFailure != nil && store.backupFailure(err):
+			log.Printf("inkuna: migrating the database without a backup, as asked: %v", err)
+		default:
+			return &BackupError{Err: err}
 		}
+	}
+	for _, name := range pending {
 		contents, err := migrations.ReadFile("migrations/" + name)
 		if err != nil {
 			return err

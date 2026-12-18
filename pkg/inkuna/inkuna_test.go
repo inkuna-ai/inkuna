@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -12,6 +13,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/desktop"
 	pkgengine "github.com/inkuna-ai/inkuna/pkg/engine"
 	"github.com/inkuna-ai/inkuna/pkg/extension"
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // Without assets Run must refuse before it touches the data directory or
@@ -98,5 +100,34 @@ func TestRunBindsOnlyTheDesktopAdapterAndTheEmbeddersOwn(t *testing.T) {
 	}
 	if strings.Contains(string(models), "export namespace app {") {
 		t.Error("the generated models hold internal/app types: a binding takes or returns one; give it a pkg/engine type or a document")
+	}
+}
+
+// The dialog asking to upgrade without a backup defaults to not upgrading
+// on every platform, offers both answers, and reads either platform's yes
+// as upgrading and anything else as not.
+func TestTheBackupDialogDefaultsToNotUpgrading(t *testing.T) {
+	t.Parallel()
+	reason := errors.New("no space left on device")
+	for _, goos := range []string{"darwin", "windows", "linux"} {
+		dialog := backupDialog(reason, goos)
+		if dialog.Type != wailsruntime.QuestionDialog || !strings.Contains(dialog.Message, reason.Error()) {
+			t.Errorf("%s: the dialog = %+v, want a question that says why", goos, dialog)
+		}
+		switch goos {
+		case "darwin":
+			if !slices.Equal(dialog.Buttons, []string{upgradeWithoutBackup, upgradeNotNow}) || dialog.DefaultButton != upgradeNotNow || dialog.CancelButton != upgradeNotNow {
+				t.Errorf("darwin: the buttons = %v, default %q, cancel %q", dialog.Buttons, dialog.DefaultButton, dialog.CancelButton)
+			}
+		default:
+			if dialog.Buttons != nil || dialog.DefaultButton != "No" {
+				t.Errorf("%s: the buttons = %v, default %q; want Yes and No, defaulting to No", goos, dialog.Buttons, dialog.DefaultButton)
+			}
+		}
+	}
+	for answer, upgrades := range map[string]bool{upgradeWithoutBackup: true, "Yes": true, upgradeNotNow: false, "No": false, "": false, "Cancel": false} {
+		if continuesWithoutBackup(answer) != upgrades {
+			t.Errorf("the answer %q upgrades %v, want %v", answer, !upgrades, upgrades)
+		}
 	}
 }

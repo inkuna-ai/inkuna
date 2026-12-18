@@ -104,7 +104,13 @@ func deleteTasks(args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(ids) == 0 {
 		return errors.New(tasksUsage)
 	}
-	store, path, done, err := writeDatabase()
+	answers := bufio.NewReader(strings.NewReader(""))
+	if stdin != nil {
+		answers = bufio.NewReader(stdin)
+	}
+	store, path, done, err := writeDatabase(func(reason error) bool {
+		return upgradeWithoutBackup(answers, stdout, reason)
+	})
 	if err != nil {
 		return err
 	}
@@ -130,10 +136,6 @@ func deleteTasks(args []string, stdin io.Reader, stdout io.Writer) error {
 		return errors.New("nothing was deleted")
 	}
 	writeDeletePreview(stdout, previews, *removeWorktrees, *deleteBranches)
-	answers := bufio.NewReader(strings.NewReader(""))
-	if stdin != nil {
-		answers = bufio.NewReader(stdin)
-	}
 	if !confirm(answers, stdout, fmt.Sprintf("Delete %d task(s) and their history?", len(previews))) {
 		_, err := fmt.Fprintln(stdout, "Nothing was deleted.")
 		return err
@@ -248,6 +250,15 @@ func writeDeleteReport(stdout io.Writer, report inkuna.DeleteReport) {
 			_, _ = fmt.Fprintf(stdout, "  problem: %s\n", problem)
 		}
 	}
+}
+
+// upgradeWithoutBackup warns that this build would upgrade the database but
+// could not first copy it, says why and what that costs, and asks whether
+// to upgrade anyway. No answer is no.
+func upgradeWithoutBackup(answers *bufio.Reader, stdout io.Writer, reason error) bool {
+	_, _ = fmt.Fprintf(stdout, "Warning: this version of Inkuna upgrades the database, and could not first save a copy of it: %v\n", reason)
+	_, _ = fmt.Fprintln(stdout, "Without a copy, no older version of Inkuna can open the database again. If you don't upgrade now, fix the problem, such as freeing disk space, and run the command again.")
+	return confirm(answers, stdout, "Upgrade the database without a backup?")
 }
 
 // confirm asks a yes-or-no question, and takes anything but yes, including
