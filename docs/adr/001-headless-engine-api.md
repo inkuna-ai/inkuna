@@ -1,6 +1,6 @@
 ---
 title: "ADR-001: A headless engine in pkg/engine, behind a small Engine interface"
-lastUpdated: 2026-12-17
+lastUpdated: 2026-12-18
 author: Brandon Manning
 tags: [architecture, engine, extensions]
 status: current
@@ -208,7 +208,7 @@ When that record exists, it must keep one rule. A layer in front of an engine ma
 
 ### The desktop app
 
-`pkg/inkuna.Run` keeps its signature and behaviour. It becomes the desktop adapter: it opens a `*Local`, binds the service behind it, and closes it on quit, until the desktop moves onto `Engine` itself. That move comes last, and it changes nothing a person sees.
+`pkg/inkuna.Run` keeps its signature and behaviour. It becomes the desktop adapter: it opens a `*Local`, binds the service behind it, and closes it on quit, until the desktop moves onto `Engine` itself. That move comes last, and it changes nothing a person sees. (Done: [ADR-014](014-desktop-engine-migration.md) moved the desktop onto `Engine` and `*Local` through `internal/desktop`, and since #141 `Run` binds no part of the service.)
 
 ### Compatibility
 

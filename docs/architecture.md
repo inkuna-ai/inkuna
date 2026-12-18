@@ -1,6 +1,6 @@
 ---
 title: Inkuna architecture
-lastUpdated: 2026-12-17
+lastUpdated: 2026-12-18
 author: Brandon Manning
 tags: [architecture]
 status: current
@@ -18,7 +18,7 @@ This document describes the components, the flow of a task, and the trust bounda
 flowchart LR
     subgraph Desktop["Inkuna desktop (Wails v2)"]
         UI["React view<br/>frontend/src"]
-        Bindings["Wails bindings<br/>internal/app.Service"]
+        Bindings["Wails bindings<br/>internal/desktop.App over pkg/engine"]
         UI -- "calls / events" --> Bindings
     end
 
@@ -96,7 +96,7 @@ flowchart LR
 
 | Component | Package | Responsibility |
 | --- | --- | --- |
-| Service | `internal/app` | Wails-bound facade. Plans, approves, executes, and observes runs. Owns the A2A handlers for worker agents and the human agent. |
+| Service | `internal/app` | The engine's application core, which `pkg/engine` serves and Wails never binds. Plans, approves, executes, and observes runs. Owns the A2A handlers for worker agents and the human agent. |
 | Workflow scheduler | `internal/workflow` | Runs a round of a workflow's DAG: ready steps in waves under the concurrency limit, only the restart set, each fed the latest results of the steps it depends on (`ExecuteRound`, `RestartSet`). |
 | Planner | `internal/planner` | Turns a task into a workflow: rules choose the flow, the registry supplies candidates, the orchestrator staffs `auto` stages and scores every agent stage for its own work, routing picks models. |
 | Rules engine | `internal/rules` | Declarative YAML `when`/`then` document per repository (`.inkuna/rules.yaml`) with built-in defaults. |

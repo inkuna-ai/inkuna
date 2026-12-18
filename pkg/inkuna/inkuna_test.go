@@ -8,6 +8,9 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/inkuna-ai/inkuna/internal/app"
+	"github.com/inkuna-ai/inkuna/internal/desktop"
+	pkgengine "github.com/inkuna-ai/inkuna/pkg/engine"
 	"github.com/inkuna-ai/inkuna/pkg/extension"
 )
 
@@ -28,12 +31,11 @@ func TestRunRefusesWithoutAssets(t *testing.T) {
 // lifecycle is functions instead: from the page, Shutdown or Close would end
 // every run and close the store with the window still open.
 func TestThePageCannotCallTheLifecycleMethods(t *testing.T) {
-	// Every binding the view calls is internal/desktop's
-	// (docs/adr/014-desktop-engine-migration.md), so internal/app.Service has
-	// no method Wails binds, and Wails writes it no bindings at all. One
-	// added to it would reach the page beside the desktop adapter's.
+	// Every binding the view calls is internal/desktop's, and Run binds
+	// internal/app.Service no more (docs/adr/014-desktop-engine-migration.md),
+	// so Wails writes it no bindings at all.
 	if _, err := os.Stat("../../frontend/wailsjs/go/app/Service.d.ts"); err == nil {
-		t.Error("internal/app.Service has an exported method the page can call; make it a function, or put it on internal/desktop.App")
+		t.Error("internal/app.Service has bindings the page can call: Run binds it again; put the method on internal/desktop.App")
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		t.Fatal(err)
 	}
@@ -68,5 +70,33 @@ func TestRunRefusesDuplicateExtensionNames(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), `run inkuna: register extensions: two extensions are named "audit"`) {
 		t.Fatalf("Run with duplicate extensions: %v", err)
+	}
+}
+
+type embedderService struct{}
+
+// Wails offers the page the desktop adapter and the embedder's own
+// bindings, and never the service the engine runs on, whose types then
+// reach none of the TypeScript Wails generates
+// (docs/adr/014-desktop-engine-migration.md).
+func TestRunBindsOnlyTheDesktopAdapterAndTheEmbeddersOwn(t *testing.T) {
+	t.Parallel()
+	adapter := desktop.New(nil, nil, pkgengine.Capabilities{})
+	extra := &embedderService{}
+	bound := bindings(adapter, []any{extra})
+	if len(bound) != 2 || bound[0] != any(adapter) || bound[1] != any(extra) {
+		t.Fatalf("Run binds %#v, want the adapter and the embedder's service", bound)
+	}
+	for _, binding := range bound {
+		if _, ok := binding.(*app.Service); ok {
+			t.Fatal("Run binds internal/app.Service")
+		}
+	}
+	models, err := os.ReadFile("../../frontend/wailsjs/go/models.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(models), "export namespace app {") {
+		t.Error("the generated models hold internal/app types: a binding takes or returns one; give it a pkg/engine type or a document")
 	}
 }

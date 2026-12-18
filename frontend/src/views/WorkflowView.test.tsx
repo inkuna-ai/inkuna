@@ -168,26 +168,14 @@ const plan = (): WorkflowPlan => ({
 
 const agent = "Agent for Implement request";
 
-/**
- * The screen's bindings are the desktop adapter's. These tests write their
- * mocks as the service's were written, and this serves them there.
- */
-function withDesktop(go: unknown): Window["go"] {
-  const bound = go as { app?: { Service?: unknown } };
-  return {
-    ...bound,
-    desktop: { App: bound.app?.Service },
-  } as unknown as Window["go"];
-}
-
 describe("WorkflowView", () => {
   beforeEach(() => {
     // Go accepts the edit as sent.
-    window.go = withDesktop({
-      app: {
-        Service: { ReviseWorkflow: async (json: string) => JSON.parse(json) },
+    window.go = {
+      desktop: {
+        App: { ReviseWorkflow: async (json: string) => JSON.parse(json) },
       },
-    }) as unknown as Window["go"];
+    } as unknown as Window["go"];
   });
   afterEach(() => {
     // Unmount before the bindings go, so an effect still pending when a test
@@ -630,9 +618,9 @@ describe("WorkflowView", () => {
       // that measured the first threw the measurement away, nothing measured
       // the nodes again, and the whole graph stayed hidden.
       let revise = () => {};
-      window.go = withDesktop({
-        app: {
-          Service: {
+      window.go = {
+        desktop: {
+          App: {
             ReviseWorkflow: (json: string) =>
               new Promise((resolve) => {
                 const workflow = JSON.parse(json) as WorkflowPlan["workflow"];
@@ -651,7 +639,7 @@ describe("WorkflowView", () => {
               }),
           },
         },
-      }) as unknown as Window["go"];
+      } as unknown as Window["go"];
       // Rendered as scheduled updates, not inside act, so that the revision
       // and the browser's report of sizes can land in one commit.
       const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -723,9 +711,9 @@ describe("WorkflowView", () => {
       },
     };
     const renamed: Array<[string, string]> = [];
-    window.go = withDesktop({
-      app: {
-        Service: {
+    window.go = {
+      desktop: {
+        App: {
           ReviseWorkflow: async (json: string) => JSON.parse(json),
           SetPlanTitle: async (workflowID: string, title: string) => {
             renamed.push([workflowID, title]);
@@ -740,7 +728,7 @@ describe("WorkflowView", () => {
           },
         },
       },
-    }) as unknown as Window["go"];
+    } as unknown as Window["go"];
     let started = "";
     render(
       <WorkflowView
@@ -794,9 +782,9 @@ describe("WorkflowView", () => {
   it("sends a score and a title as typed, and shows why Go refuses them", async () => {
     const shown = plan();
     const sent: number[] = [];
-    window.go = withDesktop({
-      app: {
-        Service: {
+    window.go = {
+      desktop: {
+        App: {
           ReviseWorkflow: async (json: string) => {
             const workflow = JSON.parse(json) as WorkflowPlan["workflow"];
             const score = workflow.steps[0].complexity?.score ?? 0;
@@ -809,7 +797,7 @@ describe("WorkflowView", () => {
           },
         },
       },
-    }) as unknown as Window["go"];
+    } as unknown as Window["go"];
     render(
       <WorkflowView defaults={defaults} plan={shown} onRun={async () => {}} />,
     );
@@ -839,9 +827,9 @@ describe("WorkflowView", () => {
       },
     };
     let refuse = false;
-    window.go = withDesktop({
-      app: {
-        Service: {
+    window.go = {
+      desktop: {
+        App: {
           ReviseWorkflow: async (json: string) => {
             if (refuse) throw new Error("agent reviewer is read-only");
             return JSON.parse(json);
@@ -855,7 +843,7 @@ describe("WorkflowView", () => {
           }),
         },
       },
-    }) as unknown as Window["go"];
+    } as unknown as Window["go"];
     let draft: WorkflowDraft | null = null;
     const view = render(
       <WorkflowView
@@ -918,9 +906,9 @@ describe("WorkflowView", () => {
     let answerRevision = () => {};
     let answerTitle = () => {};
     let late = true;
-    window.go = withDesktop({
-      app: {
-        Service: {
+    window.go = {
+      desktop: {
+        App: {
           ReviseWorkflow: (json: string) =>
             late
               ? new Promise((resolve) => {
@@ -937,7 +925,7 @@ describe("WorkflowView", () => {
             }),
         },
       },
-    }) as unknown as Window["go"];
+    } as unknown as Window["go"];
     let draft: WorkflowDraft | null = null;
     const keep = (update: (current: WorkflowDraft | null) => WorkflowDraft) => {
       draft = update(draft);
@@ -1010,9 +998,9 @@ describe("WorkflowView", () => {
 
   it("warns when Go says an access edit gives a step more than its rule did", async () => {
     const sent: WorkflowPlan["workflow"][] = [];
-    window.go = withDesktop({
-      app: {
-        Service: {
+    window.go = {
+      desktop: {
+        App: {
           ReviseWorkflow: async (json: string) => {
             const workflow = JSON.parse(json) as WorkflowPlan["workflow"];
             sent.push(workflow);
@@ -1032,7 +1020,7 @@ describe("WorkflowView", () => {
           },
         },
       },
-    }) as unknown as Window["go"];
+    } as unknown as Window["go"];
     render(
       <WorkflowView defaults={defaults} plan={plan()} onRun={async () => {}} />,
     );
@@ -1064,15 +1052,15 @@ describe("WorkflowView", () => {
   });
 
   it("keeps typed commands Go refuses beside its reason, and holds approval", async () => {
-    window.go = withDesktop({
-      app: {
-        Service: {
+    window.go = {
+      desktop: {
+        App: {
           ReviseWorkflow: async () => {
             throw new Error('step "worker": "sh -c make" runs a shell');
           },
         },
       },
-    }) as unknown as Window["go"];
+    } as unknown as Window["go"];
     render(
       <WorkflowView defaults={defaults} plan={plan()} onRun={async () => {}} />,
     );
@@ -1088,9 +1076,9 @@ describe("WorkflowView", () => {
 
   it("edits an agent step's permission and paths, and an evaluation step's commands", async () => {
     const sent: WorkflowPlan["workflow"][] = [];
-    window.go = withDesktop({
-      app: {
-        Service: {
+    window.go = {
+      desktop: {
+        App: {
           ReviseWorkflow: async (json: string) => {
             const workflow = JSON.parse(json) as WorkflowPlan["workflow"];
             sent.push(workflow);
@@ -1098,7 +1086,7 @@ describe("WorkflowView", () => {
           },
         },
       },
-    }) as unknown as Window["go"];
+    } as unknown as Window["go"];
     const shown = plan();
     shown.workflow.steps.push({
       id: "verify",

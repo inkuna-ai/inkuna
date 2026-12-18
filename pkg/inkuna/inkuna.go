@@ -51,9 +51,9 @@ type Options struct {
 }
 
 // Run starts the desktop app and returns when it quits. It binds the desktop
-// adapter (and internal/app.Service, which binds no method, until #141),
-// opens the engine through pkg/engine.Open once the window starts, and closes
-// it when the window closes.
+// adapter and opts.Bind, never the service the engine runs on, opens the
+// engine through pkg/engine.Open once the window starts, and closes it when
+// the window closes.
 func Run(opts Options) error {
 	if opts.Assets == nil {
 		return errors.New("run inkuna: no frontend assets: pass the built frontend as Options.Assets")
@@ -72,7 +72,7 @@ func Run(opts Options) error {
 	service := prepared.Service()
 	fallbackCaps := engineCapabilities(app.CapabilitiesOf(service))
 	adapter := desktop.New(win, win.emit, fallbackCaps)
-	bind := append([]any{service, adapter}, opts.Bind...)
+	bind := bindings(adapter, opts.Bind)
 	// The window's context, set once its page loaded: a second launch is
 	// reported on another goroutine.
 	var loaded atomic.Pointer[context.Context]
@@ -94,8 +94,7 @@ func Run(opts Options) error {
 		},
 		// The engine opens here, after Wails turned away a second launch,
 		// which would otherwise find the data directory taken. A failed
-		// open is not returned: both the adapter and the transitional service
-		// keep it so the view shows it.
+		// open is not returned: the adapter keeps it so the view shows it.
 		OnStartup: func(ctx context.Context) {
 			win.ctx.Store(&ctx)
 			local, openErr := pkgengine.Open(internalengine.WithPrepared(ctx, prepared), pkgengine.Options{
@@ -123,6 +122,14 @@ func Run(opts Options) error {
 		return fmt.Errorf("run inkuna: %w", err)
 	}
 	return nil
+}
+
+// bindings are what Wails offers the page: the desktop adapter, which reads
+// and changes everything through pkg/engine, and the embedder's own
+// (docs/adr/014-desktop-engine-migration.md). The service the engine runs on
+// is never one: a method added to it would reach the page past the engine.
+func bindings(adapter *desktop.App, extra []any) []any {
+	return append([]any{adapter}, extra...)
 }
 
 func engineCapabilities(view app.CapabilitiesView) pkgengine.Capabilities {

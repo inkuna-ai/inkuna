@@ -108,7 +108,7 @@ The plan screen's extras, what planning decided and spent, come from what the en
 
 - **The editors are 13 more kinds**, each at version 1, in `pkg/engine/editors.go`: `agents`, `agentDefinition`, `agent`, `remoteAgents`, `remoteAgentPreview`, `catalog`, `catalogResult`, `rules`, `stageLibrary`, `rulesCheck`, `rulesDocument`, `docGraph`, and `dashboard`. `rulesDocument` is what `ExpandRules` and `RulesFromYAML` both return. `RulesToYAML` returns the YAML as a string, and `SaveGlobalDefinition` only an error.
 - **The desktop's remote agent changes reread through `RemoteAgentsView`**, as its secret changes reread through `ConfigurationView`.
-- **`desktop.Lend` is gone**, with the adapter's lent service. `pkg/inkuna` still binds `internal/app.Service`, which binds no method, until #141 drops it from `Bind`.
+- **`desktop.Lend` is gone**, with the adapter's lent service. `pkg/inkuna` still binds `internal/app.Service`, which binds no method, until #141 drops it from `Bind`; #141 did.
 - **The desktop's last uses of `internal/app` moved.** Planning takes `desktop.WorkflowRequest` and a rerun `desktop.RerunRequest`, each with the JSON keys the view already sends. The check that Approve & run starts only what the screen showed is `plandoc.CheckShown`, a pure comparison of two workflows, which `app.CheckApprovalShown` now wraps as a refusal.
 - **The boundary is tested now**, not in #141: `TestTheDesktopImportsNeitherTheServiceNorTheStore` fails when a non-test file in `internal/desktop` imports `internal/app` or `internal/storage`. The desktop's tests may, to read a body as the view type it was written from.
 
