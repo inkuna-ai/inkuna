@@ -103,6 +103,22 @@ func TestEventsGoToTheEmitterGiven(t *testing.T) {
 		t.Fatalf("sent %q, want the event", sent)
 	}
 	newService().emit("runs:changed", nil)
+
+	// An emitter added later hears every event after the one the service
+	// was built with.
+	var added []string
+	AddEmitter(service, func(name string, _ any) { added = append(added, name) })
+	service.emit("inkuna:usage", "run-1")
+	if !slices.Equal(sent, []string{"runs:changed", "inkuna:usage"}) || !slices.Equal(added, []string{"inkuna:usage"}) {
+		t.Fatalf("the first emitter heard %q and the added one %q", sent, added)
+	}
+	bare := newService()
+	var alone []string
+	AddEmitter(bare, func(name string, _ any) { alone = append(alone, name) })
+	bare.emit("inkuna:config", "")
+	if !slices.Equal(alone, []string{"inkuna:config"}) {
+		t.Fatalf("an emitter added to a service with none heard %q", alone)
+	}
 }
 
 // Work a caller asks for ends when its context does, and when the service

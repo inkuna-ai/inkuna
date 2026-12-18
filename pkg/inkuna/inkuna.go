@@ -11,7 +11,6 @@ import (
 	"io/fs"
 	"sync/atomic"
 
-	"github.com/inkuna-ai/inkuna/internal/app"
 	"github.com/inkuna-ai/inkuna/internal/desktop"
 	internalengine "github.com/inkuna-ai/inkuna/internal/engine"
 	pkgengine "github.com/inkuna-ai/inkuna/pkg/engine"
@@ -63,14 +62,12 @@ func Run(opts Options) error {
 		DataDir:    opts.DataDir,
 		Product:    opts.Product,
 		Extensions: opts.Extensions,
-		App:        []app.Option{app.WithEmitter(win.emit)},
 	})
 	if err != nil {
 		return fmt.Errorf("run inkuna: %w", err)
 	}
 	defer func() { _ = prepared.Close(context.Background()) }()
-	service := prepared.Service()
-	fallbackCaps := engineCapabilities(app.CapabilitiesOf(service))
+	fallbackCaps := engineCapabilities(prepared.Capabilities())
 	adapter := desktop.New(win, win.emit, fallbackCaps)
 	bind := bindings(adapter, opts.Bind)
 	// The window's context, set once its page loaded: a second launch is
@@ -84,7 +81,7 @@ func Run(opts Options) error {
 		// window forward. The engine's own lock on the directory refuses
 		// one this misses, such as on Linux without a session bus.
 		SingleInstanceLock: &options.SingleInstanceLock{
-			UniqueId: app.InstanceID(service),
+			UniqueId: prepared.InstanceID(),
 			OnSecondInstanceLaunch: func(options.SecondInstanceData) {
 				if ctx := loaded.Load(); ctx != nil {
 					wailsruntime.WindowUnminimise(*ctx)
@@ -132,7 +129,9 @@ func bindings(adapter *desktop.App, extra []any) []any {
 	return append([]any{adapter}, extra...)
 }
 
-func engineCapabilities(view app.CapabilitiesView) pkgengine.Capabilities {
+// engineCapabilities is what the engine reports before it opens, for the
+// window's title and for the view while the engine has not opened.
+func engineCapabilities(view internalengine.Capabilities) pkgengine.Capabilities {
 	capabilities := make([]pkgengine.Capability, 0, len(view.Capabilities))
 	for _, capability := range view.Capabilities {
 		capabilities = append(capabilities, pkgengine.Capability{
@@ -145,7 +144,7 @@ func engineCapabilities(view app.CapabilitiesView) pkgengine.Capabilities {
 		Product: pkgengine.ProductInfo{
 			Name:    view.Product.Name,
 			Version: view.Product.Version,
-			Inkuna:  view.Product.Inkuna,
+			Inkuna:  view.Inkuna,
 		},
 		Capabilities: capabilities,
 	}

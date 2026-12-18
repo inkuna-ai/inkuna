@@ -293,7 +293,7 @@ func TestCloseStopsTheBridge(t *testing.T) {
 	}
 	source := newFakeSource()
 	adapter := New(nil, newRecorder().emit, engine.Capabilities{})
-	attach(adapter, local, source)
+	attach(adapter, local, source, newFakeLocalSource())
 	source.awaitAsked(t, 1)
 	following := adapter.following
 	if err := Close(adapter, context.Background()); err != nil {

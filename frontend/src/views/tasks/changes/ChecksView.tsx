@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { getRunChecks } from "../../../bridge";
-import { useInkunaEvent } from "../../../events";
+import { concerns, useInkunaEvent } from "../../../events";
 import { formatDuration } from "../../../format";
 import type { Check, CheckStatus } from "../../../types";
 import { Button } from "../../common";
@@ -74,7 +74,7 @@ export function ChecksView({ runID }: { runID: string }) {
   useEffect(load, [load]);
   const onChecks = useCallback(
     (data?: unknown) => {
-      if (data === runID) load();
+      if (concerns(data, runID)) load();
     },
     [runID, load],
   );
