@@ -3,6 +3,8 @@ package desktop
 import (
 	"testing"
 
+	"github.com/inkuna-ai/inkuna/internal/app"
+	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/pkg/engine"
 )
 
@@ -14,13 +16,13 @@ func TestHistoryAndCostGoThroughTheAdapter(t *testing.T) {
 	run := offline.Start(offline.Plan("Add a flag"))
 	storedRun(t, local, run.ID, engine.RunReviewing, 1)
 
-	if usage, err := adapter.RunUsage(run.ID); err != nil || len(usage.Calls) == 0 {
+	if usage, err := as[app.RunUsageView](t)(adapter.RunUsage(run.ID)); err != nil || len(usage.Calls) == 0 {
 		t.Fatalf("the run's usage = %+v %v", usage, err)
 	}
-	if cost, err := adapter.TaskCost(run.TaskID); err != nil || cost.TaskID != run.TaskID {
+	if cost, err := as[domain.TaskCost](t)(adapter.TaskCost(run.TaskID)); err != nil || cost.TaskID != run.TaskID {
 		t.Fatalf("the task's cost = %+v %v", cost, err)
 	}
-	if _, err := adapter.TaskCosts(offline.ProjectID, "2000-01-01T00:00:00Z", "2100-01-01T00:00:00Z"); err != nil {
+	if _, err := as[domain.PeriodCost](t)(adapter.TaskCosts(offline.ProjectID, "2000-01-01T00:00:00Z", "2100-01-01T00:00:00Z")); err != nil {
 		t.Fatalf("the project's costs: %v", err)
 	}
 	if preview, err := adapter.PreviewDeleteRun(run.ID); err != nil || preview.Refused == "" {

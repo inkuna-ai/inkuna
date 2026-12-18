@@ -1,14 +1,12 @@
 package desktop
 
 import (
-	service "github.com/inkuna-ai/inkuna/internal/app"
 	"github.com/inkuna-ai/inkuna/pkg/engine"
 )
 
 // The run detail's Changes view: a run's diffs, commits, viewed files,
 // checks, and review comments, through *Local
-// (docs/adr/014-desktop-engine-migration.md). Where a new comment goes is
-// the review bar's, which the lent service reads until #148.
+// (docs/adr/014-desktop-engine-migration.md).
 
 // RunChanges lists the files a run changed in scope.
 func (app *App) RunChanges(runID string, scope engine.DiffScope) (engine.Diff, error) {
@@ -130,13 +128,10 @@ func (app *App) ResolveThread(runID, id string, resolved bool) error {
 // CommentTarget is the stage a new comment on a line goes to unless the
 // person picks another.
 func (app *App) CommentTarget(runID, path, side string, line int) (string, error) {
-	_, ctx, err := app.engine()
+	local, ctx, err := app.engine()
 	if err != nil {
 		return "", err
 	}
-	lent, err := app.service()
-	if err != nil {
-		return "", err
-	}
-	return service.CommentTargetOf(ctx, lent, runID, path, side, line)
+	stage, err := local.CommentTarget(ctx, engine.RunID(runID), path, side, line)
+	return stage, forView(err)
 }

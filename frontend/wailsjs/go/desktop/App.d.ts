@@ -7,7 +7,6 @@ import {desktop} from '../models';
 import {rules} from '../models';
 import {agent} from '../models';
 import {domain} from '../models';
-import {config} from '../models';
 
 export function AddCatalogItem(arg1:string,arg2:string,arg3:string,arg4:boolean):Promise<catalog.Result>;
 
@@ -45,7 +44,7 @@ export function ChooseDirectory(arg1:string):Promise<string>;
 
 export function CommentTarget(arg1:string,arg2:string,arg3:string,arg4:number):Promise<string>;
 
-export function Configuration():Promise<app.ConfigurationView>;
+export function Configuration():Promise<any>;
 
 export function Dashboard():Promise<app.Dashboard>;
 
@@ -59,9 +58,9 @@ export function DeleteRemoteAgent(arg1:string):Promise<Array<app.RemoteAgentView
 
 export function DeleteRun(arg1:string,arg2:engine.DeleteOptions):Promise<engine.DeleteReport>;
 
-export function DeleteRuntime(arg1:string):Promise<Array<app.RuntimeView>>;
+export function DeleteRuntime(arg1:string):Promise<any>;
 
-export function DeleteSecret(arg1:string):Promise<app.ConfigurationView>;
+export function DeleteSecret(arg1:string):Promise<any>;
 
 export function DeleteTasks(arg1:Array<string>,arg2:engine.DeleteOptions):Promise<engine.DeleteReport>;
 
@@ -83,13 +82,13 @@ export function GateArtifacts(arg1:string,arg2:string):Promise<any>;
 
 export function GlobalDefinitionUsers(arg1:string,arg2:string):Promise<Array<engine.DefinitionUser>>;
 
-export function ImportLinearIssue(arg1:string):Promise<app.LinearIssueView>;
+export function ImportLinearIssue(arg1:string):Promise<any>;
 
 export function InspectRepository(arg1:string):Promise<engine.RepositoryCandidate>;
 
 export function ListUserMCPServers(arg1:string):Promise<Array<engine.UserServer>>;
 
-export function MarkStoryDone(arg1:string):Promise<app.StoryDoneView>;
+export function MarkStoryDone(arg1:string):Promise<any>;
 
 export function ParseAgent(arg1:string):Promise<agent.Definition>;
 
@@ -121,7 +120,7 @@ export function RemoveProject(arg1:string,arg2:boolean):Promise<engine.ProjectRe
 
 export function RemoveRunWorktree(arg1:string):Promise<engine.Run>;
 
-export function RemoveSecretDeclaration(arg1:string):Promise<app.ConfigurationView>;
+export function RemoveSecretDeclaration(arg1:string):Promise<any>;
 
 export function RepinRemoteAgent(arg1:string,arg2:string):Promise<Array<app.RemoteAgentView>>;
 
@@ -135,7 +134,7 @@ export function ResolveThread(arg1:string,arg2:string,arg3:boolean):Promise<void
 
 export function ResumeWorkflowRun(arg1:string,arg2:desktop.ResumeRequest):Promise<engine.Run>;
 
-export function RetryTrackerChange(arg1:string,arg2:string):Promise<app.TrackerChangeView>;
+export function RetryTrackerChange(arg1:string,arg2:string):Promise<any>;
 
 export function ReviseRerun(arg1:string,arg2:string):Promise<any>;
 
@@ -175,11 +174,11 @@ export function RunRounds(arg1:string):Promise<any>;
 
 export function RunTask(arg1:string):Promise<any>;
 
-export function RunUsage(arg1:string):Promise<app.RunUsageView>;
+export function RunUsage(arg1:string):Promise<any>;
 
 export function RunViewed(arg1:string):Promise<Array<engine.ViewedFile>>;
 
-export function Runtimes():Promise<Array<app.RuntimeView>>;
+export function Runtimes():Promise<any>;
 
 export function SaveAgent(arg1:string,arg2:string,arg3:string,arg4:string):Promise<app.AgentView>;
 
@@ -189,7 +188,7 @@ export function SaveCheckLog(arg1:string):Promise<string>;
 
 export function SaveComment(arg1:string,arg2:engine.CommentDraft):Promise<void>;
 
-export function SaveConfiguration(arg1:string):Promise<app.ConfigurationView>;
+export function SaveConfiguration(arg1:string):Promise<any>;
 
 export function SaveGlobalDefinition(arg1:string,arg2:string,arg3:string):Promise<void>;
 
@@ -197,11 +196,11 @@ export function SaveRemoteAgent(arg1:string):Promise<Array<app.RemoteAgentView>>
 
 export function SaveRules(arg1:string,arg2:string):Promise<app.RulesView>;
 
-export function SaveRuntime(arg1:string,arg2:string):Promise<Array<app.RuntimeView>>;
+export function SaveRuntime(arg1:string,arg2:string):Promise<any>;
 
-export function SaveSecret(arg1:string,arg2:string):Promise<app.ConfigurationView>;
+export function SaveSecret(arg1:string,arg2:string):Promise<any>;
 
-export function SaveTypeSafeKey(arg1:string):Promise<app.ConfigurationView>;
+export function SaveTypeSafeKey(arg1:string):Promise<any>;
 
 export function SetFileViewed(arg1:string,arg2:string,arg3:string,arg4:boolean):Promise<void>;
 
@@ -219,9 +218,9 @@ export function StartWorkflow(arg1:string):Promise<engine.Run>;
 
 export function StorageUsage():Promise<engine.StorageUsage>;
 
-export function TaskCost(arg1:string):Promise<domain.TaskCost>;
+export function TaskCost(arg1:string):Promise<any>;
 
-export function TaskCosts(arg1:string,arg2:string,arg3:string):Promise<domain.PeriodCost>;
+export function TaskCosts(arg1:string,arg2:string,arg3:string):Promise<any>;
 
 export function TestRuntime(arg1:string):Promise<engine.RuntimeTest>;
 
@@ -231,7 +230,7 @@ export function Threads():Promise<any>;
 
 export function UpdateBranch(arg1:string,arg2:string):Promise<engine.Branches>;
 
-export function ValidateConfiguration(arg1:string):Promise<Array<config.FieldError>>;
+export function ValidateConfiguration(arg1:string):Promise<Array<engine.FieldError>>;
 
 export function WorkflowRun(arg1:string):Promise<any>;
 

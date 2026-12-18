@@ -1,14 +1,14 @@
 package desktop
 
 import (
-	service "github.com/inkuna-ai/inkuna/internal/app"
-	"github.com/inkuna-ai/inkuna/internal/domain"
+	"context"
+
 	"github.com/inkuna-ai/inkuna/pkg/engine"
 )
 
 // History deletion and disk cleanup go through *Local's public methods.
-// Usage and cost are larger, still-changing views, which the lent service
-// serves until #148 (docs/adr/014-desktop-engine-migration.md).
+// Usage and cost are larger, still-changing views, which *Local serves as
+// documents (docs/adr/015-view-documents.md).
 
 func tasksOf(ids []string) []engine.TaskID {
 	tasks := make([]engine.TaskID, 0, len(ids))
@@ -88,40 +88,22 @@ func (app *App) RemoveKeptWorktree(path string) error {
 }
 
 // RunUsage is each model call a run made, with its usage and cost.
-func (app *App) RunUsage(runID string) (service.RunUsageView, error) {
-	_, ctx, err := app.engine()
-	if err != nil {
-		return service.RunUsageView{}, err
-	}
-	lent, err := app.service()
-	if err != nil {
-		return service.RunUsageView{}, err
-	}
-	return service.RunUsageOf(ctx, lent, runID)
+func (app *App) RunUsage(runID string) (any, error) {
+	return app.read(func(ctx context.Context, local *engine.Local) (engine.Document, error) {
+		return local.RunUsageView(ctx, engine.RunID(runID))
+	})
 }
 
 // TaskCost is what a task cost, by run, agent, runtime, model, and stage.
-func (app *App) TaskCost(taskID string) (domain.TaskCost, error) {
-	_, ctx, err := app.engine()
-	if err != nil {
-		return domain.TaskCost{}, err
-	}
-	lent, err := app.service()
-	if err != nil {
-		return domain.TaskCost{}, err
-	}
-	return service.TaskCostOf(ctx, lent, taskID)
+func (app *App) TaskCost(taskID string) (any, error) {
+	return app.read(func(ctx context.Context, local *engine.Local) (engine.Document, error) {
+		return local.TaskCostView(ctx, engine.TaskID(taskID))
+	})
 }
 
 // TaskCosts is what a project's tasks cost between two dates.
-func (app *App) TaskCosts(projectID, from, to string) (domain.PeriodCost, error) {
-	_, ctx, err := app.engine()
-	if err != nil {
-		return domain.PeriodCost{}, err
-	}
-	lent, err := app.service()
-	if err != nil {
-		return domain.PeriodCost{}, err
-	}
-	return service.TaskCostsOf(ctx, lent, projectID, from, to)
+func (app *App) TaskCosts(projectID, from, to string) (any, error) {
+	return app.read(func(ctx context.Context, local *engine.Local) (engine.Document, error) {
+		return local.PeriodCostView(ctx, engine.ProjectID(projectID), from, to)
+	})
 }

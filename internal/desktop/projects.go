@@ -1,14 +1,15 @@
 package desktop
 
 import (
-	service "github.com/inkuna-ai/inkuna/internal/app"
+	"context"
+
 	"github.com/inkuna-ai/inkuna/pkg/engine"
 )
 
 // Projects, their branches, and their runs' pull requests go through
 // *Local's public methods. What a tracker shapes (a Linear issue, a tracker
 // change, a story's pull request) follows each tracker's capabilities, so
-// the lent service serves it until #148 (docs/adr/014-desktop-engine-migration.md).
+// *Local serves it as a document (docs/adr/015-view-documents.md).
 
 // InspectRepository says what connecting a folder would connect.
 func (app *App) InspectRepository(folder string) (engine.RepositoryCandidate, error) {
@@ -121,41 +122,23 @@ func (app *App) CheckPullRequests(force bool) (engine.PullRequestCheck, error) {
 }
 
 // ImportLinearIssue reads a Linear issue to plan a task from.
-func (app *App) ImportLinearIssue(reference string) (service.LinearIssueView, error) {
-	_, ctx, err := app.engine()
-	if err != nil {
-		return service.LinearIssueView{}, err
-	}
-	lent, err := app.service()
-	if err != nil {
-		return service.LinearIssueView{}, err
-	}
-	return service.ImportLinearIssueOf(ctx, lent, reference)
+func (app *App) ImportLinearIssue(reference string) (any, error) {
+	return app.read(func(ctx context.Context, local *engine.Local) (engine.Document, error) {
+		return local.ImportLinearIssue(ctx, reference)
+	})
 }
 
 // MarkStoryDone attaches a run's merged pull request to its story and moves
 // the story to Done, as far as the tracker settings allow.
-func (app *App) MarkStoryDone(runID string) (service.StoryDoneView, error) {
-	_, ctx, err := app.engine()
-	if err != nil {
-		return service.StoryDoneView{}, err
-	}
-	lent, err := app.service()
-	if err != nil {
-		return service.StoryDoneView{}, err
-	}
-	return service.MarkStoryDoneOf(ctx, lent, runID)
+func (app *App) MarkStoryDone(runID string) (any, error) {
+	return app.read(func(ctx context.Context, local *engine.Local) (engine.Document, error) {
+		return local.MarkStoryDone(ctx, engine.RunID(runID))
+	})
 }
 
 // RetryTrackerChange tries a failed tracker change of a run again.
-func (app *App) RetryTrackerChange(runID, changeID string) (service.TrackerChangeView, error) {
-	_, ctx, err := app.engine()
-	if err != nil {
-		return service.TrackerChangeView{}, err
-	}
-	lent, err := app.service()
-	if err != nil {
-		return service.TrackerChangeView{}, err
-	}
-	return service.RetryTrackerChangeOf(ctx, lent, runID, changeID)
+func (app *App) RetryTrackerChange(runID, changeID string) (any, error) {
+	return app.read(func(ctx context.Context, local *engine.Local) (engine.Document, error) {
+		return local.RetryTrackerChange(ctx, engine.RunID(runID), changeID)
+	})
 }

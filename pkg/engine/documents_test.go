@@ -41,6 +41,14 @@ var documentTypes = map[DocumentKind]reflect.Type{
 	DocumentRerun:         reflect.TypeFor[app.RerunView](),
 	DocumentRerunOutlook:  reflect.TypeFor[app.RerunRevision](),
 	DocumentRuleEdits:     reflect.TypeFor[app.RuleEditsView](),
+	DocumentConfiguration: reflect.TypeFor[app.ConfigurationView](),
+	DocumentRuntimes:      reflect.TypeFor[[]app.RuntimeView](),
+	DocumentRunUsage:      reflect.TypeFor[app.RunUsageView](),
+	DocumentTaskCost:      reflect.TypeFor[domain.TaskCost](),
+	DocumentPeriodCost:    reflect.TypeFor[domain.PeriodCost](),
+	DocumentLinearIssue:   reflect.TypeFor[app.LinearIssueView](),
+	DocumentStoryDone:     reflect.TypeFor[app.StoryDoneView](),
+	DocumentTrackerChange: reflect.TypeFor[app.TrackerChangeView](),
 }
 
 // keyPaths lists every key a value of typ writes as JSON, by its path from
