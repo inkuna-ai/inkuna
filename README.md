@@ -14,6 +14,7 @@ Inkuna is a local-first AI agent harness: a cross-platform desktop app for runni
 - [Building Inkuna](docs/building.md): the pinned toolchain, runner images, and checked provider CLI versions, every task in `Taskfile.yml`, and the CI workflows
 - [App lifecycle](docs/lifecycle.md): what starts and stops with the app, the locks on its data directory, its events, and what is still tied to the desktop window
 - [Engine API](docs/engine-api.md): how the CLI, the desktop, and a remote client plan, start, follow, and answer runs through `pkg/engine` (design)
+- [CLI workflow contract](docs/cli.md): `--json` result envelope, `--jsonl` event stream, exit codes, noninteractive approval inputs, and secret redaction (design)
 - [Testing offline](docs/testing.md): the fake clock, the fake runtime, and the fixture that runs whole workflows with no provider, through restarts and crashes
 - [Configuration](docs/configuration.md): `inkuna.yaml`, environment overrides, keychain secrets, the setup wizard
 - [Agents](docs/agents.md): authoring specialized agents and the handoff contract

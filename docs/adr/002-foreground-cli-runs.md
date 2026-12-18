@@ -68,8 +68,8 @@ What is already true, and this record keeps:
 
 | Question | Settled by |
 | --- | --- |
-| The exit code numbers, and the JSON shape of a paused result | the issue that defines the CLI's JSON output and exit codes |
-| How noninteractive inputs name the questions and gates they answer | the same issue |
+| The exit code numbers, and the JSON shape of a paused result | [ADR-017](017-cli-output-exit-codes-noninteractive.md) |
+| How noninteractive inputs name the questions and gates they answer | [ADR-017](017-cli-output-exit-codes-noninteractive.md) |
 | Bounded waits, dry runs, and the test that Ctrl-C stops a run as recorded here | the issue that adds dry runs and Ctrl-C handling |
 | A persistent service: its transport, install, and authentication | ADR-016 |
 
