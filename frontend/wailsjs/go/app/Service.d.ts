@@ -7,8 +7,6 @@ import {domain} from '../models';
 import {rules} from '../models';
 import {runtime} from '../models';
 import {agent} from '../models';
-import {diff} from '../models';
-import {storage} from '../models';
 import {config} from '../models';
 
 export function AddCatalogItem(arg1:string,arg2:string,arg3:string,arg4:boolean):Promise<catalog.Result>;
@@ -29,13 +27,9 @@ export function AuthenticationStatus():Promise<app.AuthenticationView>;
 
 export function CatalogItems(arg1:string):Promise<app.CatalogListing>;
 
-export function CheckLog(arg1:string,arg2:number):Promise<app.CheckLogView>;
-
 export function CheckPullRequests(arg1:boolean):Promise<app.PullRequestCheck>;
 
 export function CheckRules(arg1:string,arg2:string):Promise<app.RulesProblem>;
-
-export function CommentTarget(arg1:string,arg2:string,arg3:string,arg4:number):Promise<string>;
 
 export function Configuration():Promise<app.ConfigurationView>;
 
@@ -44,8 +38,6 @@ export function Dashboard():Promise<app.Dashboard>;
 export function DeleteAgent(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function DeleteBranch(arg1:string,arg2:string,arg3:string):Promise<app.BranchSyncView>;
-
-export function DeleteComment(arg1:string,arg2:string):Promise<void>;
 
 export function DeleteRemoteAgent(arg1:string):Promise<Array<app.RemoteAgentView>>;
 
@@ -109,8 +101,6 @@ export function RemoveSecretDeclaration(arg1:string):Promise<app.ConfigurationVi
 
 export function RepinRemoteAgent(arg1:string,arg2:string):Promise<Array<app.RemoteAgentView>>;
 
-export function ResolveThread(arg1:string,arg2:string,arg3:boolean):Promise<void>;
-
 export function RetryTrackerChange(arg1:string,arg2:string):Promise<app.TrackerChangeView>;
 
 export function Rules(arg1:string):Promise<app.RulesView>;
@@ -119,27 +109,11 @@ export function RulesFromYAML(arg1:string,arg2:string):Promise<rules.Document>;
 
 export function RulesToYAML(arg1:string,arg2:string):Promise<string>;
 
-export function RunChanges(arg1:string,arg2:diff.Scope):Promise<diff.Change>;
-
-export function RunChecks(arg1:string):Promise<Array<app.CheckView>>;
-
-export function RunComments(arg1:string,arg2:string):Promise<app.CommentsView>;
-
-export function RunCommits(arg1:string):Promise<Array<app.BranchCommit>>;
-
-export function RunFileExcerpt(arg1:string,arg2:diff.Scope,arg3:string,arg4:number,arg5:number,arg6:number):Promise<diff.FileExcerpt>;
-
-export function RunFilePatch(arg1:string,arg2:diff.Scope,arg3:string,arg4:boolean):Promise<diff.FilePatch>;
-
 export function RunUsage(arg1:string):Promise<app.RunUsageView>;
-
-export function RunViewed(arg1:string):Promise<Array<storage.ViewedFile>>;
 
 export function Runtimes():Promise<Array<app.RuntimeView>>;
 
 export function SaveAgent(arg1:string,arg2:string,arg3:string,arg4:string):Promise<app.AgentView>;
-
-export function SaveComment(arg1:string,arg2:app.CommentDraft):Promise<void>;
 
 export function SaveConfiguration(arg1:string):Promise<app.ConfigurationView>;
 
@@ -154,8 +128,6 @@ export function SaveRuntime(arg1:string,arg2:string):Promise<Array<app.RuntimeVi
 export function SaveSecret(arg1:string,arg2:string):Promise<app.ConfigurationView>;
 
 export function SaveTypeSafeKey(arg1:string):Promise<app.ConfigurationView>;
-
-export function SetFileViewed(arg1:string,arg2:string,arg3:string,arg4:boolean):Promise<void>;
 
 export function SetRemoteAgentEnabled(arg1:string,arg2:boolean):Promise<Array<app.RemoteAgentView>>;
 

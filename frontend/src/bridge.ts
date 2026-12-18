@@ -101,14 +101,11 @@ import {
   AuthenticateGitHub,
   AuthenticateLinear,
   AuthenticationStatus as GetAuthenticationStatus,
-  CheckLog,
   CheckPullRequests,
-  CommentTarget,
   Configuration,
   Dashboard,
   DeleteAgent,
   DeleteBranch,
-  DeleteComment,
   DeleteRemoteAgent,
   DeleteRun,
   DeleteRuntime,
@@ -129,7 +126,6 @@ import {
   MarkStoryDone,
   RemoveSecretDeclaration,
   RetryTrackerChange,
-  ResolveThread,
   Rules,
   RulesFromYAML,
   RulesToYAML,
@@ -138,14 +134,7 @@ import {
   ExpandRules,
   GlobalDefinitionUsers,
   SaveGlobalDefinition,
-  RunChanges,
-  RunChecks,
-  RunComments as RunCommentsOf,
-  RunCommits,
-  RunFileExcerpt,
-  RunFilePatch,
   RunUsage,
-  RunViewed,
   TaskCost,
   TaskCosts,
   PreviewDeleteRun,
@@ -155,14 +144,12 @@ import {
   RepinRemoteAgent,
   Runtimes,
   SaveAgent,
-  SaveComment,
   SaveConfiguration,
   SaveRemoteAgent,
   SaveRules,
   SaveRuntime,
   SaveSecret,
   SaveTypeSafeKey,
-  SetFileViewed,
   SetRemoteAgentEnabled,
   ShareSettings,
   StorageUsage as GetStorageUsage,
@@ -177,7 +164,10 @@ import {
   ApproveReview,
   CancelWorkflowRun,
   Capabilities,
+  CheckLog,
   ChooseDirectory,
+  CommentTarget,
+  DeleteComment,
   GateArtifacts,
   PlanRerun as PlanRerunOf,
   PlanWorkflow,
@@ -185,19 +175,29 @@ import {
   RequestChanges,
   RerunRuleEdits as RerunRuleEditsOf,
   RerunWorkflowRun as RerunWorkflowRunOf,
+  ResolveThread,
   ResumeWorkflowRun,
   ReviseRerun as ReviseRerunOf,
   ReviseWorkflow,
   RunArtifacts,
+  RunChanges,
+  RunChecks,
+  RunComments as RunCommentsOf,
+  RunCommits,
   RunContext,
   RunFailure as RunFailureOf,
+  RunFileExcerpt,
+  RunFilePatch,
   RunMessages,
   RunResume as RunResumeOf,
   RunReview as RunReviewOf,
   RunRounds,
   RunTask as RunTaskOf,
+  RunViewed,
   SaveCSV,
   SaveCheckLog,
+  SaveComment,
+  SetFileViewed,
   SetPlanTitle,
   StartWorkflow,
   Thread as GetThread,
@@ -252,45 +252,6 @@ declare global {
             runID: string,
             changeID: string,
           ): Promise<TrackerChange>;
-          RunCommits?(runID: string): Promise<BranchCommit[]>;
-          RunChecks?(runID: string): Promise<Check[]>;
-          CheckLog?(checkID: string, from: number): Promise<CheckLogInfo>;
-          RunChanges?(runID: string, scope: DiffScope): Promise<DiffChange>;
-          RunFilePatch?(
-            runID: string,
-            scope: DiffScope,
-            path: string,
-            loadAnyway: boolean,
-          ): Promise<DiffFilePatch>;
-          RunFileExcerpt?(
-            runID: string,
-            scope: DiffScope,
-            path: string,
-            oldStart: number,
-            newStart: number,
-            count: number,
-          ): Promise<DiffExcerpt>;
-          RunViewed?(runID: string): Promise<ViewedFile[]>;
-          SetFileViewed?(
-            runID: string,
-            path: string,
-            blob: string,
-            viewed: boolean,
-          ): Promise<void>;
-          RunComments?(runID: string, to: string): Promise<RunComments>;
-          SaveComment?(runID: string, draft: CommentDraft): Promise<void>;
-          DeleteComment?(runID: string, id: string): Promise<void>;
-          ResolveThread?(
-            runID: string,
-            id: string,
-            resolved: boolean,
-          ): Promise<void>;
-          CommentTarget?(
-            runID: string,
-            path: string,
-            side: string,
-            line: number,
-          ): Promise<string>;
           RunUsage?(runID: string): Promise<RunUsageInfo>;
           TaskCost?(taskID: string): Promise<TaskCostInfo>;
           TaskCosts?(
@@ -473,6 +434,45 @@ declare global {
           Threads?(): Promise<Thread[]>;
           Thread?(taskID: string): Promise<ThreadDetail>;
           WorkflowRun?(runID: string): Promise<WorkflowRun>;
+          RunCommits?(runID: string): Promise<BranchCommit[]>;
+          RunChecks?(runID: string): Promise<Check[]>;
+          CheckLog?(checkID: string, from: number): Promise<CheckLogInfo>;
+          RunChanges?(runID: string, scope: DiffScope): Promise<DiffChange>;
+          RunFilePatch?(
+            runID: string,
+            scope: DiffScope,
+            path: string,
+            loadAnyway: boolean,
+          ): Promise<DiffFilePatch>;
+          RunFileExcerpt?(
+            runID: string,
+            scope: DiffScope,
+            path: string,
+            oldStart: number,
+            newStart: number,
+            count: number,
+          ): Promise<DiffExcerpt>;
+          RunViewed?(runID: string): Promise<ViewedFile[]>;
+          SetFileViewed?(
+            runID: string,
+            path: string,
+            blob: string,
+            viewed: boolean,
+          ): Promise<void>;
+          RunComments?(runID: string, to: string): Promise<RunComments>;
+          SaveComment?(runID: string, draft: CommentDraft): Promise<void>;
+          DeleteComment?(runID: string, id: string): Promise<void>;
+          ResolveThread?(
+            runID: string,
+            id: string,
+            resolved: boolean,
+          ): Promise<void>;
+          CommentTarget?(
+            runID: string,
+            path: string,
+            side: string,
+            line: number,
+          ): Promise<string>;
         };
       };
     };
@@ -871,7 +871,7 @@ const setTime = (value?: string) =>
 
 /** The checks of a run's evaluation steps, in the order they were recorded. */
 export async function getRunChecks(runID: string): Promise<Check[]> {
-  if (!service()?.RunChecks) return [];
+  if (!desktop()?.RunChecks) return [];
   const checks = (await RunChecks(runID)) as unknown as Check[];
   return (checks ?? []).map((check) => ({
     ...check,
@@ -885,7 +885,7 @@ export async function getCheckLog(
   checkID: string,
   from: number,
 ): Promise<CheckLogInfo> {
-  if (!service()?.CheckLog)
+  if (!desktop()?.CheckLog)
     throw new Error("Check logs are available in the Inkuna desktop app");
   return CheckLog(checkID, from) as unknown as Promise<CheckLogInfo>;
 }
@@ -899,7 +899,7 @@ export async function saveCheckLog(checkID: string): Promise<string> {
 
 /** The commits on a run's branch, oldest first, each with its step if one made it. */
 export async function getRunCommits(runID: string): Promise<BranchCommit[]> {
-  if (!service()?.RunCommits)
+  if (!desktop()?.RunCommits)
     throw new Error("Commits are available in the Inkuna desktop app");
   return RunCommits(runID) as unknown as Promise<BranchCommit[]>;
 }
@@ -909,7 +909,7 @@ export async function getRunChanges(
   runID: string,
   scope: DiffScope,
 ): Promise<DiffChange> {
-  if (!service()?.RunChanges)
+  if (!desktop()?.RunChanges)
     throw new Error("Changes are available in the Inkuna desktop app");
   return RunChanges(runID, scope as never) as unknown as Promise<DiffChange>;
 }
@@ -921,7 +921,7 @@ export async function getRunFilePatch(
   path: string,
   loadAnyway = false,
 ): Promise<DiffFilePatch> {
-  if (!service()?.RunFilePatch)
+  if (!desktop()?.RunFilePatch)
     throw new Error("Changes are available in the Inkuna desktop app");
   return RunFilePatch(
     runID,
@@ -944,7 +944,7 @@ export async function getRunFileExcerpt(
   newStart: number,
   count: number,
 ): Promise<DiffExcerpt> {
-  if (!service()?.RunFileExcerpt)
+  if (!desktop()?.RunFileExcerpt)
     throw new Error("Changes are available in the Inkuna desktop app");
   return RunFileExcerpt(
     runID,
@@ -958,7 +958,7 @@ export async function getRunFileExcerpt(
 
 /** The files marked viewed in a run's changes, each at the blob it was marked on. */
 export async function getRunViewed(runID: string): Promise<ViewedFile[]> {
-  if (!service()?.RunViewed) return [];
+  if (!desktop()?.RunViewed) return [];
   return RunViewed(runID) as unknown as Promise<ViewedFile[]>;
 }
 
@@ -969,7 +969,7 @@ export async function setFileViewed(
   blob: string,
   viewed: boolean,
 ): Promise<void> {
-  if (!service()?.SetFileViewed)
+  if (!desktop()?.SetFileViewed)
     throw new Error("Viewed marks are available in the Inkuna desktop app");
   await SetFileViewed(runID, path, blob, viewed);
 }
@@ -1267,7 +1267,7 @@ export async function getRunComments(
   runID: string,
   to: string,
 ): Promise<RunComments> {
-  if (!service()?.RunComments) return { threads: [], targets: [] };
+  if (!desktop()?.RunComments) return { threads: [], targets: [] };
   const comments = (await RunCommentsOf(runID, to)) as unknown as RunComments;
   return {
     ...comments,
@@ -1284,13 +1284,13 @@ export async function saveComment(
   runID: string,
   draft: CommentDraft,
 ): Promise<void> {
-  if (!service()?.SaveComment) throw new Error(commentsUnavailable);
+  if (!desktop()?.SaveComment) throw new Error(commentsUnavailable);
   await SaveComment(runID, draft as never);
 }
 
 /** Deletes a draft comment; rejects with Go's reason. */
 export async function deleteComment(runID: string, id: string): Promise<void> {
-  if (!service()?.DeleteComment) throw new Error(commentsUnavailable);
+  if (!desktop()?.DeleteComment) throw new Error(commentsUnavailable);
   await DeleteComment(runID, id);
 }
 
@@ -1300,7 +1300,7 @@ export async function resolveThread(
   id: string,
   resolved: boolean,
 ): Promise<void> {
-  if (!service()?.ResolveThread) throw new Error(commentsUnavailable);
+  if (!desktop()?.ResolveThread) throw new Error(commentsUnavailable);
   await ResolveThread(runID, id, resolved);
 }
 
@@ -1311,7 +1311,7 @@ export async function getCommentTarget(
   side: string,
   line: number,
 ): Promise<string> {
-  if (!service()?.CommentTarget) return "";
+  if (!desktop()?.CommentTarget) return "";
   return CommentTarget(runID, path, side, line);
 }
 

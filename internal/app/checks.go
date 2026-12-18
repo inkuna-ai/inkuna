@@ -313,9 +313,9 @@ func lastBytes(text string, limit int) string {
 	return text
 }
 
-// RunChecks lists the checks of a run's evaluation steps, in the order
+// RunChecksOf lists the checks of a run's evaluation steps, in the order
 // they were recorded, each with its step's title and how long it ran.
-func (service *Service) RunChecks(runID string) ([]CheckView, error) {
+func RunChecksOf(service *Service, runID string) ([]CheckView, error) {
 	if err := service.ready(); err != nil {
 		return nil, err
 	}
@@ -350,10 +350,10 @@ func (service *Service) RunChecks(runID string) ([]CheckView, error) {
 	return views, nil
 }
 
-// CheckLog reads a check's log. While the command runs it is the log so
+// CheckLogOf reads a check's log. While the command runs it is the log so
 // far, from the byte offset the view already has; once the command has
 // ended it is the stored log, whole.
-func (service *Service) CheckLog(checkID string, from int) (CheckLogView, error) {
+func CheckLogOf(service *Service, checkID string, from int) (CheckLogView, error) {
 	if err := service.ready(); err != nil {
 		return CheckLogView{}, err
 	}

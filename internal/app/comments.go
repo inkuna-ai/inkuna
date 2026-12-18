@@ -62,11 +62,11 @@ type CommentDraft struct {
 // commitPattern is a full commit hash, SHA-1 or SHA-256.
 var commitPattern = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
 
-// RunComments lists a run's comment threads, each placed on the branch's
+// RunCommentsOf lists a run's comment threads, each placed on the branch's
 // changes as of to, a commit on the branch, or its tip when to is empty, and
 // says whether comments can be written now and for which stages. A thread
 // whose lines changed since it was written is outdated and is not placed.
-func (service *Service) RunComments(runID, to string) (CommentsView, error) {
+func RunCommentsOf(service *Service, runID, to string) (CommentsView, error) {
 	if err := service.ready(); err != nil {
 		return CommentsView{}, err
 	}
@@ -144,11 +144,11 @@ func anchorOf(thread storage.CommentThread) diff.Anchor {
 	return diff.Anchor{Path: thread.Path, Old: thread.Side == domain.SideOld, Line: thread.Line, EndLine: thread.EndLine, Base: thread.Base, Commit: thread.Commit}
 }
 
-// SaveComment writes a draft: a new thread's first comment, a reply in a
+// SaveCommentOf writes a draft: a new thread's first comment, a reply in a
 // thread, or a change to a draft. Drafts are written only while the run
 // can be sent back, for a stage it can be sent back to, and a new thread
 // only on lines of the branch's changes as they are now.
-func (service *Service) SaveComment(runID string, draft CommentDraft) error {
+func SaveCommentOf(service *Service, runID string, draft CommentDraft) error {
 	if err := service.ready(); err != nil {
 		return err
 	}
@@ -263,9 +263,9 @@ func (service *Service) threadOutdated(ctx context.Context, runID string, thread
 	return placed[0].Changed || placed[0].Unknown, nil
 }
 
-// DeleteComment deletes a draft, and the thread it started when it was the
+// DeleteCommentOf deletes a draft, and the thread it started when it was the
 // thread's only comment. A sent comment stays: it is part of a round.
-func (service *Service) DeleteComment(runID, id string) error {
+func DeleteCommentOf(service *Service, runID, id string) error {
 	if err := service.ready(); err != nil {
 		return err
 	}
@@ -279,8 +279,8 @@ func (service *Service) DeleteComment(runID, id string) error {
 	return nil
 }
 
-// ResolveThread resolves a thread for the person, or reopens it to reply.
-func (service *Service) ResolveThread(runID, id string, resolved bool) error {
+// ResolveThreadOf resolves a thread for the person, or reopens it to reply.
+func ResolveThreadOf(service *Service, runID, id string, resolved bool) error {
 	if err := service.ready(); err != nil {
 		return err
 	}
@@ -294,11 +294,11 @@ func (service *Service) ResolveThread(runID, id string, resolved bool) error {
 	return nil
 }
 
-// CommentTarget is the stage a new comment on a line goes to unless the
+// CommentTargetOf is the stage a new comment on a line goes to unless the
 // person picks another: the stage whose commit last changed the line, when
 // it is one changes can be sent to, else the stage the review bar starts on
 // (docs/feedback-loop.md).
-func (service *Service) CommentTarget(runID, path, side string, line int) (string, error) {
+func CommentTargetOf(service *Service, runID, path, side string, line int) (string, error) {
 	if err := service.ready(); err != nil {
 		return "", err
 	}

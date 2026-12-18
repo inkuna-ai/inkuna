@@ -1,6 +1,6 @@
 ---
 title: Inkuna architecture
-lastUpdated: 2026-12-15
+lastUpdated: 2026-12-17
 author: Brandon Manning
 tags: [architecture]
 status: current
@@ -605,34 +605,34 @@ A task's state is derived, never stored: it is its latest run's state, one of th
 
 ## Reviewing a run's changes
 
-`internal/diff` models what a run changed, for the app's review views and for `inkunactl diff`'s HTML page, which render the same model. It imports nothing from Wails or SQLite: the app resolves a run to the facts the model needs, and the model reads everything else from git.
+`internal/diff` models what a run changed, for the app's review views and for `inkunactl diff`'s HTML page, which render the same model. It imports nothing from Wails or SQLite: the app resolves a run to the facts the model needs, and the model reads everything else from git. The desktop reads it through `*pkg/engine.Local` (`RunChanges`, `FilePatch`, `FileExcerpt`, `RunCommits`, `RunViewed`, `SetFileViewed`), which gives it in public types (`Diff`, `FilePatch`, `Hunk`, `DiffLine`, …) that write the same JSON as `internal/diff`'s.
 
 ```mermaid
 sequenceDiagram
     participant View
-    participant Service as app.Service
+    participant Local as engine.Local (via internal/desktop)
     participant Store as SQLite
     participant Diff as internal/diff
     participant Git as git (project repository)
-    View->>Service: RunChanges(runID, scope)
-    Service->>Store: execution (branch, base_commit), commits
-    Service->>Diff: Resolve(run, scope)
+    View->>Local: RunChanges(runID, scope)
+    Local->>Store: execution (branch, base_commit), commits
+    Local->>Diff: Resolve(run, scope)
     Diff->>Git: rev-parse, merge-base --is-ancestor
-    Service->>Diff: Changes(from..to, review.yaml)
+    Local->>Diff: Changes(from..to, review.yaml)
     Diff->>Git: diff --raw, diff --numstat, check-attr
     Diff-->>View: Change: from, to, files with counts
-    View->>Service: RunFilePatch(runID, range from..to, path, loadAnyway)
-    Service->>Diff: Patch(from..to, path)
+    View->>Local: RunFilePatch(runID, range from..to, path, loadAnyway)
+    Local->>Diff: Patch(from..to, path)
     Diff->>Git: diff -- path, cat-file blob (old and new)
     Diff-->>View: FilePatch: hunks, lines, spans, or tooLarge
-    View->>Service: RunFileExcerpt(runID, range from..to, path, lines)
-    Service->>Diff: Excerpt(from..to, path, oldStart, newStart, count)
+    View->>Local: RunFileExcerpt(runID, range from..to, path, lines)
+    Local->>Diff: Excerpt(from..to, path, oldStart, newStart, count)
     Diff->>Git: cat-file blob (new)
     Diff-->>View: context lines, numbered in both versions
-    View->>Service: RunCommits(runID), RunViewed(runID), SetFileViewed(...)
-    Service->>Diff: Commits(run)
+    View->>Local: RunCommits(runID), RunViewed(runID), SetFileViewed(...)
+    Local->>Diff: Commits(run)
     Diff->>Git: log --shortstat base..tip
-    Service->>Store: commits (step, agent), viewed_files
+    Local->>Store: commits (step, agent), viewed_files
 ```
 
 **Where git runs.** Every command runs read-only in the project repository, never in the run's worktree, with commits named by full hash. A worktree shares its repository's objects, so a run's changes stay readable after its worktree is removed. The commands pin the settings a user's git configuration could change in their output (quoted paths, prefixes, colour, external diff and text conversion drivers), take pathspecs literally, and run with `GIT_OPTIONAL_LOCKS=0`, so viewing never writes to the repository or waits on a worker's lock.
