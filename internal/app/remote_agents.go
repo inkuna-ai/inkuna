@@ -90,12 +90,14 @@ func RemoteAgentsOf(_ context.Context, service *Service) ([]RemoteAgentView, err
 // PreviewRemoteAgentOf fetches and validates the card at cardURL. With the name
 // of an existing agent it also reports what changed since that agent's card
 // was pinned.
-func PreviewRemoteAgentOf(_ context.Context, service *Service, cardURL, existingName string) (RemoteAgentPreview, error) {
+func PreviewRemoteAgentOf(ctx context.Context, service *Service, cardURL, existingName string) (RemoteAgentPreview, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	existing, known := service.config.File.RemoteAgent(strings.TrimSpace(existingName))
 	if known && strings.TrimSpace(cardURL) == "" {
 		cardURL = existing.CardURL
 	}
-	card, pin, err := service.fetchRemoteCard(cardURL, known && existing.AllowInsecure)
+	card, pin, err := service.fetchRemoteCard(ctx, cardURL, known && existing.AllowInsecure)
 	if err != nil {
 		return RemoteAgentPreview{}, err
 	}
@@ -116,7 +118,9 @@ func PreviewRemoteAgentOf(_ context.Context, service *Service, cardURL, existing
 // SaveRemoteAgentOf connects a new agent or changes an existing one's settings.
 // A new agent, a new card URL, or a request that names a digest pins the card
 // served now, and only if it is the card the user reviewed.
-func SaveRemoteAgentOf(_ context.Context, service *Service, requestJSON string) ([]RemoteAgentView, error) {
+func SaveRemoteAgentOf(ctx context.Context, service *Service, requestJSON string) ([]RemoteAgentView, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	var request RemoteAgentRequest
 	decoder := json.NewDecoder(strings.NewReader(requestJSON))
 	decoder.DisallowUnknownFields()
@@ -137,7 +141,7 @@ func SaveRemoteAgentOf(_ context.Context, service *Service, requestJSON string) 
 		if request.Digest == "" {
 			return nil, errors.New("review the agent's card before saving it")
 		}
-		if err := service.pinRemoteCard(&entry, request.Digest); err != nil {
+		if err := service.pinRemoteCard(ctx, &entry, request.Digest); err != nil {
 			return nil, err
 		}
 	}
@@ -154,12 +158,14 @@ func SaveRemoteAgentOf(_ context.Context, service *Service, requestJSON string) 
 
 // RepinRemoteAgentOf accepts the card an agent serves now, after the user has
 // reviewed how it differs from the one they pinned.
-func RepinRemoteAgentOf(_ context.Context, service *Service, name, reviewedDigest string) ([]RemoteAgentView, error) {
+func RepinRemoteAgentOf(ctx context.Context, service *Service, name, reviewedDigest string) ([]RemoteAgentView, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	entry, known := service.config.File.RemoteAgent(strings.TrimSpace(name))
 	if !known {
 		return nil, fmt.Errorf("remote agent %q is not connected", name)
 	}
-	if err := service.pinRemoteCard(&entry, reviewedDigest); err != nil {
+	if err := service.pinRemoteCard(ctx, &entry, reviewedDigest); err != nil {
 		return nil, err
 	}
 	return service.saveRemoteAgents(func(entries []config.RemoteAgentConfig) []config.RemoteAgentConfig {
@@ -206,12 +212,12 @@ func DeleteRemoteAgentOf(_ context.Context, service *Service, name string) ([]Re
 
 // fetchRemoteCard downloads a card under the production policy, or the
 // development one for an agent already marked allowInsecure by hand.
-func (service *Service) fetchRemoteCard(cardURL string, allowInsecure bool) (remote.Card, remote.Pin, error) {
+func (service *Service) fetchRemoteCard(ctx context.Context, cardURL string, allowInsecure bool) (remote.Card, remote.Pin, error) {
 	timeout := service.config.HealthTimeout
 	if timeout < 10*time.Second {
 		timeout = 10 * time.Second
 	}
-	ctx, cancel := context.WithTimeout(service.context(), timeout)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	card, err := remote.New(remote.Options{AllowInsecure: allowInsecure, RequestTimeout: timeout}).FetchCard(ctx, strings.TrimSpace(cardURL))
 	if err != nil {
@@ -225,10 +231,14 @@ func (service *Service) fetchRemoteCard(cardURL string, allowInsecure bool) (rem
 }
 
 // pinRemoteCard fetches the entry's card and pins it if it is the one the user
-// reviewed. A card that changed between review and save is reviewed again.
-func (service *Service) pinRemoteCard(entry *config.RemoteAgentConfig, reviewedDigest string) error {
-	card, pin, err := service.fetchRemoteCard(entry.CardURL, entry.AllowInsecure)
+// reviewed. A card that changed between review and save is reviewed again,
+// and a request that ended while the card was fetched pins nothing.
+func (service *Service) pinRemoteCard(ctx context.Context, entry *config.RemoteAgentConfig, reviewedDigest string) error {
+	card, pin, err := service.fetchRemoteCard(ctx, entry.CardURL, entry.AllowInsecure)
 	if err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if card.Digest != strings.TrimSpace(reviewedDigest) {
