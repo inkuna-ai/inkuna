@@ -2,6 +2,9 @@ package engine
 
 import (
 	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"testing"
@@ -84,5 +87,48 @@ func TestProjectsAndBranchesGoThroughLocal(t *testing.T) {
 	}
 	if again, err := local.InspectRepository(ctx, repository); err != nil || again.Restores == "" {
 		t.Fatalf("inspecting a removed project's repository = %+v %v, want it to restore", again, err)
+	}
+}
+
+// A settings edit in the checkout is shared by pushing it to origin's base,
+// once the person confirms it by digest.
+func TestSettingsAreSharedThroughLocal(t *testing.T) {
+	t.Parallel()
+	offline, local := offlineEngine(t)
+	ctx := context.Background()
+	project := ProjectID(offline.ProjectID)
+	origin := filepath.Join(t.TempDir(), "origin.git")
+	git := func(dir string, args ...string) {
+		t.Helper()
+		command := exec.Command("git", args...)
+		command.Dir = dir
+		command.Env = append(os.Environ(), "GIT_AUTHOR_NAME=Test", "GIT_AUTHOR_EMAIL=test@example.com", "GIT_COMMITTER_NAME=Test", "GIT_COMMITTER_EMAIL=test@example.com", "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=commit.gpgsign", "GIT_CONFIG_VALUE_0=false")
+		if output, err := command.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, output)
+		}
+	}
+	git(offline.Repository, "init", "--bare", "-b", "main", origin)
+	git(offline.Repository, "remote", "add", "origin", origin)
+	git(offline.Repository, "push", "-q", "origin", "main")
+	if err := os.MkdirAll(filepath.Join(offline.Repository, ".inkuna", "skills", "notes"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(offline.Repository, ".inkuna", "skills", "notes", "SKILL.md"), []byte("---\nname: notes\ndescription: Notes.\n---\n\nTake notes.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	branches, err := local.FetchProject(ctx, project)
+	if err != nil || branches.Settings == nil || !branches.Settings.Shareable || branches.Settings.Digest == "" {
+		t.Fatalf("the settings to share = %+v %v", branches.Settings, err)
+	}
+	if _, err := local.ShareSettings(ctx, project, "push", "not-the-digest"); err == nil {
+		t.Fatal("settings were shared under a digest the person never saw")
+	}
+	shared, err := local.ShareSettings(ctx, project, "push", branches.Settings.Digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if shared.Shared == nil || shared.Shared.Mode != "push" || shared.Shared.Commit == "" || !slices.Contains(shared.Shared.Files, ".inkuna/skills/notes/SKILL.md") {
+		t.Fatalf("the share = %+v", shared.Shared)
 	}
 }

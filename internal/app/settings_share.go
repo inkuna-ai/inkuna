@@ -48,14 +48,15 @@ type SettingsShare struct {
 // pushes on its own. The checkout keeps the edits, still in effect for
 // planning, until an update brings them back merged.
 func ShareSettingsOf(ctx context.Context, service *Service, projectID, mode, digest string) (BranchSyncView, error) {
-	ctx, stop := service.bound(ctx)
+	caller, stop := service.bound(ctx)
 	defer stop()
 	if mode != SharePullRequest && mode != SharePush {
 		return BranchSyncView{}, fmt.Errorf("share mode %q must be %s or %s", mode, SharePullRequest, SharePush)
 	}
-	// The fetch and the pushes get a deadline each, so a slow fetch cannot
-	// cut a push off after origin has taken it.
-	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
+	// The fetch and the pushes get a deadline each, both from the caller's
+	// context, so a slow fetch cannot cut a push off after origin has taken
+	// it.
+	ctx, cancel := context.WithTimeout(caller, fetchTimeout)
 	defer cancel()
 	project, root, err := service.syncProject(ctx, projectID)
 	if err != nil {
@@ -96,7 +97,7 @@ func ShareSettingsOf(ctx context.Context, service *Service, projectID, mode, dig
 		share.Files = append(share.Files, change.Path)
 	}
 	title, body := settingsMessage(share.Files)
-	ctx, cancelShare := context.WithTimeout(ctx, fetchTimeout)
+	ctx, cancelShare := context.WithTimeout(caller, fetchTimeout)
 	defer cancelShare()
 	if share.Commit, err = worktree.CommitSettings(ctx, root, status, title, body); err != nil {
 		return BranchSyncView{}, fmt.Errorf("commit settings: %w", err)
