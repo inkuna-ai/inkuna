@@ -639,11 +639,12 @@ func (service *Service) closeRuntimes() {
 	closing.Wait()
 }
 
-func (service *Service) Dashboard() (Dashboard, error) {
+func DashboardOf(ctx context.Context, service *Service) (Dashboard, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return Dashboard{}, err
 	}
-	ctx := service.context()
 	projects, err := service.store.AllProjects(ctx)
 	if err != nil {
 		return Dashboard{}, err

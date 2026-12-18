@@ -1,6 +1,8 @@
 package inkuna
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"strings"
 	"testing"
@@ -26,18 +28,14 @@ func TestRunRefusesWithoutAssets(t *testing.T) {
 // lifecycle is functions instead: from the page, Shutdown or Close would end
 // every run and close the store with the window still open.
 func TestThePageCannotCallTheLifecycleMethods(t *testing.T) {
-	serviceBindings, err := os.ReadFile("../../frontend/wailsjs/go/app/Service.d.ts")
-	if err != nil {
+	// Every binding the view calls is internal/desktop's
+	// (docs/adr/014-desktop-engine-migration.md), so internal/app.Service has
+	// no method Wails binds, and Wails writes it no bindings at all. One
+	// added to it would reach the page beside the desktop adapter's.
+	if _, err := os.Stat("../../frontend/wailsjs/go/app/Service.d.ts"); err == nil {
+		t.Error("internal/app.Service has an exported method the page can call; make it a function, or put it on internal/desktop.App")
+	} else if !errors.Is(err, fs.ErrNotExist) {
 		t.Fatal(err)
-	}
-	for _, method := range []string{
-		"Startup", "Shutdown",
-		"Doctor", "ValidateWorkflow", "Inbox", "DocIndex", "Skills",
-		"Capabilities", "ChooseDirectory", "SaveCSV", "SaveCheckLog",
-	} {
-		if strings.Contains(string(serviceBindings), "export function "+method+"(") {
-			t.Errorf("the page can call Service.%s", method)
-		}
 	}
 	desktopBindings, err := os.ReadFile("../../frontend/wailsjs/go/desktop/App.d.ts")
 	if err != nil {

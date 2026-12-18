@@ -47,6 +47,8 @@ export function CommentTarget(arg1:string,arg2:string,arg3:string,arg4:number):P
 
 export function Configuration():Promise<app.ConfigurationView>;
 
+export function Dashboard():Promise<app.Dashboard>;
+
 export function DeleteAgent(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function DeleteBranch(arg1:string,arg2:string,arg3:string):Promise<engine.Branches>;
@@ -62,6 +64,14 @@ export function DeleteRuntime(arg1:string):Promise<Array<app.RuntimeView>>;
 export function DeleteSecret(arg1:string):Promise<app.ConfigurationView>;
 
 export function DeleteTasks(arg1:Array<string>,arg2:engine.DeleteOptions):Promise<engine.DeleteReport>;
+
+export function DocContent(arg1:string,arg2:string):Promise<engine.DocContent>;
+
+export function DocGraph(arg1:string,arg2:string):Promise<app.DocGraphView>;
+
+export function DocReads(arg1:string,arg2:string):Promise<Array<engine.DocRead>>;
+
+export function Docs(arg1:string):Promise<engine.Docs>;
 
 export function ExpandRules(arg1:string,arg2:string):Promise<rules.Document>;
 

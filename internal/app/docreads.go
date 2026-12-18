@@ -108,20 +108,22 @@ func (tracer *docReadTracer) resolve(target string) (string, bool) {
 	return relative, true
 }
 
-// DocReads lists who read one of a project's docs, newest first: the task,
+// DocReadsOf lists who read one of a project's docs, newest first: the task,
 // step, agent, and run of each read, to link back to the run. docPath is
 // under the docs root as configured now, so reads made while the root was
 // elsewhere, which were of other files, are not listed.
-func (service *Service) DocReads(projectID, docPath string) ([]domain.DocRead, error) {
+func DocReadsOf(ctx context.Context, service *Service, projectID, docPath string) ([]domain.DocRead, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return nil, err
 	}
-	project, err := service.store.Project(service.context(), projectID)
+	project, err := service.store.Project(ctx, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("load project: %w", err)
 	}
 	entry, _ := service.repositoryConfig(project)
-	reads, err := service.store.DocReadsForDoc(service.context(), projectID, docs.RelativeDir(entry.Docs), docPath, 50)
+	reads, err := service.store.DocReadsForDoc(ctx, projectID, docs.RelativeDir(entry.Docs), docPath, 50)
 	if err != nil {
 		return nil, fmt.Errorf("load doc reads: %w", err)
 	}
