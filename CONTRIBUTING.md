@@ -65,7 +65,7 @@ In short:
 
 A release is a `vX.Y.Z` tag on a commit on `main`. `inkunactl update` follows the newest one by default, and `inkunactl install` starts a new checkout there ([docs/install.md](docs/install.md#channels)). To make one:
 
-1. In a pull request, set the version in both `wails.json` (`info.productVersion`) and `frontend/package.json` (`version`). `package_test.go` fails when they differ.
+1. In a pull request, set the version in both `wails.json` (`info.productVersion`) and `frontend/package.json` (`version`, and its lockfile with `npm version X.Y.Z --no-git-tag-version` in `frontend/`). `package_test.go` fails when they differ. A pull request that changes nothing else skips CI's builds and tests and the download builds (`.github/scripts/version-only.sh`): the merged commit runs CI on `main`, and the tag builds and checks the release. So check only the versions locally: `go test -run TestThePackageIsInkunas .`.
 2. Once it merges, tag the merged commit on `main` and push the tag. The tag's message is `Inkuna vX.Y.Z`, then, after a blank line, whatever the release says beyond its pull requests' titles, in Markdown: above all what upgrading changes, such as a migration that an older build then refuses, or a change to the public API, which a `v0` release may break ([docs/extensions.md](docs/extensions.md#stability)). `--cleanup=verbatim` keeps a line that starts with `#`, such as a heading:
 
    ```sh

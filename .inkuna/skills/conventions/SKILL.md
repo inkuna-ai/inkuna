@@ -48,6 +48,7 @@ These rules apply to every change in this repository. They are the single source
 - A skipped test says why and what would run it: `t.Skip("set INKUNA_JEV_LIVE=1 to run ...")`. `task test` ends by listing every skip with its reason, and CI's run summary does the same, so a skip never passes for a pass.
 - Tests that need provider credentials skip unless an environment variable turns them on, and never run in `task ci`. `task test:provider` runs them, and so does the Provider tests workflow from the Actions tab, with the `TYPESAFE_API_KEY` repository secret.
 - A change that touches only `docs/`, the Markdown files in the repository root, or `NOTICE` skips that CI run. `.github/workflows/docs.yml` then runs only the checks that read the docs: the frontmatter contract and the diagrams. Markdown under `.inkuna/` still runs the full CI.
+- A pull request that changes nothing but the version, as a release's does, skips CI's race and platform jobs and the download builds (`.github/scripts/version-only.sh`): the merged commit runs CI on `main`, and its tag builds and checks the release. A dependency upgrade, which changes the same files, runs everything. Run only `package_test.go` locally for one.
 - `ui/dist` is built, never committed, and embedded by `main.go`. `task build`, `task ci`, and `task package` build it before Go needs it; without it Go still compiles, but the shipped-page test skips and the app refuses to start.
 
 ## Docs

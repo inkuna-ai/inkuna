@@ -5,7 +5,9 @@ name: CI
 # adds the "ci: all platforms" label, usually when it is ready to merge, and
 # on each push after that while the label stays. Pushes to main run all three,
 # and so does starting the workflow by hand from the Actions tab, on any
-# branch.
+# branch. A pull request that sets only the version, as a release's does,
+# runs none of the builds and tests (the versions job): main and its tag
+# check that commit.
 on:
   # A change that touches only documentation cannot change what these jobs
   # build or test, so it skips them; docs.yml runs the checks that read the
@@ -35,6 +37,32 @@ permissions:
   contents: read
 
 jobs:
+  # A pull request that sets only the version, as a release's does, is
+  # built and tested again on main once it merges and on its tag, so the
+  # jobs that build it skip it (CONTRIBUTING.md, Releasing). A push, a tag,
+  # and a run by hand are never one.
+  versions:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      only: ${{ steps.check.outputs.only }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: check
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          only=false
+          if [ "$EVENT" = pull_request ]; then
+            only="$(.github/scripts/version-only.sh "$BASE")"
+          fi
+          echo "only=$only" >> "$GITHUB_OUTPUT"
+          echo "Only the version changes: $only" >> "$GITHUB_STEP_SUMMARY"
+
   # The Go tests with the race detector, which makes them about ten times
   # slower, run in a job of their own beside the platform jobs, so a pull
   # request's checks take as long as the slower of the two, not their sum.
@@ -42,8 +70,9 @@ jobs:
   # merges, and on Linux alone: the race detector needs cgo, which Windows
   # builds lack, and a data race is in the Go code, not the platform.
   race:
+    needs: versions
     # The label's event only adds platforms to a commit this job checked.
-    if: "github.event.action != 'labeled'"
+    if: "github.event.action != 'labeled' && needs.versions.outputs.only != 'true'"
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
@@ -88,8 +117,9 @@ jobs:
           retention-days: 30
 
   test:
+    needs: versions
     # Any other label leaves CI alone.
-    if: "github.event.action != 'labeled' || github.event.label.name == 'ci: all platforms'"
+    if: "(github.event.action != 'labeled' || github.event.label.name == 'ci: all platforms') && needs.versions.outputs.only != 'true'"
     strategy:
       # One platform's failure must not cancel the others' runs, which say
       # whether it fails only there.

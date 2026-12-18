@@ -66,10 +66,37 @@ jobs:
             exit 1
           fi
 
+  # A pull request that sets only the version, as a release's does, is
+  # built and tested again on main once it merges and on its tag, so the
+  # jobs that build it skip it (CONTRIBUTING.md, Releasing). A push, a tag,
+  # and a run by hand are never one.
+  versions:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      only: ${{ steps.check.outputs.only }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: check
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          only=false
+          if [ "$EVENT" = pull_request ]; then
+            only="$(.github/scripts/version-only.sh "$BASE")"
+          fi
+          echo "only=$only" >> "$GITHUB_OUTPUT"
+          echo "Only the version changes: $only" >> "$GITHUB_STEP_SUMMARY"
+
   package:
-    needs: check
-    # On a pull request the check is skipped, and the packages still build.
-    if: ${{ !failure() && !cancelled() }}
+    needs: [check, versions]
+    # On a pull request the check is skipped, and the packages still build,
+    # unless it sets only the version, which its tag builds.
+    if: ${{ !failure() && !cancelled() && needs.versions.outputs.only != 'true' }}
     strategy:
       # One platform's failure must not hide whether the others package.
       fail-fast: false
