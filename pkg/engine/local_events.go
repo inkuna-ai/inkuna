@@ -114,8 +114,12 @@ type localEventStream struct {
 func (stream *localEventStream) Next(ctx context.Context) (LocalEvent, error) {
 	for {
 		// Checked first: select picks among ready cases at random, and a
-		// stream that ended returns no notice it still holds.
+		// stream that ended, or a read whose context did, returns no notice
+		// the stream still holds.
 		if err := stream.context.Err(); err != nil {
+			return LocalEvent{}, err
+		}
+		if err := ctx.Err(); err != nil {
 			return LocalEvent{}, err
 		}
 		select {

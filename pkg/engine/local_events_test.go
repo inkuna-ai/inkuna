@@ -88,6 +88,13 @@ func TestLocalEventsFollowARunOnLocal(t *testing.T) {
 	}
 	offline.Runtime.On("implement", fakeruntime.Reply{Usage: domain.Usage{InputTokens: 1200, OutputTokens: 300, Turns: 2}, Acted: true})
 	run := reviewing(t, offline, local, "Add a flag")
+	// The run left notices waiting: a read whose context ended still gets
+	// none of them, however select would choose.
+	for range 50 {
+		if event, err := stream.Next(ended); !errors.Is(err, context.Canceled) {
+			t.Fatalf("reading under an ended request with notices waiting = %+v, %v; want context.Canceled", event, err)
+		}
+	}
 	seen := map[LocalEventKind]bool{}
 	awaitLocal(t, stream, func(event LocalEvent) bool {
 		if event.SchemaVersion != SchemaVersion {
