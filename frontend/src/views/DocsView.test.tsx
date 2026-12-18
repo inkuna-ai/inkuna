@@ -257,8 +257,8 @@ describe("DocsView", () => {
     mermaid.initialize.mockClear();
     mermaid.render.mockClear();
     window.go = {
-      app: {
-        Service: {
+      desktop: {
+        App: {
           Docs: async () => info,
           DocContent: read,
           DocGraph: graph,
@@ -484,8 +484,8 @@ describe("DocsView", () => {
 
   it("explains where docs come from when a project has none", async () => {
     window.go = {
-      app: {
-        Service: {
+      desktop: {
+        App: {
           Docs: async () => ({
             path: "/src/bakery/docs",
             tree: { name: "", path: "", docs: [], folders: [] },

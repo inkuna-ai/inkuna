@@ -78,6 +78,10 @@ export function Configuration() {
   return window['go']['desktop']['App']['Configuration']();
 }
 
+export function Dashboard() {
+  return window['go']['desktop']['App']['Dashboard']();
+}
+
 export function DeleteAgent(arg1, arg2, arg3) {
   return window['go']['desktop']['App']['DeleteAgent'](arg1, arg2, arg3);
 }
@@ -108,6 +112,22 @@ export function DeleteSecret(arg1) {
 
 export function DeleteTasks(arg1, arg2) {
   return window['go']['desktop']['App']['DeleteTasks'](arg1, arg2);
+}
+
+export function DocContent(arg1, arg2) {
+  return window['go']['desktop']['App']['DocContent'](arg1, arg2);
+}
+
+export function DocGraph(arg1, arg2) {
+  return window['go']['desktop']['App']['DocGraph'](arg1, arg2);
+}
+
+export function DocReads(arg1, arg2) {
+  return window['go']['desktop']['App']['DocReads'](arg1, arg2);
+}
+
+export function Docs(arg1) {
+  return window['go']['desktop']['App']['Docs'](arg1);
 }
 
 export function ExpandRules(arg1, arg2) {

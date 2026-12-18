@@ -1030,38 +1030,6 @@ export namespace app {
 		    return a;
 		}
 	}
-	export class DocsView {
-	    path: string;
-	    tree: docs.Folder;
-	
-	    static createFrom(source: any = {}) {
-	        return new DocsView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.path = source["path"];
-	        this.tree = this.convertValues(source["tree"], docs.Folder);
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
 	export class FailedCheckView {
 	    checkId: string;
 	    argv: string[];
@@ -3368,135 +3336,6 @@ export namespace desktop {
 
 export namespace docs {
 	
-	export class Link {
-	    kind: string;
-	    path?: string;
-	    url?: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new Link(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.kind = source["kind"];
-	        this.path = source["path"];
-	        this.url = source["url"];
-	    }
-	}
-	export class Doc {
-	    path: string;
-	    title: string;
-	    lastUpdated: string;
-	    author: string;
-	    tags: string[];
-	    status: string;
-	    problems?: string[];
-	    links?: Link[];
-	
-	    static createFrom(source: any = {}) {
-	        return new Doc(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.path = source["path"];
-	        this.title = source["title"];
-	        this.lastUpdated = source["lastUpdated"];
-	        this.author = source["author"];
-	        this.tags = source["tags"];
-	        this.status = source["status"];
-	        this.problems = source["problems"];
-	        this.links = this.convertValues(source["links"], Link);
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	export class Content {
-	    doc: Doc;
-	    markdown: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new Content(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.doc = this.convertValues(source["doc"], Doc);
-	        this.markdown = source["markdown"];
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	
-	export class Folder {
-	    name: string;
-	    path: string;
-	    folders: Folder[];
-	    docs: Doc[];
-	
-	    static createFrom(source: any = {}) {
-	        return new Folder(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.name = source["name"];
-	        this.path = source["path"];
-	        this.folders = this.convertValues(source["folders"], Folder);
-	        this.docs = this.convertValues(source["docs"], Doc);
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
 	export class GraphEdge {
 	    from: string;
 	    to: string;
@@ -4347,55 +4186,6 @@ export namespace domain {
 	}
 	
 	
-	export class DocRead {
-	    taskId: string;
-	    stepId: string;
-	    runId: string;
-	    projectId: string;
-	    agent: string;
-	    runtime: string;
-	    docsDir: string;
-	    docPath: string;
-	    tool: string;
-	    // Go type: time
-	    openedAt: any;
-	
-	    static createFrom(source: any = {}) {
-	        return new DocRead(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.taskId = source["taskId"];
-	        this.stepId = source["stepId"];
-	        this.runId = source["runId"];
-	        this.projectId = source["projectId"];
-	        this.agent = source["agent"];
-	        this.runtime = source["runtime"];
-	        this.docsDir = source["docsDir"];
-	        this.docPath = source["docPath"];
-	        this.tool = source["tool"];
-	        this.openedAt = this.convertValues(source["openedAt"], null);
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
 	
 	
 	export class FileRead {
@@ -6388,6 +6178,216 @@ export namespace engine {
 	        this.from = source["from"];
 	        this.to = source["to"];
 	    }
+	}
+	export class DocLink {
+	    kind: string;
+	    path?: string;
+	    url?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DocLink(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	        this.path = source["path"];
+	        this.url = source["url"];
+	    }
+	}
+	export class Doc {
+	    path: string;
+	    title: string;
+	    lastUpdated: string;
+	    author: string;
+	    tags: string[];
+	    status: string;
+	    problems?: string[];
+	    links?: DocLink[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Doc(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.title = source["title"];
+	        this.lastUpdated = source["lastUpdated"];
+	        this.author = source["author"];
+	        this.tags = source["tags"];
+	        this.status = source["status"];
+	        this.problems = source["problems"];
+	        this.links = this.convertValues(source["links"], DocLink);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class DocContent {
+	    doc: Doc;
+	    markdown: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DocContent(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.doc = this.convertValues(source["doc"], Doc);
+	        this.markdown = source["markdown"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class DocFolder {
+	    name: string;
+	    path: string;
+	    folders: DocFolder[];
+	    docs: Doc[];
+	
+	    static createFrom(source: any = {}) {
+	        return new DocFolder(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.path = source["path"];
+	        this.folders = this.convertValues(source["folders"], DocFolder);
+	        this.docs = this.convertValues(source["docs"], Doc);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class DocRead {
+	    taskId: string;
+	    stepId: string;
+	    runId: string;
+	    projectId: string;
+	    agent: string;
+	    runtime: string;
+	    docsDir: string;
+	    docPath: string;
+	    tool: string;
+	    // Go type: time
+	    openedAt: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new DocRead(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.taskId = source["taskId"];
+	        this.stepId = source["stepId"];
+	        this.runId = source["runId"];
+	        this.projectId = source["projectId"];
+	        this.agent = source["agent"];
+	        this.runtime = source["runtime"];
+	        this.docsDir = source["docsDir"];
+	        this.docPath = source["docPath"];
+	        this.tool = source["tool"];
+	        this.openedAt = this.convertValues(source["openedAt"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Docs {
+	    path: string;
+	    tree: DocFolder;
+	
+	    static createFrom(source: any = {}) {
+	        return new Docs(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.tree = this.convertValues(source["tree"], DocFolder);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	
 	export class FileExcerpt {

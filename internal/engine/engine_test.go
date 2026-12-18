@@ -93,7 +93,7 @@ func TestStartReturnsTheFirstFailureAndKeepsIt(t *testing.T) {
 	if err := built.Start(ctx); !errors.Is(err, app.ErrDataDirInUse) {
 		t.Fatalf("start beside an owner: %v, want ErrDataDirInUse", err)
 	}
-	if _, err := built.Service().Dashboard(); !errors.Is(err, app.ErrDataDirInUse) {
+	if _, err := app.DashboardOf(context.Background(), built.Service()); !errors.Is(err, app.ErrDataDirInUse) {
 		t.Fatalf("the service's bindings return the failed start: %v", err)
 	}
 	if err := owner.Close(ctx); err != nil {
@@ -176,7 +176,7 @@ func TestOpenWithPreparedAdoptsAndPreservesStartFailure(t *testing.T) {
 	if got, err := Open(WithPrepared(ctx, blocked), isolated(t, busyDir)); !errors.Is(err, app.ErrDataDirInUse) || got != nil {
 		t.Fatalf("Open(WithPrepared) beside owner = %v, %v; want ErrDataDirInUse and nil", got, err)
 	}
-	if _, err := blocked.Service().Dashboard(); !errors.Is(err, app.ErrDataDirInUse) {
+	if _, err := app.DashboardOf(context.Background(), blocked.Service()); !errors.Is(err, app.ErrDataDirInUse) {
 		t.Fatalf("prepared service lost startup error: %v, want ErrDataDirInUse", err)
 	}
 }

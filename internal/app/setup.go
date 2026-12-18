@@ -532,9 +532,9 @@ type DocsView struct {
 	Tree docs.Folder `json:"tree"`
 }
 
-// Docs returns a project's doc tree with each doc's frontmatter and
+// DocsOf returns a project's doc tree with each doc's frontmatter and
 // problems, from the same index as docIndex.
-func (service *Service) Docs(projectID string) (DocsView, error) {
+func DocsOf(_ context.Context, service *Service, projectID string) (DocsView, error) {
 	view, err := service.docIndex(projectID)
 	if err != nil {
 		return DocsView{}, err
@@ -557,19 +557,20 @@ type DocGraphView struct {
 	Warnings []string         `json:"warnings,omitempty"`
 }
 
-// DocGraph links docs to each other and to other registered projects, built
+// DocGraphOf links docs to each other and to other registered projects, built
 // on demand from every registered project's index; nothing is stored. A
 // GitHub link reaches another project through that project's origin remote.
 // Scope DocGraphProject keeps projectID's docs and every edge that starts or
 // ends in that project; DocGraphAll keeps every project.
-func (service *Service) DocGraph(projectID, scope string) (DocGraphView, error) {
+func DocGraphOf(ctx context.Context, service *Service, projectID, scope string) (DocGraphView, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return DocGraphView{}, err
 	}
 	if scope != DocGraphProject && scope != DocGraphAll {
 		return DocGraphView{}, fmt.Errorf("doc graph scope %q must be %s or %s", scope, DocGraphProject, DocGraphAll)
 	}
-	ctx := service.context()
 	if _, err := service.store.Project(ctx, projectID); err != nil {
 		return DocGraphView{}, fmt.Errorf("load project: %w", err)
 	}
@@ -609,15 +610,17 @@ func (service *Service) DocGraph(projectID, scope string) (DocGraphView, error) 
 	return DocGraphView{Nodes: graph.Nodes, Edges: graph.Edges, Warnings: warnings}, nil
 }
 
-// DocContent returns one of a project's docs for the Docs view to render, by
+// DocContentOf returns one of a project's docs for the Docs view to render, by
 // its path relative to the docs root. Only a doc the index could list is
 // read: docs.Read refuses ".." and absolute paths, hidden entries, and
 // symbolic links below the docs root.
-func (service *Service) DocContent(projectID, path string) (docs.Content, error) {
+func DocContentOf(ctx context.Context, service *Service, projectID, path string) (docs.Content, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return docs.Content{}, err
 	}
-	project, err := service.store.Project(service.context(), projectID)
+	project, err := service.store.Project(ctx, projectID)
 	if err != nil {
 		return docs.Content{}, fmt.Errorf("load project: %w", err)
 	}

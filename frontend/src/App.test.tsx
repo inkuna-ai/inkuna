@@ -325,17 +325,13 @@ describe("Inkuna desktop flows", () => {
   beforeEach(() => {
     cancelled = false;
     window.go = {
-      app: {
-        Service: {
+      desktop: {
+        App: {
           Dashboard: async () => ({
             projects: [project],
             health: [],
             defaults,
           }),
-        },
-      },
-      desktop: {
-        App: {
           AuthenticationStatus: async () => authentication,
           AuthenticateClaude: async () => ({
             provider: "claude",
@@ -517,7 +513,7 @@ describe("Inkuna desktop flows", () => {
       name: "Bakery",
       repository: "/tmp/bakery",
     };
-    const service = window.go!.app!.Service!;
+    const service = window.go!.desktop!.App!;
     service.Dashboard = async () => ({
       projects: [project, other],
       health: [],
@@ -1217,7 +1213,7 @@ describe("Inkuna desktop flows", () => {
       preview: "Need a decision",
       pendingInput: answers.length ? undefined : question,
     });
-    window.go!.app!.Service!.Dashboard = async () => ({
+    window.go!.desktop!.App!.Dashboard = async () => ({
       projects: [project],
       health: [],
       defaults,
@@ -3720,7 +3716,7 @@ describe("Inkuna desktop flows", () => {
       planned.push(request.projectId);
       return workflowPlan;
     };
-    window.go!.app!.Service!.Dashboard = () =>
+    window.go!.desktop!.App!.Dashboard = () =>
       new Promise((resolve) => {
         deliver = () => resolve({ projects: [project], health: [], defaults });
       });
@@ -3815,7 +3811,7 @@ describe("Inkuna desktop flows", () => {
   });
 
   it("shows each dependency's fix and links the screen Go names", async () => {
-    window.go!.app!.Service!.Dashboard = async () => ({
+    window.go!.desktop!.App!.Dashboard = async () => ({
       projects: [project],
       defaults,
       health: [

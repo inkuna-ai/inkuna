@@ -88,13 +88,6 @@ import {
   type WorkflowSpec,
 } from "./types";
 import {
-  Dashboard,
-  DocContent,
-  DocGraph,
-  DocReads,
-  Docs,
-} from "../wailsjs/go/app/Service";
-import {
   AddCatalogItem,
   AddProject,
   AgentLocations as GetAgentLocations,
@@ -114,6 +107,7 @@ import {
   ChooseDirectory,
   CommentTarget,
   Configuration,
+  Dashboard,
   DeleteAgent,
   DeleteBranch,
   DeleteComment,
@@ -122,6 +116,10 @@ import {
   DeleteRuntime,
   DeleteSecret,
   DeleteTasks,
+  DocContent,
+  DocGraph,
+  DocReads,
+  Docs,
   ExpandRules,
   FetchProject,
   ForgetLinearAuthentication,
@@ -211,15 +209,6 @@ declare global {
   interface Window {
     runtime?: unknown;
     go?: {
-      app?: {
-        Service?: {
-          Dashboard(): Promise<DashboardData>;
-          Docs?(projectID: string): Promise<DocsInfo>;
-          DocContent?(projectID: string, path: string): Promise<DocContentInfo>;
-          DocGraph?(projectID: string, scope: string): Promise<DocGraphInfo>;
-          DocReads?(projectID: string, path: string): Promise<DocRead[]>;
-        };
-      };
       desktop?: {
         App?: {
           Capabilities?(): Promise<CapabilitiesInfo>;
@@ -473,6 +462,11 @@ declare global {
             projectID: string,
             content: string,
           ): Promise<RulesDocument>;
+          Docs?(projectID: string): Promise<DocsInfo>;
+          DocContent?(projectID: string, path: string): Promise<DocContentInfo>;
+          DocReads?(projectID: string, path: string): Promise<DocRead[]>;
+          DocGraph?(projectID: string, scope: string): Promise<DocGraphInfo>;
+          Dashboard?(): Promise<DashboardData>;
         };
       };
     };
@@ -485,16 +479,12 @@ const fallback: DashboardData = {
   defaults: emptyDefaults,
 };
 
-function service() {
-  return window.go?.app?.Service;
-}
-
 function desktop() {
   return window.go?.desktop?.App;
 }
 
 export async function getDashboard(): Promise<DashboardData> {
-  if (service()?.Dashboard)
+  if (desktop()?.Dashboard)
     return Dashboard() as unknown as Promise<DashboardData>;
   return fallback;
 }
@@ -1454,7 +1444,7 @@ export async function getProjectSync(
 const docsUnavailable = "Docs are available in the Inkuna desktop app";
 
 export async function getDocs(projectID: string): Promise<DocsInfo> {
-  if (!service()?.Docs) throw new Error(docsUnavailable);
+  if (!desktop()?.Docs) throw new Error(docsUnavailable);
   return Docs(projectID) as unknown as Promise<DocsInfo>;
 }
 
@@ -1463,7 +1453,7 @@ export async function getDocContent(
   projectID: string,
   path: string,
 ): Promise<DocContentInfo> {
-  if (!service()?.DocContent) throw new Error(docsUnavailable);
+  if (!desktop()?.DocContent) throw new Error(docsUnavailable);
   return DocContent(projectID, path) as unknown as Promise<DocContentInfo>;
 }
 
@@ -1472,7 +1462,7 @@ export async function getDocGraph(
   projectID: string,
   scope: DocGraphScope,
 ): Promise<DocGraphInfo> {
-  if (!service()?.DocGraph) throw new Error(docsUnavailable);
+  if (!desktop()?.DocGraph) throw new Error(docsUnavailable);
   return DocGraph(projectID, scope) as unknown as Promise<DocGraphInfo>;
 }
 
@@ -1481,7 +1471,7 @@ export async function getDocReads(
   projectID: string,
   path: string,
 ): Promise<DocRead[]> {
-  if (!service()?.DocReads) return [];
+  if (!desktop()?.DocReads) return [];
   const reads = (await DocReads(projectID, path)) as unknown;
   return Array.isArray(reads) ? (reads as DocRead[]) : [];
 }

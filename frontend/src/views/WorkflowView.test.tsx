@@ -169,9 +169,8 @@ const plan = (): WorkflowPlan => ({
 const agent = "Agent for Implement request";
 
 /**
- * The screen's bindings, served where Go binds them: the approval screen's
- * on the desktop adapter, the rest still on the service. A test's mock
- * serves both.
+ * The screen's bindings are the desktop adapter's. These tests write their
+ * mocks as the service's were written, and this serves them there.
  */
 function withDesktop(go: unknown): Window["go"] {
   const bound = go as { app?: { Service?: unknown } };
