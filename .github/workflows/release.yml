@@ -1,7 +1,8 @@
 # A v* tag on main is a release, which inkunactl update's stable channel
 # follows. This checks the tag, builds the downloads on each platform, and
-# publishes them with the release's notes: the titles of the pull requests
-# merged since the previous release. docs/install.md describes the downloads.
+# publishes them with the release's notes: its tag's message, then the
+# titles of the pull requests merged since the previous release.
+# docs/install.md describes the downloads.
 name: Release
 
 on:
@@ -223,7 +224,16 @@ jobs:
         run: |
           previous="$(git tag --list --merged "$TAG^" --sort=-v:refname 'v*' 2>/dev/null | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)"
           range="$TAG"
+          # What a release says beyond its pull requests' titles, such as
+          # what upgrading changes, is its tag's message after the subject
+          # line (CONTRIBUTING.md, Releasing). The tag is fetched again so
+          # it is the annotated tag that was pushed, message and all.
+          git fetch --force --quiet origin "refs/tags/${TAG}:refs/tags/${TAG}"
+          intro="$(git tag --list --format='%(contents:body)' "$TAG")"
           {
+            if [ -n "$intro" ]; then
+              printf '%s\n\n' "$intro"
+            fi
             if [ -n "$previous" ]; then
               range="$previous..$TAG"
               echo "Merged since $previous:"

@@ -66,12 +66,14 @@ In short:
 A release is a `vX.Y.Z` tag on a commit on `main`. `inkunactl update` follows the newest one by default, and `inkunactl install` starts a new checkout there ([docs/install.md](docs/install.md#channels)). To make one:
 
 1. In a pull request, set the version in both `wails.json` (`info.productVersion`) and `frontend/package.json` (`version`). `package_test.go` fails when they differ.
-2. Once it merges, tag the merged commit on `main` and push the tag:
+2. Once it merges, tag the merged commit on `main` and push the tag. The tag's message is `Inkuna vX.Y.Z`, then, after a blank line, whatever the release says beyond its pull requests' titles, in Markdown: above all what upgrading changes, such as a migration that an older build then refuses, or a change to the public API, which a `v0` release may break ([docs/extensions.md](docs/extensions.md#stability)). `--cleanup=verbatim` keeps a line that starts with `#`, such as a heading:
 
    ```sh
-   git fetch origin && git tag -s v0.2.0 origin/main && git push origin v0.2.0
+   git fetch origin && git tag -s --cleanup=verbatim -F notes.txt v0.3.0 origin/main && git push origin v0.3.0
    ```
 
-3. `.github/workflows/release.yml` checks that the tag is `vX.Y.Z`, matches both versions, and is on `main`, then publishes the release with the titles merged since the previous one. A tag it refuses is not a release: delete it, fix what it named, and tag again.
+   A release with nothing more to say takes `-m "Inkuna vX.Y.Z"` instead of `-F`.
+
+3. `.github/workflows/release.yml` checks that the tag is `vX.Y.Z`, matches both versions, and is on `main`, then publishes the release with the tag's message, after its first line, and then the titles merged since the previous one. A tag it refuses is not a release: delete it, fix what it named, and tag again.
 
 A pre-release tag such as `v0.3.0-rc.1` is never followed by the stable channel and is not published.
