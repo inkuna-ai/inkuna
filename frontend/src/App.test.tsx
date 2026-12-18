@@ -2349,7 +2349,7 @@ describe("Inkuna desktop flows", () => {
       repository: "/tmp/inkuna/.inkuna/agents",
       global: "/tmp/data/agents",
     });
-    window.go!.app!.Service!.Configuration = async () =>
+    window.go!.desktop!.App!.Configuration = async () =>
       ({
         path: "",
         exists: true,
@@ -2582,7 +2582,7 @@ describe("Inkuna desktop flows", () => {
     const service = window.go!.app!.Service!;
     service.Agents = async () => [];
     service.AgentLocations = async () => ({ global: "/tmp/data/agents" });
-    service.Configuration = async () =>
+    window.go!.desktop!.App!.Configuration = async () =>
       ({
         path: "",
         exists: true,
@@ -3129,12 +3129,12 @@ describe("Inkuna desktop flows", () => {
       },
       secrets: [],
     };
-    window.go!.app!.Service!.Configuration = async () => configuration;
-    window.go!.app!.Service!.SaveConfiguration = async (fileJSON) => {
+    window.go!.desktop!.App!.Configuration = async () => configuration;
+    window.go!.desktop!.App!.SaveConfiguration = async (fileJSON) => {
       savedConfig = fileJSON;
       return { ...configuration, exists: true, file: JSON.parse(fileJSON) };
     };
-    window.go!.app!.Service!.SaveSecret = async (name, value) => {
+    window.go!.desktop!.App!.SaveSecret = async (name, value) => {
       storedSecrets.push([name, value]);
       return {
         ...configuration,
@@ -3259,8 +3259,8 @@ describe("Inkuna desktop flows", () => {
         return () => {};
       },
     };
-    window.go!.app!.Service!.Configuration = async () => configuration as never;
-    window.go!.app!.Service!.ValidateConfiguration = async (fileJSON) =>
+    window.go!.desktop!.App!.Configuration = async () => configuration as never;
+    window.go!.desktop!.App!.ValidateConfiguration = async (fileJSON) =>
       JSON.parse(fileJSON).timeouts.planning === "soon"
         ? [
             {
@@ -3269,12 +3269,12 @@ describe("Inkuna desktop flows", () => {
             },
           ]
         : [];
-    window.go!.app!.Service!.SaveConfiguration = async (fileJSON) => {
+    window.go!.desktop!.App!.SaveConfiguration = async (fileJSON) => {
       saves.push(fileJSON);
       configuration = { ...configuration, file: JSON.parse(fileJSON) };
       return configuration as never;
     };
-    window.go!.app!.Service!.RemoveSecretDeclaration = async (name) => {
+    window.go!.desktop!.App!.RemoveSecretDeclaration = async (name) => {
       forgotten.push(name);
       configuration = {
         ...configuration,
@@ -3429,7 +3429,7 @@ describe("Inkuna desktop flows", () => {
 
     // Retyping the path of a row being edited moves it instead of leaving the
     // old entry behind, and a save that relocates data asks for a restart.
-    window.go!.app!.Service!.SaveConfiguration = async (fileJSON) => {
+    window.go!.desktop!.App!.SaveConfiguration = async (fileJSON) => {
       saves.push(fileJSON);
       return {
         ...configuration,
@@ -3477,7 +3477,7 @@ describe("Inkuna desktop flows", () => {
     const saved: Array<[string, Record<string, unknown>]> = [];
     const removed: string[] = [];
     window.go!.app!.Service!.Runtimes = async () => runtimes;
-    window.go!.app!.Service!.Configuration = async () =>
+    window.go!.desktop!.App!.Configuration = async () =>
       ({
         path: "",
         exists: true,

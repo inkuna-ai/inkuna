@@ -7,7 +7,6 @@ import {domain} from '../models';
 import {rules} from '../models';
 import {runtime} from '../models';
 import {agent} from '../models';
-import {config} from '../models';
 
 export function AddCatalogItem(arg1:string,arg2:string,arg3:string,arg4:boolean):Promise<catalog.Result>;
 
@@ -27,8 +26,6 @@ export function CatalogItems(arg1:string):Promise<app.CatalogListing>;
 
 export function CheckRules(arg1:string,arg2:string):Promise<app.RulesProblem>;
 
-export function Configuration():Promise<app.ConfigurationView>;
-
 export function Dashboard():Promise<app.Dashboard>;
 
 export function DeleteAgent(arg1:string,arg2:string,arg3:string):Promise<void>;
@@ -36,8 +33,6 @@ export function DeleteAgent(arg1:string,arg2:string,arg3:string):Promise<void>;
 export function DeleteRemoteAgent(arg1:string):Promise<Array<app.RemoteAgentView>>;
 
 export function DeleteRuntime(arg1:string):Promise<Array<app.RuntimeView>>;
-
-export function DeleteSecret(arg1:string):Promise<app.ConfigurationView>;
 
 export function DocContent(arg1:string,arg2:string):Promise<docs.Content>;
 
@@ -63,8 +58,6 @@ export function PreviewRemoteAgent(arg1:string,arg2:string):Promise<app.RemoteAg
 
 export function RemoteAgents():Promise<Array<app.RemoteAgentView>>;
 
-export function RemoveSecretDeclaration(arg1:string):Promise<app.ConfigurationView>;
-
 export function RepinRemoteAgent(arg1:string,arg2:string):Promise<Array<app.RemoteAgentView>>;
 
 export function Rules(arg1:string):Promise<app.RulesView>;
@@ -77,8 +70,6 @@ export function Runtimes():Promise<Array<app.RuntimeView>>;
 
 export function SaveAgent(arg1:string,arg2:string,arg3:string,arg4:string):Promise<app.AgentView>;
 
-export function SaveConfiguration(arg1:string):Promise<app.ConfigurationView>;
-
 export function SaveGlobalDefinition(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function SaveRemoteAgent(arg1:string):Promise<Array<app.RemoteAgentView>>;
@@ -87,10 +78,6 @@ export function SaveRules(arg1:string,arg2:string):Promise<app.RulesView>;
 
 export function SaveRuntime(arg1:string,arg2:string):Promise<Array<app.RuntimeView>>;
 
-export function SaveSecret(arg1:string,arg2:string):Promise<app.ConfigurationView>;
-
-export function SaveTypeSafeKey(arg1:string):Promise<app.ConfigurationView>;
-
 export function SetRemoteAgentEnabled(arg1:string,arg2:boolean):Promise<Array<app.RemoteAgentView>>;
 
 export function SignInUserMCPServer(arg1:string,arg2:string):Promise<void>;
@@ -98,5 +85,3 @@ export function SignInUserMCPServer(arg1:string,arg2:string):Promise<void>;
 export function StageLibrary(arg1:string,arg2:string):Promise<app.StageLibraryView>;
 
 export function TestRuntime(arg1:string):Promise<app.RuntimeTestView>;
-
-export function ValidateConfiguration(arg1:string):Promise<Array<config.FieldError>>;

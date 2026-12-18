@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,10 +10,10 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/config"
 )
 
-// RemoveSecretDeclaration forgets a secret entirely: the keychain value, the
+// RemoveSecretDeclarationOf forgets a secret entirely: the keychain value, the
 // declaration in inkuna.yaml, and every runtime that exported it. Deleting
 // only the value keeps the declaration; this is the way to stop declaring it.
-func (service *Service) RemoveSecretDeclaration(name string) (ConfigurationView, error) {
+func RemoveSecretDeclarationOf(_ context.Context, service *Service, name string) (ConfigurationView, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return ConfigurationView{}, errors.New("a secret name is required")
@@ -49,7 +50,7 @@ func (service *Service) RemoveSecretDeclaration(name string) (ConfigurationView,
 	if err != nil {
 		return ConfigurationView{}, err
 	}
-	return service.SaveConfiguration(string(encoded))
+	return SaveConfigurationOf(service.context(), service, string(encoded))
 }
 
 func identity(value string) string { return value }

@@ -273,12 +273,12 @@ func keyDigest(key string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// SaveTypeSafeKey stores TYPESAFE_API_KEY in the keychain for Jev and asks
+// SaveTypeSafeKeyOf stores TYPESAFE_API_KEY in the keychain for Jev and asks
 // TypeSafe whether it accepts it, so Settings shows the answer at once. The
 // key is not declared in inkuna.yaml: every check a repository runs gets
 // the declared secrets, and this key is for planning alone. The value is
 // never logged or returned.
-func (service *Service) SaveTypeSafeKey(value string) (ConfigurationView, error) {
+func SaveTypeSafeKeyOf(_ context.Context, service *Service, value string) (ConfigurationView, error) {
 	value = strings.TrimSpace(value)
 	if value == "" {
 		return ConfigurationView{}, errors.New("paste a TypeSafe API key from console.typesafe.ai")

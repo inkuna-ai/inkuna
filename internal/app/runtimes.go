@@ -133,7 +133,7 @@ func (service *Service) saveRuntimes(edit func(*config.File)) ([]RuntimeView, er
 	if err != nil {
 		return nil, err
 	}
-	if _, err := service.SaveConfiguration(string(encoded)); err != nil {
+	if _, err := SaveConfigurationOf(service.context(), service, string(encoded)); err != nil {
 		return nil, err
 	}
 	return service.Runtimes()

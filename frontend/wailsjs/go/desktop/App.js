@@ -38,6 +38,10 @@ export function CommentTarget(arg1, arg2, arg3, arg4) {
   return window['go']['desktop']['App']['CommentTarget'](arg1, arg2, arg3, arg4);
 }
 
+export function Configuration() {
+  return window['go']['desktop']['App']['Configuration']();
+}
+
 export function DeleteBranch(arg1, arg2, arg3) {
   return window['go']['desktop']['App']['DeleteBranch'](arg1, arg2, arg3);
 }
@@ -48,6 +52,10 @@ export function DeleteComment(arg1, arg2) {
 
 export function DeleteRun(arg1, arg2) {
   return window['go']['desktop']['App']['DeleteRun'](arg1, arg2);
+}
+
+export function DeleteSecret(arg1) {
+  return window['go']['desktop']['App']['DeleteSecret'](arg1);
 }
 
 export function DeleteTasks(arg1, arg2) {
@@ -116,6 +124,10 @@ export function RemoveProject(arg1, arg2) {
 
 export function RemoveRunWorktree(arg1) {
   return window['go']['desktop']['App']['RemoveRunWorktree'](arg1);
+}
+
+export function RemoveSecretDeclaration(arg1) {
+  return window['go']['desktop']['App']['RemoveSecretDeclaration'](arg1);
 }
 
 export function RequestChanges(arg1, arg2) {
@@ -226,6 +238,18 @@ export function SaveComment(arg1, arg2) {
   return window['go']['desktop']['App']['SaveComment'](arg1, arg2);
 }
 
+export function SaveConfiguration(arg1) {
+  return window['go']['desktop']['App']['SaveConfiguration'](arg1);
+}
+
+export function SaveSecret(arg1, arg2) {
+  return window['go']['desktop']['App']['SaveSecret'](arg1, arg2);
+}
+
+export function SaveTypeSafeKey(arg1) {
+  return window['go']['desktop']['App']['SaveTypeSafeKey'](arg1);
+}
+
 export function SetFileViewed(arg1, arg2, arg3, arg4) {
   return window['go']['desktop']['App']['SetFileViewed'](arg1, arg2, arg3, arg4);
 }
@@ -264,6 +288,10 @@ export function Threads() {
 
 export function UpdateBranch(arg1, arg2) {
   return window['go']['desktop']['App']['UpdateBranch'](arg1, arg2);
+}
+
+export function ValidateConfiguration(arg1) {
+  return window['go']['desktop']['App']['ValidateConfiguration'](arg1);
 }
 
 export function WorkflowRun(arg1) {
