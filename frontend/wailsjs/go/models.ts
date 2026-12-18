@@ -404,20 +404,6 @@ export namespace app {
 	        this.taskKinds = source["taskKinds"];
 	    }
 	}
-	export class AgentLocationsView {
-	    repository?: string;
-	    global?: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new AgentLocationsView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.repository = source["repository"];
-	        this.global = source["global"];
-	    }
-	}
 	export class AgentView {
 	    definition: agent.Definition;
 	    card: a2a.AgentCard;
@@ -5285,6 +5271,20 @@ export namespace domain {
 
 export namespace engine {
 	
+	export class AgentLocations {
+	    repository?: string;
+	    global?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new AgentLocations(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.repository = source["repository"];
+	        this.global = source["global"];
+	    }
+	}
 	export class WriteAccess {
 	    status: string;
 	    detail: string;

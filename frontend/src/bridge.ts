@@ -88,19 +88,11 @@ import {
   type WorkflowSpec,
 } from "./types";
 import {
-  AddCatalogItem,
-  CatalogItems,
-  PreviewCatalogItem,
-  AgentLocations as GetAgentLocations,
-  Agents,
   Dashboard,
-  DeleteAgent,
-  DeleteRemoteAgent,
   DocContent,
   DocGraph,
   DocReads,
   Docs,
-  ParseAgent,
   Rules,
   RulesFromYAML,
   RulesToYAML,
@@ -109,16 +101,13 @@ import {
   ExpandRules,
   GlobalDefinitionUsers,
   SaveGlobalDefinition,
-  PreviewRemoteAgent,
-  RemoteAgents,
-  RepinRemoteAgent,
-  SaveAgent,
-  SaveRemoteAgent,
   SaveRules,
-  SetRemoteAgentEnabled,
 } from "../wailsjs/go/app/Service";
 import {
+  AddCatalogItem,
   AddProject,
+  AgentLocations as GetAgentLocations,
+  Agents,
   AnswerInput,
   ApproveReview,
   AuthenticateClaude,
@@ -127,13 +116,16 @@ import {
   AuthenticationStatus as GetAuthenticationStatus,
   CancelWorkflowRun,
   Capabilities,
+  CatalogItems,
   CheckLog,
   CheckPullRequests,
   ChooseDirectory,
   CommentTarget,
   Configuration,
+  DeleteAgent,
   DeleteBranch,
   DeleteComment,
+  DeleteRemoteAgent,
   DeleteRun,
   DeleteRuntime,
   DeleteSecret,
@@ -145,18 +137,23 @@ import {
   InspectRepository,
   ListUserMCPServers,
   MarkStoryDone,
+  ParseAgent,
   PlanRerun as PlanRerunOf,
   PlanWorkflow,
+  PreviewCatalogItem,
   PreviewDeleteRun,
   PreviewDeleteTasks,
+  PreviewRemoteAgent,
   PreviewRemoveProject,
   ProjectBranches,
   ProjectSync,
   ReadArtifact,
+  RemoteAgents,
   RemoveKeptWorktree,
   RemoveProject,
   RemoveRunWorktree,
   RemoveSecretDeclaration,
+  RepinRemoteAgent,
   RequestChanges,
   RerunRuleEdits as RerunRuleEditsOf,
   RerunWorkflowRun as RerunWorkflowRunOf,
@@ -182,15 +179,18 @@ import {
   RunUsage,
   RunViewed,
   Runtimes,
+  SaveAgent,
   SaveCSV,
   SaveCheckLog,
   SaveComment,
   SaveConfiguration,
+  SaveRemoteAgent,
   SaveRuntime,
   SaveSecret,
   SaveTypeSafeKey,
   SetFileViewed,
   SetPlanTitle,
+  SetRemoteAgentEnabled,
   ShareSettings,
   SignInUserMCPServer,
   StartWorkflow,
@@ -214,20 +214,6 @@ declare global {
       app?: {
         Service?: {
           Dashboard(): Promise<DashboardData>;
-          Agents?(projectID: string): Promise<AgentInfo[]>;
-          AgentLocations?(projectID: string): Promise<AgentLocations>;
-          ParseAgent?(content: string): Promise<AgentDefinition>;
-          SaveAgent?(
-            projectID: string,
-            scope: string,
-            originalName: string,
-            definitionJSON: string,
-          ): Promise<AgentInfo>;
-          DeleteAgent?(
-            projectID: string,
-            scope: string,
-            name: string,
-          ): Promise<void>;
           Docs?(projectID: string): Promise<DocsInfo>;
           DocContent?(projectID: string, path: string): Promise<DocContentInfo>;
           DocGraph?(projectID: string, scope: string): Promise<DocGraphInfo>;
@@ -257,19 +243,6 @@ declare global {
             projectID: string,
             documentJSON: string,
           ): Promise<RulesDocument>;
-          CatalogItems?(projectID: string): Promise<CatalogListing>;
-          PreviewCatalogItem?(
-            projectID: string,
-            name: string,
-            source: string,
-            global: boolean,
-          ): Promise<CatalogResult>;
-          AddCatalogItem?(
-            projectID: string,
-            name: string,
-            source: string,
-            global: boolean,
-          ): Promise<CatalogResult>;
           GlobalDefinitionUsers?(
             file: string,
             name: string,
@@ -279,21 +252,6 @@ declare global {
             name: string,
             definitionJSON: string,
           ): Promise<void>;
-          RemoteAgents?(): Promise<RemoteAgent[]>;
-          PreviewRemoteAgent?(
-            cardURL: string,
-            existingName: string,
-          ): Promise<RemoteAgentPreview>;
-          SaveRemoteAgent?(requestJSON: string): Promise<RemoteAgent[]>;
-          RepinRemoteAgent?(
-            name: string,
-            reviewedDigest: string,
-          ): Promise<RemoteAgent[]>;
-          SetRemoteAgentEnabled?(
-            name: string,
-            enabled: boolean,
-          ): Promise<RemoteAgent[]>;
-          DeleteRemoteAgent?(name: string): Promise<RemoteAgent[]>;
         };
       };
       desktop?: {
@@ -473,6 +431,48 @@ declare global {
           ForgetLinearAuthentication?(): Promise<ProviderAuthentication>;
           ListUserMCPServers?(name: string): Promise<UserMCPServer[]>;
           SignInUserMCPServer?(runtime: string, server: string): Promise<void>;
+          Agents?(projectID: string): Promise<AgentInfo[]>;
+          AgentLocations?(projectID: string): Promise<AgentLocations>;
+          ParseAgent?(content: string): Promise<AgentDefinition>;
+          SaveAgent?(
+            projectID: string,
+            scope: string,
+            originalName: string,
+            definitionJSON: string,
+          ): Promise<AgentInfo>;
+          DeleteAgent?(
+            projectID: string,
+            scope: string,
+            name: string,
+          ): Promise<void>;
+          RemoteAgents?(): Promise<RemoteAgent[]>;
+          PreviewRemoteAgent?(
+            cardURL: string,
+            existingName: string,
+          ): Promise<RemoteAgentPreview>;
+          SaveRemoteAgent?(requestJSON: string): Promise<RemoteAgent[]>;
+          RepinRemoteAgent?(
+            name: string,
+            reviewedDigest: string,
+          ): Promise<RemoteAgent[]>;
+          SetRemoteAgentEnabled?(
+            name: string,
+            enabled: boolean,
+          ): Promise<RemoteAgent[]>;
+          DeleteRemoteAgent?(name: string): Promise<RemoteAgent[]>;
+          CatalogItems?(projectID: string): Promise<CatalogListing>;
+          PreviewCatalogItem?(
+            projectID: string,
+            name: string,
+            source: string,
+            global: boolean,
+          ): Promise<CatalogResult>;
+          AddCatalogItem?(
+            projectID: string,
+            name: string,
+            source: string,
+            global: boolean,
+          ): Promise<CatalogResult>;
         };
       };
     };
@@ -1328,7 +1328,7 @@ export async function requestChanges(
 }
 
 export async function listAgents(projectID: string): Promise<AgentInfo[]> {
-  if (!service()?.Agents) return [];
+  if (!desktop()?.Agents) return [];
   const agents = (await Agents(projectID)) as unknown;
   return Array.isArray(agents) ? (agents as AgentInfo[]) : [];
 }
@@ -1339,13 +1339,13 @@ const agentsUnavailable =
 export async function getAgentLocations(
   projectID: string,
 ): Promise<AgentLocations> {
-  if (!service()?.AgentLocations) return {};
+  if (!desktop()?.AgentLocations) return {};
   return GetAgentLocations(projectID) as unknown as Promise<AgentLocations>;
 }
 
 /** Validates the text of an agent file for import. Nothing is saved. */
 export async function parseAgent(content: string): Promise<AgentDefinition> {
-  if (!service()?.ParseAgent) throw new Error(agentsUnavailable);
+  if (!desktop()?.ParseAgent) throw new Error(agentsUnavailable);
   return ParseAgent(content) as unknown as Promise<AgentDefinition>;
 }
 
@@ -1356,7 +1356,7 @@ export async function saveAgent(
   originalName: string,
   definition: AgentDefinition,
 ): Promise<AgentInfo> {
-  if (!service()?.SaveAgent) throw new Error(agentsUnavailable);
+  if (!desktop()?.SaveAgent) throw new Error(agentsUnavailable);
   return SaveAgent(
     projectID,
     scope,
@@ -1370,7 +1370,7 @@ export async function deleteAgent(
   scope: AgentScope,
   name: string,
 ): Promise<void> {
-  if (!service()?.DeleteAgent) throw new Error(agentsUnavailable);
+  if (!desktop()?.DeleteAgent) throw new Error(agentsUnavailable);
   await DeleteAgent(projectID, scope, name);
 }
 
@@ -1614,7 +1614,7 @@ const catalogUnavailable = "The catalog is available in the Inkuna desktop app";
  * machine's global directories already have each.
  */
 export async function listCatalog(projectID: string): Promise<CatalogListing> {
-  if (!service()?.CatalogItems) return { items: [] };
+  if (!desktop()?.CatalogItems) return { items: [] };
   const listing = (await CatalogItems(projectID)) as unknown as CatalogListing;
   return { ...listing, items: listing.items ?? [] };
 }
@@ -1629,7 +1629,7 @@ export async function previewCatalogItem(
   source: string,
   global: boolean,
 ): Promise<CatalogResult> {
-  if (!service()?.PreviewCatalogItem) throw new Error(catalogUnavailable);
+  if (!desktop()?.PreviewCatalogItem) throw new Error(catalogUnavailable);
   return PreviewCatalogItem(
     projectID,
     name,
@@ -1645,7 +1645,7 @@ export async function addCatalogItem(
   source: string,
   global: boolean,
 ): Promise<CatalogResult> {
-  if (!service()?.AddCatalogItem) throw new Error(catalogUnavailable);
+  if (!desktop()?.AddCatalogItem) throw new Error(catalogUnavailable);
   return AddCatalogItem(
     projectID,
     name,
@@ -1753,7 +1753,7 @@ const remoteUnavailable =
 
 /** Every connected remote agent, enabled or not. */
 export async function listRemoteAgents(): Promise<RemoteAgent[]> {
-  if (!service()?.RemoteAgents) return [];
+  if (!desktop()?.RemoteAgents) return [];
   return ((await RemoteAgents()) ?? []) as unknown as RemoteAgent[];
 }
 
@@ -1765,7 +1765,7 @@ export async function previewRemoteAgent(
   cardURL: string,
   existingName = "",
 ): Promise<RemoteAgentPreview> {
-  if (!service()?.PreviewRemoteAgent) throw new Error(remoteUnavailable);
+  if (!desktop()?.PreviewRemoteAgent) throw new Error(remoteUnavailable);
   return (await PreviewRemoteAgent(
     cardURL,
     existingName,
@@ -1775,7 +1775,7 @@ export async function previewRemoteAgent(
 export async function saveRemoteAgent(
   request: RemoteAgentRequest,
 ): Promise<RemoteAgent[]> {
-  if (!service()?.SaveRemoteAgent) throw new Error(remoteUnavailable);
+  if (!desktop()?.SaveRemoteAgent) throw new Error(remoteUnavailable);
   return ((await SaveRemoteAgent(JSON.stringify(request))) ??
     []) as unknown as RemoteAgent[];
 }
@@ -1784,7 +1784,7 @@ export async function repinRemoteAgent(
   name: string,
   reviewedDigest: string,
 ): Promise<RemoteAgent[]> {
-  if (!service()?.RepinRemoteAgent) throw new Error(remoteUnavailable);
+  if (!desktop()?.RepinRemoteAgent) throw new Error(remoteUnavailable);
   return ((await RepinRemoteAgent(name, reviewedDigest)) ??
     []) as unknown as RemoteAgent[];
 }
@@ -1793,13 +1793,13 @@ export async function setRemoteAgentEnabled(
   name: string,
   enabled: boolean,
 ): Promise<RemoteAgent[]> {
-  if (!service()?.SetRemoteAgentEnabled) throw new Error(remoteUnavailable);
+  if (!desktop()?.SetRemoteAgentEnabled) throw new Error(remoteUnavailable);
   return ((await SetRemoteAgentEnabled(name, enabled)) ??
     []) as unknown as RemoteAgent[];
 }
 
 export async function deleteRemoteAgent(name: string): Promise<RemoteAgent[]> {
-  if (!service()?.DeleteRemoteAgent) throw new Error(remoteUnavailable);
+  if (!desktop()?.DeleteRemoteAgent) throw new Error(remoteUnavailable);
   return ((await DeleteRemoteAgent(name)) ?? []) as unknown as RemoteAgent[];
 }
 

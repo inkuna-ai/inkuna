@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,8 +25,10 @@ type AgentLocationsView struct {
 	Global     string `json:"global,omitempty"`
 }
 
-// AgentLocations returns the directory behind each scope for a project.
-func (service *Service) AgentLocations(projectID string) (AgentLocationsView, error) {
+// AgentLocationsOf returns the directory behind each scope for a project.
+func AgentLocationsOf(ctx context.Context, service *Service, projectID string) (AgentLocationsView, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return AgentLocationsView{}, err
 	}
@@ -34,7 +37,7 @@ func (service *Service) AgentLocations(projectID string) (AgentLocationsView, er
 		view.Global = service.config.AgentDirectories[0]
 	}
 	if strings.TrimSpace(projectID) != "" {
-		project, err := service.workableProject(service.context(), projectID)
+		project, err := service.workableProject(ctx, projectID)
 		if err != nil {
 			return AgentLocationsView{}, err
 		}
@@ -43,18 +46,20 @@ func (service *Service) AgentLocations(projectID string) (AgentLocationsView, er
 	return view, nil
 }
 
-// ParseAgent validates the text of an agent Markdown file, for importing a
+// ParseAgentOf validates the text of an agent Markdown file, for importing a
 // definition written elsewhere. Nothing is saved.
-func (service *Service) ParseAgent(content string) (agent.Definition, error) {
+func ParseAgentOf(_ context.Context, service *Service, content string) (agent.Definition, error) {
 	return agent.Parse(content)
 }
 
-// SaveAgent validates a definition and writes <scope dir>/<name>.md. When
+// SaveAgentOf validates a definition and writes <scope dir>/<name>.md. When
 // originalName differs and has a file in the same scope, that file is removed
 // after the new one is in place, which is how a rename is saved. A new or
 // renamed agent never replaces a definition already in the scope. Runs already
 // in flight keep the registry snapshot they started with.
-func (service *Service) SaveAgent(projectID, scope, originalName, definitionJSON string) (AgentView, error) {
+func SaveAgentOf(ctx context.Context, service *Service, projectID, scope, originalName, definitionJSON string) (AgentView, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	var definition agent.Definition
 	decoder := json.NewDecoder(bytes.NewReader([]byte(definitionJSON)))
 	decoder.DisallowUnknownFields()
@@ -119,7 +124,7 @@ func (service *Service) SaveAgent(projectID, scope, originalName, definitionJSON
 	if scope == AgentScopeRepository {
 		project = projectID
 	}
-	if err := service.decide(service.context(), saveDecision(extension.PointAgentSave, project, filepath.Join(directory, definition.Name+".md"), content, map[string]string{
+	if err := service.decide(ctx, saveDecision(extension.PointAgentSave, project, filepath.Join(directory, definition.Name+".md"), content, map[string]string{
 		"agent": definition.Name, "scope": scope, "renamedFrom": renamedFrom(renaming, originalName), "runtime": string(definition.Runtime),
 		"permission": string(definition.Permission), "secrets": policyList(definition.Secrets...), "mcpServers": policyList(definition.MCP...),
 	}), nil); err != nil {
@@ -142,7 +147,7 @@ func (service *Service) SaveAgent(projectID, scope, originalName, definitionJSON
 	if service.auditing() {
 		service.auditChange(auditAgentSave, projectID, "Saved agent "+definition.Name, map[string]string{"agent": definition.Name, "scope": scope, "renamedFrom": renamedFrom(renaming, originalName)}, path, content)
 	}
-	views, err := service.Agents(projectID)
+	views, err := AgentsOf(service.context(), service, projectID)
 	if err != nil {
 		return AgentView{}, err
 	}
@@ -154,9 +159,9 @@ func (service *Service) SaveAgent(projectID, scope, originalName, definitionJSON
 	return AgentView{}, fmt.Errorf("agent %q was saved but is not in the registry", definition.Name)
 }
 
-// DeleteAgent removes a definition file from a scope. Built-in agents have no
+// DeleteAgentOf removes a definition file from a scope. Built-in agents have no
 // file; deleting an override brings the lower layer back.
-func (service *Service) DeleteAgent(projectID, scope, name string) error {
+func DeleteAgentOf(_ context.Context, service *Service, projectID, scope, name string) error {
 	name = strings.TrimSpace(name)
 	service.agentFilesMu.Lock()
 	defer service.agentFilesMu.Unlock()
@@ -175,7 +180,7 @@ func (service *Service) DeleteAgent(projectID, scope, name string) error {
 // directories override earlier ones, so the global scope is the last directory
 // holding one of the names, tried in order; new agents go to the first.
 func (service *Service) agentDirectory(projectID, scope string, names ...string) (string, error) {
-	locations, err := service.AgentLocations(projectID)
+	locations, err := AgentLocationsOf(service.context(), service, projectID)
 	if err != nil {
 		return "", err
 	}

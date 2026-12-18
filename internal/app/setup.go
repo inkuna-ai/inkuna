@@ -421,16 +421,18 @@ func DeleteSecretOf(_ context.Context, service *Service, name string) (Configura
 	return service.configurationView(), nil
 }
 
-// Agents lists the agents available to a project: built-in, global, and
+// AgentsOf lists the agents available to a project: built-in, global, and
 // repository definitions merged by name.
-func (service *Service) Agents(projectID string) ([]AgentView, error) {
+func AgentsOf(ctx context.Context, service *Service, projectID string) ([]AgentView, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return nil, err
 	}
 	root := ""
 	descriptions := map[string]string{}
 	if strings.TrimSpace(projectID) != "" {
-		project, err := service.store.Project(service.context(), projectID)
+		project, err := service.store.Project(ctx, projectID)
 		if err != nil {
 			return nil, fmt.Errorf("load project: %w", err)
 		}
