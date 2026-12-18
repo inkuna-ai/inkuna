@@ -87,8 +87,6 @@ export function MarkStoryDone(arg1:string):Promise<app.StoryDoneView>;
 
 export function ParseAgent(arg1:string):Promise<agent.Definition>;
 
-export function PlanRerun(arg1:string):Promise<app.RerunView>;
-
 export function PreviewCatalogItem(arg1:string,arg2:string,arg3:string,arg4:boolean):Promise<catalog.Result>;
 
 export function PreviewDeleteRun(arg1:string):Promise<app.TaskDeletePreview>;
@@ -117,15 +115,9 @@ export function RemoveSecretDeclaration(arg1:string):Promise<app.ConfigurationVi
 
 export function RepinRemoteAgent(arg1:string,arg2:string):Promise<Array<app.RemoteAgentView>>;
 
-export function RerunRuleEdits(arg1:string,arg2:string):Promise<app.RuleEditsView>;
-
-export function RerunWorkflowRun(arg1:string,arg2:app.RerunRequest):Promise<app.WorkflowRunView>;
-
 export function ResolveThread(arg1:string,arg2:string,arg3:boolean):Promise<void>;
 
 export function RetryTrackerChange(arg1:string,arg2:string):Promise<app.TrackerChangeView>;
-
-export function ReviseRerun(arg1:string,arg2:string):Promise<app.RerunRevision>;
 
 export function Rules(arg1:string):Promise<app.RulesView>;
 

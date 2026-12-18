@@ -336,6 +336,8 @@ It also says the run stopped (`stopped`), so the run's detail offers Rerun when 
 
 Go refuses a rerun, with the reason and nothing changed, for the reasons it refuses a first approval (an edit it would not accept, an approval that does not show its rebuilding of the edits) and, for a resume, for the reasons it refuses a resume, such as a worktree that was removed or is gone or a branch that moved. The screen shows a resume's refusal and keeps Start over. A run that is not stopped cannot be rerun.
 
+**Through the engine.** Since #131 the screen's rerun goes through `pkg/engine` ([ADR-013](adr/013-rerun-plans.md)): `PlanRerun` stores the run's plan as a rerun plan (`Plan` with `From`), each edit is a `Revise` of it from the digest the screen last saw, and **Rerun** approves it and starts from the approval with `Resume`, so a resume in place spends an approval too. The desktop adapter keeps the rerun plan's digest, as it does a first plan's.
+
 **Saving to the rule.** The changes are the run's. **Save these changes to the rule…** opens the Rules editor on the rule the run was planned from, with the plan's access changes made to its stages and not saved (`RerunRuleEdits`), and lists what it made and what it left out: a stage the rule no longer has, or one the rule has changed since the run was planned, including allowed paths that making the stage read-only would drop. The rerun screen keeps its edits for the person to come back to. See [rules.md](rules.md#saving-a-reruns-changes-to-the-rule).
 
 ```mermaid

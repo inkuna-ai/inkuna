@@ -15,11 +15,19 @@ export function Capabilities():Promise<engine.Capabilities>;
 
 export function ChooseDirectory(arg1:string):Promise<string>;
 
+export function PlanRerun(arg1:string):Promise<app.RerunView>;
+
 export function PlanWorkflow(arg1:app.WorkflowRequestView):Promise<app.WorkflowPlanView>;
 
 export function RequestChanges(arg1:string,arg2:desktop.FeedbackRequest):Promise<engine.Run>;
 
+export function RerunRuleEdits(arg1:string,arg2:string):Promise<app.RuleEditsView>;
+
+export function RerunWorkflowRun(arg1:string,arg2:app.RerunRequest):Promise<engine.Run>;
+
 export function ResumeWorkflowRun(arg1:string,arg2:desktop.ResumeRequest):Promise<engine.Run>;
+
+export function ReviseRerun(arg1:string,arg2:string):Promise<app.RerunRevision>;
 
 export function ReviseWorkflow(arg1:string):Promise<domain.WorkflowSpec>;
 

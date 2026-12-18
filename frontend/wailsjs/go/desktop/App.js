@@ -22,6 +22,10 @@ export function ChooseDirectory(arg1) {
   return window['go']['desktop']['App']['ChooseDirectory'](arg1);
 }
 
+export function PlanRerun(arg1) {
+  return window['go']['desktop']['App']['PlanRerun'](arg1);
+}
+
 export function PlanWorkflow(arg1) {
   return window['go']['desktop']['App']['PlanWorkflow'](arg1);
 }
@@ -30,8 +34,20 @@ export function RequestChanges(arg1, arg2) {
   return window['go']['desktop']['App']['RequestChanges'](arg1, arg2);
 }
 
+export function RerunRuleEdits(arg1, arg2) {
+  return window['go']['desktop']['App']['RerunRuleEdits'](arg1, arg2);
+}
+
+export function RerunWorkflowRun(arg1, arg2) {
+  return window['go']['desktop']['App']['RerunWorkflowRun'](arg1, arg2);
+}
+
 export function ResumeWorkflowRun(arg1, arg2) {
   return window['go']['desktop']['App']['ResumeWorkflowRun'](arg1, arg2);
+}
+
+export function ReviseRerun(arg1, arg2) {
+  return window['go']['desktop']['App']['ReviseRerun'](arg1, arg2);
 }
 
 export function ReviseWorkflow(arg1) {

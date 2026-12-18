@@ -30,7 +30,10 @@ var errPlanGone = errors.New("this plan is no longer open; plan the task again")
 // Its lock keeps one edit at a time, so edits the screen sends in quick
 // succession each start from the one before rather than from one digest.
 type heldPlan struct {
-	mu       sync.Mutex
+	mu sync.Mutex
+	// id is the plan's: a task's plan is its workflow's ID, and a rerun's
+	// is its own, beside the workflow it reruns.
+	id       engine.PlanID
 	digest   string
 	task     domain.TaskSpec
 	workflow domain.WorkflowSpec
@@ -42,7 +45,7 @@ func (held *heldPlan) keep(plan engine.Plan) error {
 	if err != nil {
 		return fmt.Errorf("read plan %s: %w", plan.ID, err)
 	}
-	held.digest, held.task, held.workflow = plan.Digest, document.Task, document.Workflow
+	held.id, held.digest, held.task, held.workflow = plan.ID, plan.Digest, document.Task, document.Workflow
 	return nil
 }
 
@@ -173,7 +176,8 @@ func (app *App) SetPlanTitle(workflowID, title string) (PlanTitle, error) {
 // screen shows it, then starts a run from the approval, each under its own
 // operation ID (docs/adr/011-approvals.md). An edit the screen sent that the
 // engine has not stored is stored first, so the approval names what the
-// person saw.
+// person saw, and the run starts only if Go's rebuilding of it is what the
+// screen showed.
 func (app *App) StartWorkflow(workflowJSON string) (engine.Run, error) {
 	var approved domain.WorkflowSpec
 	if err := json.Unmarshal([]byte(workflowJSON), &approved); err != nil {
@@ -196,8 +200,13 @@ func (app *App) StartWorkflow(workflowJSON string) (engine.Run, error) {
 		if err := app.revise(ctx, local, held, held.task, approved); err != nil {
 			return engine.Run{}, err
 		}
+		// What Go stored must be what the person saw, or they would approve
+		// what they did not.
+		if err := service.CheckApprovalShown(held.workflow, approved); err != nil {
+			return engine.Run{}, err
+		}
 	}
-	given, err := local.Approve(ctx, engine.ApproveRequest{OperationID: app.operations.id(), Plan: engine.PlanID(approved.ID), Digest: held.digest})
+	given, err := local.Approve(ctx, engine.ApproveRequest{OperationID: app.operations.id(), Plan: held.id, Digest: held.digest})
 	if err != nil {
 		return engine.Run{}, forView(err)
 	}
@@ -218,7 +227,7 @@ func (app *App) revise(ctx context.Context, local *engine.Local, held *heldPlan,
 		return err
 	}
 	plan, err := local.Revise(ctx, engine.ReviseRequest{
-		OperationID: app.operations.id(), Plan: engine.PlanID(held.workflow.ID), Digest: held.digest, Document: document,
+		OperationID: app.operations.id(), Plan: held.id, Digest: held.digest, Document: document,
 	})
 	if errors.Is(err, engine.ErrPlanChanged) {
 		return errors.New("this plan was changed elsewhere since it was shown; plan the task again")

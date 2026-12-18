@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -44,24 +43,23 @@ type RerunRequest struct {
 	Changes   []string `json:"changes"`
 }
 
-// PlanRerun starts a rerun of a run that failed, was cancelled, or was
-// interrupted: the plan it ran under, for the approval screen to edit, and
-// what resuming under that plan would do.
-func (service *Service) PlanRerun(runID string) (RerunView, error) {
+// RerunScreen is the approval screen of a rerun of a run that failed, was
+// cancelled, or was interrupted, under plan, the rerun plan the engine
+// stored for it: the plan with its project, the agents a step may take, and
+// the MCP servers declared, and what resuming under it would do. It is a
+// function, not a method, so Wails never offers it to the view; the desktop
+// composes the screen from it until *Local serves it in public types
+// (docs/adr/014-desktop-engine-migration.md).
+func RerunScreen(ctx context.Context, service *Service, runID string, plan domain.WorkflowSpec) (RerunView, error) {
 	if err := service.ready(); err != nil {
 		return RerunView{}, err
 	}
-	ctx := service.context()
 	execution, resume, err := service.stoppedRun(runID)
 	if err != nil {
 		return RerunView{}, err
 	}
 	if !resume.Stopped {
 		return RerunView{}, errors.New(notStopped)
-	}
-	plan, err := service.store.ExecutionPlan(ctx, runID)
-	if err != nil {
-		return RerunView{}, fmt.Errorf("this run cannot be rerun: %w", err)
 	}
 	task, err := service.store.Task(ctx, execution.TaskID)
 	if err != nil {
@@ -94,19 +92,15 @@ func (service *Service) PlanRerun(runID string) (RerunView, error) {
 	return view, nil
 }
 
-// ReviseRerun rebuilds a rerun's plan around the approval screen's edits
-// exactly as Revise does for a first approval, from the plan the run
-// ran under, and says what resuming under it would do: the steps the person
-// edited run again with everything after them. Nothing is persisted.
-func (service *Service) ReviseRerun(runID, workflowJSON string) (RerunRevision, error) {
+// RerunOutlook is what a rerun of a stopped run under revised, Go's
+// rebuilding of the plan the person edited (edited), would do: the steps
+// they edited, which run again with everything after them, and what
+// resuming would keep. It is a function, not a method, for the desktop's
+// rerun screen, as RerunScreen is.
+func RerunOutlook(ctx context.Context, service *Service, runID string, edited, revised domain.WorkflowSpec) (RerunRevision, error) {
 	if err := service.ready(); err != nil {
 		return RerunRevision{}, err
 	}
-	var edited domain.WorkflowSpec
-	if err := json.Unmarshal([]byte(workflowJSON), &edited); err != nil {
-		return RerunRevision{}, fmt.Errorf("decode workflow: %w", err)
-	}
-	ctx := service.context()
 	execution, resume, err := service.stoppedRun(runID)
 	if err != nil {
 		return RerunRevision{}, err
@@ -118,64 +112,16 @@ func (service *Service) ReviseRerun(runID, workflowJSON string) (RerunRevision, 
 	if err != nil {
 		return RerunRevision{}, fmt.Errorf("this run cannot be rerun: %w", err)
 	}
-	service.configMu.RLock()
-	revision, err := service.reviseFrom(ctx, base, edited)
-	service.configMu.RUnlock()
-	if err != nil {
-		return RerunRevision{}, err
-	}
-	steps := personEdits(base, edited, revision.spec)
+	steps := personEdits(base, edited, revised)
 	if resume.Refusal == "" {
-		if resume, err = service.resumeOutlook(ctx, execution, revision.spec, steps, resume); err != nil {
+		if resume, err = service.resumeOutlook(ctx, execution, revised, steps, resume); err != nil {
 			return RerunRevision{}, err
 		}
 	}
 	if steps == nil {
 		steps = []string{}
 	}
-	return RerunRevision{Workflow: revision.spec, Edited: steps, Resume: resume}, nil
-}
-
-// RerunWorkflowRun runs a stopped run again under the plan the person
-// approved for it, which Go rebuilds and checks as it does a first
-// approval. A resume is resumeRun under that plan: a new round of
-// the same run, on its worktree, keeping the results of the completed steps
-// that neither stopped nor were edited, and recording the plan it replaced.
-// Starting over is a new run of the task, from a fresh workspace, that runs
-// every step and records the run it started over from; the stopped run
-// stays as it was.
-func (service *Service) RerunWorkflowRun(runID string, request RerunRequest) (WorkflowRunView, error) {
-	if err := service.ready(); err != nil {
-		return WorkflowRunView{}, err
-	}
-	var approved domain.WorkflowSpec
-	if err := json.Unmarshal([]byte(request.Workflow), &approved); err != nil {
-		return WorkflowRunView{}, fmt.Errorf("decode workflow: %w", err)
-	}
-	if !request.StartOver {
-		return service.resumeRun(service.context(), runID, nil, ResumeRequest{Round: request.Round, Discard: request.Discard, Changes: request.Changes}, &approved)
-	}
-	execution, resume, err := service.stoppedRun(runID)
-	if err != nil {
-		return WorkflowRunView{}, err
-	}
-	switch {
-	case resume.Refusal == resumeBusy:
-		return WorkflowRunView{}, errors.New("this run is still running; start it over once it has stopped")
-	case !resume.Stopped:
-		return WorkflowRunView{}, errors.New(notStopped)
-	case request.Round != max(execution.Round, 1):
-		return WorkflowRunView{}, fmt.Errorf("this run is in round %d, and it was rerun from round %d; reload it", max(execution.Round, 1), request.Round)
-	}
-	base, err := service.store.ExecutionPlan(service.context(), runID)
-	if err != nil {
-		return WorkflowRunView{}, fmt.Errorf("this run cannot be rerun: %w", err)
-	}
-	given, err := service.approvePlan(service.context(), approved, &base, runID, "", "")
-	if err != nil {
-		return WorkflowRunView{}, err
-	}
-	return service.startApproval(service.context(), given)
+	return RerunRevision{Workflow: revised, Edited: steps, Resume: resume}, nil
 }
 
 // approveRerun checks the plan a person approved to resume a run under, as

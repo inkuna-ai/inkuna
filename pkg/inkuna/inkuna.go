@@ -72,6 +72,7 @@ func Run(opts Options) error {
 	service := prepared.Service()
 	fallbackCaps := engineCapabilities(app.CapabilitiesOf(service))
 	adapter := desktop.New(win, win.emit, fallbackCaps)
+	desktop.Lend(adapter, service)
 	bind := append([]any{service, adapter}, opts.Bind...)
 	// The window's context, set once its page loaded: a second launch is
 	// reported on another goroutine.

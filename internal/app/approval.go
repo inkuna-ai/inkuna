@@ -284,6 +284,27 @@ func checkServersUnchanged(spec domain.WorkflowSpec, file config.File) error {
 // an agent, a skill, or a routing band changed after the plan was shown, or
 // it was never revised for an access edit Go settles itself, such as the
 // paths a step made read-only gives up.
+// CheckApprovalShown refuses an approval of shown, the plan a person saw and
+// approved, when Go's rebuilding of it (rebuilt) differs in any step's
+// staffing or access: they would approve something they did not see. The
+// desktop stores an edit before approving it, and checks this between the
+// two (docs/adr/014-desktop-engine-migration.md). It is a function, not a
+// method, so Wails never offers it to the view.
+func CheckApprovalShown(rebuilt, shown domain.WorkflowSpec) error {
+	if len(rebuilt.Steps) != len(shown.Steps) {
+		return refuse(RefusedState, "the approved plan has %d steps and Go's has %d; review the plan again", len(shown.Steps), len(rebuilt.Steps))
+	}
+	for index := range rebuilt.Steps {
+		if rebuilt.Steps[index].ID != shown.Steps[index].ID {
+			return refuse(RefusedState, "the approved plan's steps are out of order; review the plan again")
+		}
+	}
+	if err := checkApprovalCurrent(rebuilt, shown); err != nil {
+		return refusing(RefusedState, err)
+	}
+	return nil
+}
+
 func checkApprovalCurrent(revised, approved domain.WorkflowSpec) error {
 	for index := range revised.Steps {
 		want, got := revised.Steps[index], approved.Steps[index]

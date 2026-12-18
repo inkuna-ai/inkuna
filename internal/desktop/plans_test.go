@@ -187,3 +187,35 @@ func TestAPlanChangedElsewhereIsNotEditedOver(t *testing.T) {
 		t.Fatalf("retitling a plan the adapter never made = %v, want errPlanGone", err)
 	}
 }
+
+// Approve & run stores the screen's edit first, and starts nothing when Go's
+// rebuilding of it is not what the screen showed, such as user MCP servers
+// it would not grant.
+func TestApproveAndRunStartsNothingTheScreenDidNotShow(t *testing.T) {
+	t.Parallel()
+	offline, adapter, local := attached(t)
+	plan, err := adapter.PlanWorkflow(app.WorkflowRequestView{ProjectID: offline.ProjectID, Objective: "Add a flag", Kind: domain.TaskImplementation})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale := plan.Workflow
+	stale.Steps = append([]domain.WorkflowStep(nil), plan.Workflow.Steps...)
+	for index := range stale.Steps {
+		if stale.Steps[index].ID == "implement" {
+			stale.Steps[index].UserMCP = []string{"notes-from-another-machine"}
+		}
+	}
+	shown, err := json.Marshal(stale)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := adapter.StartWorkflow(string(shown)); err == nil || !strings.Contains(err.Error(), "review the plan again") {
+		t.Fatalf("a plan Go rebuilt differently = %v, want refused for review", err)
+	}
+	if runs, err := local.Runs(context.Background(), engine.RunQuery{}); err != nil || len(runs.Runs) != 0 {
+		t.Fatalf("runs = %+v %v, want none started", runs.Runs, err)
+	}
+	if kinds := operationsOf(t, offline); len(kinds["approve"]) != 0 || len(kinds["start"]) != 0 {
+		t.Fatalf("operations = %v, want no approval or start", kinds)
+	}
+}
