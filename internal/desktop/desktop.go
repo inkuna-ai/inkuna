@@ -33,8 +33,9 @@ type App struct {
 	closed   bool
 	lifetime context.Context
 	cancel   context.CancelFunc
-	// following is closed once the goroutine sending the engine's changes
-	// to the view has returned; nil until Attach starts it.
+	// following is closed once the goroutines sending the engine's changes
+	// and local events to the view have returned; nil until Attach starts
+	// them.
 	following chan struct{}
 }
 
@@ -61,14 +62,16 @@ func New(dialogs Dialogs, emit Emitter, fallback engine.Capabilities) *App {
 }
 
 // Attach connects the desktop adapter to the *engine.Local opened in OnStartup
-// and starts sending the engine's changes to the view as Wails events. It is
-// a package function rather than a method so Wails never binds it.
+// and starts sending the engine's changes and local events to the view as
+// Wails events. It is a package function rather than a method so Wails never
+// binds it.
 func Attach(app *App, local *engine.Local) {
-	attach(app, local, local)
+	attach(app, local, local, local)
 }
 
-// attach is Attach with the changes read from source, which a test fails.
-func attach(app *App, local *engine.Local, source changeSource) {
+// attach is Attach with the changes read from source and the local events
+// from events, which a test fails.
+func attach(app *App, local *engine.Local, source changeSource, events localSource) {
 	app.mu.Lock()
 	defer app.mu.Unlock()
 	if app.closed || app.following != nil {
@@ -78,9 +81,12 @@ func attach(app *App, local *engine.Local, source changeSource) {
 	app.openErr = nil
 	following := make(chan struct{})
 	app.following = following
+	var bridges sync.WaitGroup
+	bridges.Go(func() { followChanges(app.lifetime, source, app.emit, retryAfter) })
+	bridges.Go(func() { followLocalEvents(app.lifetime, events, app.emit, retryAfter) })
 	go func() {
-		defer close(following)
-		followChanges(app.lifetime, source, app.emit, retryAfter)
+		bridges.Wait()
+		close(following)
 	}()
 }
 

@@ -1,9 +1,8 @@
 // Package engine is the one place Inkuna's engine is built: the service and
 // everything it starts, with no window and no Wails. pkg/engine is its public
-// face. The desktop adapter (pkg/inkuna) and inkunactl use this package
-// directly, because they still call the service behind it, which pkg/
-// cannot name, until the engine's public requests and results exist
-// (docs/adr/001-headless-engine-api.md).
+// face. The desktop app (pkg/inkuna) builds the engine here before its window
+// opens, and reads what it reports then; inkunactl still calls the service
+// behind it, which pkg/ cannot name (docs/adr/001-headless-engine-api.md).
 package engine
 
 import (
@@ -32,8 +31,9 @@ type Options struct {
 	// context expires before cancelling what is still running. When false,
 	// Close cancels active runs at once.
 	DrainOnClose bool
-	// App are options for the service: the desktop's dialogs and events, or
-	// a test's clock and runtimes.
+	// App are options for the service, such as a test's clock and runtimes.
+	// The engine adds its own emitter, which pkg/engine serves as
+	// (*Local).LocalEvents.
 	App []app.Option
 }
 
@@ -41,6 +41,7 @@ type Options struct {
 // it down; Open does the first two.
 type Engine struct {
 	service      *app.Service
+	notices      *notices
 	drainOnClose bool
 	mu           sync.Mutex
 	started      bool
@@ -64,6 +65,7 @@ func New(options Options) (*Engine, error) {
 	}
 	return &Engine{
 		service:      service,
+		notices:      newNotices(service),
 		drainOnClose: options.DrainOnClose,
 		closing:      make(chan struct{}),
 		done:         make(chan struct{}),
@@ -76,6 +78,7 @@ func New(options Options) (*Engine, error) {
 func FromService(service *app.Service) *Engine {
 	return &Engine{
 		service: service,
+		notices: newNotices(service),
 		started: true,
 		closing: make(chan struct{}),
 		done:    make(chan struct{}),

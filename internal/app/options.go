@@ -73,3 +73,20 @@ func WithEnvironment(getenv func(string) string) Option {
 func WithEmitter(emit func(name string, data any)) Option {
 	return func(options *options) { options.emitter = emit }
 }
+
+// AddEmitter sends the change events the view listens for through emit as
+// well, after the emitter the service already has, if any. The engine adds
+// its own this way, so a test's emitter keeps working beside it. It is a
+// function, not a method, so Wails never offers it to the view.
+func AddEmitter(service *Service, emit func(name string, data any)) {
+	service.emitMu.Lock()
+	defer service.emitMu.Unlock()
+	if previous := service.emitter; previous != nil {
+		service.emitter = func(name string, data any) {
+			previous(name, data)
+			emit(name, data)
+		}
+		return
+	}
+	service.emitter = emit
+}

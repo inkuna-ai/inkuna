@@ -63,6 +63,9 @@ type Local struct {
 	// eventPoll is how often a RunEvents stream looks for more events
 	// while its run is live; 0 is eventPollInterval.
 	eventPoll time.Duration
+	// localBuffer is how many local events a subscription keeps for a busy
+	// reader; 0 is localEventBuffer.
+	localBuffer int
 	// operating serializes the requests under each operation ID.
 	operating operationLocks
 }

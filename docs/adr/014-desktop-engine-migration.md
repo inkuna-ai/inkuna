@@ -123,6 +123,7 @@ Every method currently bound on `internal/app.Service` moves to one of four plac
 - **What #139 settled for rules.** The rules and the stage library are documents (`rules.Document` and the global library's definitions), so `Rules`, `SaveRules`, `StageLibrary`, `CheckRules`, `ExpandRules`, `SaveGlobalDefinition`, `RulesToYAML`, and `RulesFromYAML` are lent until #148; `CheckRules` returns a small problem but takes the document, whose format a public method would fix. `GlobalDefinitionUsers` needs no document, so it is public on `*Local` (`DefinitionUser`).
 - **What #140 settled for docs and the Dashboard.** A project's docs follow the frontmatter contract in [docs-index.md](../docs-index.md), so `Docs`, `DocContent`, and `DocReads` are public on `*Local` (`Docs`, `DocFolder`, `Doc`, `DocLink`, `DocContent`, `DocRead`). The docs graph (`DocGraph`) and the `Dashboard`, which gathers setup, health, and defaults from across the app, are lent until #148. With them, `internal/app.Service` has no method Wails binds: Wails writes it no bindings, `frontend/src/bridge.ts` reaches Go only through `internal/desktop`, and `TestThePageCannotCallTheLifecycleMethods` fails if an exported method reappears on it. #141 then removes it from `Bind`.
 - **What #141 settled for the final boundary.** `pkg/inkuna.Run` binds `internal/desktop.App` and the embedder's `Options.Bind`, and never `internal/app.Service` (`bindings`, `TestRunBindsOnlyTheDesktopAdapterAndTheEmbeddersOwn`, which also fails when the generated models hold an `internal/app` type). `frontend/wailsjs/go/app/` no longer exists, and the view's tests mock only `desktop.App`. `internal/desktop` already imports neither `internal/app` nor `internal/storage` ([ADR-015](015-view-documents.md)). `pkg/inkuna` still imports `internal/app` to install the service's emitter and to read the product, capabilities, and single-instance ID before the engine opens: the `LocalEvents` stream that replaces the emitter was never given an issue before #141, so #162 takes it, and the last bullet of the final boundary below with it.
+- **What #162 settled for local events.** `(*Local).LocalEvents(ctx)` returns a `LocalEventStream` of `LocalEvent{SchemaVersion, Kind, Run, Check, Thread}`, with six kinds: `run.updated`, `config.reloaded`, `checks.changed`, `check.output`, `thread.changed` (a `ThreadNotice` with the view's `taskId`, `contextId`, `agent`, and `state`), and `usage.recorded`. Their names differ from `Changes`' so a run's update is never read as its transition. `internal/engine` adds a fan-out hub to every engine's service (`app.AddEmitter`, so a test's own emitter still hears every event); a subscription keeps 1024 events for a busy reader, and one that cannot keep another is dropped and its reader sent `ErrSubscriberBehind`, so the service never waits on a reader. Nothing stores the events: a reader subscribes from now, and after falling behind reads again what it shows. `internal/desktop` follows them beside `Changes` and sends each as the Wails event and payload the service sent before, so the view did not change. `pkg/inkuna` gives the service no emitter, reads the product, capabilities, and single-instance ID from `internal/engine.Engine` before the engine opens, and imports neither `internal/app` nor `internal/storage`.
 - **`OperationID`s.** `internal/desktop` generates a fresh `OperationID` per IPC call in the form `desktop:<boot-id>:<seq>` (fitting [ADR-010](010-engine-public-types.md#ids)), using separate IDs for `Approve` and `Start`. `frontend/src/bridge.ts` signatures do not carry `OperationID`s.
 
 ### 5. Strict final boundary
@@ -130,7 +131,7 @@ Every method currently bound on `internal/app.Service` moves to one of four plac
 Once #141 lands:
 
 - `pkg/inkuna.Run` binds only `internal/desktop` (plus caller-supplied `opts.Bind`) and manages the engine exclusively through `pkg/engine.Open` and `(*Local).Close`.
-- Neither `pkg/inkuna` nor `internal/desktop` imports `internal/app` or `internal/storage` (`internal/desktop` since #148; `pkg/inkuna` once #162 lands).
+- Neither `pkg/inkuna` nor `internal/desktop` imports `internal/app` or `internal/storage` (`internal/desktop` since #148, `pkg/inkuna` since #162).
 - `frontend/wailsjs/go/app/Service.*` no longer exists.
 
 ### Left open
@@ -139,7 +140,7 @@ Once #141 lands:
 | --- | --- |
 | Whether `internal/desktop` coalesces a burst of `Changes` or `LocalEvents` notices for one run | Settled by #128: it does not. Each notice is sent as it comes, since a burst is a handful per run and each listener only refetches ([lifecycle.md](../lifecycle.md#events)); a later UI performance change may revisit it if profiling warrants |
 | Whether any `*Local` capability (such as projects, config, or run diffs) is later promoted to `Engine` or an optional interface for remote clients | ADR-002 and the hosted-engine work |
-| Exact `(*Local).LocalEvents` struct and buffer sizing | #162, which removes `WithEmitter` (after #141, not before it) |
+| Exact `(*Local).LocalEvents` struct and buffer sizing | Settled by #162 (after #141, not before it): see what #162 settled above |
 
 ## Consequences
 
@@ -166,7 +167,8 @@ Once #141 lands:
 | `Changes` translation preserves `inkuna:*` event names, recovers from `ErrSubscriberBehind`/`ErrCursorExpired`, and leaks no goroutines on `Close` | unit and lifecycle tests in `internal/desktop` (#128) |
 | `pkg/inkuna` does not bind `internal/app.Service` | `TestRunBindsOnlyTheDesktopAdapterAndTheEmbeddersOwn` in `pkg/inkuna` (#141) |
 | `internal/desktop` imports neither `internal/app` nor `internal/storage` | `TestTheDesktopImportsNeitherTheServiceNorTheStore` in `internal/desktop` (#148) |
-| `pkg/inkuna` imports neither `internal/app` nor `internal/storage` | the import test #162 adds |
+| `pkg/inkuna` imports neither `internal/app` nor `internal/storage` | `TestTheDesktopAppImportsNeitherTheServiceNorTheStore` in `pkg/inkuna` (#162) |
+| Every `inkuna:*` event keeps its name and payload whether `Changes` or `LocalEvents` carries it | `TestEveryLocalEventBecomesTheViewsEvent` in `internal/desktop` and `TestTheServicesNoticesAreReadAsLocalEvents` in `pkg/engine` (#162) |
 | External embedders continue building against `pkg/` alone | `task build:example` (`examples/embed`) in `task ci` |
 
 **Worth revisiting:**
