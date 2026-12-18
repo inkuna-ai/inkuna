@@ -122,6 +122,7 @@ Every method currently bound on `internal/app.Service` moves to one of four plac
 - **What #138 settled for agents.** Agent definitions, remote agents' cards and pins, and catalog results are large documents, so `Agents`, `ParseAgent`, `SaveAgent`, `RemoteAgents`, `PreviewRemoteAgent`, `SaveRemoteAgent`, `CatalogItems`, `PreviewCatalogItem`, and `AddCatalogItem` are lent until #148. What needs none of them is public on `*Local`: `AgentLocations`, and `DeleteAgent`, `RepinRemoteAgent` (by the reviewed card's digest), `SetRemoteAgentEnabled`, and `DeleteRemoteAgent`, which return only an error; the desktop then lists the remote agents through the lent service.
 - **What #139 settled for rules.** The rules and the stage library are documents (`rules.Document` and the global library's definitions), so `Rules`, `SaveRules`, `StageLibrary`, `CheckRules`, `ExpandRules`, `SaveGlobalDefinition`, `RulesToYAML`, and `RulesFromYAML` are lent until #148; `CheckRules` returns a small problem but takes the document, whose format a public method would fix. `GlobalDefinitionUsers` needs no document, so it is public on `*Local` (`DefinitionUser`).
 - **What #140 settled for docs and the Dashboard.** A project's docs follow the frontmatter contract in [docs-index.md](../docs-index.md), so `Docs`, `DocContent`, and `DocReads` are public on `*Local` (`Docs`, `DocFolder`, `Doc`, `DocLink`, `DocContent`, `DocRead`). The docs graph (`DocGraph`) and the `Dashboard`, which gathers setup, health, and defaults from across the app, are lent until #148. With them, `internal/app.Service` has no method Wails binds: Wails writes it no bindings, `frontend/src/bridge.ts` reaches Go only through `internal/desktop`, and `TestThePageCannotCallTheLifecycleMethods` fails if an exported method reappears on it. #141 then removes it from `Bind`.
+- **What #141 settled for the final boundary.** `pkg/inkuna.Run` binds `internal/desktop.App` and the embedder's `Options.Bind`, and never `internal/app.Service` (`bindings`, `TestRunBindsOnlyTheDesktopAdapterAndTheEmbeddersOwn`, which also fails when the generated models hold an `internal/app` type). `frontend/wailsjs/go/app/` no longer exists, and the view's tests mock only `desktop.App`. `internal/desktop` already imports neither `internal/app` nor `internal/storage` ([ADR-015](015-view-documents.md)). `pkg/inkuna` still imports `internal/app` to install the service's emitter and to read the product, capabilities, and single-instance ID before the engine opens: the `LocalEvents` stream that replaces the emitter was never given an issue before #141, so #162 takes it, and the last bullet of the final boundary below with it.
 - **`OperationID`s.** `internal/desktop` generates a fresh `OperationID` per IPC call in the form `desktop:<boot-id>:<seq>` (fitting [ADR-010](010-engine-public-types.md#ids)), using separate IDs for `Approve` and `Start`. `frontend/src/bridge.ts` signatures do not carry `OperationID`s.
 
 ### 5. Strict final boundary
@@ -129,7 +130,7 @@ Every method currently bound on `internal/app.Service` moves to one of four plac
 Once #141 lands:
 
 - `pkg/inkuna.Run` binds only `internal/desktop` (plus caller-supplied `opts.Bind`) and manages the engine exclusively through `pkg/engine.Open` and `(*Local).Close`.
-- Neither `pkg/inkuna` nor `internal/desktop` imports `internal/app` or `internal/storage`.
+- Neither `pkg/inkuna` nor `internal/desktop` imports `internal/app` or `internal/storage` (`internal/desktop` since #148; `pkg/inkuna` once #162 lands).
 - `frontend/wailsjs/go/app/Service.*` no longer exists.
 
 ### Left open
@@ -138,7 +139,7 @@ Once #141 lands:
 | --- | --- |
 | Whether `internal/desktop` coalesces a burst of `Changes` or `LocalEvents` notices for one run | Settled by #128: it does not. Each notice is sent as it comes, since a burst is a handful per run and each listener only refetches ([lifecycle.md](../lifecycle.md#events)); a later UI performance change may revisit it if profiling warrants |
 | Whether any `*Local` capability (such as projects, config, or run diffs) is later promoted to `Engine` or an optional interface for remote clients | ADR-002 and the hosted-engine work |
-| Exact `(*Local).LocalEvents` struct and buffer sizing | the issue that removes `WithEmitter` before #141 |
+| Exact `(*Local).LocalEvents` struct and buffer sizing | #162, which removes `WithEmitter` (after #141, not before it) |
 
 ## Consequences
 
@@ -163,7 +164,9 @@ Once #141 lands:
 | The page cannot call lifecycle methods on `internal/desktop` (or `Service` while bound) | `TestThePageCannotCallTheLifecycleMethods` in `pkg/inkuna/inkuna_test.go` |
 | `Engine.Revise` updates `task.title` and `workflow.Branching.Branch` atomically under CAS, and still refuses all other `task` edits | contract tests in `pkg/engine` and `internal/app` (#130) |
 | `Changes` translation preserves `inkuna:*` event names, recovers from `ErrSubscriberBehind`/`ErrCursorExpired`, and leaks no goroutines on `Close` | unit and lifecycle tests in `internal/desktop` (#128) |
-| `pkg/inkuna` does not bind `internal/app.Service`, and neither `pkg/inkuna` nor `internal/desktop` imports `internal/app` or `internal/storage` | dependency-graph and bindings tests in `pkg/inkuna` (#141) |
+| `pkg/inkuna` does not bind `internal/app.Service` | `TestRunBindsOnlyTheDesktopAdapterAndTheEmbeddersOwn` in `pkg/inkuna` (#141) |
+| `internal/desktop` imports neither `internal/app` nor `internal/storage` | `TestTheDesktopImportsNeitherTheServiceNorTheStore` in `internal/desktop` (#148) |
+| `pkg/inkuna` imports neither `internal/app` nor `internal/storage` | the import test #162 adds |
 | External embedders continue building against `pkg/` alone | `task build:example` (`examples/embed`) in `task ci` |
 
 **Worth revisiting:**

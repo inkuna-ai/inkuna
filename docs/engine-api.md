@@ -1,6 +1,6 @@
 ---
 title: The engine API
-lastUpdated: 2026-12-17
+lastUpdated: 2026-12-18
 author: Brandon Manning
 tags: [architecture, engine, api]
 status: draft
@@ -70,7 +70,8 @@ The desktop is the same workflow with more screens, and it learns of changes it 
 - **One stream for every view.** The desktop subscribes to `Changes` once, from now: an empty cursor sends only what changes from the call on, and the stream's cursor says where it is, to reconnect from. Notices are kept 7 days, written in the transaction of the change they report, except `config.saved`, written once `inkuna.yaml` is replaced. Deleting a run's history removes its notices but the `run.deleted` one, which names it until it expires. Each notice says what changed and names it, and the view open on that object reads it again through `Run`, `Runs`, or `Decisions`. This replaces the seven Wails events the view listens for today ([lifecycle.md](lifecycle.md#events)).
 - **The plan editor edits the document.** The approval screen shows the summary, edits the document, and sends each change to `Revise`. The desktop adapter keeps the digest each plan it shows is at, and makes one edit at a time from it, so edits sent in quick succession each start from the one before; one made elsewhere meanwhile is `ErrPlanChanged`, and the screen asks for the task to be planned again. A title change is a `Revise` too. The reason Go gives for refusing an edit is shown beside the field, as it is today.
 - **The inbox is `Decisions`.** Each kind of item is answered with its own control: a text box, Allow or Deny, Sign in or Skip, a check's options, or Approve and Request changes with the items to send.
-- **Local things stay local.** Run diffs, worktrees, the timeline's content, history deletion, and settings use `*Local`'s own methods, never `Engine`.
+- **Local things stay local.** Run diffs, worktrees, the timeline's content, history deletion, and settings use `*Local`'s own methods, never `Engine`. A screen too large for public types is a versioned view document `*Local` serves ([ADR-015](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/015-view-documents.md)).
+- **Only the desktop adapter is bound.** `pkg/inkuna.Run` gives Wails `internal/desktop.App`, which calls `Engine` and `*Local`, and the embedder's `Options.Bind`; never the service behind the engine (#141).
 - **Sending back an ended run is local too.** `Decide` with `Review.Changes` answers a review a client was asked. The desktop also sends back a run that completed, failed, or was interrupted, which waits on no decision, with `(*Local).SendBack` under an operation ID ([feedback-loop.md](feedback-loop.md#reopening-an-ended-run)).
 
 ## A client of a remote engine
