@@ -17,8 +17,9 @@ import (
 // What the screen shows beside the plan, what resuming under it would do,
 // is read from the lent service until *Local serves it.
 
-// errNotLent is what a rerun screen read returns before the service is lent.
-var errNotLent = errors.New("the rerun screen is not available in this build")
+// errNotLent is what a screen read from the service returns before the
+// service is lent.
+var errNotLent = errors.New("the desktop's run screens are not available in this build")
 
 // rerunKey is where the plans hold a run's rerun plan: by the run, since the
 // screen names the run it reruns, never the plan.

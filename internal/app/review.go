@@ -449,7 +449,7 @@ func (service *Service) cancelReview(ctx context.Context, runID string) (Workflo
 	if project, err := service.store.Project(ctx, execution.ProjectID); err == nil {
 		service.cleanupAfterRun(runID, project)
 	}
-	return service.WorkflowRun(runID)
+	return WorkflowRunOf(service, runID)
 }
 
 // answerReview is a reply to a review gate in the inbox: it requests

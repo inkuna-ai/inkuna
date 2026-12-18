@@ -318,7 +318,7 @@ func (service *Service) RemoveRunWorktree(runID string) (WorkflowRunView, error)
 	if err := service.removeWorktree(ctx, project, execution); err != nil {
 		return WorkflowRunView{}, err
 	}
-	return service.WorkflowRun(runID)
+	return WorkflowRunOf(service, runID)
 }
 
 // execution returns a run's record from its live view while it is in memory,

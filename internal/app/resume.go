@@ -63,9 +63,9 @@ type ResumeRequest struct {
 	Changes []string `json:"changes"`
 }
 
-// RunResume says what resuming a run would do now, or why it cannot be
+// RunResumeOf says what resuming a run would do now, or why it cannot be
 // resumed. ResumeWorkflowRun checks all of this again, under the run's lock.
-func (service *Service) RunResume(runID string) (ResumeView, error) {
+func RunResumeOf(service *Service, runID string) (ResumeView, error) {
 	if err := service.ready(); err != nil {
 		return ResumeView{}, err
 	}

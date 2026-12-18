@@ -36,9 +36,9 @@ type ReviewTarget struct {
 	Agent string `json:"agent"`
 }
 
-// RunReview says what can be done to review a run now. Requesting changes
+// RunReviewOf says what can be done to review a run now. Requesting changes
 // checks all of this again, under the run's lock.
-func (service *Service) RunReview(runID string) (ReviewView, error) {
+func RunReviewOf(service *Service, runID string) (ReviewView, error) {
 	if err := service.ready(); err != nil {
 		return ReviewView{}, err
 	}

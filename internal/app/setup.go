@@ -806,11 +806,11 @@ func (service *Service) answerInput(ctx context.Context, request InputAnswer) (I
 	return InputView{InputRequest: input, Permissions: input.Permissions, RunTitle: run.view.Title}, nil
 }
 
-// RunContext shows exactly what an agent received for a step, the envelope
+// RunContextOf shows exactly what an agent received for a step, the envelope
 // and the prompt of each call, and the handoff it returned, which docs it
 // read, what each of its model calls consumed, and the feedback each round
 // sent it back with.
-func (service *Service) RunContext(runID, stepID string) (StepContextView, error) {
+func RunContextOf(service *Service, runID, stepID string) (StepContextView, error) {
 	view, err := service.runContext(runID, stepID)
 	if err != nil {
 		return view, err
@@ -952,9 +952,9 @@ func WorkflowRunViewContext(service *Service, runID, stepID string) (StepContext
 	}
 }
 
-// RunArtifacts lists the artifacts produced for the run's task.
-func (service *Service) RunArtifacts(runID string) ([]ArtifactView, error) {
-	view, err := service.WorkflowRun(runID)
+// RunArtifactsOf lists the artifacts produced for the run's task.
+func RunArtifactsOf(service *Service, runID string) ([]ArtifactView, error) {
+	view, err := WorkflowRunOf(service, runID)
 	if err != nil {
 		return nil, err
 	}
@@ -969,8 +969,8 @@ func (service *Service) RunArtifacts(runID string) ([]ArtifactView, error) {
 	return views, nil
 }
 
-// ReadArtifact returns a bounded preview of one artifact.
-func (service *Service) ReadArtifact(digest string) (ArtifactView, error) {
+// ReadArtifactOf returns a bounded preview of one artifact.
+func ReadArtifactOf(service *Service, digest string) (ArtifactView, error) {
 	if err := service.ready(); err != nil {
 		return ArtifactView{}, err
 	}
@@ -1016,9 +1016,9 @@ type RunTaskView struct {
 	Feedback []storage.FeedbackItem `json:"feedback,omitempty"`
 }
 
-// RunMessages returns the A2A tasks exchanged for the run's task, which is
+// RunMessagesOf returns the A2A tasks exchanged for the run's task, which is
 // the agent-to-agent conversation history.
-func (service *Service) RunMessages(runID string) ([]RunTaskView, error) {
+func RunMessagesOf(service *Service, runID string) ([]RunTaskView, error) {
 	if err := service.ready(); err != nil {
 		return nil, err
 	}

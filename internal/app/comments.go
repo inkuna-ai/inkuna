@@ -77,7 +77,7 @@ func (service *Service) RunComments(runID, to string) (CommentsView, error) {
 	if to != "" && !commitPattern.MatchString(to) {
 		return CommentsView{}, fmt.Errorf("%q is not a commit hash", to)
 	}
-	review, err := service.RunReview(runID)
+	review, err := RunReviewOf(service, runID)
 	if err != nil {
 		return CommentsView{}, err
 	}
@@ -164,7 +164,7 @@ func (service *Service) SaveComment(runID string, draft CommentDraft) error {
 	case len(draft.Body) > maxFeedbackItemBytes:
 		return fmt.Errorf("the comment is %d bytes; at most %d", len(draft.Body), maxFeedbackItemBytes)
 	}
-	review, err := service.RunReview(runID)
+	review, err := RunReviewOf(service, runID)
 	if err != nil {
 		return err
 	}
@@ -302,7 +302,7 @@ func (service *Service) CommentTarget(runID, path, side string, line int) (strin
 	if err := service.ready(); err != nil {
 		return "", err
 	}
-	review, err := service.RunReview(runID)
+	review, err := RunReviewOf(service, runID)
 	if err != nil {
 		return "", err
 	}

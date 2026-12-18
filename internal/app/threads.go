@@ -46,9 +46,9 @@ type ThreadDetailView struct {
 	Feedback []storage.FeedbackItem `json:"feedback,omitempty"`
 }
 
-// Threads lists agent conversations. Threads waiting for the user come
+// ThreadsOf lists agent conversations. Threads waiting for the user come
 // first, then the most recently active.
-func (service *Service) Threads() ([]ThreadView, error) {
+func ThreadsOf(service *Service) ([]ThreadView, error) {
 	if err := service.ready(); err != nil {
 		return nil, err
 	}
@@ -91,8 +91,8 @@ func (service *Service) Threads() ([]ThreadView, error) {
 	return views, nil
 }
 
-// Thread returns one conversation in full.
-func (service *Service) Thread(taskID string) (ThreadDetailView, error) {
+// ThreadOf returns one conversation in full.
+func ThreadOf(service *Service, taskID string) (ThreadDetailView, error) {
 	if err := service.ready(); err != nil {
 		return ThreadDetailView{}, err
 	}

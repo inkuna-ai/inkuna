@@ -163,14 +163,14 @@ func TestARunACrashInterruptedResumes(t *testing.T) {
 	}
 
 	offline.Crash()
-	interrupted, err := offline.Service.WorkflowRun(run.ID)
+	interrupted, err := app.WorkflowRunOf(offline.Service, run.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if interrupted.State != "interrupted" {
 		t.Fatalf("after the crash the run is %s, want interrupted", interrupted.State)
 	}
-	resume, err := offline.Service.RunResume(run.ID)
+	resume, err := app.RunResumeOf(offline.Service, run.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +195,7 @@ func TestARunAtItsGateWaitsThroughARestart(t *testing.T) {
 	offline.WaitFor(run.ID, storage.Reviewing)
 
 	offline.Restart()
-	after, err := offline.Service.WorkflowRun(run.ID)
+	after, err := app.WorkflowRunOf(offline.Service, run.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

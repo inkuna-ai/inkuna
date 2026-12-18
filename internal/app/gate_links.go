@@ -20,11 +20,11 @@ type GateStep struct {
 	Artifacts []domain.ArtifactRef `json:"artifacts"`
 }
 
-// GateArtifacts lists, for a review gate or a human-input stage of a run,
+// GateArtifactsOf lists, for a review gate or a human-input stage of a run,
 // every agent step it follows, directly or through other steps, that left a
 // document or declared outputs, in plan order. Steps that left neither are left out;
 // the code a step wrote is in the run's Changes tab.
-func (service *Service) GateArtifacts(runID, gateID string) ([]GateStep, error) {
+func GateArtifactsOf(service *Service, runID, gateID string) ([]GateStep, error) {
 	if err := service.ready(); err != nil {
 		return nil, err
 	}

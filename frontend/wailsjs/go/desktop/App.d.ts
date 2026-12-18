@@ -15,9 +15,13 @@ export function Capabilities():Promise<engine.Capabilities>;
 
 export function ChooseDirectory(arg1:string):Promise<string>;
 
+export function GateArtifacts(arg1:string,arg2:string):Promise<Array<app.GateStep>>;
+
 export function PlanRerun(arg1:string):Promise<app.RerunView>;
 
 export function PlanWorkflow(arg1:app.WorkflowRequestView):Promise<app.WorkflowPlanView>;
+
+export function ReadArtifact(arg1:string):Promise<app.ArtifactView>;
 
 export function RequestChanges(arg1:string,arg2:desktop.FeedbackRequest):Promise<engine.Run>;
 
@@ -31,6 +35,22 @@ export function ReviseRerun(arg1:string,arg2:string):Promise<app.RerunRevision>;
 
 export function ReviseWorkflow(arg1:string):Promise<domain.WorkflowSpec>;
 
+export function RunArtifacts(arg1:string):Promise<Array<app.ArtifactView>>;
+
+export function RunContext(arg1:string,arg2:string):Promise<app.StepContextView>;
+
+export function RunFailure(arg1:string):Promise<app.RunFailureView>;
+
+export function RunMessages(arg1:string):Promise<Array<app.RunTaskView>>;
+
+export function RunResume(arg1:string):Promise<app.ResumeView>;
+
+export function RunReview(arg1:string):Promise<app.ReviewView>;
+
+export function RunRounds(arg1:string):Promise<Array<app.RoundView>>;
+
+export function RunTask(arg1:string):Promise<domain.TaskSpec>;
+
 export function SaveCSV(arg1:string,arg2:string):Promise<string>;
 
 export function SaveCheckLog(arg1:string):Promise<string>;
@@ -38,3 +58,11 @@ export function SaveCheckLog(arg1:string):Promise<string>;
 export function SetPlanTitle(arg1:string,arg2:string):Promise<desktop.PlanTitle>;
 
 export function StartWorkflow(arg1:string):Promise<engine.Run>;
+
+export function Thread(arg1:string):Promise<app.ThreadDetailView>;
+
+export function Threads():Promise<Array<app.ThreadView>>;
+
+export function WorkflowRun(arg1:string):Promise<app.WorkflowRunView>;
+
+export function WorkflowRuns():Promise<Array<app.WorkflowRunView>>;

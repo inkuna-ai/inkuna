@@ -86,10 +86,6 @@ func TestStartWorkflowRunsAgentAndPublishesEvents(t *testing.T) {
 	if strings.Contains(string(runtime.Started()[0].Prompt), "# Agent: researcher") == false {
 		t.Fatalf("worker prompt lacks agent instructions: %s", runtime.Started()[0].Prompt)
 	}
-	latest, err := service.LatestWorkflowRun()
-	if err != nil || latest.ID != run.ID {
-		t.Fatalf("latest workflow run: %#v err=%v", latest, err)
-	}
 	started := runtime.Started()
 	if len(started) != 1 || started[0].WorkingDir == "" || len(started[0].Prompt) == 0 {
 		t.Fatalf("runtime did not receive the approved task: %#v", started)
@@ -343,18 +339,6 @@ func TestCopyRunViewOmitsHeavyPayloadWithoutMutatingStoredEvent(t *testing.T) {
 	}
 	if original.Events[0].Payload == nil {
 		t.Fatal("copying the live run mutated the stored event")
-	}
-}
-
-func TestLatestWorkflowRunUsesStartInstant(t *testing.T) {
-	t.Parallel()
-	service := &Service{runs: map[string]*liveExecution{
-		"older": {view: WorkflowRunView{ID: "older", StartedAt: "9999-12-31T23:59:59Z"}, started: time.Unix(1, 0)},
-		"newer": {view: WorkflowRunView{ID: "newer", StartedAt: "0001-01-01T00:00:00Z"}, started: time.Unix(2, 0)},
-	}}
-	latest, err := service.LatestWorkflowRun()
-	if err != nil || latest.ID != "newer" {
-		t.Fatalf("latest workflow run: %#v err=%v", latest, err)
 	}
 }
 

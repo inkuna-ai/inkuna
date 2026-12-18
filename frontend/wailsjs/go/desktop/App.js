@@ -22,12 +22,20 @@ export function ChooseDirectory(arg1) {
   return window['go']['desktop']['App']['ChooseDirectory'](arg1);
 }
 
+export function GateArtifacts(arg1, arg2) {
+  return window['go']['desktop']['App']['GateArtifacts'](arg1, arg2);
+}
+
 export function PlanRerun(arg1) {
   return window['go']['desktop']['App']['PlanRerun'](arg1);
 }
 
 export function PlanWorkflow(arg1) {
   return window['go']['desktop']['App']['PlanWorkflow'](arg1);
+}
+
+export function ReadArtifact(arg1) {
+  return window['go']['desktop']['App']['ReadArtifact'](arg1);
 }
 
 export function RequestChanges(arg1, arg2) {
@@ -54,6 +62,38 @@ export function ReviseWorkflow(arg1) {
   return window['go']['desktop']['App']['ReviseWorkflow'](arg1);
 }
 
+export function RunArtifacts(arg1) {
+  return window['go']['desktop']['App']['RunArtifacts'](arg1);
+}
+
+export function RunContext(arg1, arg2) {
+  return window['go']['desktop']['App']['RunContext'](arg1, arg2);
+}
+
+export function RunFailure(arg1) {
+  return window['go']['desktop']['App']['RunFailure'](arg1);
+}
+
+export function RunMessages(arg1) {
+  return window['go']['desktop']['App']['RunMessages'](arg1);
+}
+
+export function RunResume(arg1) {
+  return window['go']['desktop']['App']['RunResume'](arg1);
+}
+
+export function RunReview(arg1) {
+  return window['go']['desktop']['App']['RunReview'](arg1);
+}
+
+export function RunRounds(arg1) {
+  return window['go']['desktop']['App']['RunRounds'](arg1);
+}
+
+export function RunTask(arg1) {
+  return window['go']['desktop']['App']['RunTask'](arg1);
+}
+
 export function SaveCSV(arg1, arg2) {
   return window['go']['desktop']['App']['SaveCSV'](arg1, arg2);
 }
@@ -68,4 +108,20 @@ export function SetPlanTitle(arg1, arg2) {
 
 export function StartWorkflow(arg1) {
   return window['go']['desktop']['App']['StartWorkflow'](arg1);
+}
+
+export function Thread(arg1) {
+  return window['go']['desktop']['App']['Thread'](arg1);
+}
+
+export function Threads() {
+  return window['go']['desktop']['App']['Threads']();
+}
+
+export function WorkflowRun(arg1) {
+  return window['go']['desktop']['App']['WorkflowRun'](arg1);
+}
+
+export function WorkflowRuns() {
+  return window['go']['desktop']['App']['WorkflowRuns']();
 }

@@ -846,8 +846,8 @@ func (service *Service) startApproved(ctx context.Context, given approval.Approv
 	return view, nil
 }
 
-// WorkflowRuns lists live runs first and then persisted history.
-func (service *Service) WorkflowRuns() ([]WorkflowRunView, error) {
+// WorkflowRunsOf lists live runs first and then persisted history.
+func WorkflowRunsOf(service *Service) ([]WorkflowRunView, error) {
 	if err := service.ready(); err != nil {
 		return nil, err
 	}
@@ -883,7 +883,11 @@ func (service *Service) WorkflowRuns() ([]WorkflowRunView, error) {
 	return views, nil
 }
 
-func (service *Service) WorkflowRun(runID string) (WorkflowRunView, error) {
+// WorkflowRunOf is a run as the run detail shows it: the live view of a run
+// in memory, or one rebuilt from SQLite for its current round. The desktop's
+// run reads are these functions, not methods, so Wails never offers the
+// service's copies to the view (docs/adr/014-desktop-engine-migration.md).
+func WorkflowRunOf(service *Service, runID string) (WorkflowRunView, error) {
 	service.runsMu.RLock()
 	run := service.runs[runID]
 	service.runsMu.RUnlock()
@@ -928,21 +932,6 @@ func (service *Service) WorkflowRun(runID string) (WorkflowRunView, error) {
 	service.attachPullRequests(views)
 	service.attachStory(&views[0])
 	return views[0], nil
-}
-
-func (service *Service) LatestWorkflowRun() (WorkflowRunView, error) {
-	service.runsMu.RLock()
-	defer service.runsMu.RUnlock()
-	var latest *liveExecution
-	for _, run := range service.runs {
-		if latest == nil || run.started.After(latest.started) {
-			latest = run
-		}
-	}
-	if latest == nil {
-		return WorkflowRunView{}, errors.New("no workflow run is available")
-	}
-	return copyRunView(latest.view), nil
 }
 
 // cancelRun stops a run. A live run is signalled, and its state follows
