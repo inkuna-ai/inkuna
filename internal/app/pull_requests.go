@@ -56,13 +56,15 @@ type PullRequestCheck struct {
 	Problems []string `json:"problems,omitempty"`
 }
 
-// CheckPullRequests finds the pull request each run branch was opened in,
+// CheckPullRequestsOf finds the pull request each run branch was opened in,
 // with one gh call per project, and records it for the Tasks view. In a
 // repository whose worktrees.cleanup is merged, it then removes the clean
 // worktree of each ended run whose branch's pull request merged, and keeps
 // the branch. A project read in the last few minutes is skipped unless force
 // is set, as Check now sets it. It never deletes history.
-func (service *Service) CheckPullRequests(force bool) (PullRequestCheck, error) {
+func CheckPullRequestsOf(ctx context.Context, service *Service, force bool) (PullRequestCheck, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return PullRequestCheck{}, err
 	}
@@ -75,7 +77,7 @@ func (service *Service) CheckPullRequests(force bool) (PullRequestCheck, error) 
 		return check, nil
 	}
 	defer service.pullsMu.Unlock()
-	ctx, cancel := context.WithTimeout(service.context(), pullRequestCheckTimeout)
+	ctx, cancel := context.WithTimeout(ctx, pullRequestCheckTimeout)
 	defer cancel()
 	projects, err := service.store.Projects(ctx)
 	if err != nil {

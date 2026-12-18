@@ -11,8 +11,6 @@ import {config} from '../models';
 
 export function AddCatalogItem(arg1:string,arg2:string,arg3:string,arg4:boolean):Promise<catalog.Result>;
 
-export function AddProject(arg1:string,arg2:string,arg3:string):Promise<app.ProjectView>;
-
 export function AgentLocations(arg1:string):Promise<app.AgentLocationsView>;
 
 export function Agents(arg1:string):Promise<Array<app.AgentView>>;
@@ -27,8 +25,6 @@ export function AuthenticationStatus():Promise<app.AuthenticationView>;
 
 export function CatalogItems(arg1:string):Promise<app.CatalogListing>;
 
-export function CheckPullRequests(arg1:boolean):Promise<app.PullRequestCheck>;
-
 export function CheckRules(arg1:string,arg2:string):Promise<app.RulesProblem>;
 
 export function Configuration():Promise<app.ConfigurationView>;
@@ -36,8 +32,6 @@ export function Configuration():Promise<app.ConfigurationView>;
 export function Dashboard():Promise<app.Dashboard>;
 
 export function DeleteAgent(arg1:string,arg2:string,arg3:string):Promise<void>;
-
-export function DeleteBranch(arg1:string,arg2:string,arg3:string):Promise<app.BranchSyncView>;
 
 export function DeleteRemoteAgent(arg1:string):Promise<Array<app.RemoteAgentView>>;
 
@@ -55,19 +49,11 @@ export function Docs(arg1:string):Promise<app.DocsView>;
 
 export function ExpandRules(arg1:string,arg2:string):Promise<rules.Document>;
 
-export function FetchProject(arg1:string):Promise<app.BranchSyncView>;
-
 export function ForgetLinearAuthentication():Promise<app.ProviderAuthenticationView>;
 
 export function GlobalDefinitionUsers(arg1:string,arg2:string):Promise<Array<app.DefinitionUser>>;
 
-export function ImportLinearIssue(arg1:string):Promise<app.LinearIssueView>;
-
-export function InspectRepository(arg1:string):Promise<app.RepositoryCandidate>;
-
 export function ListUserMCPServers(arg1:string):Promise<Array<runtime.UserServer>>;
-
-export function MarkStoryDone(arg1:string):Promise<app.StoryDoneView>;
 
 export function ParseAgent(arg1:string):Promise<agent.Definition>;
 
@@ -75,21 +61,11 @@ export function PreviewCatalogItem(arg1:string,arg2:string,arg3:string,arg4:bool
 
 export function PreviewRemoteAgent(arg1:string,arg2:string):Promise<app.RemoteAgentPreview>;
 
-export function PreviewRemoveProject(arg1:string):Promise<app.ProjectRemovalPreview>;
-
-export function ProjectBranches(arg1:string):Promise<app.BranchSyncView>;
-
-export function ProjectSync(arg1:string,arg2:boolean):Promise<app.ProjectSyncView>;
-
 export function RemoteAgents():Promise<Array<app.RemoteAgentView>>;
-
-export function RemoveProject(arg1:string,arg2:boolean):Promise<app.ProjectRemoval>;
 
 export function RemoveSecretDeclaration(arg1:string):Promise<app.ConfigurationView>;
 
 export function RepinRemoteAgent(arg1:string,arg2:string):Promise<Array<app.RemoteAgentView>>;
-
-export function RetryTrackerChange(arg1:string,arg2:string):Promise<app.TrackerChangeView>;
 
 export function Rules(arg1:string):Promise<app.RulesView>;
 
@@ -117,14 +93,10 @@ export function SaveTypeSafeKey(arg1:string):Promise<app.ConfigurationView>;
 
 export function SetRemoteAgentEnabled(arg1:string,arg2:boolean):Promise<Array<app.RemoteAgentView>>;
 
-export function ShareSettings(arg1:string,arg2:string,arg3:string):Promise<app.BranchSyncView>;
-
 export function SignInUserMCPServer(arg1:string,arg2:string):Promise<void>;
 
 export function StageLibrary(arg1:string,arg2:string):Promise<app.StageLibraryView>;
 
 export function TestRuntime(arg1:string):Promise<app.RuntimeTestView>;
-
-export function UpdateBranch(arg1:string,arg2:string):Promise<app.BranchSyncView>;
 
 export function ValidateConfiguration(arg1:string):Promise<Array<config.FieldError>>;

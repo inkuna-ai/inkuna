@@ -39,7 +39,7 @@ type SettingsShare struct {
 	Note string `json:"note,omitempty"`
 }
 
-// ShareSettings puts the settings edits sitting uncommitted in the project
+// ShareSettingsOf puts the settings edits sitting uncommitted in the project
 // checkout on origin, so the base can take them and keep syncing. It
 // fetches, then commits exactly the files the user confirmed, by digest, on
 // origin's base, without touching the checkout, and either pushes that
@@ -47,13 +47,15 @@ type SettingsShare struct {
 // the base. The user's click is the approval this push needs; nothing here
 // pushes on its own. The checkout keeps the edits, still in effect for
 // planning, until an update brings them back merged.
-func (service *Service) ShareSettings(projectID, mode, digest string) (BranchSyncView, error) {
+func ShareSettingsOf(ctx context.Context, service *Service, projectID, mode, digest string) (BranchSyncView, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if mode != SharePullRequest && mode != SharePush {
 		return BranchSyncView{}, fmt.Errorf("share mode %q must be %s or %s", mode, SharePullRequest, SharePush)
 	}
 	// The fetch and the pushes get a deadline each, so a slow fetch cannot
 	// cut a push off after origin has taken it.
-	ctx, cancel := context.WithTimeout(service.context(), fetchTimeout)
+	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
 	defer cancel()
 	project, root, err := service.syncProject(ctx, projectID)
 	if err != nil {
@@ -94,7 +96,7 @@ func (service *Service) ShareSettings(projectID, mode, digest string) (BranchSyn
 		share.Files = append(share.Files, change.Path)
 	}
 	title, body := settingsMessage(share.Files)
-	ctx, cancelShare := context.WithTimeout(service.context(), fetchTimeout)
+	ctx, cancelShare := context.WithTimeout(ctx, fetchTimeout)
 	defer cancelShare()
 	if share.Commit, err = worktree.CommitSettings(ctx, root, status, title, body); err != nil {
 		return BranchSyncView{}, fmt.Errorf("commit settings: %w", err)

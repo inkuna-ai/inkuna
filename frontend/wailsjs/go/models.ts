@@ -595,94 +595,6 @@ export namespace app {
 		    return a;
 		}
 	}
-	export class SettingsShare {
-	    mode: string;
-	    base: string;
-	    commit: string;
-	    files: string[];
-	    branch?: string;
-	    url?: string;
-	    pullRequest?: boolean;
-	    updated?: worktree.BranchUpdate;
-	    note?: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new SettingsShare(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.mode = source["mode"];
-	        this.base = source["base"];
-	        this.commit = source["commit"];
-	        this.files = source["files"];
-	        this.branch = source["branch"];
-	        this.url = source["url"];
-	        this.pullRequest = source["pullRequest"];
-	        this.updated = this.convertValues(source["updated"], worktree.BranchUpdate);
-	        this.note = source["note"];
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	export class BranchSyncView {
-	    projectId: string;
-	    sync: worktree.SyncStatus;
-	    settings?: worktree.SettingsStatus;
-	    fetchError?: string;
-	    update?: worktree.BranchUpdate;
-	    deleted?: worktree.BranchDeletion;
-	    shared?: SettingsShare;
-	
-	    static createFrom(source: any = {}) {
-	        return new BranchSyncView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.projectId = source["projectId"];
-	        this.sync = this.convertValues(source["sync"], worktree.SyncStatus);
-	        this.settings = this.convertValues(source["settings"], worktree.SettingsStatus);
-	        this.fetchError = source["fetchError"];
-	        this.update = this.convertValues(source["update"], worktree.BranchUpdate);
-	        this.deleted = this.convertValues(source["deleted"], worktree.BranchDeletion);
-	        this.shared = this.convertValues(source["shared"], SettingsShare);
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
 	export class CardChange {
 	    field: string;
 	    before: string;
@@ -1594,118 +1506,8 @@ export namespace app {
 	        this.permission = source["permission"];
 	    }
 	}
-	export class ProjectRemoval {
-	    project: ProjectView;
-	    deletedTasks: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new ProjectRemoval(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.project = this.convertValues(source["project"], ProjectView);
-	        this.deletedTasks = source["deletedTasks"];
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	export class ProjectRemovalPreview {
-	    projectId: string;
-	    name: string;
-	    repository: string;
-	    refused?: string;
-	    tasks: number;
-	    runs: number;
-	    worktrees: string[];
-	
-	    static createFrom(source: any = {}) {
-	        return new ProjectRemovalPreview(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.projectId = source["projectId"];
-	        this.name = source["name"];
-	        this.repository = source["repository"];
-	        this.refused = source["refused"];
-	        this.tasks = source["tasks"];
-	        this.runs = source["runs"];
-	        this.worktrees = source["worktrees"];
-	    }
-	}
-	export class ProjectSyncView {
-	    projectId: string;
-	    summary: worktree.SyncSummary;
-	    fetched?: boolean;
-	    fetchError?: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new ProjectSyncView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.projectId = source["projectId"];
-	        this.summary = this.convertValues(source["summary"], worktree.SyncSummary);
-	        this.fetched = source["fetched"];
-	        this.fetchError = source["fetchError"];
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
 	
 	
-	export class PullRequestCheck {
-	    checked: number;
-	    linked: number;
-	    removed: string[];
-	    problems?: string[];
-	
-	    static createFrom(source: any = {}) {
-	        return new PullRequestCheck(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.checked = source["checked"];
-	        this.linked = source["linked"];
-	        this.removed = source["removed"];
-	        this.problems = source["problems"];
-	    }
-	}
 	export class PullRequestView {
 	    number: number;
 	    title: string;
@@ -1823,24 +1625,6 @@ export namespace app {
 		    }
 		    return a;
 		}
-	}
-	export class RepositoryCandidate {
-	    path: string;
-	    name: string;
-	    refused?: string;
-	    restores?: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new RepositoryCandidate(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.path = source["path"];
-	        this.name = source["name"];
-	        this.refused = source["refused"];
-	        this.restores = source["restores"];
-	    }
 	}
 	
 	export class RerunRequest {
@@ -2572,7 +2356,6 @@ export namespace app {
 		    return a;
 		}
 	}
-	
 	
 	export class StageLibraryView {
 	    definitions: LibraryDefinition[];
@@ -5607,6 +5390,24 @@ export namespace domain {
 
 export namespace engine {
 	
+	export class BranchDeletion {
+	    branch: string;
+	    commit: string;
+	    unique: number;
+	    worktree?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BranchDeletion(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.branch = source["branch"];
+	        this.commit = source["commit"];
+	        this.unique = source["unique"];
+	        this.worktree = source["worktree"];
+	    }
+	}
 	export class BranchOutcome {
 	    runId: string;
 	    name: string;
@@ -5650,6 +5451,264 @@ export namespace engine {
 	        this.deletable = source["deletable"];
 	        this.reason = source["reason"];
 	    }
+	}
+	export class BranchStatus {
+	    name: string;
+	    upstream?: string;
+	    state: string;
+	    ahead: number;
+	    behind: number;
+	    behindBase: number;
+	    isBase?: boolean;
+	    commit: string;
+	    committedAt: string;
+	    checkedOut?: string;
+	    main?: boolean;
+	    dirty?: boolean;
+	    updatable: boolean;
+	    reason?: string;
+	    unique: number;
+	    deletable: boolean;
+	    deleteReason?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BranchStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.upstream = source["upstream"];
+	        this.state = source["state"];
+	        this.ahead = source["ahead"];
+	        this.behind = source["behind"];
+	        this.behindBase = source["behindBase"];
+	        this.isBase = source["isBase"];
+	        this.commit = source["commit"];
+	        this.committedAt = source["committedAt"];
+	        this.checkedOut = source["checkedOut"];
+	        this.main = source["main"];
+	        this.dirty = source["dirty"];
+	        this.updatable = source["updatable"];
+	        this.reason = source["reason"];
+	        this.unique = source["unique"];
+	        this.deletable = source["deletable"];
+	        this.deleteReason = source["deleteReason"];
+	    }
+	}
+	export class BranchUpdate {
+	    branch: string;
+	    upstream: string;
+	    from: string;
+	    to: string;
+	    checkedOut?: string;
+	    kept?: number;
+	    settled?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new BranchUpdate(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.branch = source["branch"];
+	        this.upstream = source["upstream"];
+	        this.from = source["from"];
+	        this.to = source["to"];
+	        this.checkedOut = source["checkedOut"];
+	        this.kept = source["kept"];
+	        this.settled = source["settled"];
+	    }
+	}
+	export class SettingsShare {
+	    mode: string;
+	    base: string;
+	    commit: string;
+	    files: string[];
+	    branch?: string;
+	    url?: string;
+	    pullRequest?: boolean;
+	    updated?: BranchUpdate;
+	    note?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SettingsShare(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.mode = source["mode"];
+	        this.base = source["base"];
+	        this.commit = source["commit"];
+	        this.files = source["files"];
+	        this.branch = source["branch"];
+	        this.url = source["url"];
+	        this.pullRequest = source["pullRequest"];
+	        this.updated = this.convertValues(source["updated"], BranchUpdate);
+	        this.note = source["note"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class SettingsChange {
+	    path: string;
+	    kind: string;
+	    onBase?: boolean;
+	    conflict?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new SettingsChange(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.kind = source["kind"];
+	        this.onBase = source["onBase"];
+	        this.conflict = source["conflict"];
+	    }
+	}
+	export class SettingsStatus {
+	    baseRef?: string;
+	    changes: SettingsChange[];
+	    digest?: string;
+	    shareable: boolean;
+	    reason?: string;
+	    sharedOn?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SettingsStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.baseRef = source["baseRef"];
+	        this.changes = this.convertValues(source["changes"], SettingsChange);
+	        this.digest = source["digest"];
+	        this.shareable = source["shareable"];
+	        this.reason = source["reason"];
+	        this.sharedOn = source["sharedOn"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class SyncStatus {
+	    repository: string;
+	    hasOrigin: boolean;
+	    origin?: string;
+	    base?: string;
+	    baseRef?: string;
+	    fetchedAt?: string;
+	    branches: BranchStatus[];
+	    truncated?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new SyncStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.repository = source["repository"];
+	        this.hasOrigin = source["hasOrigin"];
+	        this.origin = source["origin"];
+	        this.base = source["base"];
+	        this.baseRef = source["baseRef"];
+	        this.fetchedAt = source["fetchedAt"];
+	        this.branches = this.convertValues(source["branches"], BranchStatus);
+	        this.truncated = source["truncated"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Branches {
+	    projectId: string;
+	    sync: SyncStatus;
+	    settings?: SettingsStatus;
+	    fetchError?: string;
+	    update?: BranchUpdate;
+	    deleted?: BranchDeletion;
+	    shared?: SettingsShare;
+	
+	    static createFrom(source: any = {}) {
+	        return new Branches(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.projectId = source["projectId"];
+	        this.sync = this.convertValues(source["sync"], SyncStatus);
+	        this.settings = this.convertValues(source["settings"], SettingsStatus);
+	        this.fetchError = source["fetchError"];
+	        this.update = this.convertValues(source["update"], BranchUpdate);
+	        this.deleted = this.convertValues(source["deleted"], BranchDeletion);
+	        this.shared = this.convertValues(source["shared"], SettingsShare);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class Capability {
 	    id: string;
@@ -6506,6 +6565,200 @@ export namespace engine {
 	    }
 	}
 	
+	export class Project {
+	    id: string;
+	    name: string;
+	    repository: string;
+	    defaultRuntime: string;
+	    createdAt: string;
+	    removedAt?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Project(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.repository = source["repository"];
+	        this.defaultRuntime = source["defaultRuntime"];
+	        this.createdAt = source["createdAt"];
+	        this.removedAt = source["removedAt"];
+	    }
+	}
+	export class ProjectRemoval {
+	    project: Project;
+	    deletedTasks: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ProjectRemoval(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.project = this.convertValues(source["project"], Project);
+	        this.deletedTasks = source["deletedTasks"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ProjectRemovalPreview {
+	    projectId: string;
+	    name: string;
+	    repository: string;
+	    refused?: string;
+	    tasks: number;
+	    runs: number;
+	    worktrees: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ProjectRemovalPreview(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.projectId = source["projectId"];
+	        this.name = source["name"];
+	        this.repository = source["repository"];
+	        this.refused = source["refused"];
+	        this.tasks = source["tasks"];
+	        this.runs = source["runs"];
+	        this.worktrees = source["worktrees"];
+	    }
+	}
+	export class SyncSummary {
+	    hasOrigin: boolean;
+	    origin?: string;
+	    base?: string;
+	    fetchedAt?: string;
+	    checkout?: BranchStatus;
+	    branches: number;
+	    outOfSync: number;
+	    noUpstream: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new SyncSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.hasOrigin = source["hasOrigin"];
+	        this.origin = source["origin"];
+	        this.base = source["base"];
+	        this.fetchedAt = source["fetchedAt"];
+	        this.checkout = this.convertValues(source["checkout"], BranchStatus);
+	        this.branches = source["branches"];
+	        this.outOfSync = source["outOfSync"];
+	        this.noUpstream = source["noUpstream"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ProjectSync {
+	    projectId: string;
+	    summary: SyncSummary;
+	    fetched?: boolean;
+	    fetchError?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ProjectSync(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.projectId = source["projectId"];
+	        this.summary = this.convertValues(source["summary"], SyncSummary);
+	        this.fetched = source["fetched"];
+	        this.fetchError = source["fetchError"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class PullRequestCheck {
+	    checked: number;
+	    linked: number;
+	    removed: string[];
+	    problems?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new PullRequestCheck(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.checked = source["checked"];
+	        this.linked = source["linked"];
+	        this.removed = source["removed"];
+	        this.problems = source["problems"];
+	    }
+	}
+	export class RepositoryCandidate {
+	    path: string;
+	    name: string;
+	    refused?: string;
+	    restores?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RepositoryCandidate(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.name = source["name"];
+	        this.refused = source["refused"];
+	        this.restores = source["restores"];
+	    }
+	}
 	
 	export class Run {
 	    schemaVersion: number;
@@ -6626,6 +6879,9 @@ export namespace engine {
 		}
 	}
 	
+	
+	
+	
 	export class StorageUsage {
 	    artifacts: number;
 	    artifactBytes: number;
@@ -6666,6 +6922,8 @@ export namespace engine {
 		    return a;
 		}
 	}
+	
+	
 	
 	export class TaskDeletePreview {
 	    taskId: string;
@@ -7763,92 +8021,6 @@ export namespace version {
 
 export namespace worktree {
 	
-	export class BranchDeletion {
-	    branch: string;
-	    commit: string;
-	    unique: number;
-	    worktree?: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new BranchDeletion(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.branch = source["branch"];
-	        this.commit = source["commit"];
-	        this.unique = source["unique"];
-	        this.worktree = source["worktree"];
-	    }
-	}
-	export class BranchSync {
-	    name: string;
-	    upstream?: string;
-	    state: string;
-	    ahead: number;
-	    behind: number;
-	    behindBase: number;
-	    isBase?: boolean;
-	    commit: string;
-	    committedAt: string;
-	    checkedOut?: string;
-	    main?: boolean;
-	    dirty?: boolean;
-	    updatable: boolean;
-	    reason?: string;
-	    unique: number;
-	    deletable: boolean;
-	    deleteReason?: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new BranchSync(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.name = source["name"];
-	        this.upstream = source["upstream"];
-	        this.state = source["state"];
-	        this.ahead = source["ahead"];
-	        this.behind = source["behind"];
-	        this.behindBase = source["behindBase"];
-	        this.isBase = source["isBase"];
-	        this.commit = source["commit"];
-	        this.committedAt = source["committedAt"];
-	        this.checkedOut = source["checkedOut"];
-	        this.main = source["main"];
-	        this.dirty = source["dirty"];
-	        this.updatable = source["updatable"];
-	        this.reason = source["reason"];
-	        this.unique = source["unique"];
-	        this.deletable = source["deletable"];
-	        this.deleteReason = source["deleteReason"];
-	    }
-	}
-	export class BranchUpdate {
-	    branch: string;
-	    upstream: string;
-	    from: string;
-	    to: string;
-	    checkedOut?: string;
-	    kept?: number;
-	    settled?: string[];
-	
-	    static createFrom(source: any = {}) {
-	        return new BranchUpdate(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.branch = source["branch"];
-	        this.upstream = source["upstream"];
-	        this.from = source["from"];
-	        this.to = source["to"];
-	        this.checkedOut = source["checkedOut"];
-	        this.kept = source["kept"];
-	        this.settled = source["settled"];
-	    }
-	}
 	export class PendingChange {
 	    status: string;
 	    path: string;
@@ -7862,152 +8034,6 @@ export namespace worktree {
 	        this.status = source["status"];
 	        this.path = source["path"];
 	    }
-	}
-	export class SettingsChange {
-	    path: string;
-	    kind: string;
-	    onBase?: boolean;
-	    conflict?: boolean;
-	
-	    static createFrom(source: any = {}) {
-	        return new SettingsChange(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.path = source["path"];
-	        this.kind = source["kind"];
-	        this.onBase = source["onBase"];
-	        this.conflict = source["conflict"];
-	    }
-	}
-	export class SettingsStatus {
-	    baseRef?: string;
-	    changes: SettingsChange[];
-	    digest?: string;
-	    shareable: boolean;
-	    reason?: string;
-	    sharedOn?: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new SettingsStatus(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.baseRef = source["baseRef"];
-	        this.changes = this.convertValues(source["changes"], SettingsChange);
-	        this.digest = source["digest"];
-	        this.shareable = source["shareable"];
-	        this.reason = source["reason"];
-	        this.sharedOn = source["sharedOn"];
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	export class SyncStatus {
-	    repository: string;
-	    hasOrigin: boolean;
-	    origin?: string;
-	    base?: string;
-	    baseRef?: string;
-	    fetchedAt?: string;
-	    branches: BranchSync[];
-	    truncated?: boolean;
-	
-	    static createFrom(source: any = {}) {
-	        return new SyncStatus(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.repository = source["repository"];
-	        this.hasOrigin = source["hasOrigin"];
-	        this.origin = source["origin"];
-	        this.base = source["base"];
-	        this.baseRef = source["baseRef"];
-	        this.fetchedAt = source["fetchedAt"];
-	        this.branches = this.convertValues(source["branches"], BranchSync);
-	        this.truncated = source["truncated"];
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	export class SyncSummary {
-	    hasOrigin: boolean;
-	    origin?: string;
-	    base?: string;
-	    fetchedAt?: string;
-	    checkout?: BranchSync;
-	    branches: number;
-	    outOfSync: number;
-	    noUpstream: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new SyncSummary(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.hasOrigin = source["hasOrigin"];
-	        this.origin = source["origin"];
-	        this.base = source["base"];
-	        this.fetchedAt = source["fetchedAt"];
-	        this.checkout = this.convertValues(source["checkout"], BranchSync);
-	        this.branches = source["branches"];
-	        this.outOfSync = source["outOfSync"];
-	        this.noUpstream = source["noUpstream"];
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
 	}
 
 }

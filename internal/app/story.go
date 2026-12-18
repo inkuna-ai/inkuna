@@ -315,18 +315,20 @@ func (service *Service) resultBody(ctx context.Context, execution storage.Execut
 	return strings.TrimRight(strings.Join(lines, "\n"), "\n")
 }
 
-// MarkStoryDone checks whether an ended run's pull request merged, and when
+// MarkStoryDoneOf checks whether an ended run's pull request merged, and when
 // it did, attaches it to the run's Linear story and moves the story to
 // Done, closing a GitHub issue as completed, as far as the tracker's own
 // GitHub integration has not done these already. It looks the pull request
 // up itself rather than trusting the Tasks view's last check
 // (CheckPullRequests), and only a person's Mark done moves a story. A pull
 // request that has not merged changes nothing.
-func (service *Service) MarkStoryDone(runID string) (StoryDoneView, error) {
+func MarkStoryDoneOf(ctx context.Context, service *Service, runID string) (StoryDoneView, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return StoryDoneView{}, err
 	}
-	ctx, cancel := context.WithTimeout(service.context(), storyUpdateTimeout)
+	ctx, cancel := context.WithTimeout(ctx, storyUpdateTimeout)
 	defer cancel()
 	execution, err := service.store.Execution(ctx, runID)
 	if errors.Is(err, domain.ErrNotFound) {

@@ -425,15 +425,16 @@ func (service *Service) tellTrackerFailure(executionID string, change storage.Tr
 	})
 }
 
-// RetryTrackerChange tries a failed tracker change again, within what the
+// RetryTrackerChangeOf tries a failed tracker change again, within what the
 // run was approved under and the repository allows now, and returns how it
 // went. A comment or an issue the change made before is found by its marker
 // rather than made twice.
-func (service *Service) RetryTrackerChange(runID, changeID string) (TrackerChangeView, error) {
+func RetryTrackerChangeOf(ctx context.Context, service *Service, runID, changeID string) (TrackerChangeView, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return TrackerChangeView{}, err
 	}
-	ctx := service.context()
 	change, err := service.store.TrackerChange(ctx, runID, changeID)
 	if errors.Is(err, domain.ErrNotFound) {
 		return TrackerChangeView{}, fmt.Errorf("run %s has no tracker change %s", runID, changeID)

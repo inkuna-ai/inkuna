@@ -6,10 +6,6 @@ export function AddCatalogItem(arg1, arg2, arg3, arg4) {
   return window['go']['app']['Service']['AddCatalogItem'](arg1, arg2, arg3, arg4);
 }
 
-export function AddProject(arg1, arg2, arg3) {
-  return window['go']['app']['Service']['AddProject'](arg1, arg2, arg3);
-}
-
 export function AgentLocations(arg1) {
   return window['go']['app']['Service']['AgentLocations'](arg1);
 }
@@ -38,10 +34,6 @@ export function CatalogItems(arg1) {
   return window['go']['app']['Service']['CatalogItems'](arg1);
 }
 
-export function CheckPullRequests(arg1) {
-  return window['go']['app']['Service']['CheckPullRequests'](arg1);
-}
-
 export function CheckRules(arg1, arg2) {
   return window['go']['app']['Service']['CheckRules'](arg1, arg2);
 }
@@ -56,10 +48,6 @@ export function Dashboard() {
 
 export function DeleteAgent(arg1, arg2, arg3) {
   return window['go']['app']['Service']['DeleteAgent'](arg1, arg2, arg3);
-}
-
-export function DeleteBranch(arg1, arg2, arg3) {
-  return window['go']['app']['Service']['DeleteBranch'](arg1, arg2, arg3);
 }
 
 export function DeleteRemoteAgent(arg1) {
@@ -94,10 +82,6 @@ export function ExpandRules(arg1, arg2) {
   return window['go']['app']['Service']['ExpandRules'](arg1, arg2);
 }
 
-export function FetchProject(arg1) {
-  return window['go']['app']['Service']['FetchProject'](arg1);
-}
-
 export function ForgetLinearAuthentication() {
   return window['go']['app']['Service']['ForgetLinearAuthentication']();
 }
@@ -106,20 +90,8 @@ export function GlobalDefinitionUsers(arg1, arg2) {
   return window['go']['app']['Service']['GlobalDefinitionUsers'](arg1, arg2);
 }
 
-export function ImportLinearIssue(arg1) {
-  return window['go']['app']['Service']['ImportLinearIssue'](arg1);
-}
-
-export function InspectRepository(arg1) {
-  return window['go']['app']['Service']['InspectRepository'](arg1);
-}
-
 export function ListUserMCPServers(arg1) {
   return window['go']['app']['Service']['ListUserMCPServers'](arg1);
-}
-
-export function MarkStoryDone(arg1) {
-  return window['go']['app']['Service']['MarkStoryDone'](arg1);
 }
 
 export function ParseAgent(arg1) {
@@ -134,24 +106,8 @@ export function PreviewRemoteAgent(arg1, arg2) {
   return window['go']['app']['Service']['PreviewRemoteAgent'](arg1, arg2);
 }
 
-export function PreviewRemoveProject(arg1) {
-  return window['go']['app']['Service']['PreviewRemoveProject'](arg1);
-}
-
-export function ProjectBranches(arg1) {
-  return window['go']['app']['Service']['ProjectBranches'](arg1);
-}
-
-export function ProjectSync(arg1, arg2) {
-  return window['go']['app']['Service']['ProjectSync'](arg1, arg2);
-}
-
 export function RemoteAgents() {
   return window['go']['app']['Service']['RemoteAgents']();
-}
-
-export function RemoveProject(arg1, arg2) {
-  return window['go']['app']['Service']['RemoveProject'](arg1, arg2);
 }
 
 export function RemoveSecretDeclaration(arg1) {
@@ -160,10 +116,6 @@ export function RemoveSecretDeclaration(arg1) {
 
 export function RepinRemoteAgent(arg1, arg2) {
   return window['go']['app']['Service']['RepinRemoteAgent'](arg1, arg2);
-}
-
-export function RetryTrackerChange(arg1, arg2) {
-  return window['go']['app']['Service']['RetryTrackerChange'](arg1, arg2);
 }
 
 export function Rules(arg1) {
@@ -218,10 +170,6 @@ export function SetRemoteAgentEnabled(arg1, arg2) {
   return window['go']['app']['Service']['SetRemoteAgentEnabled'](arg1, arg2);
 }
 
-export function ShareSettings(arg1, arg2, arg3) {
-  return window['go']['app']['Service']['ShareSettings'](arg1, arg2, arg3);
-}
-
 export function SignInUserMCPServer(arg1, arg2) {
   return window['go']['app']['Service']['SignInUserMCPServer'](arg1, arg2);
 }
@@ -232,10 +180,6 @@ export function StageLibrary(arg1, arg2) {
 
 export function TestRuntime(arg1) {
   return window['go']['app']['Service']['TestRuntime'](arg1);
-}
-
-export function UpdateBranch(arg1, arg2) {
-  return window['go']['app']['Service']['UpdateBranch'](arg1, arg2);
 }
 
 export function ValidateConfiguration(arg1) {

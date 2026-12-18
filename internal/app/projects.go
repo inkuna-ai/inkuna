@@ -41,13 +41,15 @@ type RepositoryCandidate struct {
 	Restores string `json:"restores,omitempty"`
 }
 
-// InspectRepository works out what connecting a folder would connect: the
+// InspectRepositoryOf works out what connecting a folder would connect: the
 // repository's root and a name for it, or why it cannot be connected.
-func (service *Service) InspectRepository(folder string) (RepositoryCandidate, error) {
+func InspectRepositoryOf(ctx context.Context, service *Service, folder string) (RepositoryCandidate, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return RepositoryCandidate{}, err
 	}
-	return service.inspectRepository(service.context(), folder)
+	return service.inspectRepository(ctx, folder)
 }
 
 func (service *Service) inspectRepository(ctx context.Context, folder string) (RepositoryCandidate, error) {
@@ -92,17 +94,18 @@ func repositoryName(ctx context.Context, root string) string {
 	return filepath.Base(root)
 }
 
-// AddProject connects the repository a folder is in as a project: it adds
+// AddProjectOf connects the repository a folder is in as a project: it adds
 // the repository to inkuna.yaml, through the same checks and atomic write a
 // settings save makes, and the project follows from the file. A blank name
 // takes the suggested one, and a blank runtime the orchestrator's.
 // Connecting a removed project's repository brings it back, history and
 // all.
-func (service *Service) AddProject(name, repository, runtimeName string) (ProjectView, error) {
+func AddProjectOf(ctx context.Context, service *Service, name, repository, runtimeName string) (ProjectView, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return ProjectView{}, err
 	}
-	ctx := service.context()
 	candidate, err := service.inspectRepository(ctx, repository)
 	if err != nil {
 		return ProjectView{}, err
@@ -174,13 +177,14 @@ type ProjectRemovalPreview struct {
 	Worktrees []string `json:"worktrees"`
 }
 
-// PreviewRemoveProject says whether a project can be removed now, how much
+// PreviewRemoveProjectOf says whether a project can be removed now, how much
 // history it has, and which of its runs' worktrees are on disk.
-func (service *Service) PreviewRemoveProject(projectID string) (ProjectRemovalPreview, error) {
+func PreviewRemoveProjectOf(ctx context.Context, service *Service, projectID string) (ProjectRemovalPreview, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return ProjectRemovalPreview{}, err
 	}
-	ctx := service.context()
 	project, err := service.workableProject(ctx, projectID)
 	if err != nil {
 		return ProjectRemovalPreview{}, err
@@ -192,7 +196,7 @@ func (service *Service) PreviewRemoveProject(projectID string) (ProjectRemovalPr
 	}
 	preview.Tasks = len(tasks)
 	if len(tasks) > 0 {
-		previews, err := PreviewDeleteTasksOf(service.context(), service, tasks)
+		previews, err := PreviewDeleteTasksOf(ctx, service, tasks)
 		if err != nil {
 			return ProjectRemovalPreview{}, err
 		}
@@ -219,17 +223,18 @@ type ProjectRemoval struct {
 	DeletedTasks int `json:"deletedTasks"`
 }
 
-// RemoveProject removes a project: its inkuna.yaml entry goes, and it leaves
+// RemoveProjectOf removes a project: its inkuna.yaml entry goes, and it leaves
 // Projects and New request. Its history is kept, readable under its name,
 // unless deleteHistory asks to delete its finished tasks and runs too, as
 // deleting them from Tasks would. Either way the repository on disk, its
 // branches, its runs' worktrees, GitHub, and Linear are left alone. It is
 // refused while any of the project's runs has not ended.
-func (service *Service) RemoveProject(projectID string, deleteHistory bool) (ProjectRemoval, error) {
+func RemoveProjectOf(ctx context.Context, service *Service, projectID string, deleteHistory bool) (ProjectRemoval, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return ProjectRemoval{}, err
 	}
-	ctx := service.context()
 	project, err := service.workableProject(ctx, projectID)
 	if err != nil {
 		return ProjectRemoval{}, err
@@ -252,7 +257,7 @@ func (service *Service) RemoveProject(projectID string, deleteHistory bool) (Pro
 	tasks, err := service.store.ProjectTaskIDs(ctx, project.ID)
 	if err == nil && len(tasks) > 0 {
 		var report DeleteReport
-		if report, err = DeleteTasksOf(service.context(), service, tasks, DeleteOptions{}); err == nil {
+		if report, err = DeleteTasksOf(ctx, service, tasks, DeleteOptions{}); err == nil {
 			removal.DeletedTasks = len(report.Tasks)
 		}
 	}

@@ -332,16 +332,6 @@ describe("Inkuna desktop flows", () => {
             health: [],
             defaults,
           }),
-          AddProject: async (name, repository, runtime) => ({
-            id: "project-test",
-            name,
-            repository,
-            defaultRuntime: runtime,
-            createdAt: "2026-01-01T00:00:00Z",
-          }),
-          ImportLinearIssue: async () => {
-            throw new Error("not configured for this test");
-          },
           AuthenticationStatus: async () => authentication,
           AuthenticateClaude: async () => ({
             provider: "claude",
@@ -364,6 +354,20 @@ describe("Inkuna desktop flows", () => {
       },
       desktop: {
         App: {
+          ImportLinearIssue: async () => {
+            throw new Error("not configured for this test");
+          },
+          AddProject: async (
+            name: string,
+            repository: string,
+            runtime: string,
+          ) => ({
+            id: "project-test",
+            name,
+            repository,
+            defaultRuntime: runtime,
+            createdAt: "2026-01-01T00:00:00Z",
+          }),
           // The run as Go shows it once the engine cancelled it.
           WorkflowRun: async () => (cancelled ? cancelledRun : queuedRun),
           WorkflowRuns: async () => [queuedRun],
@@ -519,7 +523,7 @@ describe("Inkuna desktop flows", () => {
       health: [],
       defaults,
     });
-    service.PreviewRemoveProject = async () => ({
+    window.go!.desktop!.App!.PreviewRemoveProject = async () => ({
       projectId: other.id,
       name: other.name,
       repository: other.repository,
@@ -527,7 +531,7 @@ describe("Inkuna desktop flows", () => {
       runs: 0,
       worktrees: [],
     });
-    service.RemoveProject = async () => ({
+    window.go!.desktop!.App!.RemoveProject = async () => ({
       project: other,
       deletedTasks: 0,
     });
@@ -3767,7 +3771,7 @@ describe("Inkuna desktop flows", () => {
   });
 
   it("imports a Linear story into the composer", async () => {
-    window.go!.app!.Service!.ImportLinearIssue = async () => ({
+    window.go!.desktop!.App!.ImportLinearIssue = async () => ({
       id: "uuid",
       identifier: "ENG-123",
       title: "Improve import",
