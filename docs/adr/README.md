@@ -1,6 +1,6 @@
 ---
 title: Architecture decision records
-lastUpdated: 2026-12-17
+lastUpdated: 2026-12-18
 author: Brandon Manning
 tags: [docs, architecture]
 status: current
@@ -62,6 +62,7 @@ Records are not published on docs.inkuna.ai, which builds only the top level of 
 | [ADR-012](012-engine-on-local.md) | The engine on `*Local` keeps one plan, stores operation IDs with their objects, and logs changes for 7 days | current |
 | [ADR-013](013-rerun-plans.md) | A rerun's plan is stored as its own plan, and its approval may resume the run in place | current |
 | [ADR-014](014-desktop-engine-migration.md) | The desktop binds `internal/desktop` over `pkg/engine`, opens `*Local` in `OnStartup`, and drops `internal/app.Service` | current |
+| [ADR-015](015-view-documents.md) | The screens the desktop reads and edits are versioned view documents on `*Local` | current |
 
 Numbers already set aside for decisions that upcoming work needs, so they keep their order whichever is written first:
 
@@ -74,4 +75,4 @@ Numbers already set aside for decisions that upcoming work needs, so they keep t
 | 006 | Run state machine, recovery boundaries, and external idempotency |
 | 008 | Benchmark protocol freeze, safety requirements, and decision thresholds |
 
-When a set-aside record is written, it moves to the index. The next new number is 015.
+When a set-aside record is written, it moves to the index. The next new number is 016.

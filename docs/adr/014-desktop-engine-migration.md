@@ -1,6 +1,6 @@
 ---
 title: "ADR-014: The desktop binds internal/desktop over pkg/engine, opens *Local in OnStartup, and drops internal/app.Service"
-lastUpdated: 2026-12-17
+lastUpdated: 2026-12-18
 author: Brandon Manning
 tags: [architecture, engine, desktop]
 status: current
@@ -8,7 +8,7 @@ status: current
 
 # ADR-014: The desktop binds internal/desktop over pkg/engine, opens *Local in OnStartup, and drops internal/app.Service
 
-The issue that needs this decision: #126 (part of #125). It settles what [ADR-001](001-headless-engine-api.md) and [ADR-012](012-engine-on-local.md) left to the desktop's move onto `pkg/engine`, and amends [ADR-012](012-engine-on-local.md) to allow `task.title` edits in `Engine.Revise`.
+The issue that needs this decision: #126 (part of #125). It settles what [ADR-001](001-headless-engine-api.md) and [ADR-012](012-engine-on-local.md) left to the desktop's move onto `pkg/engine`, and amends [ADR-012](012-engine-on-local.md) to allow `task.title` edits in `Engine.Revise`. How the reads it leaves on the lent service become public is [ADR-015](015-view-documents.md).
 
 ## Context
 
