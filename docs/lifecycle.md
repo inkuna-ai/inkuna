@@ -161,6 +161,8 @@ One service owns a data directory at a time, and the data directory lock is what
 - **`tasks delete`** deletes history, so it takes the lock (`app.LockDataDir`) before it opens the store. While the app runs it fails with `ErrDataDirInUse`, names the directory, and opens nothing.
 - **`tasks list`, `usage`, `usage export`, `cost`, and `diff`** only read, so they take no lock and run beside the app. They open the database with `storage.OpenReadOnly`, which uses SQLite's `mode=ro`: the driver refuses every write, and nothing is migrated. WAL lets them read while the app writes. A database whose migrations are not exactly this build's is refused (`NewerDatabaseError` or `OlderDatabaseError`) instead of being migrated under the app.
 
+The `inkunactl workflow` commands that run workflows follow the same split ([ADR-002](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/002-foreground-cli-runs.md)): `run`, `approve`, `resume`, and `cancel` open an engine and own the run in the foreground, so beside the app they fail with `ErrDataDirInUse`, and `status`, `events`, and `decisions` read the database read-only beside it.
+
 Records leave the machine only through the outbox and the sinks. The store is not an extension point ([extensions.md](extensions.md#storage)).
 
 ## Child processes
