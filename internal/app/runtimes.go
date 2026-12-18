@@ -50,8 +50,8 @@ type RuntimeTestView struct {
 	Detail    string `json:"detail,omitempty"`
 }
 
-// Runtimes lists every declared runtime, built-ins first.
-func (service *Service) Runtimes() ([]RuntimeView, error) {
+// RuntimesOf lists every declared runtime, built-ins first.
+func RuntimesOf(_ context.Context, service *Service) ([]RuntimeView, error) {
 	overrides := map[string]string{}
 	for _, override := range config.Overrides() {
 		overrides[override.Field] = override.Variable
@@ -76,9 +76,9 @@ func (service *Service) Runtimes() ([]RuntimeView, error) {
 	return views, nil
 }
 
-// SaveRuntime validates one declaration and writes it into inkuna.yaml. Runs
+// SaveRuntimeOf validates one declaration and writes it into inkuna.yaml. Runs
 // already in flight keep the runtimes they started with.
-func (service *Service) SaveRuntime(name, runtimeJSON string) ([]RuntimeView, error) {
+func SaveRuntimeOf(_ context.Context, service *Service, name, runtimeJSON string) ([]RuntimeView, error) {
 	runtimeName := domain.Runtime(strings.TrimSpace(name))
 	var entry config.RuntimeConfig
 	decoder := json.NewDecoder(bytes.NewReader([]byte(runtimeJSON)))
@@ -95,10 +95,10 @@ func (service *Service) SaveRuntime(name, runtimeJSON string) ([]RuntimeView, er
 	})
 }
 
-// DeleteRuntime removes an added runtime together with its routing bands. A
+// DeleteRuntimeOf removes an added runtime together with its routing bands. A
 // built-in runtime has nothing to remove but its adjustments, so it goes back
 // to its defaults. Configuration that still names the runtime refuses the save.
-func (service *Service) DeleteRuntime(name string) ([]RuntimeView, error) {
+func DeleteRuntimeOf(_ context.Context, service *Service, name string) ([]RuntimeView, error) {
 	runtimeName := domain.Runtime(strings.TrimSpace(name))
 	if _, declared := service.config.File.Runtimes[runtimeName]; !declared && !agentruntime.IsPreset(runtimeName) {
 		return nil, fmt.Errorf("runtime %q has no entry in inkuna.yaml", runtimeName)
@@ -136,12 +136,14 @@ func (service *Service) saveRuntimes(edit func(*config.File)) ([]RuntimeView, er
 	if _, err := SaveConfigurationOf(service.context(), service, string(encoded)); err != nil {
 		return nil, err
 	}
-	return service.Runtimes()
+	return RuntimesOf(service.context(), service)
 }
 
-// TestRuntime resolves a declared runtime's binary and runs its version probe.
+// TestRuntimeOf resolves a declared runtime's binary and runs its version probe.
 // A missing binary is a result, not an error: the view shows what to fix.
-func (service *Service) TestRuntime(name string) (RuntimeTestView, error) {
+func TestRuntimeOf(ctx context.Context, service *Service, name string) (RuntimeTestView, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	runtimeName := domain.Runtime(strings.TrimSpace(name))
 	if _, err := service.runtimeFor(runtimeName); err != nil {
 		return RuntimeTestView{}, err
@@ -161,7 +163,7 @@ func (service *Service) TestRuntime(name string) (RuntimeTestView, error) {
 	if timeout <= 0 {
 		timeout = 3 * time.Second
 	}
-	ctx, cancel := context.WithTimeout(service.context(), timeout)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	output, err := proc.Command(ctx, path, versionArgs...).CombinedOutput()
 	version := strings.TrimSpace(string(output))

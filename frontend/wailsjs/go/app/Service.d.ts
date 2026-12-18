@@ -5,7 +5,6 @@ import {app} from '../models';
 import {docs} from '../models';
 import {domain} from '../models';
 import {rules} from '../models';
-import {runtime} from '../models';
 import {agent} from '../models';
 
 export function AddCatalogItem(arg1:string,arg2:string,arg3:string,arg4:boolean):Promise<catalog.Result>;
@@ -13,14 +12,6 @@ export function AddCatalogItem(arg1:string,arg2:string,arg3:string,arg4:boolean)
 export function AgentLocations(arg1:string):Promise<app.AgentLocationsView>;
 
 export function Agents(arg1:string):Promise<Array<app.AgentView>>;
-
-export function AuthenticateClaude():Promise<app.ProviderAuthenticationView>;
-
-export function AuthenticateGitHub():Promise<app.ProviderAuthenticationView>;
-
-export function AuthenticateLinear(arg1:string):Promise<app.ProviderAuthenticationView>;
-
-export function AuthenticationStatus():Promise<app.AuthenticationView>;
 
 export function CatalogItems(arg1:string):Promise<app.CatalogListing>;
 
@@ -32,8 +23,6 @@ export function DeleteAgent(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function DeleteRemoteAgent(arg1:string):Promise<Array<app.RemoteAgentView>>;
 
-export function DeleteRuntime(arg1:string):Promise<Array<app.RuntimeView>>;
-
 export function DocContent(arg1:string,arg2:string):Promise<docs.Content>;
 
 export function DocGraph(arg1:string,arg2:string):Promise<app.DocGraphView>;
@@ -44,11 +33,7 @@ export function Docs(arg1:string):Promise<app.DocsView>;
 
 export function ExpandRules(arg1:string,arg2:string):Promise<rules.Document>;
 
-export function ForgetLinearAuthentication():Promise<app.ProviderAuthenticationView>;
-
 export function GlobalDefinitionUsers(arg1:string,arg2:string):Promise<Array<app.DefinitionUser>>;
-
-export function ListUserMCPServers(arg1:string):Promise<Array<runtime.UserServer>>;
 
 export function ParseAgent(arg1:string):Promise<agent.Definition>;
 
@@ -66,8 +51,6 @@ export function RulesFromYAML(arg1:string,arg2:string):Promise<rules.Document>;
 
 export function RulesToYAML(arg1:string,arg2:string):Promise<string>;
 
-export function Runtimes():Promise<Array<app.RuntimeView>>;
-
 export function SaveAgent(arg1:string,arg2:string,arg3:string,arg4:string):Promise<app.AgentView>;
 
 export function SaveGlobalDefinition(arg1:string,arg2:string,arg3:string):Promise<void>;
@@ -76,12 +59,6 @@ export function SaveRemoteAgent(arg1:string):Promise<Array<app.RemoteAgentView>>
 
 export function SaveRules(arg1:string,arg2:string):Promise<app.RulesView>;
 
-export function SaveRuntime(arg1:string,arg2:string):Promise<Array<app.RuntimeView>>;
-
 export function SetRemoteAgentEnabled(arg1:string,arg2:boolean):Promise<Array<app.RemoteAgentView>>;
 
-export function SignInUserMCPServer(arg1:string,arg2:string):Promise<void>;
-
 export function StageLibrary(arg1:string,arg2:string):Promise<app.StageLibraryView>;
-
-export function TestRuntime(arg1:string):Promise<app.RuntimeTestView>;

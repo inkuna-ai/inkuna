@@ -391,7 +391,7 @@ func SaveSecretOf(_ context.Context, service *Service, name, value string) (Conf
 		}
 	}
 	if name == config.EnvLinearAPIKey {
-		service.ForgetLinearAuthentication()
+		ForgetLinearAuthenticationOf(service.context(), service)
 	}
 	if !declared {
 		file := service.config.File
@@ -416,7 +416,7 @@ func DeleteSecretOf(_ context.Context, service *Service, name string) (Configura
 		return ConfigurationView{}, err
 	}
 	if name == config.EnvLinearAPIKey {
-		service.ForgetLinearAuthentication()
+		ForgetLinearAuthenticationOf(service.context(), service)
 	}
 	return service.configurationView(), nil
 }

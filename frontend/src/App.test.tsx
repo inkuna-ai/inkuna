@@ -332,6 +332,10 @@ describe("Inkuna desktop flows", () => {
             health: [],
             defaults,
           }),
+        },
+      },
+      desktop: {
+        App: {
           AuthenticationStatus: async () => authentication,
           AuthenticateClaude: async () => ({
             provider: "claude",
@@ -350,10 +354,6 @@ describe("Inkuna desktop flows", () => {
             authenticated: false,
             detail: "Not authenticated",
           }),
-        },
-      },
-      desktop: {
-        App: {
           ImportLinearIssue: async () => {
             throw new Error("not configured for this test");
           },
@@ -3476,7 +3476,7 @@ describe("Inkuna desktop flows", () => {
     ];
     const saved: Array<[string, Record<string, unknown>]> = [];
     const removed: string[] = [];
-    window.go!.app!.Service!.Runtimes = async () => runtimes;
+    window.go!.desktop!.App!.Runtimes = async () => runtimes;
     window.go!.desktop!.App!.Configuration = async () =>
       ({
         path: "",
@@ -3485,7 +3485,7 @@ describe("Inkuna desktop flows", () => {
         file: { secrets: [{ name: "GEMINI_API_KEY" }] },
         secrets: [],
       }) as never;
-    window.go!.app!.Service!.SaveRuntime = async (name, runtimeJSON) => {
+    window.go!.desktop!.App!.SaveRuntime = async (name, runtimeJSON) => {
       const config = JSON.parse(runtimeJSON);
       saved.push([name, config]);
       if (config.args?.includes("--yolo"))
@@ -3504,7 +3504,7 @@ describe("Inkuna desktop flows", () => {
       ];
       return runtimes;
     };
-    window.go!.app!.Service!.DeleteRuntime = async (name) => {
+    window.go!.desktop!.App!.DeleteRuntime = async (name) => {
       removed.push(name);
       // A built-in only resets; an added runtime goes away.
       runtimes = runtimes.flatMap((runtime) =>
@@ -3516,7 +3516,7 @@ describe("Inkuna desktop flows", () => {
       );
       return runtimes;
     };
-    window.go!.app!.Service!.TestRuntime = async (name) =>
+    window.go!.desktop!.App!.TestRuntime = async (name) =>
       name === "gemini"
         ? { available: true, path: "/opt/gemini", version: "gemini 0.9" }
         : { available: false, detail: `${name} was not found` };
@@ -3677,7 +3677,7 @@ describe("Inkuna desktop flows", () => {
     // A probe still running when the declaration changes answers for the old
     // one, so its result is dropped too.
     let finishProbe: (value: never) => void = () => {};
-    window.go!.app!.Service!.TestRuntime = () =>
+    window.go!.desktop!.App!.TestRuntime = () =>
       new Promise((resolve) => (finishProbe = resolve));
     fireEvent.click(within(codex).getByRole("button", { name: "Test Codex" }));
     fireEvent.click(within(codex).getByRole("button", { name: "Reset Codex" }));
@@ -3859,7 +3859,7 @@ describe("Inkuna desktop flows", () => {
 
   it("authenticates GitHub, Claude, and Linear without exposing the Linear key", async () => {
     let submittedLinearKey = "";
-    window.go!.app!.Service!.AuthenticationStatus = async () => ({
+    window.go!.desktop!.App!.AuthenticationStatus = async () => ({
       github: {
         provider: "github",
         authenticated: false,
@@ -3876,14 +3876,14 @@ describe("Inkuna desktop flows", () => {
         detail: "Not authenticated",
       },
     });
-    window.go!.app!.Service!.AuthenticateGitHub = async () =>
+    window.go!.desktop!.App!.AuthenticateGitHub = async () =>
       authentication.github;
-    window.go!.app!.Service!.AuthenticateClaude = async () => ({
+    window.go!.desktop!.App!.AuthenticateClaude = async () => ({
       provider: "claude",
       authenticated: true,
       detail: "Authenticated through Claude Code via claude.ai",
     });
-    window.go!.app!.Service!.AuthenticateLinear = async (apiKey) => {
+    window.go!.desktop!.App!.AuthenticateLinear = async (apiKey) => {
       submittedLinearKey = apiKey;
       return {
         provider: "linear",

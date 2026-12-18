@@ -14,6 +14,22 @@ export function ApproveReview(arg1, arg2) {
   return window['go']['desktop']['App']['ApproveReview'](arg1, arg2);
 }
 
+export function AuthenticateClaude() {
+  return window['go']['desktop']['App']['AuthenticateClaude']();
+}
+
+export function AuthenticateGitHub() {
+  return window['go']['desktop']['App']['AuthenticateGitHub']();
+}
+
+export function AuthenticateLinear(arg1) {
+  return window['go']['desktop']['App']['AuthenticateLinear'](arg1);
+}
+
+export function AuthenticationStatus() {
+  return window['go']['desktop']['App']['AuthenticationStatus']();
+}
+
 export function CancelWorkflowRun(arg1) {
   return window['go']['desktop']['App']['CancelWorkflowRun'](arg1);
 }
@@ -54,6 +70,10 @@ export function DeleteRun(arg1, arg2) {
   return window['go']['desktop']['App']['DeleteRun'](arg1, arg2);
 }
 
+export function DeleteRuntime(arg1) {
+  return window['go']['desktop']['App']['DeleteRuntime'](arg1);
+}
+
 export function DeleteSecret(arg1) {
   return window['go']['desktop']['App']['DeleteSecret'](arg1);
 }
@@ -66,6 +86,10 @@ export function FetchProject(arg1) {
   return window['go']['desktop']['App']['FetchProject'](arg1);
 }
 
+export function ForgetLinearAuthentication() {
+  return window['go']['desktop']['App']['ForgetLinearAuthentication']();
+}
+
 export function GateArtifacts(arg1, arg2) {
   return window['go']['desktop']['App']['GateArtifacts'](arg1, arg2);
 }
@@ -76,6 +100,10 @@ export function ImportLinearIssue(arg1) {
 
 export function InspectRepository(arg1) {
   return window['go']['desktop']['App']['InspectRepository'](arg1);
+}
+
+export function ListUserMCPServers(arg1) {
+  return window['go']['desktop']['App']['ListUserMCPServers'](arg1);
 }
 
 export function MarkStoryDone(arg1) {
@@ -226,6 +254,10 @@ export function RunViewed(arg1) {
   return window['go']['desktop']['App']['RunViewed'](arg1);
 }
 
+export function Runtimes() {
+  return window['go']['desktop']['App']['Runtimes']();
+}
+
 export function SaveCSV(arg1, arg2) {
   return window['go']['desktop']['App']['SaveCSV'](arg1, arg2);
 }
@@ -240,6 +272,10 @@ export function SaveComment(arg1, arg2) {
 
 export function SaveConfiguration(arg1) {
   return window['go']['desktop']['App']['SaveConfiguration'](arg1);
+}
+
+export function SaveRuntime(arg1, arg2) {
+  return window['go']['desktop']['App']['SaveRuntime'](arg1, arg2);
 }
 
 export function SaveSecret(arg1, arg2) {
@@ -262,6 +298,10 @@ export function ShareSettings(arg1, arg2, arg3) {
   return window['go']['desktop']['App']['ShareSettings'](arg1, arg2, arg3);
 }
 
+export function SignInUserMCPServer(arg1, arg2) {
+  return window['go']['desktop']['App']['SignInUserMCPServer'](arg1, arg2);
+}
+
 export function StartWorkflow(arg1) {
   return window['go']['desktop']['App']['StartWorkflow'](arg1);
 }
@@ -276,6 +316,10 @@ export function TaskCost(arg1) {
 
 export function TaskCosts(arg1, arg2, arg3) {
   return window['go']['desktop']['App']['TaskCosts'](arg1, arg2, arg3);
+}
+
+export function TestRuntime(arg1) {
+  return window['go']['desktop']['App']['TestRuntime'](arg1);
 }
 
 export function Thread(arg1) {

@@ -873,7 +873,7 @@ func ImportLinearIssueOf(ctx context.Context, service *Service, reference string
 	return view, nil
 }
 
-func (service *Service) AuthenticationStatus() AuthenticationView {
+func AuthenticationStatusOf(_ context.Context, service *Service) AuthenticationView {
 	return AuthenticationView{
 		GitHub: service.githubAuthenticationStatus(),
 		Claude: service.claudeAuthenticationStatus(),
@@ -881,8 +881,10 @@ func (service *Service) AuthenticationStatus() AuthenticationView {
 	}
 }
 
-func (service *Service) AuthenticateClaude() (ProviderAuthenticationView, error) {
-	ctx, cancel := context.WithTimeout(service.context(), service.config.AuthTimeout)
+func AuthenticateClaudeOf(ctx context.Context, service *Service) (ProviderAuthenticationView, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, service.config.AuthTimeout)
 	defer cancel()
 	status, err := inkunaclaude.Authenticate(ctx, service.claudeAuth)
 	if err != nil {
@@ -891,8 +893,10 @@ func (service *Service) AuthenticateClaude() (ProviderAuthenticationView, error)
 	return claudeAuthenticationView(status, nil), nil
 }
 
-func (service *Service) AuthenticateGitHub() (ProviderAuthenticationView, error) {
-	ctx, cancel := context.WithTimeout(service.context(), service.config.AuthTimeout)
+func AuthenticateGitHubOf(ctx context.Context, service *Service) (ProviderAuthenticationView, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, service.config.AuthTimeout)
 	defer cancel()
 	status, err := inkunagithub.Authenticate(ctx, service.github, service.config.GitHubHost, service.config.GitHubProtocol)
 	if err != nil {
@@ -903,7 +907,9 @@ func (service *Service) AuthenticateGitHub() (ProviderAuthenticationView, error)
 	return view, nil
 }
 
-func (service *Service) AuthenticateLinear(apiKey string) (ProviderAuthenticationView, error) {
+func AuthenticateLinearOf(ctx context.Context, service *Service, apiKey string) (ProviderAuthenticationView, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	key := strings.TrimSpace(apiKey)
 	client, err := service.linearClient(key)
 	if err != nil {
@@ -913,7 +919,7 @@ func (service *Service) AuthenticateLinear(apiKey string) (ProviderAuthenticatio
 	service.linearGen++
 	generation := service.linearGen
 	service.authMu.Unlock()
-	ctx, cancel := context.WithTimeout(service.context(), service.config.LinearTimeout)
+	ctx, cancel := context.WithTimeout(ctx, service.config.LinearTimeout)
 	defer cancel()
 	viewer, err := client.Viewer(ctx)
 	if err != nil {
@@ -934,7 +940,7 @@ func (service *Service) AuthenticateLinear(apiKey string) (ProviderAuthenticatio
 	return ProviderAuthenticationView{Provider: "linear", Authenticated: true, Account: account, Detail: "Authenticated for this Inkuna session", Write: service.linearWriteAccess(client, generation)}, nil
 }
 
-func (service *Service) ForgetLinearAuthentication() ProviderAuthenticationView {
+func ForgetLinearAuthenticationOf(_ context.Context, service *Service) ProviderAuthenticationView {
 	service.authMu.Lock()
 	service.linearGen++
 	service.linearKey = ""
