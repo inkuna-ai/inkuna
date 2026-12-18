@@ -6,9 +6,8 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/app"
 )
 
-// The rules and the stage library are documents the desktop edits, which
-// the lent service serves until #148 gives them public types
-// (docs/adr/014-desktop-engine-migration.md). Who uses a definition in the
+// The rules and the stage library are view documents the desktop edits
+// (editors.go, docs/adr/015-view-documents.md). Who uses a definition in the
 // global library needs none of them.
 
 // DefinitionUser is a project whose flows use a global definition.

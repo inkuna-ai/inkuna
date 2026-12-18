@@ -1,14 +1,15 @@
 package desktop
 
 import (
-	service "github.com/inkuna-ai/inkuna/internal/app"
+	"context"
+
 	"github.com/inkuna-ai/inkuna/pkg/engine"
 )
 
 // The Docs view and the Dashboard. A project's docs and who read them go
 // through *Local; the docs graph the view draws, and the Dashboard, which
-// gathers setup, health, and defaults from across the app, are read
-// through the lent service until #148 (docs/adr/014-desktop-engine-migration.md).
+// gathers setup, health, and defaults from across the app, are documents
+// *Local serves (docs/adr/015-view-documents.md).
 
 // Docs reads a project's docs directory as a tree.
 func (app *App) Docs(projectID string) (engine.Docs, error) {
@@ -42,20 +43,16 @@ func (app *App) DocReads(projectID, docPath string) ([]engine.DocRead, error) {
 
 // DocGraph is how a project's docs link to each other, for the Docs view's
 // graph.
-func (app *App) DocGraph(projectID, scope string) (service.DocGraphView, error) {
-	_, ctx, lent, err := app.lentWithEngine()
-	if err != nil {
-		return service.DocGraphView{}, err
-	}
-	return service.DocGraphOf(ctx, lent, projectID, scope)
+func (app *App) DocGraph(projectID, scope string) (any, error) {
+	return app.read(func(ctx context.Context, local *engine.Local) (engine.Document, error) {
+		return local.DocGraphView(ctx, engine.ProjectID(projectID), scope)
+	})
 }
 
 // Dashboard is what the app's home shows: projects, health, defaults,
 // setup, and what waits on the person.
-func (app *App) Dashboard() (service.Dashboard, error) {
-	_, ctx, lent, err := app.lentWithEngine()
-	if err != nil {
-		return service.Dashboard{}, err
-	}
-	return service.DashboardOf(ctx, lent)
+func (app *App) Dashboard() (any, error) {
+	return app.read(func(ctx context.Context, local *engine.Local) (engine.Document, error) {
+		return local.DashboardView(ctx)
+	})
 }

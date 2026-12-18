@@ -3,7 +3,6 @@ package desktop
 import (
 	"context"
 
-	service "github.com/inkuna-ai/inkuna/internal/app"
 	"github.com/inkuna-ai/inkuna/pkg/engine"
 )
 
@@ -76,18 +75,4 @@ func (app *App) configured(change func(context.Context, *engine.Local) error) (a
 		}
 		return local.ConfigurationView(ctx)
 	})
-}
-
-// lentWithEngine is the engine, its lifetime, and the lent service, or the
-// error that keeps the screen from either.
-func (app *App) lentWithEngine() (*engine.Local, context.Context, *service.Service, error) {
-	local, ctx, err := app.engine()
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	lent, err := app.service()
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	return local, ctx, lent, nil
 }

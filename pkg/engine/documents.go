@@ -99,6 +99,34 @@ const (
 	// DocumentTrackerChange is one of a run's tracker changes, after it was
 	// tried again.
 	DocumentTrackerChange DocumentKind = "trackerChange"
+	// DocumentAgents is the agents available to a project.
+	DocumentAgents DocumentKind = "agents"
+	// DocumentAgentDefinition is one agent's definition, as its Markdown
+	// file holds it.
+	DocumentAgentDefinition DocumentKind = "agentDefinition"
+	// DocumentAgent is one agent, with where it is defined.
+	DocumentAgent DocumentKind = "agent"
+	// DocumentRemoteAgents is every connected remote agent.
+	DocumentRemoteAgents DocumentKind = "remoteAgents"
+	// DocumentRemoteAgentPreview is an Agent Card fetched for review.
+	DocumentRemoteAgentPreview DocumentKind = "remoteAgentPreview"
+	// DocumentCatalog is what the catalog offers to add.
+	DocumentCatalog DocumentKind = "catalog"
+	// DocumentCatalogResult is what adding a catalog item did, or would do.
+	DocumentCatalogResult DocumentKind = "catalogResult"
+	// DocumentRules is a project's rules as the Rules editor edits them.
+	DocumentRules DocumentKind = "rules"
+	// DocumentStageLibrary is the shared stages and groups rules can use.
+	DocumentStageLibrary DocumentKind = "stageLibrary"
+	// DocumentRulesCheck is where the first mistake in edited rules is.
+	DocumentRulesCheck DocumentKind = "rulesCheck"
+	// DocumentRulesDocument is rules as a document, read from YAML or with
+	// every use expanded.
+	DocumentRulesDocument DocumentKind = "rulesDocument"
+	// DocumentDocGraph is how docs link to each other and to other projects.
+	DocumentDocGraph DocumentKind = "docGraph"
+	// DocumentDashboard is the Dashboard.
+	DocumentDashboard DocumentKind = "dashboard"
 )
 
 // documentVersions is each kind's body version. A kind without one is not
@@ -109,6 +137,9 @@ var documentVersions = map[DocumentKind]int{
 	DocumentThreads: 1, DocumentThread: 1, DocumentPlanScreen: 1, DocumentRerun: 1, DocumentRerunOutlook: 1, DocumentRuleEdits: 1,
 	DocumentConfiguration: 1, DocumentRuntimes: 1, DocumentRunUsage: 1, DocumentTaskCost: 1, DocumentPeriodCost: 1,
 	DocumentLinearIssue: 1, DocumentStoryDone: 1, DocumentTrackerChange: 1,
+	DocumentAgents: 1, DocumentAgentDefinition: 1, DocumentAgent: 1, DocumentRemoteAgents: 1, DocumentRemoteAgentPreview: 1,
+	DocumentCatalog: 1, DocumentCatalogResult: 1, DocumentRules: 1, DocumentStageLibrary: 1, DocumentRulesCheck: 1,
+	DocumentRulesDocument: 1, DocumentDocGraph: 1, DocumentDashboard: 1,
 }
 
 // DocumentVersion is the body version the engine writes for kind, and false

@@ -1,59 +1,49 @@
 package desktop
 
 import (
-	service "github.com/inkuna-ai/inkuna/internal/app"
-	"github.com/inkuna-ai/inkuna/internal/rules"
+	"context"
+
 	"github.com/inkuna-ai/inkuna/pkg/engine"
 )
 
-// The Rules editor. The rules and the stage library are documents read and
-// saved through the lent service until #148; who uses a global definition
-// goes through *Local (docs/adr/014-desktop-engine-migration.md).
+// The Rules editor. The rules and the stage library are documents *Local
+// serves (docs/adr/015-view-documents.md); who uses a global definition,
+// the YAML, and a global definition's save are its public methods.
 
 // Rules is a project's rules as the editor shows them.
-func (app *App) Rules(projectID string) (service.RulesView, error) {
-	_, ctx, lent, err := app.lentWithEngine()
-	if err != nil {
-		return service.RulesView{}, err
-	}
-	return service.RulesOf(ctx, lent, projectID)
+func (app *App) Rules(projectID string) (any, error) {
+	return app.read(func(ctx context.Context, local *engine.Local) (engine.Document, error) {
+		return local.RulesView(ctx, engine.ProjectID(projectID))
+	})
 }
 
 // SaveRules writes a project's rules after Go checks them.
-func (app *App) SaveRules(projectID, documentJSON string) (service.RulesView, error) {
-	_, ctx, lent, err := app.lentWithEngine()
-	if err != nil {
-		return service.RulesView{}, err
-	}
-	return service.SaveRulesOf(ctx, lent, projectID, documentJSON)
+func (app *App) SaveRules(projectID, documentJSON string) (any, error) {
+	return app.read(func(ctx context.Context, local *engine.Local) (engine.Document, error) {
+		return local.SaveRules(ctx, engine.ProjectID(projectID), []byte(documentJSON))
+	})
 }
 
 // StageLibrary lists the shared stages and groups a project's rules may use.
-func (app *App) StageLibrary(projectID, documentJSON string) (service.StageLibraryView, error) {
-	_, ctx, lent, err := app.lentWithEngine()
-	if err != nil {
-		return service.StageLibraryView{}, err
-	}
-	return service.StageLibraryOf(ctx, lent, projectID, documentJSON)
+func (app *App) StageLibrary(projectID, documentJSON string) (any, error) {
+	return app.read(func(ctx context.Context, local *engine.Local) (engine.Document, error) {
+		return local.StageLibraryView(ctx, engine.ProjectID(projectID), []byte(documentJSON))
+	})
 }
 
 // CheckRules says what a save of the rules would refuse, and where.
-func (app *App) CheckRules(projectID, documentJSON string) (service.RulesProblem, error) {
-	_, ctx, lent, err := app.lentWithEngine()
-	if err != nil {
-		return service.RulesProblem{}, err
-	}
-	return service.CheckRulesOf(ctx, lent, projectID, documentJSON)
+func (app *App) CheckRules(projectID, documentJSON string) (any, error) {
+	return app.read(func(ctx context.Context, local *engine.Local) (engine.Document, error) {
+		return local.CheckRules(ctx, engine.ProjectID(projectID), []byte(documentJSON))
+	})
 }
 
 // ExpandRules is the rules with each shared stage and group they use
 // written out.
-func (app *App) ExpandRules(projectID, documentJSON string) (rules.Document, error) {
-	_, ctx, lent, err := app.lentWithEngine()
-	if err != nil {
-		return rules.Document{}, err
-	}
-	return service.ExpandRulesOf(ctx, lent, projectID, documentJSON)
+func (app *App) ExpandRules(projectID, documentJSON string) (any, error) {
+	return app.read(func(ctx context.Context, local *engine.Local) (engine.Document, error) {
+		return local.ExpandRules(ctx, engine.ProjectID(projectID), []byte(documentJSON))
+	})
 }
 
 // GlobalDefinitionUsers lists the projects whose flows use a global
@@ -69,27 +59,26 @@ func (app *App) GlobalDefinitionUsers(file, name string) ([]engine.DefinitionUse
 
 // SaveGlobalDefinition writes a definition in the global library.
 func (app *App) SaveGlobalDefinition(file, name, definitionJSON string) error {
-	_, ctx, lent, err := app.lentWithEngine()
+	local, ctx, err := app.engine()
 	if err != nil {
 		return err
 	}
-	return service.SaveGlobalDefinitionOf(ctx, lent, file, name, definitionJSON)
+	return forView(local.SaveGlobalDefinition(ctx, file, name, []byte(definitionJSON)))
 }
 
 // RulesToYAML writes the editor's rules as the YAML file would hold them.
 func (app *App) RulesToYAML(projectID, documentJSON string) (string, error) {
-	_, ctx, lent, err := app.lentWithEngine()
+	local, ctx, err := app.engine()
 	if err != nil {
 		return "", err
 	}
-	return service.RulesToYAMLOf(ctx, lent, projectID, documentJSON)
+	content, err := local.RulesToYAML(ctx, engine.ProjectID(projectID), []byte(documentJSON))
+	return content, forView(err)
 }
 
 // RulesFromYAML reads rules YAML the person edited into the editor's form.
-func (app *App) RulesFromYAML(projectID, content string) (rules.Document, error) {
-	_, ctx, lent, err := app.lentWithEngine()
-	if err != nil {
-		return rules.Document{}, err
-	}
-	return service.RulesFromYAMLOf(ctx, lent, projectID, content)
+func (app *App) RulesFromYAML(projectID, content string) (any, error) {
+	return app.read(func(ctx context.Context, local *engine.Local) (engine.Document, error) {
+		return local.RulesFromYAML(ctx, engine.ProjectID(projectID), content)
+	})
 }

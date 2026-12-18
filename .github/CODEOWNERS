@@ -14,6 +14,7 @@
 /internal/rules/ @manning0218
 /internal/a2a/remote/ @manning0218
 /internal/app/approval.go @manning0218
+/internal/plandoc/shown.go @manning0218
 /internal/app/policy.go @manning0218
 /internal/app/usermcp.go @manning0218
 /pkg/extension/ @manning0218

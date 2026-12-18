@@ -10,8 +10,8 @@ import (
 	"github.com/inkuna-ai/inkuna/pkg/engine"
 )
 
-// The Changes view's bindings answer through *Local, and where a new
-// comment goes through the lent service.
+// The Changes view's bindings, and where a new comment goes, answer
+// through *Local.
 func TestTheChangesViewGoesThroughTheAdapter(t *testing.T) {
 	t.Parallel()
 	offline, adapter, local := attached(t)

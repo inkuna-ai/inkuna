@@ -104,6 +104,14 @@ The plan screen's extras, what planning decided and spent, come from what the en
 - **Two results stay typed**, as small results: `ValidateConfiguration` returns `[]FieldError{Field, Message}`, and `CommentTarget` the stage's name.
 - **The configuration document carries no secret's value.** Its shape holds each secret's declaration and status only, and its environment overrides are a fixed list of variables that carry none (`config.Overrides`); `TestTheConfigurationIsADocumentOnLocal` saves a secret and checks the body does not hold it.
 
+### What step 4 settled
+
+- **The editors are 13 more kinds**, each at version 1, in `pkg/engine/editors.go`: `agents`, `agentDefinition`, `agent`, `remoteAgents`, `remoteAgentPreview`, `catalog`, `catalogResult`, `rules`, `stageLibrary`, `rulesCheck`, `rulesDocument`, `docGraph`, and `dashboard`. `rulesDocument` is what `ExpandRules` and `RulesFromYAML` both return. `RulesToYAML` returns the YAML as a string, and `SaveGlobalDefinition` only an error.
+- **The desktop's remote agent changes reread through `RemoteAgentsView`**, as its secret changes reread through `ConfigurationView`.
+- **`desktop.Lend` is gone**, with the adapter's lent service. `pkg/inkuna` still binds `internal/app.Service`, which binds no method, until #141 drops it from `Bind`.
+- **The desktop's last uses of `internal/app` moved.** Planning takes `desktop.WorkflowRequest` and a rerun `desktop.RerunRequest`, each with the JSON keys the view already sends. The check that Approve & run starts only what the screen showed is `plandoc.CheckShown`, a pure comparison of two workflows, which `app.CheckApprovalShown` now wraps as a refusal.
+- **The boundary is tested now**, not in #141: `TestTheDesktopImportsNeitherTheServiceNorTheStore` fails when a non-test file in `internal/desktop` imports `internal/app` or `internal/storage`. The desktop's tests may, to read a body as the view type it was written from.
+
 ## Consequences
 
 **Easier:**
@@ -124,7 +132,7 @@ The plan screen's extras, what planning decided and spent, come from what the en
 | Every document kind has a version and a sample body | a kinds test in `pkg/engine` |
 | A body writes every key the service's view wrote | a JSON-key test per kind in `pkg/engine` |
 | `pkg/engine` names no `internal/` type | `pkg/inkuna/publicapi_test.go` |
-| `internal/desktop` imports neither `internal/app` nor `internal/storage` | the dependency test #141 adds |
+| `internal/desktop` imports neither `internal/app` nor `internal/storage` | `TestTheDesktopImportsNeitherTheServiceNorTheStore` in `internal/desktop`, added by step 4 rather than #141 |
 | No body carries a secret's value | `TestSetupSavesConfigurationAndSecretsWithoutLeakingValues` and the configuration document's test |
 
 **Worth revisiting** if a caller outside the desktop needs to act on a document's fields in Go, which would justify a typed summary for that kind.

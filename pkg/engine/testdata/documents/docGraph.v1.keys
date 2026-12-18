@@ -1,0 +1,14 @@
+edges
+edges[].count
+edges[].from
+edges[].to
+nodes
+nodes[].id
+nodes[].kind
+nodes[].label
+nodes[].path
+nodes[].problems
+nodes[].project
+nodes[].status
+nodes[].url
+warnings

@@ -51,7 +51,7 @@ type Options struct {
 }
 
 // Run starts the desktop app and returns when it quits. It binds the desktop
-// adapter (and internal/app.Service while unmigrated slices remain; ADR-014),
+// adapter (and internal/app.Service, which binds no method, until #141),
 // opens the engine through pkg/engine.Open once the window starts, and closes
 // it when the window closes.
 func Run(opts Options) error {
@@ -72,7 +72,6 @@ func Run(opts Options) error {
 	service := prepared.Service()
 	fallbackCaps := engineCapabilities(app.CapabilitiesOf(service))
 	adapter := desktop.New(win, win.emit, fallbackCaps)
-	desktop.Lend(adapter, service)
 	bind := append([]any{service, adapter}, opts.Bind...)
 	// The window's context, set once its page loaded: a second launch is
 	// reported on another goroutine.

@@ -1,7 +1,6 @@
 package desktop
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -75,20 +74,12 @@ func TestTheRunScreensReadThroughTheAdapter(t *testing.T) {
 	}
 }
 
-// The run screens wait for the engine to open, and read without the service
-// lent: each is a document *Local serves.
+// The run screens wait for the engine to open.
 func TestTheRunScreensWaitForTheEngine(t *testing.T) {
 	t.Parallel()
 	adapter := New(nil, nil, engine.Capabilities{})
 	if _, err := as[[]app.WorkflowRunView](t)(adapter.WorkflowRuns()); !errors.Is(err, ErrNotStarted) {
 		t.Fatalf("the runs before the engine opened = %v, want ErrNotStarted", err)
-	}
-	_, _, local := attached(t)
-	bare := New(nil, nil, engine.Capabilities{})
-	Attach(bare, local)
-	t.Cleanup(func() { _ = Close(bare, context.Background()) })
-	if threads, err := as[[]app.ThreadView](t)(bare.Threads()); err != nil || threads == nil {
-		t.Fatalf("the threads with no service lent = %v, %v", threads, err)
 	}
 }
 

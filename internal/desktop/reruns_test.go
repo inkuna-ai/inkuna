@@ -111,21 +111,8 @@ func TestARerunStartsOverAsANewRun(t *testing.T) {
 	storedRun(t, local, runID, engine.RunCancelled, 1)
 }
 
-func TestTheRerunScreenNeedsTheLentService(t *testing.T) {
-	t.Parallel()
-	offline := fixture.New(t, fixture.Options{})
-	adapter := New(nil, nil, engine.Capabilities{})
-	if _, err := adapter.service(); !errors.Is(err, errNotLent) {
-		t.Fatalf("the service before Lend = %v, want errNotLent", err)
-	}
-	Lend(adapter, offline.Service)
-	if lent, err := adapter.service(); err != nil || lent != offline.Service {
-		t.Fatalf("the service after Lend = %v %v", lent, err)
-	}
-}
-
-func appRerun(round int, workflow string, startOver bool) service.RerunRequest {
-	return service.RerunRequest{Round: round, Workflow: workflow, StartOver: startOver}
+func appRerun(round int, workflow string, startOver bool) RerunRequest {
+	return RerunRequest{Round: round, Workflow: workflow, StartOver: startOver}
 }
 
 // A rerun starts nothing when Go's rebuilding of the plan sent is not what

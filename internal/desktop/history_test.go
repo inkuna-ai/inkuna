@@ -8,8 +8,8 @@ import (
 	"github.com/inkuna-ai/inkuna/pkg/engine"
 )
 
-// Usage and cost read through the lent service, and deletion and disk
-// cleanup through *Local.
+// Usage and cost read as documents, and deletion and disk cleanup go
+// through *Local.
 func TestHistoryAndCostGoThroughTheAdapter(t *testing.T) {
 	t.Parallel()
 	offline, adapter, local := attached(t)

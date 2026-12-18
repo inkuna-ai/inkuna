@@ -9,9 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
-	"sync/atomic"
 
-	service "github.com/inkuna-ai/inkuna/internal/app"
 	"github.com/inkuna-ai/inkuna/pkg/engine"
 )
 
@@ -28,12 +26,7 @@ type App struct {
 	operations *operations
 	// plans are the plans the approval screen shows, at the digest each
 	// next edit is made from.
-	plans plans
-	// lent is the service the engine runs on, which settings and the
-	// editors read until *Local serves them as documents; nil until Lend
-	// (docs/adr/015-view-documents.md).
-	lent atomic.Pointer[service.Service]
-
+	plans    plans
 	mu       sync.RWMutex
 	local    *engine.Local
 	openErr  error
@@ -89,14 +82,6 @@ func attach(app *App, local *engine.Local, source changeSource) {
 		defer close(following)
 		followChanges(app.lifetime, source, app.emit, retryAfter)
 	}()
-}
-
-// Lend gives the adapter the service the engine it attaches runs on, for
-// the screens whose reads *Local does not serve yet. It goes once every
-// screen reads through *Local (docs/adr/014-desktop-engine-migration.md).
-// It is a package function rather than a method so Wails never binds it.
-func Lend(app *App, lent *service.Service) {
-	app.lent.Store(lent)
 }
 
 // FailOpen records a startup error from pkg/engine.Open so bindings that need
