@@ -100,6 +100,27 @@ func WithPrepared(ctx context.Context, engine *Engine) context.Context {
 	return context.WithValue(ctx, preparedKey{}, engine)
 }
 
+// planViewKey carries where pkg/engine's Plan leaves the service's view of
+// the plan it made, for the desktop's approval screen, during the desktop
+// migration (docs/adr/014-desktop-engine-migration.md). The screen shows
+// what planning decided and spent, its candidates, and the MCP servers, none
+// of which the engine's Plan has a public type for yet. Removed once *Local
+// gives the screen those in public types.
+type planViewKey struct{}
+
+// WithPlanView asks Plan, under the returned context, to leave the
+// service's view of the plan it makes in view.
+func WithPlanView(ctx context.Context, view *app.WorkflowPlanView) context.Context {
+	return context.WithValue(ctx, planViewKey{}, view)
+}
+
+// KeepPlanView leaves view where WithPlanView asked, if it did.
+func KeepPlanView(ctx context.Context, view app.WorkflowPlanView) {
+	if sink, ok := ctx.Value(planViewKey{}).(*app.WorkflowPlanView); ok && sink != nil {
+		*sink = view
+	}
+}
+
 // Open builds and starts an engine, and returns no engine when either fails.
 // ctx bounds opening only; the engine's work runs under its own lifetime,
 // which Close ends.

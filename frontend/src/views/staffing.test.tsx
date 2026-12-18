@@ -175,8 +175,8 @@ describe("the approval screen", () => {
 
   it("shows who staffed a step beside its rationale, and follows an edit", async () => {
     window.go = {
-      app: {
-        Service: {
+      desktop: {
+        App: {
           // Go marks the step the user's and drops Jev's numbers.
           ReviseWorkflow: async (json: string) => {
             const workflow = JSON.parse(json);

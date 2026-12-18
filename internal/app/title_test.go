@@ -186,7 +186,7 @@ func TestATitleChangedOnApprovalNamesTheRunAndItsBranch(t *testing.T) {
 	if done.Branch != "feature/wave-goodbye" || done.Title != "Wave goodbye" {
 		t.Fatalf("the run's branch %q and title %q", done.Branch, done.Title)
 	}
-	if _, err := service.SetPlanTitle(plan.Workflow.ID, "Too late"); err == nil || !strings.Contains(err.Error(), "approved already") {
+	if _, err := service.SetPlanTitle(plan.Workflow.ID, "Too late"); err == nil || !strings.Contains(err.Error(), "was approved") {
 		t.Fatalf("a title changed after approval: %v", err)
 	}
 	// The worker reads the title above the details.

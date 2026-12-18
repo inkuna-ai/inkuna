@@ -319,7 +319,7 @@ func TestATitleNeverChangesUnderAStart(t *testing.T) {
 		started <- run
 	}()
 	<-policy.entered
-	if _, err := service.SetPlanTitle(spec.ID, "Another title"); err == nil || !strings.Contains(err.Error(), "being approved or started") {
+	if _, err := service.SetPlanTitle(spec.ID, "Another title"); err == nil || !strings.Contains(err.Error(), "already being started") {
 		t.Fatalf("a title change during the start = %v, want it refused", err)
 	}
 	close(policy.release)
@@ -387,12 +387,12 @@ func TestARevisionNeverLandsUnderAStart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = EngineRevise(ctx, service, spec.ID, from, task, spec)
+	_, _, err = EngineRevise(ctx, service, spec.ID, from, task, spec)
 	if refusal, refused := errors.AsType[*Refusal](err); !refused || !refusal.Passing || !strings.Contains(err.Error(), "being started") {
 		t.Fatalf("a revision while the plan is being started = %v, want a passing refusal", err)
 	}
 	release()
-	if revised, err := EngineRevise(ctx, service, spec.ID, from, task, spec); err != nil || revised.ID != spec.ID {
+	if _, revised, err := EngineRevise(ctx, service, spec.ID, from, task, spec); err != nil || revised.ID != spec.ID {
 		t.Fatalf("the revision once the start is done = %+v %v", revised.ID, err)
 	}
 }

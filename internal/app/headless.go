@@ -28,7 +28,9 @@ func StoreOf(service *Service) (*storage.Store, error) {
 	return service.store, nil
 }
 
-// EnginePlan plans a task, as PlanWorkflow does, under ctx.
+// EnginePlan builds and persists a plan of a task under ctx: rules choose
+// the flow, the orchestrator staffs it, and routing picks the models. Nothing
+// runs until a person approves it and a run starts from the approval.
 func EnginePlan(ctx context.Context, service *Service, request WorkflowRequestView) (WorkflowPlanView, error) {
 	if err := service.ready(); err != nil {
 		return WorkflowPlanView{}, err
@@ -39,70 +41,116 @@ func EnginePlan(ctx context.Context, service *Service, request WorkflowRequestVi
 // EngineRevise revises a planned workflow from the digest from, as its
 // document was edited: Go rebuilds it from the stored plan and the edits
 // the approval screen may make, and stores the rebuild if the stored plan
-// is still at from. The task may not change. It returns the plan stored.
-func EngineRevise(ctx context.Context, service *Service, planID, from string, task domain.TaskSpec, edited domain.WorkflowSpec) (domain.WorkflowSpec, error) {
+// is still at from. Of the task, only the title may change: Go cleans it,
+// names the planned branch again from it, and stores both with the plan
+// (docs/adr/014-desktop-engine-migration.md). It returns the task and the
+// plan stored.
+func EngineRevise(ctx context.Context, service *Service, planID, from string, task domain.TaskSpec, edited domain.WorkflowSpec) (domain.TaskSpec, domain.WorkflowSpec, error) {
 	if err := service.ready(); err != nil {
-		return domain.WorkflowSpec{}, err
+		return domain.TaskSpec{}, domain.WorkflowSpec{}, err
 	}
 	if from == "" {
-		return domain.WorkflowSpec{}, refuse(RefusedInvalid, "a revision names the digest of the plan it was made from")
+		return domain.TaskSpec{}, domain.WorkflowSpec{}, refuse(RefusedInvalid, "a revision names the digest of the plan it was made from")
 	}
 	if rerun, err := service.store.RerunPlan(ctx, planID); err == nil {
-		return service.reviseRerun(ctx, rerun, from, task, edited)
+		revised, err := service.reviseRerun(ctx, rerun, from, task, edited)
+		return task, revised, err
 	} else if !errors.Is(err, domain.ErrNotFound) {
-		return domain.WorkflowSpec{}, err
+		return domain.TaskSpec{}, domain.WorkflowSpec{}, err
 	}
 	planned, err := service.store.Workflow(ctx, planID)
 	if errors.Is(err, domain.ErrNotFound) {
-		return domain.WorkflowSpec{}, notFound("plan %q was not found", planID)
+		return domain.TaskSpec{}, domain.WorkflowSpec{}, notFound("plan %q was not found", planID)
 	}
 	if err != nil {
-		return domain.WorkflowSpec{}, err
+		return domain.TaskSpec{}, domain.WorkflowSpec{}, err
 	}
 	stored, err := service.store.Task(ctx, planned.TaskID)
 	if err != nil {
-		return domain.WorkflowSpec{}, err
+		return domain.TaskSpec{}, domain.WorkflowSpec{}, err
 	}
 	if edited.ID != planned.ID || edited.TaskID != planned.TaskID {
-		return domain.WorkflowSpec{}, refuse(RefusedInvalid, "the document is of plan %q, not %q", edited.ID, planned.ID)
+		return domain.TaskSpec{}, domain.WorkflowSpec{}, refuse(RefusedInvalid, "the document is of plan %q, not %q", edited.ID, planned.ID)
 	}
-	if !sameJSON(task, stored) {
-		return domain.WorkflowSpec{}, refuse(RefusedInvalid, "only each stage's staffing and access may change in a plan; its task may not")
+	retitled, err := retitle(stored, task)
+	if err != nil {
+		return domain.TaskSpec{}, domain.WorkflowSpec{}, err
 	}
 	digest, err := planDigest(stored, planned)
 	if err != nil {
-		return domain.WorkflowSpec{}, err
+		return domain.TaskSpec{}, domain.WorkflowSpec{}, err
 	}
 	if digest != from {
-		return domain.WorkflowSpec{}, ErrPlanChanged
+		return domain.TaskSpec{}, domain.WorkflowSpec{}, ErrPlanChanged
 	}
 	// The reservation an approval and a start take, so no start can read
 	// the stored plan and then save the approved one over this revision.
 	release, err := service.reserveStart(planID)
 	if err != nil {
-		return domain.WorkflowSpec{}, err
+		return domain.TaskSpec{}, domain.WorkflowSpec{}, err
 	}
 	defer release()
 	service.configMu.RLock()
 	defer service.configMu.RUnlock()
 	revision, err := service.reviseApproval(ctx, edited)
 	if err != nil {
-		return domain.WorkflowSpec{}, err
+		return domain.TaskSpec{}, domain.WorkflowSpec{}, err
+	}
+	if retitled != nil {
+		project, err := service.store.ProjectForTask(ctx, stored.ID)
+		if err != nil {
+			return domain.TaskSpec{}, domain.WorkflowSpec{}, fmt.Errorf("load the plan's project: %w", err)
+		}
+		if err := refuseRemoved(project); err != nil {
+			return domain.TaskSpec{}, domain.WorkflowSpec{}, err
+		}
+		if revision.spec.Branching != nil {
+			renamed := *revision.spec.Branching
+			if err := branchFor(*retitled, &renamed); err != nil {
+				return domain.TaskSpec{}, domain.WorkflowSpec{}, err
+			}
+			revision.spec.Branching = &renamed
+		}
+		stored = *retitled
 	}
 	// Written whole once begun, whether or not the caller still waits.
-	switch err := service.store.RevisePlan(context.WithoutCancel(ctx), revision.spec, from); {
+	switch err := service.store.RevisePlan(context.WithoutCancel(ctx), revision.spec, retitled, from); {
 	case errors.Is(err, storage.ErrPlanChanged):
-		return domain.WorkflowSpec{}, ErrPlanChanged
+		return domain.TaskSpec{}, domain.WorkflowSpec{}, ErrPlanChanged
 	case errors.Is(err, storage.ErrPlanNotPlanned):
-		return domain.WorkflowSpec{}, refuse(RefusedState, "plan %q was approved and started, so it is not revised; plan the task again to change it", planID)
+		return domain.TaskSpec{}, domain.WorkflowSpec{}, refuse(RefusedState, "plan %q was approved and started, so it is not revised; plan the task again to change it", planID)
 	case err != nil:
-		return domain.WorkflowSpec{}, err
+		return domain.TaskSpec{}, domain.WorkflowSpec{}, err
 	}
-	return revision.spec, nil
+	return stored, revision.spec, nil
 }
 
-// EngineApprove approves the stored plan at digest, the one its caller
-// saw, as ApprovePlan does.
+// retitle is the stored task with the edited one's title, cleaned, or nil
+// when the title is the same. Any other change to the task is refused.
+func retitle(stored, edited domain.TaskSpec) (*domain.TaskSpec, error) {
+	if sameJSON(edited, stored) {
+		return nil, nil
+	}
+	retitled := stored
+	retitled.Title = edited.Title
+	if !sameJSON(edited, retitled) {
+		return nil, refuse(RefusedInvalid, "only each stage's staffing and access, and the task's title, may change in a plan; the rest of its task may not")
+	}
+	title, err := domain.CleanTitle(edited.Title)
+	if err != nil {
+		return nil, refuse(RefusedInvalid, "%v", titleError(err))
+	}
+	if title == stored.Title {
+		return nil, nil
+	}
+	retitled.Title = title
+	return &retitled, nil
+}
+
+// EngineApprove records a person's approval of the stored plan at digest,
+// the one its caller saw: it checks the plan as starting one always has,
+// asks the policies at plan.approve, and binds the approval to the plan's
+// version, the policy digest, and the approver.
 func EngineApprove(ctx context.Context, service *Service, planID, digest string) (approval.Approval, error) {
 	if err := service.ready(); err != nil {
 		return approval.Approval{}, err
@@ -127,7 +175,11 @@ func EngineApprove(ctx context.Context, service *Service, planID, digest string)
 	return service.approvePlan(ctx, planned, nil, "", digest, "")
 }
 
-// EngineStart starts a run from a pending approval, as StartApproval does.
+// EngineStart starts a run from a pending approval. The starter must be its
+// approver, or a principal inkuna.yaml names under approvals.starters. It
+// is refused when the plan changed since the approval (ErrPlanChanged),
+// when the policy digest changed, naming what, or when a policy refuses at
+// run.start. The approval is spent in the transaction that records the run.
 // An approval of a rerun plan says how with rerun: a new run when it
 // starts over, else the stopped run resumed in place under the approved
 // plan, which spends the approval with the resumed round

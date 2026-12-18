@@ -19,8 +19,6 @@ export function AgentLocations(arg1:string):Promise<app.AgentLocationsView>;
 
 export function Agents(arg1:string):Promise<Array<app.AgentView>>;
 
-export function ApprovePlan(arg1:string):Promise<app.ApprovalView>;
-
 export function AuthenticateClaude():Promise<app.ProviderAuthenticationView>;
 
 export function AuthenticateGitHub():Promise<app.ProviderAuthenticationView>;
@@ -91,8 +89,6 @@ export function ParseAgent(arg1:string):Promise<agent.Definition>;
 
 export function PlanRerun(arg1:string):Promise<app.RerunView>;
 
-export function PlanWorkflow(arg1:app.WorkflowRequestView):Promise<app.WorkflowPlanView>;
-
 export function PreviewCatalogItem(arg1:string,arg2:string,arg3:string,arg4:boolean):Promise<catalog.Result>;
 
 export function PreviewDeleteRun(arg1:string):Promise<app.TaskDeletePreview>;
@@ -130,8 +126,6 @@ export function ResolveThread(arg1:string,arg2:string,arg3:boolean):Promise<void
 export function RetryTrackerChange(arg1:string,arg2:string):Promise<app.TrackerChangeView>;
 
 export function ReviseRerun(arg1:string,arg2:string):Promise<app.RerunRevision>;
-
-export function ReviseWorkflow(arg1:string):Promise<domain.WorkflowSpec>;
 
 export function Rules(arg1:string):Promise<app.RulesView>;
 
@@ -193,8 +187,6 @@ export function SaveTypeSafeKey(arg1:string):Promise<app.ConfigurationView>;
 
 export function SetFileViewed(arg1:string,arg2:string,arg3:string,arg4:boolean):Promise<void>;
 
-export function SetPlanTitle(arg1:string,arg2:string):Promise<app.PlanTitleView>;
-
 export function SetRemoteAgentEnabled(arg1:string,arg2:boolean):Promise<Array<app.RemoteAgentView>>;
 
 export function ShareSettings(arg1:string,arg2:string,arg3:string):Promise<app.BranchSyncView>;
@@ -202,10 +194,6 @@ export function ShareSettings(arg1:string,arg2:string,arg3:string):Promise<app.B
 export function SignInUserMCPServer(arg1:string,arg2:string):Promise<void>;
 
 export function StageLibrary(arg1:string,arg2:string):Promise<app.StageLibraryView>;
-
-export function StartApproval(arg1:string):Promise<app.WorkflowRunView>;
-
-export function StartWorkflow(arg1:string):Promise<app.WorkflowRunView>;
 
 export function StorageUsage():Promise<app.StorageUsage>;
 
@@ -222,8 +210,6 @@ export function Threads():Promise<Array<app.ThreadView>>;
 export function UpdateBranch(arg1:string,arg2:string):Promise<app.BranchSyncView>;
 
 export function ValidateConfiguration(arg1:string):Promise<Array<config.FieldError>>;
-
-export function WithdrawApproval(arg1:string):Promise<app.ApprovalView>;
 
 export function WorkflowRun(arg1:string):Promise<app.WorkflowRunView>;
 

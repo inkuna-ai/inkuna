@@ -95,7 +95,7 @@ func (service *Service) PlanRerun(runID string) (RerunView, error) {
 }
 
 // ReviseRerun rebuilds a rerun's plan around the approval screen's edits
-// exactly as ReviseWorkflow does for a first approval, from the plan the run
+// exactly as Revise does for a first approval, from the plan the run
 // ran under, and says what resuming under it would do: the steps the person
 // edited run again with everything after them. Nothing is persisted.
 func (service *Service) ReviseRerun(runID, workflowJSON string) (RerunRevision, error) {
@@ -179,7 +179,7 @@ func (service *Service) RerunWorkflowRun(runID string, request RerunRequest) (Wo
 }
 
 // approveRerun checks the plan a person approved to resume a run under, as
-// StartWorkflow checks a first approval: it must be what Go rebuilds from
+// a first approval is checked: it must be what Go rebuilds from
 // the run's plan for those edits. It returns that plan and the steps the
 // person edited.
 func (service *Service) approveRerun(ctx context.Context, base, approved domain.WorkflowSpec) (domain.WorkflowSpec, []string, error) {

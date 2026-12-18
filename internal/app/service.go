@@ -89,7 +89,7 @@ type Service struct {
 	sourcesCancel context.CancelFunc
 	config        config.Config
 	// configMu orders a configuration save against starting a run: a save
-	// holds it to replace config, and StartWorkflow holds it from checking
+	// holds it to replace config, and a start holds it from checking
 	// the approval until the run has copied its dependencies, so a run
 	// starts with the configuration it was approved against.
 	configMu sync.RWMutex

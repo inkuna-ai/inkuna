@@ -11,6 +11,7 @@ import (
 
 	"github.com/inkuna-ai/inkuna/internal/app"
 	"github.com/inkuna-ai/inkuna/internal/domain"
+	internalengine "github.com/inkuna-ai/inkuna/internal/engine"
 	"github.com/inkuna-ai/inkuna/internal/plandoc"
 	"github.com/inkuna-ai/inkuna/internal/storage"
 	"github.com/inkuna-ai/inkuna/internal/storage/approval"
@@ -237,6 +238,9 @@ func (local *Local) Plan(ctx context.Context, request PlanRequest) (Plan, error)
 			view.SourceKind, view.SourceReference = source.Kind, source.Reference
 		}
 		planned, err := app.EnginePlan(ctx, local.engine.Service(), view)
+		if err == nil {
+			internalengine.KeepPlanView(ctx, planned)
+		}
 		return planned.Workflow.ID, err
 	}, planOf)
 }
@@ -244,7 +248,10 @@ func (local *Local) Plan(ctx context.Context, request PlanRequest) (Plan, error)
 // Revise replaces a plan with its edited document, if the plan is still at
 // the digest the edit was made from: Go rebuilds it from the stored plan
 // and the edits the approval screen may make, each stage's staffing and
-// access, and stores the rebuild. A stale digest is ErrPlanChanged.
+// access, and stores the rebuild. A task's plan may also take a new title,
+// which Go cleans and names the planned branch again from, stored with it
+// (docs/adr/014-desktop-engine-migration.md); any other change to the task
+// is refused. A stale digest is ErrPlanChanged.
 func (local *Local) Revise(ctx context.Context, request ReviseRequest) (Plan, error) {
 	return operate(ctx, local, request.OperationID, request.SchemaVersion, operation.KindRevise, "", request, func(ctx context.Context) (string, error) {
 		if request.Digest == "" {
@@ -256,7 +263,7 @@ func (local *Local) Revise(ctx context.Context, request ReviseRequest) (Plan, er
 		}
 		// The plan named, a task's or a rerun's: a rerun plan's workflow
 		// keeps the ID of the plan it reruns.
-		_, err = app.EngineRevise(ctx, local.engine.Service(), string(request.Plan), request.Digest, document.Task, document.Workflow)
+		_, _, err = app.EngineRevise(ctx, local.engine.Service(), string(request.Plan), request.Digest, document.Task, document.Workflow)
 		return string(request.Plan), err
 	}, planOf)
 }
@@ -506,6 +513,22 @@ func stagesOf(workflow domain.WorkflowSpec) []Stage {
 }
 
 // approvalOf reads a stored approval.
+// WithdrawApproval takes back a pending approval, which then starts
+// nothing (docs/adr/011-approvals.md). Only its approver may, and one used
+// or withdrawn already is refused. Engine gains a verb for it only when a
+// caller needs one.
+func (local *Local) WithdrawApproval(ctx context.Context, id ApprovalID) (Approval, error) {
+	store, release, err := local.acquireStore()
+	if err != nil {
+		return Approval{}, err
+	}
+	defer release()
+	if _, err := app.EngineWithdraw(ctx, local.engine.Service(), string(id)); err != nil {
+		return Approval{}, publicError(err)
+	}
+	return approvalOf(ctx, store, string(id))
+}
+
 func approvalOf(ctx context.Context, store *storage.Store, id string) (Approval, error) {
 	given, err := store.Approval(ctx, id)
 	if err != nil {

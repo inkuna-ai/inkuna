@@ -95,13 +95,13 @@ func TestARevisionLandsOnlyFromTheCurrentDigest(t *testing.T) {
 	first.Steps = append([]domain.WorkflowStep(nil), spec.Steps...)
 	first.Steps[0].Agent = "implementer"
 	op := &operation.Pending{ID: "cli:revise", Kind: operation.KindRevise, Hash: "h"}
-	if err := backend.RevisePlan(operation.With(ctx, op), first, from); err != nil || !op.Written() {
+	if err := backend.RevisePlan(operation.With(ctx, op), first, nil, from); err != nil || !op.Written() {
 		t.Fatalf("the first revision = %v (written %v)", err, op.Written())
 	}
 	second := spec
 	second.Steps = append([]domain.WorkflowStep(nil), spec.Steps...)
 	second.Steps[0].Agent = "reviewer"
-	if err := backend.RevisePlan(ctx, second, from); !errors.Is(err, ErrPlanChanged) {
+	if err := backend.RevisePlan(ctx, second, nil, from); !errors.Is(err, ErrPlanChanged) {
 		t.Fatalf("a second revision from the same digest = %v, want ErrPlanChanged", err)
 	}
 	if stored, err := backend.Workflow(ctx, plan); err != nil || stored.Steps[0].Agent != "implementer" {
@@ -110,14 +110,45 @@ func TestARevisionLandsOnlyFromTheCurrentDigest(t *testing.T) {
 	if got, err := backend.Operation(ctx, "cli:revise"); err != nil || got.Object != plan || got.Task != task {
 		t.Fatalf("the revision's operation = %+v %v", got, err)
 	}
+
+	// A new title is written with the plan, under the same check.
+	retitled := taskSpec
+	retitled.Title = "Renamed"
+	renamed := first
+	renamed.Steps = append([]domain.WorkflowStep(nil), first.Steps...)
+	renamed.Branching = &domain.BranchPlan{Branch: "feature/renamed"}
+	if err := backend.RevisePlan(ctx, renamed, &retitled, from); !errors.Is(err, ErrPlanChanged) {
+		t.Fatalf("a retitle from a digest the plan left = %v, want ErrPlanChanged", err)
+	}
+	if stored, err := backend.Task(ctx, task); err != nil || stored.Title != taskSpec.Title {
+		t.Fatalf("a refused retitle wrote the task: %+v %v", stored, err)
+	}
+	current, _ := plandoc.Digest(taskSpec, first)
+	if err := backend.RevisePlan(ctx, renamed, &retitled, current); err != nil {
+		t.Fatal(err)
+	}
+	if stored, err := backend.Task(ctx, task); err != nil || stored.Title != "Renamed" {
+		t.Fatalf("the retitled task = %+v %v", stored, err)
+	}
+	if stored, err := backend.Workflow(ctx, plan); err != nil || stored.Branching == nil || stored.Branching.Branch != "feature/renamed" {
+		t.Fatalf("the renamed plan = %+v %v", stored.Branching, err)
+	}
+	other := retitled
+	other.ID = "task-other"
+	afterRename, _ := plandoc.Digest(retitled, renamed)
+	if err := backend.RevisePlan(ctx, renamed, &other, afterRename); err == nil {
+		t.Fatal("a plan was retitled with another task's spec")
+	}
+	first = renamed
+	taskSpec = retitled
 	if err := backend.ApproveWorkflow(ctx, first); err != nil {
 		t.Fatal(err)
 	}
 	now, _ := plandoc.Digest(taskSpec, first)
-	if err := backend.RevisePlan(ctx, first, now); !errors.Is(err, ErrPlanNotPlanned) {
+	if err := backend.RevisePlan(ctx, first, nil, now); !errors.Is(err, ErrPlanNotPlanned) {
 		t.Fatalf("revising an approved plan = %v, want ErrPlanNotPlanned", err)
 	}
-	if err := backend.RevisePlan(ctx, operationsPlan("task-never"), now); !errors.Is(err, domain.ErrNotFound) {
+	if err := backend.RevisePlan(ctx, operationsPlan("task-never"), nil, now); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("revising an unknown plan = %v, want ErrNotFound", err)
 	}
 }

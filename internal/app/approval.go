@@ -26,30 +26,6 @@ type approvalRevision struct {
 	packages []skill.Package
 }
 
-// ReviseWorkflow rebuilds a planned workflow around the approval screen's
-// edits: on each agent step the agent, the runtime, the complexity score,
-// the permission, the commands its worker may run without asking, and its
-// allowed paths, and on each evaluation step its commands. Go checks each
-// edit as it would a rule's and derives everything that follows (the
-// agent's skills, pinned runtime or model, turn budget, permission checks,
-// model routing, and a note of each change to a step's access) exactly as
-// planning did, so the screen shows what would run and StartWorkflow can
-// hold the approval to it. Nothing is persisted.
-func (service *Service) ReviseWorkflow(workflowJSON string) (domain.WorkflowSpec, error) {
-	if err := service.ready(); err != nil {
-		return domain.WorkflowSpec{}, err
-	}
-	var edited domain.WorkflowSpec
-	if err := json.Unmarshal([]byte(workflowJSON), &edited); err != nil {
-		return domain.WorkflowSpec{}, fmt.Errorf("decode workflow: %w", err)
-	}
-	revision, err := service.reviseApproval(service.context(), edited)
-	if err != nil {
-		return domain.WorkflowSpec{}, err
-	}
-	return revision.spec, nil
-}
-
 // reviseApproval loads the persisted plan behind an edited workflow and
 // returns it rebuilt for those edits.
 func (service *Service) reviseApproval(ctx context.Context, edited domain.WorkflowSpec) (approvalRevision, error) {

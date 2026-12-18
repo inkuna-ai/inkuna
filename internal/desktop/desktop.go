@@ -24,6 +24,9 @@ type App struct {
 	emit       Emitter
 	fallback   engine.Capabilities
 	operations *operations
+	// plans are the plans the approval screen shows, at the digest each
+	// next edit is made from.
+	plans plans
 
 	mu       sync.RWMutex
 	local    *engine.Local
