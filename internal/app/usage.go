@@ -29,12 +29,14 @@ type RunUsageView struct {
 	Cost  domain.CostTotal     `json:"cost"`
 }
 
-// RunUsage lists every model call a run paid for and what they used in all.
-func (service *Service) RunUsage(runID string) (RunUsageView, error) {
+// RunUsageOf lists every model call a run paid for and what they used in all.
+func RunUsageOf(ctx context.Context, service *Service, runID string) (RunUsageView, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return RunUsageView{}, err
 	}
-	calls, err := service.store.RunUsage(service.context(), runID)
+	calls, err := service.store.RunUsage(ctx, runID)
 	if errors.Is(err, domain.ErrNotFound) {
 		return RunUsageView{}, fmt.Errorf("run %q was not found", runID)
 	}

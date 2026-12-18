@@ -595,50 +595,6 @@ export namespace app {
 		    return a;
 		}
 	}
-	export class BranchOutcome {
-	    runId: string;
-	    name: string;
-	    commit?: string;
-	    unique: number;
-	    deleted: boolean;
-	    reason?: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new BranchOutcome(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.runId = source["runId"];
-	        this.name = source["name"];
-	        this.commit = source["commit"];
-	        this.unique = source["unique"];
-	        this.deleted = source["deleted"];
-	        this.reason = source["reason"];
-	    }
-	}
-	export class BranchPreview {
-	    projectId: string;
-	    name: string;
-	    commit: string;
-	    unique: number;
-	    deletable: boolean;
-	    reason?: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new BranchPreview(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.projectId = source["projectId"];
-	        this.name = source["name"];
-	        this.commit = source["commit"];
-	        this.unique = source["unique"];
-	        this.deletable = source["deletable"];
-	        this.reason = source["reason"];
-	    }
-	}
 	export class SettingsShare {
 	    mode: string;
 	    base: string;
@@ -1175,132 +1131,6 @@ export namespace app {
 	        this.problem = source["problem"];
 	    }
 	}
-	export class DeleteOptions {
-	    removeWorktrees: boolean;
-	    deleteBranches?: Record<string, any>;
-	
-	    static createFrom(source: any = {}) {
-	        return new DeleteOptions(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.removeWorktrees = source["removeWorktrees"];
-	        this.deleteBranches = source["deleteBranches"];
-	    }
-	}
-	export class DroppedLink {
-	    tracker: string;
-	    id: string;
-	    url?: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new DroppedLink(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.tracker = source["tracker"];
-	        this.id = source["id"];
-	        this.url = source["url"];
-	    }
-	}
-	export class WorktreeOutcome {
-	    runId: string;
-	    path: string;
-	    removed: boolean;
-	    reason?: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new WorktreeOutcome(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.runId = source["runId"];
-	        this.path = source["path"];
-	        this.removed = source["removed"];
-	        this.reason = source["reason"];
-	    }
-	}
-	export class TaskDeleteReport {
-	    taskId: string;
-	    runId?: string;
-	    rows: storage.TableRows[];
-	    blobs: number;
-	    blobBytes: number;
-	    keptBlobs: number;
-	    worktrees: WorktreeOutcome[];
-	    branches: BranchOutcome[];
-	    links: DroppedLink[];
-	    problems?: string[];
-	
-	    static createFrom(source: any = {}) {
-	        return new TaskDeleteReport(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.taskId = source["taskId"];
-	        this.runId = source["runId"];
-	        this.rows = this.convertValues(source["rows"], storage.TableRows);
-	        this.blobs = source["blobs"];
-	        this.blobBytes = source["blobBytes"];
-	        this.keptBlobs = source["keptBlobs"];
-	        this.worktrees = this.convertValues(source["worktrees"], WorktreeOutcome);
-	        this.branches = this.convertValues(source["branches"], BranchOutcome);
-	        this.links = this.convertValues(source["links"], DroppedLink);
-	        this.problems = source["problems"];
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	export class DeleteReport {
-	    tasks: TaskDeleteReport[];
-	
-	    static createFrom(source: any = {}) {
-	        return new DeleteReport(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.tasks = this.convertValues(source["tasks"], TaskDeleteReport);
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
 	export class DenialView {
 	    tool: string;
 	    command?: string;
@@ -1438,7 +1268,6 @@ export namespace app {
 		    return a;
 		}
 	}
-	
 	export class FailedCheckView {
 	    checkId: string;
 	    argv: string[];
@@ -1661,36 +1490,6 @@ export namespace app {
 		}
 	}
 	
-	export class KeptWorktreeView {
-	    path: string;
-	    projectId: string;
-	    projectName?: string;
-	    branch?: string;
-	    taskId: string;
-	    runId: string;
-	    title: string;
-	    reason: string;
-	    keptAt: string;
-	    bytes: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new KeptWorktreeView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.path = source["path"];
-	        this.projectId = source["projectId"];
-	        this.projectName = source["projectName"];
-	        this.branch = source["branch"];
-	        this.taskId = source["taskId"];
-	        this.runId = source["runId"];
-	        this.title = source["title"];
-	        this.reason = source["reason"];
-	        this.keptAt = source["keptAt"];
-	        this.bytes = source["bytes"];
-	    }
-	}
 	export class LibraryDefinition {
 	    name: string;
 	    scope: string;
@@ -2589,64 +2388,6 @@ export namespace app {
 		}
 	}
 	
-	export class WorktreePreview {
-	    path: string;
-	    bytes: number;
-	    removable: boolean;
-	    reason?: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new WorktreePreview(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.path = source["path"];
-	        this.bytes = source["bytes"];
-	        this.removable = source["removable"];
-	        this.reason = source["reason"];
-	    }
-	}
-	export class RunDeletePreview {
-	    runId: string;
-	    title: string;
-	    state: string;
-	    finishedAt?: string;
-	    worktree?: WorktreePreview;
-	    branch?: BranchPreview;
-	
-	    static createFrom(source: any = {}) {
-	        return new RunDeletePreview(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.runId = source["runId"];
-	        this.title = source["title"];
-	        this.state = source["state"];
-	        this.finishedAt = source["finishedAt"];
-	        this.worktree = this.convertValues(source["worktree"], WorktreePreview);
-	        this.branch = this.convertValues(source["branch"], BranchPreview);
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
 	export class RunFailureView {
 	    round: number;
 	    stopped: boolean;
@@ -2912,46 +2653,6 @@ export namespace app {
 		}
 	}
 	
-	export class StorageUsage {
-	    artifacts: number;
-	    artifactBytes: number;
-	    worktrees: number;
-	    worktreeBytes: number;
-	    kept: KeptWorktreeView[];
-	    problems?: string[];
-	
-	    static createFrom(source: any = {}) {
-	        return new StorageUsage(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.artifacts = source["artifacts"];
-	        this.artifactBytes = source["artifactBytes"];
-	        this.worktrees = source["worktrees"];
-	        this.worktreeBytes = source["worktreeBytes"];
-	        this.kept = this.convertValues(source["kept"], KeptWorktreeView);
-	        this.problems = source["problems"];
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
 	export class StoryDoneView {
 	    pullRequest?: github.PullRequest;
 	    merged: boolean;
@@ -2988,45 +2689,6 @@ export namespace app {
 		    return a;
 		}
 	}
-	export class TaskDeletePreview {
-	    taskId: string;
-	    projectId: string;
-	    title: string;
-	    refused?: string;
-	    runs: RunDeletePreview[];
-	
-	    static createFrom(source: any = {}) {
-	        return new TaskDeletePreview(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.taskId = source["taskId"];
-	        this.projectId = source["projectId"];
-	        this.title = source["title"];
-	        this.refused = source["refused"];
-	        this.runs = this.convertValues(source["runs"], RunDeletePreview);
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	
 	export class ThreadDetailView {
 	    taskId: string;
 	    contextId: string;
@@ -3267,8 +2929,6 @@ export namespace app {
 		    return a;
 		}
 	}
-	
-	
 
 }
 
@@ -5947,6 +5607,50 @@ export namespace domain {
 
 export namespace engine {
 	
+	export class BranchOutcome {
+	    runId: string;
+	    name: string;
+	    commit?: string;
+	    unique: number;
+	    deleted: boolean;
+	    reason?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BranchOutcome(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.runId = source["runId"];
+	        this.name = source["name"];
+	        this.commit = source["commit"];
+	        this.unique = source["unique"];
+	        this.deleted = source["deleted"];
+	        this.reason = source["reason"];
+	    }
+	}
+	export class BranchPreview {
+	    projectId: string;
+	    name: string;
+	    commit: string;
+	    unique: number;
+	    deletable: boolean;
+	    reason?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BranchPreview(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.projectId = source["projectId"];
+	        this.name = source["name"];
+	        this.commit = source["commit"];
+	        this.unique = source["unique"];
+	        this.deletable = source["deletable"];
+	        this.reason = source["reason"];
+	    }
+	}
 	export class Capability {
 	    id: string;
 	    label: string;
@@ -6358,6 +6062,146 @@ export namespace engine {
 	        this.answeredBy = source["answeredBy"];
 	    }
 	}
+	export class DeleteOptions {
+	    removeWorktrees: boolean;
+	    deleteBranches?: Record<string, any>;
+	
+	    static createFrom(source: any = {}) {
+	        return new DeleteOptions(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.removeWorktrees = source["removeWorktrees"];
+	        this.deleteBranches = source["deleteBranches"];
+	    }
+	}
+	export class DroppedLink {
+	    tracker: string;
+	    id: string;
+	    url?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DroppedLink(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.tracker = source["tracker"];
+	        this.id = source["id"];
+	        this.url = source["url"];
+	    }
+	}
+	export class WorktreeOutcome {
+	    runId: string;
+	    path: string;
+	    removed: boolean;
+	    reason?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WorktreeOutcome(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.runId = source["runId"];
+	        this.path = source["path"];
+	        this.removed = source["removed"];
+	        this.reason = source["reason"];
+	    }
+	}
+	export class TableRows {
+	    table: string;
+	    rows: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new TableRows(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.table = source["table"];
+	        this.rows = source["rows"];
+	    }
+	}
+	export class TaskDeleteReport {
+	    taskId: string;
+	    runId?: string;
+	    rows: TableRows[];
+	    blobs: number;
+	    blobBytes: number;
+	    keptBlobs: number;
+	    worktrees: WorktreeOutcome[];
+	    branches: BranchOutcome[];
+	    links: DroppedLink[];
+	    problems?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new TaskDeleteReport(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.taskId = source["taskId"];
+	        this.runId = source["runId"];
+	        this.rows = this.convertValues(source["rows"], TableRows);
+	        this.blobs = source["blobs"];
+	        this.blobBytes = source["blobBytes"];
+	        this.keptBlobs = source["keptBlobs"];
+	        this.worktrees = this.convertValues(source["worktrees"], WorktreeOutcome);
+	        this.branches = this.convertValues(source["branches"], BranchOutcome);
+	        this.links = this.convertValues(source["links"], DroppedLink);
+	        this.problems = source["problems"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class DeleteReport {
+	    tasks: TaskDeleteReport[];
+	
+	    static createFrom(source: any = {}) {
+	        return new DeleteReport(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.tasks = this.convertValues(source["tasks"], TaskDeleteReport);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class DiffFile {
 	    path: string;
 	    oldPath?: string;
@@ -6505,6 +6349,7 @@ export namespace engine {
 	        this.to = source["to"];
 	    }
 	}
+	
 	export class FileExcerpt {
 	    lines: DiffLine[];
 	    newTotal: number;
@@ -6630,6 +6475,36 @@ export namespace engine {
 		}
 	}
 	
+	export class KeptWorktree {
+	    path: string;
+	    projectId: string;
+	    projectName?: string;
+	    branch?: string;
+	    taskId: string;
+	    runId: string;
+	    title: string;
+	    reason: string;
+	    keptAt: string;
+	    bytes: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new KeptWorktree(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.projectId = source["projectId"];
+	        this.projectName = source["projectName"];
+	        this.branch = source["branch"];
+	        this.taskId = source["taskId"];
+	        this.runId = source["runId"];
+	        this.title = source["title"];
+	        this.reason = source["reason"];
+	        this.keptAt = source["keptAt"];
+	        this.bytes = source["bytes"];
+	    }
+	}
 	
 	
 	export class Run {
@@ -6692,6 +6567,144 @@ export namespace engine {
 		    return a;
 		}
 	}
+	export class WorktreePreview {
+	    path: string;
+	    bytes: number;
+	    removable: boolean;
+	    reason?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WorktreePreview(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.bytes = source["bytes"];
+	        this.removable = source["removable"];
+	        this.reason = source["reason"];
+	    }
+	}
+	export class RunDeletePreview {
+	    runId: string;
+	    title: string;
+	    state: string;
+	    finishedAt?: string;
+	    worktree?: WorktreePreview;
+	    branch?: BranchPreview;
+	
+	    static createFrom(source: any = {}) {
+	        return new RunDeletePreview(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.runId = source["runId"];
+	        this.title = source["title"];
+	        this.state = source["state"];
+	        this.finishedAt = source["finishedAt"];
+	        this.worktree = this.convertValues(source["worktree"], WorktreePreview);
+	        this.branch = this.convertValues(source["branch"], BranchPreview);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class StorageUsage {
+	    artifacts: number;
+	    artifactBytes: number;
+	    worktrees: number;
+	    worktreeBytes: number;
+	    kept: KeptWorktree[];
+	    problems?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new StorageUsage(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.artifacts = source["artifacts"];
+	        this.artifactBytes = source["artifactBytes"];
+	        this.worktrees = source["worktrees"];
+	        this.worktreeBytes = source["worktreeBytes"];
+	        this.kept = this.convertValues(source["kept"], KeptWorktree);
+	        this.problems = source["problems"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class TaskDeletePreview {
+	    taskId: string;
+	    projectId: string;
+	    title: string;
+	    refused?: string;
+	    runs: RunDeletePreview[];
+	
+	    static createFrom(source: any = {}) {
+	        return new TaskDeletePreview(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.taskId = source["taskId"];
+	        this.projectId = source["projectId"];
+	        this.title = source["title"];
+	        this.refused = source["refused"];
+	        this.runs = this.convertValues(source["runs"], RunDeletePreview);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	
 	export class ViewedFile {
 	    path: string;
@@ -6707,6 +6720,7 @@ export namespace engine {
 	        this.blob = source["blob"];
 	    }
 	}
+	
 
 }
 
@@ -7670,20 +7684,6 @@ export namespace storage {
 	        this.command = source["command"];
 	        this.tool = source["tool"];
 	        this.detail = source["detail"];
-	    }
-	}
-	export class TableRows {
-	    table: string;
-	    rows: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new TableRows(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.table = source["table"];
-	        this.rows = source["rows"];
 	    }
 	}
 

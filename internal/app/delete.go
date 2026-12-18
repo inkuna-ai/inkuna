@@ -232,7 +232,7 @@ func (history TaskHistory) previewRun(ctx context.Context, repository *deleteRep
 	return view
 }
 
-// DeleteTasks deletes the tasks and everything that belongs to them, or
+// DeleteTasksOf deletes the tasks and everything that belongs to them, or
 // nothing when one of them cannot be deleted; then it frees the blobs no
 // other task indexes and removes what options asks for.
 func (history TaskHistory) DeleteTasks(ctx context.Context, taskIDs []string, options DeleteOptions) (DeleteReport, error) {
@@ -243,7 +243,7 @@ func (history TaskHistory) DeleteTasks(ctx context.Context, taskIDs []string, op
 	return history.cleanUp(ctx, removals, options, false), nil
 }
 
-// DeleteRun deletes one run of a task that has others, as DeleteTasks
+// DeleteRunOf deletes one run of a task that has others, as DeleteTasks
 // deletes a task.
 func (history TaskHistory) DeleteRun(ctx context.Context, runID string, options DeleteOptions) (DeleteReport, error) {
 	removal, err := history.Store.DeleteRun(ctx, runID)
@@ -629,15 +629,17 @@ func (service *Service) taskHistory() TaskHistory {
 	return TaskHistory{Store: service.store, Artifacts: service.artifacts, service: service}
 }
 
-// PreviewDeleteTasks says, for each task, whether it can be deleted now and
+// PreviewDeleteTasksOf says, for each task, whether it can be deleted now and
 // what of its runs is left outside history: each worktree, and each branch
 // with its tip and the commits only it has, which DeleteTasks needs
 // confirmed before it deletes one.
-func (service *Service) PreviewDeleteTasks(taskIDs []string) ([]TaskDeletePreview, error) {
+func PreviewDeleteTasksOf(ctx context.Context, service *Service, taskIDs []string) ([]TaskDeletePreview, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return nil, err
 	}
-	previews, err := service.taskHistory().Preview(service.context(), taskIDs)
+	previews, err := service.taskHistory().Preview(ctx, taskIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -651,14 +653,16 @@ func (service *Service) PreviewDeleteTasks(taskIDs []string) ([]TaskDeletePrevie
 	return previews, nil
 }
 
-// PreviewDeleteRun says whether one finished run of a task that has others
+// PreviewDeleteRunOf says whether one finished run of a task that has others
 // can be deleted on its own now, and what of it is left outside history, as
 // PreviewDeleteTasks does for tasks.
-func (service *Service) PreviewDeleteRun(runID string) (TaskDeletePreview, error) {
+func PreviewDeleteRunOf(ctx context.Context, service *Service, runID string) (TaskDeletePreview, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return TaskDeletePreview{}, err
 	}
-	preview, err := service.taskHistory().PreviewRun(service.context(), runID)
+	preview, err := service.taskHistory().PreviewRun(ctx, runID)
 	if err != nil {
 		return TaskDeletePreview{}, err
 	}
@@ -674,11 +678,12 @@ func (service *Service) PreviewDeleteRun(runID string) (TaskDeletePreview, error
 // blobs no other task indexes. It refuses the whole call, deleting nothing,
 // when a task has a run that is running, paused for input, a permission or
 // review, or sent back. Worktrees and branches stay unless options asks.
-func (service *Service) DeleteTasks(taskIDs []string, options DeleteOptions) (DeleteReport, error) {
+func DeleteTasksOf(ctx context.Context, service *Service, taskIDs []string, options DeleteOptions) (DeleteReport, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return DeleteReport{}, err
 	}
-	ctx := service.context()
 	tasks := make(map[string]bool, len(taskIDs))
 	for _, id := range taskIDs {
 		tasks[strings.TrimSpace(id)] = true
@@ -699,11 +704,12 @@ func (service *Service) DeleteTasks(taskIDs []string, options DeleteOptions) (De
 
 // DeleteRun deletes one finished run of a task that has others, as
 // DeleteTasks deletes a task, and leaves the task and its other runs.
-func (service *Service) DeleteRun(runID string, options DeleteOptions) (DeleteReport, error) {
+func DeleteRunOf(ctx context.Context, service *Service, runID string, options DeleteOptions) (DeleteReport, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return DeleteReport{}, err
 	}
-	ctx := service.context()
 	removals, err := service.deleteRows(nil, runID, func() ([]storage.TaskRemoval, error) {
 		removal, err := service.store.DeleteRun(ctx, runID)
 		return []storage.TaskRemoval{removal}, err

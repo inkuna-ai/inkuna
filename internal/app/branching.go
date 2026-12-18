@@ -296,14 +296,15 @@ func (service *Service) removeWorktree(ctx context.Context, project storage.Proj
 	return nil
 }
 
-// RemoveRunWorktree removes a finished run's worktree on request, as the
+// RemoveRunWorktreeOf removes a finished run's worktree on request, as the
 // manual policy expects; under the others it frees one before its time.
 // Only the checkout directory goes; the branch and its commits stay.
-func (service *Service) RemoveRunWorktree(runID string) (WorkflowRunView, error) {
+func RemoveRunWorktreeOf(ctx context.Context, service *Service, runID string) (WorkflowRunView, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return WorkflowRunView{}, err
 	}
-	ctx := service.context()
 	execution, err := service.execution(ctx, runID)
 	if err != nil {
 		return WorkflowRunView{}, err

@@ -107,10 +107,8 @@ import {
   DeleteAgent,
   DeleteBranch,
   DeleteRemoteAgent,
-  DeleteRun,
   DeleteRuntime,
   DeleteSecret,
-  DeleteTasks,
   DocContent,
   DocGraph,
   DocReads,
@@ -121,8 +119,6 @@ import {
   ParseAgent,
   ProjectBranches,
   ProjectSync,
-  RemoveKeptWorktree,
-  RemoveRunWorktree,
   MarkStoryDone,
   RemoveSecretDeclaration,
   RetryTrackerChange,
@@ -134,11 +130,6 @@ import {
   ExpandRules,
   GlobalDefinitionUsers,
   SaveGlobalDefinition,
-  RunUsage,
-  TaskCost,
-  TaskCosts,
-  PreviewDeleteRun,
-  PreviewDeleteTasks,
   PreviewRemoteAgent,
   RemoteAgents,
   RepinRemoteAgent,
@@ -152,7 +143,6 @@ import {
   SaveTypeSafeKey,
   SetRemoteAgentEnabled,
   ShareSettings,
-  StorageUsage as GetStorageUsage,
   TestRuntime,
   ListUserMCPServers,
   SignInUserMCPServer,
@@ -168,10 +158,16 @@ import {
   ChooseDirectory,
   CommentTarget,
   DeleteComment,
+  DeleteRun,
+  DeleteTasks,
   GateArtifacts,
   PlanRerun as PlanRerunOf,
   PlanWorkflow,
+  PreviewDeleteRun,
+  PreviewDeleteTasks,
   ReadArtifact,
+  RemoveKeptWorktree,
+  RemoveRunWorktree,
   RequestChanges,
   RerunRuleEdits as RerunRuleEditsOf,
   RerunWorkflowRun as RerunWorkflowRunOf,
@@ -193,6 +189,7 @@ import {
   RunReview as RunReviewOf,
   RunRounds,
   RunTask as RunTaskOf,
+  RunUsage,
   RunViewed,
   SaveCSV,
   SaveCheckLog,
@@ -200,6 +197,9 @@ import {
   SetFileViewed,
   SetPlanTitle,
   StartWorkflow,
+  StorageUsage as GetStorageUsage,
+  TaskCost,
+  TaskCosts,
   Thread as GetThread,
   Threads,
   WorkflowRun as GetWorkflowRun,
@@ -233,32 +233,12 @@ declare global {
           AuthenticateGitHub(): Promise<ProviderAuthentication>;
           AuthenticateLinear(apiKey: string): Promise<ProviderAuthentication>;
           ForgetLinearAuthentication(): Promise<ProviderAuthentication>;
-          RemoveRunWorktree?(runID: string): Promise<WorkflowRun>;
-          PreviewDeleteTasks?(taskIDs: string[]): Promise<TaskDeletePreview[]>;
-          PreviewDeleteRun?(runID: string): Promise<TaskDeletePreview>;
-          DeleteTasks?(
-            taskIDs: string[],
-            options: DeleteOptions,
-          ): Promise<DeleteReport>;
-          DeleteRun?(
-            runID: string,
-            options: DeleteOptions,
-          ): Promise<DeleteReport>;
-          StorageUsage?(): Promise<StorageUsage>;
           CheckPullRequests?(force: boolean): Promise<PullRequestCheck>;
-          RemoveKeptWorktree?(path: string): Promise<void>;
           MarkStoryDone?(runID: string): Promise<StoryDone>;
           RetryTrackerChange?(
             runID: string,
             changeID: string,
           ): Promise<TrackerChange>;
-          RunUsage?(runID: string): Promise<RunUsageInfo>;
-          TaskCost?(taskID: string): Promise<TaskCostInfo>;
-          TaskCosts?(
-            projectID: string,
-            from: string,
-            to: string,
-          ): Promise<PeriodCost>;
           Agents?(projectID: string): Promise<AgentInfo[]>;
           AgentLocations?(projectID: string): Promise<AgentLocations>;
           ParseAgent?(content: string): Promise<AgentDefinition>;
@@ -473,6 +453,26 @@ declare global {
             side: string,
             line: number,
           ): Promise<string>;
+          RunUsage?(runID: string): Promise<RunUsageInfo>;
+          TaskCost?(taskID: string): Promise<TaskCostInfo>;
+          TaskCosts?(
+            projectID: string,
+            from: string,
+            to: string,
+          ): Promise<PeriodCost>;
+          PreviewDeleteTasks?(taskIDs: string[]): Promise<TaskDeletePreview[]>;
+          PreviewDeleteRun?(runID: string): Promise<TaskDeletePreview>;
+          DeleteTasks?(
+            taskIDs: string[],
+            options: DeleteOptions,
+          ): Promise<DeleteReport>;
+          DeleteRun?(
+            runID: string,
+            options: DeleteOptions,
+          ): Promise<DeleteReport>;
+          RemoveRunWorktree?(runID: string): Promise<EngineRun>;
+          StorageUsage?(): Promise<StorageUsage>;
+          RemoveKeptWorktree?(path: string): Promise<void>;
         };
       };
     };
@@ -698,9 +698,10 @@ export async function cancelWorkflowRun(runID: string): Promise<WorkflowRun> {
  * back as the error.
  */
 export async function removeRunWorktree(runID: string): Promise<WorkflowRun> {
-  if (!service()?.RemoveRunWorktree)
+  if (!desktop()?.RemoveRunWorktree)
     throw new Error("Worktree cleanup is available in the Inkuna desktop app");
-  return normalizeWorkflowRun(await RemoveRunWorktree(runID));
+  await RemoveRunWorktree(runID);
+  return getWorkflowRun(runID);
 }
 
 /**
@@ -766,7 +767,7 @@ function normalizeReport(report: DeleteReport): DeleteReport {
 export async function previewDeleteTasks(
   taskIDs: string[],
 ): Promise<TaskDeletePreview[]> {
-  if (!service()?.PreviewDeleteTasks) throw new Error(historyUnavailable);
+  if (!desktop()?.PreviewDeleteTasks) throw new Error(historyUnavailable);
   const previews = (await PreviewDeleteTasks(
     taskIDs,
   )) as unknown as TaskDeletePreview[];
@@ -777,7 +778,7 @@ export async function previewDeleteTasks(
 export async function previewDeleteRun(
   runID: string,
 ): Promise<TaskDeletePreview> {
-  if (!service()?.PreviewDeleteRun) throw new Error(historyUnavailable);
+  if (!desktop()?.PreviewDeleteRun) throw new Error(historyUnavailable);
   return normalizePreview(
     (await PreviewDeleteRun(runID)) as unknown as TaskDeletePreview,
   );
@@ -791,7 +792,7 @@ export async function deleteTasks(
   taskIDs: string[],
   options: DeleteOptions,
 ): Promise<DeleteReport> {
-  if (!service()?.DeleteTasks) throw new Error(historyUnavailable);
+  if (!desktop()?.DeleteTasks) throw new Error(historyUnavailable);
   return normalizeReport(
     (await DeleteTasks(taskIDs, options)) as unknown as DeleteReport,
   );
@@ -802,7 +803,7 @@ export async function deleteRun(
   runID: string,
   options: DeleteOptions,
 ): Promise<DeleteReport> {
-  if (!service()?.DeleteRun) throw new Error(historyUnavailable);
+  if (!desktop()?.DeleteRun) throw new Error(historyUnavailable);
   return normalizeReport(
     (await DeleteRun(runID, options)) as unknown as DeleteReport,
   );
@@ -810,7 +811,7 @@ export async function deleteRun(
 
 /** The disk space history takes, and the worktrees deletes kept. */
 export async function getStorageUsage(): Promise<StorageUsage> {
-  if (!service()?.StorageUsage)
+  if (!desktop()?.StorageUsage)
     throw new Error("Disk usage is available in the Inkuna desktop app");
   const usage = (await GetStorageUsage()) as unknown as StorageUsage;
   return {
@@ -825,7 +826,7 @@ export async function getStorageUsage(): Promise<StorageUsage> {
  * its branch, and its reason comes back as the error.
  */
 export async function removeKeptWorktree(path: string): Promise<void> {
-  if (!service()?.RemoveKeptWorktree)
+  if (!desktop()?.RemoveKeptWorktree)
     throw new Error("Worktree cleanup is available in the Inkuna desktop app");
   await RemoveKeptWorktree(path);
 }
@@ -1013,7 +1014,7 @@ export async function getRunRounds(runID: string): Promise<RunRound[]> {
 /** What each of a run's model calls consumed; empty outside the desktop app. */
 export async function getRunUsage(runID: string): Promise<RunUsageInfo> {
   const noCost = { reportedCents: 0, estimatedCents: 0, unknownCalls: 0 };
-  if (!service()?.RunUsage) return { calls: [], total: {}, cost: noCost };
+  if (!desktop()?.RunUsage) return { calls: [], total: {}, cost: noCost };
   const usage = (await RunUsage(runID)) as unknown as RunUsageInfo;
   return {
     calls: usage.calls ?? [],
@@ -1027,7 +1028,7 @@ export async function getRunUsage(runID: string): Promise<RunUsageInfo> {
  * the desktop app, where nothing was recorded.
  */
 export async function getTaskCost(taskID: string): Promise<TaskCostInfo> {
-  if (!service()?.TaskCost)
+  if (!desktop()?.TaskCost)
     throw new Error("Task cost is available in the Inkuna desktop app");
   const cost = (await TaskCost(taskID)) as unknown as TaskCostInfo;
   return {
@@ -1060,7 +1061,7 @@ export async function getTaskCosts(
   from: string,
   to: string,
 ): Promise<PeriodCost> {
-  if (!service()?.TaskCosts) return { tasks: [], total: noTotals() };
+  if (!desktop()?.TaskCosts) return { tasks: [], total: noTotals() };
   const cost = (await TaskCosts(projectID, from, to)) as unknown as PeriodCost;
   return { tasks: cost.tasks ?? [], total: cost.total ?? noTotals() };
 }

@@ -1,6 +1,7 @@
 package fixture_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -106,7 +107,7 @@ func TestUsageAndCostAddUpOverTheRun(t *testing.T) {
 	}
 	offline.WaitFor(run.ID, "completed")
 
-	report, err := offline.Service.RunUsage(run.ID)
+	report, err := app.RunUsageOf(context.Background(), offline.Service, run.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +136,7 @@ func TestUsageAndCostAddUpOverTheRun(t *testing.T) {
 	if report.Cost != domain.TotalCost(report.Calls) || report.Cost.EstimatedCents <= 0 || report.Cost.UnknownCalls != 0 {
 		t.Fatalf("the run's cost is %+v", report.Cost)
 	}
-	cost, err := offline.Service.TaskCost(run.TaskID)
+	cost, err := app.TaskCostOf(context.Background(), offline.Service, run.TaskID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +222,7 @@ func TestTheSameScriptRecordsTheSameRun(t *testing.T) {
 			On("review", fakeruntime.Reply{Usage: domain.Usage{InputTokens: 50}, Delay: 30 * time.Second})
 		run := offline.Start(offline.Plan("Add the feature"))
 		done := offline.WaitFor(run.ID, "completed")
-		usage, err := offline.Service.RunUsage(run.ID)
+		usage, err := app.RunUsageOf(context.Background(), offline.Service, run.ID)
 		if err != nil {
 			t.Fatal(err)
 		}

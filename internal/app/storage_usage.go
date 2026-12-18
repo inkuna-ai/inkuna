@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -13,7 +14,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/worktree"
 )
 
-// StorageUsage is the disk space Inkuna's history takes, with the worktrees
+// StorageUsageOf is the disk space Inkuna's history takes, with the worktrees
 // deletes kept, which Settings lists so they can be removed later.
 type StorageUsage struct {
 	// Artifacts and ArtifactBytes count the blobs in the artifact store.
@@ -49,11 +50,12 @@ type KeptWorktreeView struct {
 // that is still on disk, and lists the worktrees deletes kept. A kept
 // worktree that is gone, or that a run records as its own again, is no
 // longer one a delete kept, so its record is dropped here.
-func (service *Service) StorageUsage() (StorageUsage, error) {
+func StorageUsageOf(ctx context.Context, service *Service) (StorageUsage, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return StorageUsage{}, err
 	}
-	ctx := service.context()
 	usage := StorageUsage{Kept: []KeptWorktreeView{}}
 	if service.artifacts != nil {
 		count, size, err := service.artifacts.Usage()
@@ -124,15 +126,16 @@ func (service *Service) StorageUsage() (StorageUsage, error) {
 	return usage, nil
 }
 
-// RemoveKeptWorktree removes a worktree a delete kept, once the person
+// RemoveKeptWorktreeOf removes a worktree a delete kept, once the person
 // confirmed it, as Remove worktree removes a run's: only a clean one goes,
 // and its branch and commits stay. It refuses a path Inkuna has no record
 // of keeping, and one a run works in again.
-func (service *Service) RemoveKeptWorktree(path string) error {
+func RemoveKeptWorktreeOf(ctx context.Context, service *Service, path string) error {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return err
 	}
-	ctx := service.context()
 	record, err := service.store.KeptWorktreeAt(ctx, path)
 	if errors.Is(err, domain.ErrNotFound) {
 		return fmt.Errorf("no delete kept a worktree at %s", path)

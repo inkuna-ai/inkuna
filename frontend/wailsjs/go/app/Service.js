@@ -66,20 +66,12 @@ export function DeleteRemoteAgent(arg1) {
   return window['go']['app']['Service']['DeleteRemoteAgent'](arg1);
 }
 
-export function DeleteRun(arg1, arg2) {
-  return window['go']['app']['Service']['DeleteRun'](arg1, arg2);
-}
-
 export function DeleteRuntime(arg1) {
   return window['go']['app']['Service']['DeleteRuntime'](arg1);
 }
 
 export function DeleteSecret(arg1) {
   return window['go']['app']['Service']['DeleteSecret'](arg1);
-}
-
-export function DeleteTasks(arg1, arg2) {
-  return window['go']['app']['Service']['DeleteTasks'](arg1, arg2);
 }
 
 export function DocContent(arg1, arg2) {
@@ -138,14 +130,6 @@ export function PreviewCatalogItem(arg1, arg2, arg3, arg4) {
   return window['go']['app']['Service']['PreviewCatalogItem'](arg1, arg2, arg3, arg4);
 }
 
-export function PreviewDeleteRun(arg1) {
-  return window['go']['app']['Service']['PreviewDeleteRun'](arg1);
-}
-
-export function PreviewDeleteTasks(arg1) {
-  return window['go']['app']['Service']['PreviewDeleteTasks'](arg1);
-}
-
 export function PreviewRemoteAgent(arg1, arg2) {
   return window['go']['app']['Service']['PreviewRemoteAgent'](arg1, arg2);
 }
@@ -166,16 +150,8 @@ export function RemoteAgents() {
   return window['go']['app']['Service']['RemoteAgents']();
 }
 
-export function RemoveKeptWorktree(arg1) {
-  return window['go']['app']['Service']['RemoveKeptWorktree'](arg1);
-}
-
 export function RemoveProject(arg1, arg2) {
   return window['go']['app']['Service']['RemoveProject'](arg1, arg2);
-}
-
-export function RemoveRunWorktree(arg1) {
-  return window['go']['app']['Service']['RemoveRunWorktree'](arg1);
 }
 
 export function RemoveSecretDeclaration(arg1) {
@@ -200,10 +176,6 @@ export function RulesFromYAML(arg1, arg2) {
 
 export function RulesToYAML(arg1, arg2) {
   return window['go']['app']['Service']['RulesToYAML'](arg1, arg2);
-}
-
-export function RunUsage(arg1) {
-  return window['go']['app']['Service']['RunUsage'](arg1);
 }
 
 export function Runtimes() {
@@ -256,18 +228,6 @@ export function SignInUserMCPServer(arg1, arg2) {
 
 export function StageLibrary(arg1, arg2) {
   return window['go']['app']['Service']['StageLibrary'](arg1, arg2);
-}
-
-export function StorageUsage() {
-  return window['go']['app']['Service']['StorageUsage']();
-}
-
-export function TaskCost(arg1) {
-  return window['go']['app']['Service']['TaskCost'](arg1);
-}
-
-export function TaskCosts(arg1, arg2, arg3) {
-  return window['go']['app']['Service']['TaskCosts'](arg1, arg2, arg3);
 }
 
 export function TestRuntime(arg1) {

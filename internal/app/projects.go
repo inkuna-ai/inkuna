@@ -192,7 +192,7 @@ func (service *Service) PreviewRemoveProject(projectID string) (ProjectRemovalPr
 	}
 	preview.Tasks = len(tasks)
 	if len(tasks) > 0 {
-		previews, err := service.PreviewDeleteTasks(tasks)
+		previews, err := PreviewDeleteTasksOf(service.context(), service, tasks)
 		if err != nil {
 			return ProjectRemovalPreview{}, err
 		}
@@ -252,7 +252,7 @@ func (service *Service) RemoveProject(projectID string, deleteHistory bool) (Pro
 	tasks, err := service.store.ProjectTaskIDs(ctx, project.ID)
 	if err == nil && len(tasks) > 0 {
 		var report DeleteReport
-		if report, err = service.DeleteTasks(tasks, DeleteOptions{}); err == nil {
+		if report, err = DeleteTasksOf(service.context(), service, tasks, DeleteOptions{}); err == nil {
 			removal.DeletedTasks = len(report.Tasks)
 		}
 	}

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -9,15 +10,17 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/domain"
 )
 
-// TaskCost is what one task cost and where: its planning, each of its runs
+// TaskCostOf is what one task cost and where: its planning, each of its runs
 // with their steps and each step's calls, and the same calls grouped by
 // agent, runtime, model, and step. A call still running is not in it until
 // it ends and is stored.
-func (service *Service) TaskCost(taskID string) (domain.TaskCost, error) {
+func TaskCostOf(ctx context.Context, service *Service, taskID string) (domain.TaskCost, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return domain.TaskCost{}, err
 	}
-	cost, err := service.store.TaskCost(service.context(), taskID)
+	cost, err := service.store.TaskCost(ctx, taskID)
 	if errors.Is(err, domain.ErrNotFound) {
 		return domain.TaskCost{}, fmt.Errorf("task %q was not found", taskID)
 	}
@@ -39,12 +42,14 @@ func (service *Service) TaskCost(taskID string) (domain.TaskCost, error) {
 	return cost, nil
 }
 
-// TaskCosts lists what each task cost over a period, the most expensive
+// TaskCostsOf lists what each task cost over a period, the most expensive
 // first, and their sum: a project's tasks, or every project's when
 // projectID is empty. from and to are RFC 3339 times; a call counts in the
 // period it ended in, from included and to not, and an empty bound leaves
 // that side open.
-func (service *Service) TaskCosts(projectID, from, to string) (domain.PeriodCost, error) {
+func TaskCostsOf(ctx context.Context, service *Service, projectID, from, to string) (domain.PeriodCost, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return domain.PeriodCost{}, err
 	}
@@ -60,11 +65,11 @@ func (service *Service) TaskCosts(projectID, from, to string) (domain.PeriodCost
 		return domain.PeriodCost{}, fmt.Errorf("the period must end after it starts: from %s, to %s", from, to)
 	}
 	if projectID != "" {
-		if _, err := service.store.Project(service.context(), projectID); err != nil {
+		if _, err := service.store.Project(ctx, projectID); err != nil {
 			return domain.PeriodCost{}, fmt.Errorf("load project: %w", err)
 		}
 	}
-	cost, err := service.store.PeriodCost(service.context(), projectID, start, end)
+	cost, err := service.store.PeriodCost(ctx, projectID, start, end)
 	if err != nil {
 		return domain.PeriodCost{}, fmt.Errorf("load task costs: %w", err)
 	}
