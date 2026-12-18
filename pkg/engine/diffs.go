@@ -196,7 +196,7 @@ func (local *Local) RunChanges(ctx context.Context, run RunID, scope DiffScope) 
 		return Diff{}, err
 	}
 	defer release()
-	change, err := app.RunChangesOf(service, string(run), scopeOf(scope))
+	change, err := app.RunChangesOf(ctx, service, string(run), scopeOf(scope))
 	if err != nil {
 		return Diff{}, publicError(err)
 	}
@@ -216,7 +216,7 @@ func (local *Local) FilePatch(ctx context.Context, run RunID, scope DiffScope, p
 		return FilePatch{}, err
 	}
 	defer release()
-	patch, err := app.RunFilePatchOf(service, string(run), scopeOf(scope), path, loadAnyway)
+	patch, err := app.RunFilePatchOf(ctx, service, string(run), scopeOf(scope), path, loadAnyway)
 	if err != nil {
 		return FilePatch{}, publicError(err)
 	}
@@ -242,7 +242,7 @@ func (local *Local) FileExcerpt(ctx context.Context, run RunID, scope DiffScope,
 		return FileExcerpt{}, err
 	}
 	defer release()
-	excerpt, err := app.RunFileExcerptOf(service, string(run), scopeOf(scope), path, oldStart, newStart, count)
+	excerpt, err := app.RunFileExcerptOf(ctx, service, string(run), scopeOf(scope), path, oldStart, newStart, count)
 	if err != nil {
 		return FileExcerpt{}, publicError(err)
 	}
@@ -256,7 +256,7 @@ func (local *Local) RunCommits(ctx context.Context, run RunID) ([]Commit, error)
 		return nil, err
 	}
 	defer release()
-	commits, err := app.RunCommitsOf(service, string(run))
+	commits, err := app.RunCommitsOf(ctx, service, string(run))
 	if err != nil {
 		return nil, publicError(err)
 	}
@@ -279,7 +279,7 @@ func (local *Local) RunViewed(ctx context.Context, run RunID) ([]ViewedFile, err
 		return nil, err
 	}
 	defer release()
-	viewed, err := app.RunViewedOf(service, string(run))
+	viewed, err := app.RunViewedOf(ctx, service, string(run))
 	if err != nil {
 		return nil, publicError(err)
 	}
@@ -298,7 +298,7 @@ func (local *Local) SetFileViewed(ctx context.Context, run RunID, path, blob str
 		return err
 	}
 	defer release()
-	return publicError(app.SetFileViewedOf(service, string(run), path, blob, viewed))
+	return publicError(app.SetFileViewedOf(ctx, service, string(run), path, blob, viewed))
 }
 
 func scopeOf(scope DiffScope) diff.Scope {

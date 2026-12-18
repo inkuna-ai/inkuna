@@ -1204,6 +1204,17 @@ func (service *Service) ready() error {
 
 // context is the service's lifetime (lifetime), or the background for a
 // service that New did not build, as some tests build.
+// bound is ctx, a caller's, ended also once the service shuts down, and a
+// stop that frees it, so work a caller asks for ends when either does.
+func (service *Service) bound(ctx context.Context) (context.Context, context.CancelFunc) {
+	merged, cancel := context.WithCancel(ctx)
+	unhook := context.AfterFunc(service.context(), cancel)
+	return merged, func() {
+		unhook()
+		cancel()
+	}
+}
+
 func (service *Service) context() context.Context {
 	if service.lifetime != nil {
 		return service.lifetime

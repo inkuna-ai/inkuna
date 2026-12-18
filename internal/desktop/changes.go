@@ -130,9 +130,13 @@ func (app *App) ResolveThread(runID, id string, resolved bool) error {
 // CommentTarget is the stage a new comment on a line goes to unless the
 // person picks another.
 func (app *App) CommentTarget(runID, path, side string, line int) (string, error) {
-	lent, err := app.reads()
+	_, ctx, err := app.engine()
 	if err != nil {
 		return "", err
 	}
-	return service.CommentTargetOf(lent, runID, path, side, line)
+	lent, err := app.service()
+	if err != nil {
+		return "", err
+	}
+	return service.CommentTargetOf(ctx, lent, runID, path, side, line)
 }

@@ -137,7 +137,7 @@ func (local *Local) RunChecks(ctx context.Context, run RunID) ([]Check, error) {
 		return nil, err
 	}
 	defer release()
-	checks, err := app.RunChecksOf(service, string(run))
+	checks, err := app.RunChecksOf(ctx, service, string(run))
 	if err != nil {
 		return nil, publicError(err)
 	}
@@ -157,7 +157,7 @@ func (local *Local) CheckLog(ctx context.Context, checkID string, from int) (Che
 		return CheckLog{}, err
 	}
 	defer release()
-	log, err := app.CheckLogOf(service, checkID, from)
+	log, err := app.CheckLogOf(ctx, service, checkID, from)
 	if err != nil {
 		return CheckLog{}, publicError(err)
 	}
@@ -173,7 +173,7 @@ func (local *Local) RunComments(ctx context.Context, run RunID, to string) (Comm
 		return Comments{}, err
 	}
 	defer release()
-	view, err := app.RunCommentsOf(service, string(run), to)
+	view, err := app.RunCommentsOf(ctx, service, string(run), to)
 	if err != nil {
 		return Comments{}, publicError(err)
 	}
@@ -207,7 +207,7 @@ func (local *Local) SaveComment(ctx context.Context, run RunID, draft CommentDra
 		return err
 	}
 	defer release()
-	return publicError(app.SaveCommentOf(service, string(run), app.CommentDraft{
+	return publicError(app.SaveCommentOf(ctx, service, string(run), app.CommentDraft{
 		ID: draft.ID, ThreadID: draft.ThreadID, Path: draft.Path, Side: draft.Side, Line: draft.Line, EndLine: draft.EndLine,
 		Commit: draft.Commit, Body: draft.Body, Target: draft.Target,
 	}))
@@ -221,7 +221,7 @@ func (local *Local) DeleteComment(ctx context.Context, run RunID, id string) err
 		return err
 	}
 	defer release()
-	return publicError(app.DeleteCommentOf(service, string(run), id))
+	return publicError(app.DeleteCommentOf(ctx, service, string(run), id))
 }
 
 // ResolveThread resolves a thread for the person, or reopens it to reply.
@@ -231,7 +231,7 @@ func (local *Local) ResolveThread(ctx context.Context, run RunID, id string, res
 		return err
 	}
 	defer release()
-	return publicError(app.ResolveThreadOf(service, string(run), id, resolved))
+	return publicError(app.ResolveThreadOf(ctx, service, string(run), id, resolved))
 }
 
 func checkOf(record storage.CheckRecord, title string, durationMs int64) Check {

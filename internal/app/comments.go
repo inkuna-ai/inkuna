@@ -66,11 +66,12 @@ var commitPattern = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
 // changes as of to, a commit on the branch, or its tip when to is empty, and
 // says whether comments can be written now and for which stages. A thread
 // whose lines changed since it was written is outdated and is not placed.
-func RunCommentsOf(service *Service, runID, to string) (CommentsView, error) {
+func RunCommentsOf(ctx context.Context, service *Service, runID, to string) (CommentsView, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return CommentsView{}, err
 	}
-	ctx := service.context()
 	if _, err := service.execution(ctx, runID); err != nil {
 		return CommentsView{}, fmt.Errorf("load run %s: %w", runID, err)
 	}
@@ -148,11 +149,12 @@ func anchorOf(thread storage.CommentThread) diff.Anchor {
 // thread, or a change to a draft. Drafts are written only while the run
 // can be sent back, for a stage it can be sent back to, and a new thread
 // only on lines of the branch's changes as they are now.
-func SaveCommentOf(service *Service, runID string, draft CommentDraft) error {
+func SaveCommentOf(ctx context.Context, service *Service, runID string, draft CommentDraft) error {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return err
 	}
-	ctx := service.context()
 	execution, err := service.execution(ctx, runID)
 	if err != nil {
 		return fmt.Errorf("load run %s: %w", runID, err)
@@ -265,11 +267,13 @@ func (service *Service) threadOutdated(ctx context.Context, runID string, thread
 
 // DeleteCommentOf deletes a draft, and the thread it started when it was the
 // thread's only comment. A sent comment stays: it is part of a round.
-func DeleteCommentOf(service *Service, runID, id string) error {
+func DeleteCommentOf(ctx context.Context, service *Service, runID, id string) error {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return err
 	}
-	deleted, err := service.store.DeleteDraft(service.context(), runID, id)
+	deleted, err := service.store.DeleteDraft(ctx, runID, id)
 	if err != nil {
 		return fmt.Errorf("delete the comment: %w", err)
 	}
@@ -280,11 +284,13 @@ func DeleteCommentOf(service *Service, runID, id string) error {
 }
 
 // ResolveThreadOf resolves a thread for the person, or reopens it to reply.
-func ResolveThreadOf(service *Service, runID, id string, resolved bool) error {
+func ResolveThreadOf(ctx context.Context, service *Service, runID, id string, resolved bool) error {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return err
 	}
-	changed, err := service.store.ResolveThread(service.context(), runID, id, resolved)
+	changed, err := service.store.ResolveThread(ctx, runID, id, resolved)
 	if err != nil {
 		return fmt.Errorf("resolve the thread: %w", err)
 	}
@@ -298,7 +304,9 @@ func ResolveThreadOf(service *Service, runID, id string, resolved bool) error {
 // person picks another: the stage whose commit last changed the line, when
 // it is one changes can be sent to, else the stage the review bar starts on
 // (docs/feedback-loop.md).
-func CommentTargetOf(service *Service, runID, path, side string, line int) (string, error) {
+func CommentTargetOf(ctx context.Context, service *Service, runID, path, side string, line int) (string, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return "", err
 	}
@@ -306,7 +314,7 @@ func CommentTargetOf(service *Service, runID, path, side string, line int) (stri
 	if err != nil {
 		return "", err
 	}
-	ctx, cancel := context.WithTimeout(service.context(), diffTimeout)
+	ctx, cancel := context.WithTimeout(ctx, diffTimeout)
 	defer cancel()
 	repository, between, _, err := service.runDiff(ctx, runID, diff.Scope{Kind: diff.ScopeBranch})
 	if err != nil {

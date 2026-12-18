@@ -20,8 +20,10 @@ const diffTimeout = time.Minute
 // counts, but no patches; RunFilePatch loads those one file at a time. The
 // result names the two commits it compared, which a view passes back as a
 // range scope so each file's patch matches this list.
-func RunChangesOf(service *Service, runID string, scope diff.Scope) (diff.Change, error) {
-	ctx, cancel := context.WithTimeout(service.context(), diffTimeout)
+func RunChangesOf(ctx context.Context, service *Service, runID string, scope diff.Scope) (diff.Change, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, diffTimeout)
 	defer cancel()
 	repository, between, review, err := service.runDiff(ctx, runID, scope)
 	if err != nil {
@@ -38,8 +40,10 @@ func RunChangesOf(service *Service, runID string, scope diff.Scope) (diff.Change
 // or 20,000 lines comes back tooLarge unless loadAnyway is set, which
 // loads it up to 10 MB or 200,000 lines; past that it is never loaded, and
 // never cut short.
-func RunFilePatchOf(service *Service, runID string, scope diff.Scope, path string, loadAnyway bool) (diff.FilePatch, error) {
-	ctx, cancel := context.WithTimeout(service.context(), diffTimeout)
+func RunFilePatchOf(ctx context.Context, service *Service, runID string, scope diff.Scope, path string, loadAnyway bool) (diff.FilePatch, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, diffTimeout)
 	defer cancel()
 	repository, between, review, err := service.runDiff(ctx, runID, scope)
 	if err != nil {
@@ -57,8 +61,10 @@ func RunFilePatchOf(service *Service, runID string, scope diff.Scope, path strin
 // commits there are; the run's records name the step and agent, so a
 // commit Inkuna has no record of, such as one made by hand in the
 // worktree, is external. Each opens in the Changes view as a commit scope.
-func RunCommitsOf(service *Service, runID string) ([]BranchCommit, error) {
-	ctx, cancel := context.WithTimeout(service.context(), diffTimeout)
+func RunCommitsOf(ctx context.Context, service *Service, runID string) ([]BranchCommit, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, diffTimeout)
 	defer cancel()
 	repository, run, records, err := service.runSource(ctx, runID)
 	if err != nil {
@@ -119,8 +125,10 @@ func (service *Service) stepAgents(ctx context.Context, runID string) (map[strin
 // RunFileExcerptOf reads unchanged lines of a file in a run's change, to
 // expand the context around its hunks: count lines from newStart in the
 // newer version, numbered from oldStart in the older one.
-func RunFileExcerptOf(service *Service, runID string, scope diff.Scope, path string, oldStart, newStart, count int) (diff.FileExcerpt, error) {
-	ctx, cancel := context.WithTimeout(service.context(), diffTimeout)
+func RunFileExcerptOf(ctx context.Context, service *Service, runID string, scope diff.Scope, path string, oldStart, newStart, count int) (diff.FileExcerpt, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, diffTimeout)
 	defer cancel()
 	repository, between, _, err := service.runDiff(ctx, runID, scope)
 	if err != nil {
@@ -138,19 +146,23 @@ var blobPattern = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
 
 // RunViewedOf lists the files marked viewed in a run's changes, each at the
 // blob it was marked on. A file whose blob has changed since is not viewed.
-func RunViewedOf(service *Service, runID string) ([]storage.ViewedFile, error) {
+func RunViewedOf(ctx context.Context, service *Service, runID string) ([]storage.ViewedFile, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return nil, err
 	}
-	if _, err := service.execution(service.context(), runID); err != nil {
+	if _, err := service.execution(ctx, runID); err != nil {
 		return nil, fmt.Errorf("load run %s: %w", runID, err)
 	}
-	return service.store.ViewedFiles(service.context(), runID)
+	return service.store.ViewedFiles(ctx, runID)
 }
 
 // SetFileViewedOf marks a file of a run's changes viewed at its blob, or
 // clears that mark.
-func SetFileViewedOf(service *Service, runID, path, blob string, viewed bool) error {
+func SetFileViewedOf(ctx context.Context, service *Service, runID, path, blob string, viewed bool) error {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return err
 	}
@@ -160,10 +172,10 @@ func SetFileViewedOf(service *Service, runID, path, blob string, viewed bool) er
 	if !blobPattern.MatchString(blob) {
 		return fmt.Errorf("%q is not a blob hash", blob)
 	}
-	if _, err := service.execution(service.context(), runID); err != nil {
+	if _, err := service.execution(ctx, runID); err != nil {
 		return fmt.Errorf("load run %s: %w", runID, err)
 	}
-	if err := service.store.SetViewed(service.context(), runID, storage.ViewedFile{Path: path, Blob: blob}, viewed); err != nil {
+	if err := service.store.SetViewed(ctx, runID, storage.ViewedFile{Path: path, Blob: blob}, viewed); err != nil {
 		return fmt.Errorf("mark %s viewed: %w", path, err)
 	}
 	return nil

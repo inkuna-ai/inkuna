@@ -1,6 +1,8 @@
 package app
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -100,4 +102,25 @@ func TestEventsGoToTheEmitterGiven(t *testing.T) {
 		t.Fatalf("sent %q, want the event", sent)
 	}
 	newService().emit("runs:changed", nil)
+}
+
+// Work a caller asks for ends when its context does, and when the service
+// shuts down.
+func TestBoundEndsWithTheCallerOrTheService(t *testing.T) {
+	t.Parallel()
+	lifetime, shutdown := context.WithCancel(context.Background())
+	service := &Service{lifetime: lifetime}
+	caller, cancel := context.WithCancel(context.Background())
+	bounded, stop := service.bound(caller)
+	cancel()
+	<-bounded.Done()
+	stop()
+
+	bounded, stop = service.bound(context.Background())
+	defer stop()
+	shutdown()
+	<-bounded.Done()
+	if !errors.Is(bounded.Err(), context.Canceled) {
+		t.Fatalf("after shutdown the bound context is %v, want cancelled", bounded.Err())
+	}
 }

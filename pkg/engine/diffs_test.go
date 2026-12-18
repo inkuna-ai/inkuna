@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"slices"
 	"strings"
@@ -139,5 +140,33 @@ func TestTheChangesViewReadsAndWritesThroughLocal(t *testing.T) {
 	}
 	if after, err := local.RunComments(ctx, run, ""); err != nil || len(after.Threads) != 0 {
 		t.Fatalf("comments after the draft was deleted = %+v %v", after.Threads, err)
+	}
+}
+
+// A request whose context ended changes nothing and stops its reads.
+func TestACancelledRequestChangesNothing(t *testing.T) {
+	t.Parallel()
+	offline, local := offlineEngine(t)
+	offline.Runtime.On("implement", fakeruntime.Reply{Acted: true, Files: map[string]string{"flag.go": "package main\n"}})
+	paused := reviewing(t, offline, local, "Add a flag")
+	run := RunID(paused.ID)
+	changes, err := local.RunChanges(context.Background(), run, DiffScope{Kind: DiffBranch})
+	if err != nil || len(changes.Files) != 1 {
+		t.Fatalf("the run's changes = %+v %v", changes, err)
+	}
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	file := changes.Files[0]
+	if err := local.SetFileViewed(cancelled, run, file.Path, file.Blob, true); !errors.Is(err, context.Canceled) {
+		t.Fatalf("marking a file viewed under a cancelled request = %v, want context.Canceled", err)
+	}
+	if viewed, err := local.RunViewed(context.Background(), run); err != nil || len(viewed) != 0 {
+		t.Fatalf("viewed after a cancelled mark = %+v %v, want none", viewed, err)
+	}
+	if _, err := local.RunChanges(cancelled, run, DiffScope{Kind: DiffBranch}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("reading changes under a cancelled request = %v, want context.Canceled", err)
+	}
+	if err := local.SaveComment(cancelled, run, CommentDraft{Path: file.Path, Side: "new", Line: 1, EndLine: 1, Commit: changes.To, Body: "x", Target: "implement"}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("saving a comment under a cancelled request = %v, want context.Canceled", err)
 	}
 }

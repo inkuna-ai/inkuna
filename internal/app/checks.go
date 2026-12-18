@@ -315,11 +315,12 @@ func lastBytes(text string, limit int) string {
 
 // RunChecksOf lists the checks of a run's evaluation steps, in the order
 // they were recorded, each with its step's title and how long it ran.
-func RunChecksOf(service *Service, runID string) ([]CheckView, error) {
+func RunChecksOf(ctx context.Context, service *Service, runID string) ([]CheckView, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return nil, err
 	}
-	ctx := service.context()
 	execution, err := service.execution(ctx, runID)
 	if err != nil {
 		return nil, fmt.Errorf("load run %s: %w", runID, err)
@@ -353,7 +354,9 @@ func RunChecksOf(service *Service, runID string) ([]CheckView, error) {
 // CheckLogOf reads a check's log. While the command runs it is the log so
 // far, from the byte offset the view already has; once the command has
 // ended it is the stored log, whole.
-func CheckLogOf(service *Service, checkID string, from int) (CheckLogView, error) {
+func CheckLogOf(ctx context.Context, service *Service, checkID string, from int) (CheckLogView, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return CheckLogView{}, err
 	}
@@ -369,7 +372,7 @@ func CheckLogOf(service *Service, checkID string, from int) (CheckLogView, error
 		}
 		return view, nil
 	}
-	check, err := service.store.Check(service.context(), checkID)
+	check, err := service.store.Check(ctx, checkID)
 	if err != nil {
 		return CheckLogView{}, err
 	}
