@@ -41,13 +41,9 @@ export function DeleteBranch(arg1:string,arg2:string,arg3:string):Promise<app.Br
 
 export function DeleteRemoteAgent(arg1:string):Promise<Array<app.RemoteAgentView>>;
 
-export function DeleteRun(arg1:string,arg2:app.DeleteOptions):Promise<app.DeleteReport>;
-
 export function DeleteRuntime(arg1:string):Promise<Array<app.RuntimeView>>;
 
 export function DeleteSecret(arg1:string):Promise<app.ConfigurationView>;
-
-export function DeleteTasks(arg1:Array<string>,arg2:app.DeleteOptions):Promise<app.DeleteReport>;
 
 export function DocContent(arg1:string,arg2:string):Promise<docs.Content>;
 
@@ -77,10 +73,6 @@ export function ParseAgent(arg1:string):Promise<agent.Definition>;
 
 export function PreviewCatalogItem(arg1:string,arg2:string,arg3:string,arg4:boolean):Promise<catalog.Result>;
 
-export function PreviewDeleteRun(arg1:string):Promise<app.TaskDeletePreview>;
-
-export function PreviewDeleteTasks(arg1:Array<string>):Promise<Array<app.TaskDeletePreview>>;
-
 export function PreviewRemoteAgent(arg1:string,arg2:string):Promise<app.RemoteAgentPreview>;
 
 export function PreviewRemoveProject(arg1:string):Promise<app.ProjectRemovalPreview>;
@@ -91,11 +83,7 @@ export function ProjectSync(arg1:string,arg2:boolean):Promise<app.ProjectSyncVie
 
 export function RemoteAgents():Promise<Array<app.RemoteAgentView>>;
 
-export function RemoveKeptWorktree(arg1:string):Promise<void>;
-
 export function RemoveProject(arg1:string,arg2:boolean):Promise<app.ProjectRemoval>;
-
-export function RemoveRunWorktree(arg1:string):Promise<app.WorkflowRunView>;
 
 export function RemoveSecretDeclaration(arg1:string):Promise<app.ConfigurationView>;
 
@@ -108,8 +96,6 @@ export function Rules(arg1:string):Promise<app.RulesView>;
 export function RulesFromYAML(arg1:string,arg2:string):Promise<rules.Document>;
 
 export function RulesToYAML(arg1:string,arg2:string):Promise<string>;
-
-export function RunUsage(arg1:string):Promise<app.RunUsageView>;
 
 export function Runtimes():Promise<Array<app.RuntimeView>>;
 
@@ -136,12 +122,6 @@ export function ShareSettings(arg1:string,arg2:string,arg3:string):Promise<app.B
 export function SignInUserMCPServer(arg1:string,arg2:string):Promise<void>;
 
 export function StageLibrary(arg1:string,arg2:string):Promise<app.StageLibraryView>;
-
-export function StorageUsage():Promise<app.StorageUsage>;
-
-export function TaskCost(arg1:string):Promise<domain.TaskCost>;
-
-export function TaskCosts(arg1:string,arg2:string,arg3:string):Promise<domain.PeriodCost>;
 
 export function TestRuntime(arg1:string):Promise<app.RuntimeTestView>;
 

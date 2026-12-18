@@ -34,6 +34,14 @@ export function DeleteComment(arg1, arg2) {
   return window['go']['desktop']['App']['DeleteComment'](arg1, arg2);
 }
 
+export function DeleteRun(arg1, arg2) {
+  return window['go']['desktop']['App']['DeleteRun'](arg1, arg2);
+}
+
+export function DeleteTasks(arg1, arg2) {
+  return window['go']['desktop']['App']['DeleteTasks'](arg1, arg2);
+}
+
 export function GateArtifacts(arg1, arg2) {
   return window['go']['desktop']['App']['GateArtifacts'](arg1, arg2);
 }
@@ -46,8 +54,24 @@ export function PlanWorkflow(arg1) {
   return window['go']['desktop']['App']['PlanWorkflow'](arg1);
 }
 
+export function PreviewDeleteRun(arg1) {
+  return window['go']['desktop']['App']['PreviewDeleteRun'](arg1);
+}
+
+export function PreviewDeleteTasks(arg1) {
+  return window['go']['desktop']['App']['PreviewDeleteTasks'](arg1);
+}
+
 export function ReadArtifact(arg1) {
   return window['go']['desktop']['App']['ReadArtifact'](arg1);
+}
+
+export function RemoveKeptWorktree(arg1) {
+  return window['go']['desktop']['App']['RemoveKeptWorktree'](arg1);
+}
+
+export function RemoveRunWorktree(arg1) {
+  return window['go']['desktop']['App']['RemoveRunWorktree'](arg1);
 }
 
 export function RequestChanges(arg1, arg2) {
@@ -134,6 +158,10 @@ export function RunTask(arg1) {
   return window['go']['desktop']['App']['RunTask'](arg1);
 }
 
+export function RunUsage(arg1) {
+  return window['go']['desktop']['App']['RunUsage'](arg1);
+}
+
 export function RunViewed(arg1) {
   return window['go']['desktop']['App']['RunViewed'](arg1);
 }
@@ -160,6 +188,18 @@ export function SetPlanTitle(arg1, arg2) {
 
 export function StartWorkflow(arg1) {
   return window['go']['desktop']['App']['StartWorkflow'](arg1);
+}
+
+export function StorageUsage() {
+  return window['go']['desktop']['App']['StorageUsage']();
+}
+
+export function TaskCost(arg1) {
+  return window['go']['desktop']['App']['TaskCost'](arg1);
+}
+
+export function TaskCosts(arg1, arg2, arg3) {
+  return window['go']['desktop']['App']['TaskCosts'](arg1, arg2, arg3);
 }
 
 export function Thread(arg1) {

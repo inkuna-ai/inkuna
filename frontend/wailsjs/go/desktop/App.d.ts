@@ -21,13 +21,25 @@ export function CommentTarget(arg1:string,arg2:string,arg3:string,arg4:number):P
 
 export function DeleteComment(arg1:string,arg2:string):Promise<void>;
 
+export function DeleteRun(arg1:string,arg2:engine.DeleteOptions):Promise<engine.DeleteReport>;
+
+export function DeleteTasks(arg1:Array<string>,arg2:engine.DeleteOptions):Promise<engine.DeleteReport>;
+
 export function GateArtifacts(arg1:string,arg2:string):Promise<Array<app.GateStep>>;
 
 export function PlanRerun(arg1:string):Promise<app.RerunView>;
 
 export function PlanWorkflow(arg1:app.WorkflowRequestView):Promise<app.WorkflowPlanView>;
 
+export function PreviewDeleteRun(arg1:string):Promise<engine.TaskDeletePreview>;
+
+export function PreviewDeleteTasks(arg1:Array<string>):Promise<Array<engine.TaskDeletePreview>>;
+
 export function ReadArtifact(arg1:string):Promise<app.ArtifactView>;
+
+export function RemoveKeptWorktree(arg1:string):Promise<void>;
+
+export function RemoveRunWorktree(arg1:string):Promise<engine.Run>;
 
 export function RequestChanges(arg1:string,arg2:desktop.FeedbackRequest):Promise<engine.Run>;
 
@@ -71,6 +83,8 @@ export function RunRounds(arg1:string):Promise<Array<app.RoundView>>;
 
 export function RunTask(arg1:string):Promise<domain.TaskSpec>;
 
+export function RunUsage(arg1:string):Promise<app.RunUsageView>;
+
 export function RunViewed(arg1:string):Promise<Array<engine.ViewedFile>>;
 
 export function SaveCSV(arg1:string,arg2:string):Promise<string>;
@@ -84,6 +98,12 @@ export function SetFileViewed(arg1:string,arg2:string,arg3:string,arg4:boolean):
 export function SetPlanTitle(arg1:string,arg2:string):Promise<desktop.PlanTitle>;
 
 export function StartWorkflow(arg1:string):Promise<engine.Run>;
+
+export function StorageUsage():Promise<engine.StorageUsage>;
+
+export function TaskCost(arg1:string):Promise<domain.TaskCost>;
+
+export function TaskCosts(arg1:string,arg2:string,arg3:string):Promise<domain.PeriodCost>;
 
 export function Thread(arg1:string):Promise<app.ThreadDetailView>;
 

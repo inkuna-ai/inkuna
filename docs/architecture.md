@@ -969,7 +969,7 @@ erDiagram
 
 ## Data lifecycle
 
-Inkuna keeps every task, its plan, and everything its runs produced until a person deletes it. Deleting is `DeleteTasks(taskIDs, options)`, or `DeleteRun(runID, options)` for one run of a task that has others, in the app (`internal/app/delete.go`), and `inkunactl tasks delete` from the terminal. Both go through `TaskHistory`, so they decide the same way; `PreviewDeleteTasks`, `PreviewDeleteRun`, and `inkunactl tasks list --finished` show what a delete would take before it does. The app's previews give a run's reason from memory before the store's, as a delete does, since a stored state can still say `queued` after the run has started.
+Inkuna keeps every task, its plan, and everything its runs produced until a person deletes it. Deleting is `DeleteTasks(taskIDs, options)`, or `DeleteRun(runID, options)` for one run of a task that has others, in the app (`internal/app/delete.go`, served to the desktop and any local caller as `*pkg/engine.Local`'s `DeleteTasks`, `DeleteRun`, `PreviewDeleteTasks`, and `PreviewDeleteRun`, with `RemoveRunWorktree`, `StorageUsage`, and `RemoveKeptWorktree` beside them), and `inkunactl tasks delete` from the terminal. Both go through `TaskHistory`, so they decide the same way; `PreviewDeleteTasks`, `PreviewDeleteRun`, and `inkunactl tasks list --finished` show what a delete would take before it does. The app's previews give a run's reason from memory before the store's, as a delete does, since a stored state can still say `queued` after the run has started.
 
 ```mermaid
 flowchart TD
