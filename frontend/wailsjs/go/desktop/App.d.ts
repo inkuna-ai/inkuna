@@ -4,6 +4,7 @@ import {catalog} from '../models';
 import {engine} from '../models';
 import {app} from '../models';
 import {desktop} from '../models';
+import {rules} from '../models';
 import {agent} from '../models';
 import {domain} from '../models';
 import {config} from '../models';
@@ -38,6 +39,8 @@ export function CheckLog(arg1:string,arg2:number):Promise<engine.CheckLog>;
 
 export function CheckPullRequests(arg1:boolean):Promise<engine.PullRequestCheck>;
 
+export function CheckRules(arg1:string,arg2:string):Promise<app.RulesProblem>;
+
 export function ChooseDirectory(arg1:string):Promise<string>;
 
 export function CommentTarget(arg1:string,arg2:string,arg3:string,arg4:number):Promise<string>;
@@ -60,11 +63,15 @@ export function DeleteSecret(arg1:string):Promise<app.ConfigurationView>;
 
 export function DeleteTasks(arg1:Array<string>,arg2:engine.DeleteOptions):Promise<engine.DeleteReport>;
 
+export function ExpandRules(arg1:string,arg2:string):Promise<rules.Document>;
+
 export function FetchProject(arg1:string):Promise<engine.Branches>;
 
 export function ForgetLinearAuthentication():Promise<engine.ProviderAuthentication>;
 
 export function GateArtifacts(arg1:string,arg2:string):Promise<Array<app.GateStep>>;
+
+export function GlobalDefinitionUsers(arg1:string,arg2:string):Promise<Array<engine.DefinitionUser>>;
 
 export function ImportLinearIssue(arg1:string):Promise<app.LinearIssueView>;
 
@@ -124,6 +131,12 @@ export function ReviseRerun(arg1:string,arg2:string):Promise<app.RerunRevision>;
 
 export function ReviseWorkflow(arg1:string):Promise<domain.WorkflowSpec>;
 
+export function Rules(arg1:string):Promise<app.RulesView>;
+
+export function RulesFromYAML(arg1:string,arg2:string):Promise<rules.Document>;
+
+export function RulesToYAML(arg1:string,arg2:string):Promise<string>;
+
 export function RunArtifacts(arg1:string):Promise<Array<app.ArtifactView>>;
 
 export function RunChanges(arg1:string,arg2:engine.DiffScope):Promise<engine.Diff>;
@@ -168,7 +181,11 @@ export function SaveComment(arg1:string,arg2:engine.CommentDraft):Promise<void>;
 
 export function SaveConfiguration(arg1:string):Promise<app.ConfigurationView>;
 
+export function SaveGlobalDefinition(arg1:string,arg2:string,arg3:string):Promise<void>;
+
 export function SaveRemoteAgent(arg1:string):Promise<Array<app.RemoteAgentView>>;
+
+export function SaveRules(arg1:string,arg2:string):Promise<app.RulesView>;
 
 export function SaveRuntime(arg1:string,arg2:string):Promise<Array<app.RuntimeView>>;
 
@@ -185,6 +202,8 @@ export function SetRemoteAgentEnabled(arg1:string,arg2:boolean):Promise<Array<ap
 export function ShareSettings(arg1:string,arg2:string,arg3:string):Promise<engine.Branches>;
 
 export function SignInUserMCPServer(arg1:string,arg2:string):Promise<void>;
+
+export function StageLibrary(arg1:string,arg2:string):Promise<app.StageLibraryView>;
 
 export function StartWorkflow(arg1:string):Promise<engine.Run>;
 

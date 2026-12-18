@@ -957,7 +957,7 @@ describe("Inkuna desktop flows", () => {
       labels?: string[];
       restaff?: boolean;
     }> = [];
-    window.go!.app!.Service!.Rules = async () => rulesInfo as never;
+    window.go!.desktop!.App!.Rules = async () => rulesInfo as never;
     window.go!.desktop!.App!.PlanWorkflow = async (request) => {
       requests.push(request);
       return {
@@ -1927,17 +1927,17 @@ describe("Inkuna desktop flows", () => {
     };
     const saved: string[] = [];
     let reject = "";
-    window.go!.app!.Service!.Rules = async () => ({
+    window.go!.desktop!.App!.Rules = async () => ({
       document: builtIn,
       exists: false,
       path: "/tmp/inkuna/.inkuna/rules.yaml",
     });
     window.go!.desktop!.App!.Agents = async () => [];
-    window.go!.app!.Service!.RulesToYAML = async (_project, documentJSON) =>
+    window.go!.desktop!.App!.RulesToYAML = async (_project, documentJSON) =>
       `# yaml\n${documentJSON}`;
-    window.go!.app!.Service!.RulesFromYAML = async (_project, content) =>
+    window.go!.desktop!.App!.RulesFromYAML = async (_project, content) =>
       JSON.parse(content.replace("# yaml\n", ""));
-    window.go!.app!.Service!.SaveRules = async (_project, documentJSON) => {
+    window.go!.desktop!.App!.SaveRules = async (_project, documentJSON) => {
       if (reject) throw new Error(reject);
       saved.push(documentJSON);
       return {
@@ -2010,7 +2010,7 @@ describe("Inkuna desktop flows", () => {
 
   it("sets a review gate and a check loop in the form and keeps them through YAML", async () => {
     const saved: string[] = [];
-    window.go!.app!.Service!.Rules = async () => ({
+    window.go!.desktop!.App!.Rules = async () => ({
       document: {
         version: 1,
         source: "",
@@ -2031,11 +2031,11 @@ describe("Inkuna desktop flows", () => {
       path: "/tmp/inkuna/.inkuna/rules.yaml",
     });
     window.go!.desktop!.App!.Agents = async () => [];
-    window.go!.app!.Service!.RulesToYAML = async (_project, documentJSON) =>
+    window.go!.desktop!.App!.RulesToYAML = async (_project, documentJSON) =>
       `# yaml\n${documentJSON}`;
-    window.go!.app!.Service!.RulesFromYAML = async (_project, content) =>
+    window.go!.desktop!.App!.RulesFromYAML = async (_project, content) =>
       JSON.parse(content.replace("# yaml\n", ""));
-    window.go!.app!.Service!.SaveRules = async (_project, documentJSON) => {
+    window.go!.desktop!.App!.SaveRules = async (_project, documentJSON) => {
       saved.push(documentJSON);
       return {
         document: JSON.parse(documentJSON),
@@ -2114,11 +2114,11 @@ describe("Inkuna desktop flows", () => {
 
   it("inserts a shared group into a flow and saves the use, not its stages", async () => {
     const saved: string[] = [];
-    window.go!.app!.Service!.Rules = async () => sharedRules();
+    window.go!.desktop!.App!.Rules = async () => sharedRules();
     window.go!.desktop!.App!.Agents = async () => [];
-    window.go!.app!.Service!.StageLibrary = async (_project, documentJSON) =>
+    window.go!.desktop!.App!.StageLibrary = async (_project, documentJSON) =>
       stageLibrary(documentJSON) as never;
-    window.go!.app!.Service!.SaveRules = async (_project, documentJSON) => {
+    window.go!.desktop!.App!.SaveRules = async (_project, documentJSON) => {
       saved.push(documentJSON);
       return { ...sharedRules(), document: JSON.parse(documentJSON) };
     };
@@ -2171,11 +2171,11 @@ describe("Inkuna desktop flows", () => {
 
   it("overrides a shared stage's field for one use and resets another to inherited", async () => {
     const saved: string[] = [];
-    window.go!.app!.Service!.Rules = async () => sharedRules();
+    window.go!.desktop!.App!.Rules = async () => sharedRules();
     window.go!.desktop!.App!.Agents = async () => [];
-    window.go!.app!.Service!.StageLibrary = async (_project, documentJSON) =>
+    window.go!.desktop!.App!.StageLibrary = async (_project, documentJSON) =>
       stageLibrary(documentJSON) as never;
-    window.go!.app!.Service!.SaveRules = async (_project, documentJSON) => {
+    window.go!.desktop!.App!.SaveRules = async (_project, documentJSON) => {
       saved.push(documentJSON);
       return { ...sharedRules(), document: JSON.parse(documentJSON) };
     };
@@ -2222,16 +2222,16 @@ describe("Inkuna desktop flows", () => {
   });
 
   it("points at the flow entry Go refused a save for", async () => {
-    window.go!.app!.Service!.Rules = async () => sharedRules();
+    window.go!.desktop!.App!.Rules = async () => sharedRules();
     window.go!.desktop!.App!.Agents = async () => [];
-    window.go!.app!.Service!.StageLibrary = async (_project, documentJSON) =>
+    window.go!.desktop!.App!.StageLibrary = async (_project, documentJSON) =>
       stageLibrary(documentJSON) as never;
     const reason =
       'default flow: entry 2 (use "verify"): overrides review, which an evaluation stage does not have';
-    window.go!.app!.Service!.SaveRules = async () => {
+    window.go!.desktop!.App!.SaveRules = async () => {
       throw new Error(reason);
     };
-    window.go!.app!.Service!.CheckRules = async () => ({
+    window.go!.desktop!.App!.CheckRules = async () => ({
       message: reason,
       flow: { rule: -1, entry: 1 },
     });
@@ -2265,14 +2265,14 @@ describe("Inkuna desktop flows", () => {
   it("keeps a built-in definition read-only and copies it to the repository to change it", async () => {
     const saved: string[] = [];
     let globalSaves = 0;
-    window.go!.app!.Service!.Rules = async () => sharedRules();
+    window.go!.desktop!.App!.Rules = async () => sharedRules();
     window.go!.desktop!.App!.Agents = async () => [];
-    window.go!.app!.Service!.StageLibrary = async (_project, documentJSON) =>
+    window.go!.desktop!.App!.StageLibrary = async (_project, documentJSON) =>
       stageLibrary(documentJSON) as never;
-    window.go!.app!.Service!.SaveGlobalDefinition = async () => {
+    window.go!.desktop!.App!.SaveGlobalDefinition = async () => {
       globalSaves += 1;
     };
-    window.go!.app!.Service!.SaveRules = async (_project, documentJSON) => {
+    window.go!.desktop!.App!.SaveRules = async (_project, documentJSON) => {
       saved.push(documentJSON);
       return { ...sharedRules(), document: JSON.parse(documentJSON) };
     };
@@ -2781,8 +2781,7 @@ describe("Inkuna desktop flows", () => {
 
   it("holds a stage staffed by a remote advisor to read-only with no runtime", async () => {
     const saved: string[] = [];
-    const service = window.go!.app!.Service!;
-    service.Rules = async () => ({
+    window.go!.desktop!.App!.Rules = async () => ({
       document: {
         version: 1,
         source: "",
@@ -2830,7 +2829,7 @@ describe("Inkuna desktop flows", () => {
           enabled: false,
         },
       ] as never;
-    service.SaveRules = async (_project, documentJSON) => {
+    window.go!.desktop!.App!.SaveRules = async (_project, documentJSON) => {
       saved.push(documentJSON);
       return {
         document: JSON.parse(documentJSON),
@@ -3056,20 +3055,20 @@ describe("Inkuna desktop flows", () => {
       },
     };
     let yamlCalls = 0;
-    window.go!.app!.Service!.Rules = async () => ({
+    window.go!.desktop!.App!.Rules = async () => ({
       document,
       exists: true,
       path: "/tmp/inkuna/.inkuna/rules.yaml",
     });
     window.go!.desktop!.App!.Agents = async () => [];
-    window.go!.app!.Service!.RulesToYAML = async (_project, documentJSON) => {
+    window.go!.desktop!.App!.RulesToYAML = async (_project, documentJSON) => {
       yamlCalls += 1;
       if (yamlCalls > 1) throw new Error("render failed");
       return documentJSON;
     };
-    window.go!.app!.Service!.RulesFromYAML = async (_project, content) =>
+    window.go!.desktop!.App!.RulesFromYAML = async (_project, content) =>
       JSON.parse(content);
-    window.go!.app!.Service!.SaveRules = async (_project, documentJSON) => ({
+    window.go!.desktop!.App!.SaveRules = async (_project, documentJSON) => ({
       document: JSON.parse(documentJSON),
       exists: true,
       path: "/tmp/inkuna/.inkuna/rules.yaml",

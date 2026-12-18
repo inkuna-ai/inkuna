@@ -3,9 +3,6 @@
 import {app} from '../models';
 import {docs} from '../models';
 import {domain} from '../models';
-import {rules} from '../models';
-
-export function CheckRules(arg1:string,arg2:string):Promise<app.RulesProblem>;
 
 export function Dashboard():Promise<app.Dashboard>;
 
@@ -16,19 +13,3 @@ export function DocGraph(arg1:string,arg2:string):Promise<app.DocGraphView>;
 export function DocReads(arg1:string,arg2:string):Promise<Array<domain.DocRead>>;
 
 export function Docs(arg1:string):Promise<app.DocsView>;
-
-export function ExpandRules(arg1:string,arg2:string):Promise<rules.Document>;
-
-export function GlobalDefinitionUsers(arg1:string,arg2:string):Promise<Array<app.DefinitionUser>>;
-
-export function Rules(arg1:string):Promise<app.RulesView>;
-
-export function RulesFromYAML(arg1:string,arg2:string):Promise<rules.Document>;
-
-export function RulesToYAML(arg1:string,arg2:string):Promise<string>;
-
-export function SaveGlobalDefinition(arg1:string,arg2:string,arg3:string):Promise<void>;
-
-export function SaveRules(arg1:string,arg2:string):Promise<app.RulesView>;
-
-export function StageLibrary(arg1:string,arg2:string):Promise<app.StageLibraryView>;

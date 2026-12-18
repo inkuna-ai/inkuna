@@ -466,12 +466,14 @@ func AgentsOf(ctx context.Context, service *Service, projectID string) ([]AgentV
 	return views, nil
 }
 
-// Rules returns the effective rules document for a project.
-func (service *Service) Rules(projectID string) (RulesView, error) {
+// RulesOf returns the effective rules document for a project.
+func RulesOf(ctx context.Context, service *Service, projectID string) (RulesView, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return RulesView{}, err
 	}
-	project, err := service.store.Project(service.context(), projectID)
+	project, err := service.store.Project(ctx, projectID)
 	if err != nil {
 		return RulesView{}, fmt.Errorf("load project: %w", err)
 	}

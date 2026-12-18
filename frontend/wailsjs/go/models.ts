@@ -925,24 +925,6 @@ export namespace app {
 		}
 	}
 	
-	export class DefinitionUser {
-	    project: string;
-	    repository: string;
-	    flows?: string[];
-	    problem?: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new DefinitionUser(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.project = source["project"];
-	        this.repository = source["repository"];
-	        this.flows = source["flows"];
-	        this.problem = source["problem"];
-	    }
-	}
 	export class DenialView {
 	    tool: string;
 	    command?: string;
@@ -6100,6 +6082,24 @@ export namespace engine {
 	        this.target = source["target"];
 	        this.verdict = source["verdict"];
 	        this.answeredBy = source["answeredBy"];
+	    }
+	}
+	export class DefinitionUser {
+	    project: string;
+	    repository: string;
+	    flows?: string[];
+	    problem?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DefinitionUser(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.project = source["project"];
+	        this.repository = source["repository"];
+	        this.flows = source["flows"];
+	        this.problem = source["problem"];
 	    }
 	}
 	export class DeleteOptions {

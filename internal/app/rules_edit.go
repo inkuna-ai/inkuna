@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"sort"
@@ -14,10 +15,12 @@ import (
 	"github.com/inkuna-ai/inkuna/pkg/extension"
 )
 
-// SaveRules validates the edited document and writes it to the project's
+// SaveRulesOf validates the edited document and writes it to the project's
 // rules file: the inkuna.yaml override when one is declared, otherwise
 // .inkuna/rules.yaml. The next plan for the project uses it.
-func (service *Service) SaveRules(projectID, documentJSON string) (RulesView, error) {
+func SaveRulesOf(ctx context.Context, service *Service, projectID, documentJSON string) (RulesView, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	project, document, err := service.editedRules(projectID, documentJSON)
 	if err != nil {
 		return RulesView{}, err
@@ -27,19 +30,19 @@ func (service *Service) SaveRules(projectID, documentJSON string) (RulesView, er
 	if err != nil {
 		return RulesView{}, fmt.Errorf("save rules: %w", err)
 	}
-	if err := service.decide(service.context(), saveDecision(extension.PointRulesSave, project.ID, path, content, nil), nil); err != nil {
+	if err := service.decide(ctx, saveDecision(extension.PointRulesSave, project.ID, path, content, nil), nil); err != nil {
 		return RulesView{}, err
 	}
 	if err := rules.Write(path, document); err != nil {
 		return RulesView{}, fmt.Errorf("save rules: %w", err)
 	}
 	service.auditChange(auditRulesSave, project.ID, "Saved the rules of "+project.Name, nil, path, content)
-	return service.Rules(projectID)
+	return RulesOf(service.context(), service, projectID)
 }
 
-// RulesToYAML renders the edited document as YAML for the raw editor. It
+// RulesToYAMLOf renders the edited document as YAML for the raw editor. It
 // doubles as validation: an invalid document returns the reason instead.
-func (service *Service) RulesToYAML(projectID, documentJSON string) (string, error) {
+func RulesToYAMLOf(_ context.Context, service *Service, projectID, documentJSON string) (string, error) {
 	_, document, err := service.editedRules(projectID, documentJSON)
 	if err != nil {
 		return "", err
@@ -51,13 +54,15 @@ func (service *Service) RulesToYAML(projectID, documentJSON string) (string, err
 	return string(data), nil
 }
 
-// RulesFromYAML parses raw YAML back into a document for the form editor,
+// RulesFromYAMLOf parses raw YAML back into a document for the form editor,
 // applying the same validation as a save.
-func (service *Service) RulesFromYAML(projectID, content string) (rules.Document, error) {
+func RulesFromYAMLOf(ctx context.Context, service *Service, projectID, content string) (rules.Document, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return rules.Document{}, err
 	}
-	project, err := service.store.Project(service.context(), projectID)
+	project, err := service.store.Project(ctx, projectID)
 	if err != nil {
 		return rules.Document{}, fmt.Errorf("load project: %w", err)
 	}
