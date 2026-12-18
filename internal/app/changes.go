@@ -16,12 +16,14 @@ import (
 // objects only, so this is generous.
 const diffTimeout = time.Minute
 
-// RunChanges lists the files a run changed in scope, with their line
+// RunChangesOf lists the files a run changed in scope, with their line
 // counts, but no patches; RunFilePatch loads those one file at a time. The
 // result names the two commits it compared, which a view passes back as a
 // range scope so each file's patch matches this list.
-func (service *Service) RunChanges(runID string, scope diff.Scope) (diff.Change, error) {
-	ctx, cancel := context.WithTimeout(service.context(), diffTimeout)
+func RunChangesOf(ctx context.Context, service *Service, runID string, scope diff.Scope) (diff.Change, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, diffTimeout)
 	defer cancel()
 	repository, between, review, err := service.runDiff(ctx, runID, scope)
 	if err != nil {
@@ -34,12 +36,14 @@ func (service *Service) RunChanges(runID string, scope diff.Scope) (diff.Change,
 	return change, nil
 }
 
-// RunFilePatch loads one file of a run's change in scope. A patch over 1 MB
+// RunFilePatchOf loads one file of a run's change in scope. A patch over 1 MB
 // or 20,000 lines comes back tooLarge unless loadAnyway is set, which
 // loads it up to 10 MB or 200,000 lines; past that it is never loaded, and
 // never cut short.
-func (service *Service) RunFilePatch(runID string, scope diff.Scope, path string, loadAnyway bool) (diff.FilePatch, error) {
-	ctx, cancel := context.WithTimeout(service.context(), diffTimeout)
+func RunFilePatchOf(ctx context.Context, service *Service, runID string, scope diff.Scope, path string, loadAnyway bool) (diff.FilePatch, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, diffTimeout)
 	defer cancel()
 	repository, between, review, err := service.runDiff(ctx, runID, scope)
 	if err != nil {
@@ -52,13 +56,15 @@ func (service *Service) RunFilePatch(runID string, scope diff.Scope, path string
 	return patch, nil
 }
 
-// RunCommits lists the commits on a run's branch, oldest first, each with
+// RunCommitsOf lists the commits on a run's branch, oldest first, each with
 // what it changed and the step and agent that made it. Git decides which
 // commits there are; the run's records name the step and agent, so a
 // commit Inkuna has no record of, such as one made by hand in the
 // worktree, is external. Each opens in the Changes view as a commit scope.
-func (service *Service) RunCommits(runID string) ([]BranchCommit, error) {
-	ctx, cancel := context.WithTimeout(service.context(), diffTimeout)
+func RunCommitsOf(ctx context.Context, service *Service, runID string) ([]BranchCommit, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, diffTimeout)
 	defer cancel()
 	repository, run, records, err := service.runSource(ctx, runID)
 	if err != nil {
@@ -116,11 +122,13 @@ func (service *Service) stepAgents(ctx context.Context, runID string) (map[strin
 	return agents, nil
 }
 
-// RunFileExcerpt reads unchanged lines of a file in a run's change, to
+// RunFileExcerptOf reads unchanged lines of a file in a run's change, to
 // expand the context around its hunks: count lines from newStart in the
 // newer version, numbered from oldStart in the older one.
-func (service *Service) RunFileExcerpt(runID string, scope diff.Scope, path string, oldStart, newStart, count int) (diff.FileExcerpt, error) {
-	ctx, cancel := context.WithTimeout(service.context(), diffTimeout)
+func RunFileExcerptOf(ctx context.Context, service *Service, runID string, scope diff.Scope, path string, oldStart, newStart, count int) (diff.FileExcerpt, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, diffTimeout)
 	defer cancel()
 	repository, between, _, err := service.runDiff(ctx, runID, scope)
 	if err != nil {
@@ -136,21 +144,25 @@ func (service *Service) RunFileExcerpt(runID string, scope diff.Scope, path stri
 // blobPattern is a git object hash, SHA-1 or SHA-256.
 var blobPattern = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
 
-// RunViewed lists the files marked viewed in a run's changes, each at the
+// RunViewedOf lists the files marked viewed in a run's changes, each at the
 // blob it was marked on. A file whose blob has changed since is not viewed.
-func (service *Service) RunViewed(runID string) ([]storage.ViewedFile, error) {
+func RunViewedOf(ctx context.Context, service *Service, runID string) ([]storage.ViewedFile, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return nil, err
 	}
-	if _, err := service.execution(service.context(), runID); err != nil {
+	if _, err := service.execution(ctx, runID); err != nil {
 		return nil, fmt.Errorf("load run %s: %w", runID, err)
 	}
-	return service.store.ViewedFiles(service.context(), runID)
+	return service.store.ViewedFiles(ctx, runID)
 }
 
-// SetFileViewed marks a file of a run's changes viewed at its blob, or
+// SetFileViewedOf marks a file of a run's changes viewed at its blob, or
 // clears that mark.
-func (service *Service) SetFileViewed(runID, path, blob string, viewed bool) error {
+func SetFileViewedOf(ctx context.Context, service *Service, runID, path, blob string, viewed bool) error {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	if err := service.ready(); err != nil {
 		return err
 	}
@@ -160,10 +172,10 @@ func (service *Service) SetFileViewed(runID, path, blob string, viewed bool) err
 	if !blobPattern.MatchString(blob) {
 		return fmt.Errorf("%q is not a blob hash", blob)
 	}
-	if _, err := service.execution(service.context(), runID); err != nil {
+	if _, err := service.execution(ctx, runID); err != nil {
 		return fmt.Errorf("load run %s: %w", runID, err)
 	}
-	if err := service.store.SetViewed(service.context(), runID, storage.ViewedFile{Path: path, Blob: blob}, viewed); err != nil {
+	if err := service.store.SetViewed(ctx, runID, storage.ViewedFile{Path: path, Blob: blob}, viewed); err != nil {
 		return fmt.Errorf("mark %s viewed: %w", path, err)
 	}
 	return nil

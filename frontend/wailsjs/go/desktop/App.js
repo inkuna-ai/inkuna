@@ -18,8 +18,20 @@ export function Capabilities() {
   return window['go']['desktop']['App']['Capabilities']();
 }
 
+export function CheckLog(arg1, arg2) {
+  return window['go']['desktop']['App']['CheckLog'](arg1, arg2);
+}
+
 export function ChooseDirectory(arg1) {
   return window['go']['desktop']['App']['ChooseDirectory'](arg1);
+}
+
+export function CommentTarget(arg1, arg2, arg3, arg4) {
+  return window['go']['desktop']['App']['CommentTarget'](arg1, arg2, arg3, arg4);
+}
+
+export function DeleteComment(arg1, arg2) {
+  return window['go']['desktop']['App']['DeleteComment'](arg1, arg2);
 }
 
 export function GateArtifacts(arg1, arg2) {
@@ -50,6 +62,10 @@ export function RerunWorkflowRun(arg1, arg2) {
   return window['go']['desktop']['App']['RerunWorkflowRun'](arg1, arg2);
 }
 
+export function ResolveThread(arg1, arg2, arg3) {
+  return window['go']['desktop']['App']['ResolveThread'](arg1, arg2, arg3);
+}
+
 export function ResumeWorkflowRun(arg1, arg2) {
   return window['go']['desktop']['App']['ResumeWorkflowRun'](arg1, arg2);
 }
@@ -66,12 +82,36 @@ export function RunArtifacts(arg1) {
   return window['go']['desktop']['App']['RunArtifacts'](arg1);
 }
 
+export function RunChanges(arg1, arg2) {
+  return window['go']['desktop']['App']['RunChanges'](arg1, arg2);
+}
+
+export function RunChecks(arg1) {
+  return window['go']['desktop']['App']['RunChecks'](arg1);
+}
+
+export function RunComments(arg1, arg2) {
+  return window['go']['desktop']['App']['RunComments'](arg1, arg2);
+}
+
+export function RunCommits(arg1) {
+  return window['go']['desktop']['App']['RunCommits'](arg1);
+}
+
 export function RunContext(arg1, arg2) {
   return window['go']['desktop']['App']['RunContext'](arg1, arg2);
 }
 
 export function RunFailure(arg1) {
   return window['go']['desktop']['App']['RunFailure'](arg1);
+}
+
+export function RunFileExcerpt(arg1, arg2, arg3, arg4, arg5, arg6) {
+  return window['go']['desktop']['App']['RunFileExcerpt'](arg1, arg2, arg3, arg4, arg5, arg6);
+}
+
+export function RunFilePatch(arg1, arg2, arg3, arg4) {
+  return window['go']['desktop']['App']['RunFilePatch'](arg1, arg2, arg3, arg4);
 }
 
 export function RunMessages(arg1) {
@@ -94,12 +134,24 @@ export function RunTask(arg1) {
   return window['go']['desktop']['App']['RunTask'](arg1);
 }
 
+export function RunViewed(arg1) {
+  return window['go']['desktop']['App']['RunViewed'](arg1);
+}
+
 export function SaveCSV(arg1, arg2) {
   return window['go']['desktop']['App']['SaveCSV'](arg1, arg2);
 }
 
 export function SaveCheckLog(arg1) {
   return window['go']['desktop']['App']['SaveCheckLog'](arg1);
+}
+
+export function SaveComment(arg1, arg2) {
+  return window['go']['desktop']['App']['SaveComment'](arg1, arg2);
+}
+
+export function SetFileViewed(arg1, arg2, arg3, arg4) {
+  return window['go']['desktop']['App']['SetFileViewed'](arg1, arg2, arg3, arg4);
 }
 
 export function SetPlanTitle(arg1, arg2) {

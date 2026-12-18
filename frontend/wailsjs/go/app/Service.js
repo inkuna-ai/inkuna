@@ -38,20 +38,12 @@ export function CatalogItems(arg1) {
   return window['go']['app']['Service']['CatalogItems'](arg1);
 }
 
-export function CheckLog(arg1, arg2) {
-  return window['go']['app']['Service']['CheckLog'](arg1, arg2);
-}
-
 export function CheckPullRequests(arg1) {
   return window['go']['app']['Service']['CheckPullRequests'](arg1);
 }
 
 export function CheckRules(arg1, arg2) {
   return window['go']['app']['Service']['CheckRules'](arg1, arg2);
-}
-
-export function CommentTarget(arg1, arg2, arg3, arg4) {
-  return window['go']['app']['Service']['CommentTarget'](arg1, arg2, arg3, arg4);
 }
 
 export function Configuration() {
@@ -68,10 +60,6 @@ export function DeleteAgent(arg1, arg2, arg3) {
 
 export function DeleteBranch(arg1, arg2, arg3) {
   return window['go']['app']['Service']['DeleteBranch'](arg1, arg2, arg3);
-}
-
-export function DeleteComment(arg1, arg2) {
-  return window['go']['app']['Service']['DeleteComment'](arg1, arg2);
 }
 
 export function DeleteRemoteAgent(arg1) {
@@ -198,10 +186,6 @@ export function RepinRemoteAgent(arg1, arg2) {
   return window['go']['app']['Service']['RepinRemoteAgent'](arg1, arg2);
 }
 
-export function ResolveThread(arg1, arg2, arg3) {
-  return window['go']['app']['Service']['ResolveThread'](arg1, arg2, arg3);
-}
-
 export function RetryTrackerChange(arg1, arg2) {
   return window['go']['app']['Service']['RetryTrackerChange'](arg1, arg2);
 }
@@ -218,36 +202,8 @@ export function RulesToYAML(arg1, arg2) {
   return window['go']['app']['Service']['RulesToYAML'](arg1, arg2);
 }
 
-export function RunChanges(arg1, arg2) {
-  return window['go']['app']['Service']['RunChanges'](arg1, arg2);
-}
-
-export function RunChecks(arg1) {
-  return window['go']['app']['Service']['RunChecks'](arg1);
-}
-
-export function RunComments(arg1, arg2) {
-  return window['go']['app']['Service']['RunComments'](arg1, arg2);
-}
-
-export function RunCommits(arg1) {
-  return window['go']['app']['Service']['RunCommits'](arg1);
-}
-
-export function RunFileExcerpt(arg1, arg2, arg3, arg4, arg5, arg6) {
-  return window['go']['app']['Service']['RunFileExcerpt'](arg1, arg2, arg3, arg4, arg5, arg6);
-}
-
-export function RunFilePatch(arg1, arg2, arg3, arg4) {
-  return window['go']['app']['Service']['RunFilePatch'](arg1, arg2, arg3, arg4);
-}
-
 export function RunUsage(arg1) {
   return window['go']['app']['Service']['RunUsage'](arg1);
-}
-
-export function RunViewed(arg1) {
-  return window['go']['app']['Service']['RunViewed'](arg1);
 }
 
 export function Runtimes() {
@@ -256,10 +212,6 @@ export function Runtimes() {
 
 export function SaveAgent(arg1, arg2, arg3, arg4) {
   return window['go']['app']['Service']['SaveAgent'](arg1, arg2, arg3, arg4);
-}
-
-export function SaveComment(arg1, arg2) {
-  return window['go']['app']['Service']['SaveComment'](arg1, arg2);
 }
 
 export function SaveConfiguration(arg1) {
@@ -288,10 +240,6 @@ export function SaveSecret(arg1, arg2) {
 
 export function SaveTypeSafeKey(arg1) {
   return window['go']['app']['Service']['SaveTypeSafeKey'](arg1);
-}
-
-export function SetFileViewed(arg1, arg2, arg3, arg4) {
-  return window['go']['app']['Service']['SetFileViewed'](arg1, arg2, arg3, arg4);
 }
 
 export function SetRemoteAgentEnabled(arg1, arg2) {

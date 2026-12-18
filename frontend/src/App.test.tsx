@@ -1126,18 +1126,18 @@ describe("Inkuna desktop flows", () => {
       deletions: 0,
       blob: "1".repeat(40),
     };
-    window.go!.app!.Service!.RunCommits = async () => [
+    window.go!.desktop!.App!.RunCommits = async () => [
       { ...commit, agent: "implementer", files: 1, additions: 1, deletions: 0 },
     ];
-    window.go!.app!.Service!.RunViewed = async () => [];
-    window.go!.app!.Service!.RunChanges = async () => ({
+    window.go!.desktop!.App!.RunViewed = async () => [];
+    window.go!.desktop!.App!.RunChanges = async () => ({
       from: "0".repeat(40),
       to: commit.hash,
       files: [file],
       additions: 1,
       deletions: 0,
     });
-    window.go!.app!.Service!.RunFilePatch = async () => ({
+    window.go!.desktop!.App!.RunFilePatch = async () => ({
       file,
       from: "0".repeat(40),
       to: commit.hash,

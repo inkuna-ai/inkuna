@@ -13,7 +13,13 @@ export function CancelWorkflowRun(arg1:string):Promise<engine.Run>;
 
 export function Capabilities():Promise<engine.Capabilities>;
 
+export function CheckLog(arg1:string,arg2:number):Promise<engine.CheckLog>;
+
 export function ChooseDirectory(arg1:string):Promise<string>;
+
+export function CommentTarget(arg1:string,arg2:string,arg3:string,arg4:number):Promise<string>;
+
+export function DeleteComment(arg1:string,arg2:string):Promise<void>;
 
 export function GateArtifacts(arg1:string,arg2:string):Promise<Array<app.GateStep>>;
 
@@ -29,6 +35,8 @@ export function RerunRuleEdits(arg1:string,arg2:string):Promise<app.RuleEditsVie
 
 export function RerunWorkflowRun(arg1:string,arg2:app.RerunRequest):Promise<engine.Run>;
 
+export function ResolveThread(arg1:string,arg2:string,arg3:boolean):Promise<void>;
+
 export function ResumeWorkflowRun(arg1:string,arg2:desktop.ResumeRequest):Promise<engine.Run>;
 
 export function ReviseRerun(arg1:string,arg2:string):Promise<app.RerunRevision>;
@@ -37,9 +45,21 @@ export function ReviseWorkflow(arg1:string):Promise<domain.WorkflowSpec>;
 
 export function RunArtifacts(arg1:string):Promise<Array<app.ArtifactView>>;
 
+export function RunChanges(arg1:string,arg2:engine.DiffScope):Promise<engine.Diff>;
+
+export function RunChecks(arg1:string):Promise<Array<engine.Check>>;
+
+export function RunComments(arg1:string,arg2:string):Promise<engine.Comments>;
+
+export function RunCommits(arg1:string):Promise<Array<engine.Commit>>;
+
 export function RunContext(arg1:string,arg2:string):Promise<app.StepContextView>;
 
 export function RunFailure(arg1:string):Promise<app.RunFailureView>;
+
+export function RunFileExcerpt(arg1:string,arg2:engine.DiffScope,arg3:string,arg4:number,arg5:number,arg6:number):Promise<engine.FileExcerpt>;
+
+export function RunFilePatch(arg1:string,arg2:engine.DiffScope,arg3:string,arg4:boolean):Promise<engine.FilePatch>;
 
 export function RunMessages(arg1:string):Promise<Array<app.RunTaskView>>;
 
@@ -51,9 +71,15 @@ export function RunRounds(arg1:string):Promise<Array<app.RoundView>>;
 
 export function RunTask(arg1:string):Promise<domain.TaskSpec>;
 
+export function RunViewed(arg1:string):Promise<Array<engine.ViewedFile>>;
+
 export function SaveCSV(arg1:string,arg2:string):Promise<string>;
 
 export function SaveCheckLog(arg1:string):Promise<string>;
+
+export function SaveComment(arg1:string,arg2:engine.CommentDraft):Promise<void>;
+
+export function SetFileViewed(arg1:string,arg2:string,arg3:string,arg4:boolean):Promise<void>;
 
 export function SetPlanTitle(arg1:string,arg2:string):Promise<desktop.PlanTitle>;
 

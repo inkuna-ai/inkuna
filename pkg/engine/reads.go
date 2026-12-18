@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/inkuna-ai/inkuna/internal/app"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	internalengine "github.com/inkuna-ai/inkuna/internal/engine"
 	"github.com/inkuna-ai/inkuna/internal/plandoc"
@@ -51,6 +52,17 @@ func (local *Local) acquireStore() (*storage.Store, func(), error) {
 		return nil, nil, err
 	}
 	return store, release, nil
+}
+
+// service acquires an in-flight slot and returns the engine's service, for
+// *Local's reads and changes the service serves, or ErrClosed once Close has
+// begun. Close waits for the slot to be released.
+func (local *Local) service() (*app.Service, func(), error) {
+	_, release, err := local.acquireStore()
+	if err != nil {
+		return nil, nil, err
+	}
+	return local.engine.Service(), release, nil
 }
 
 // notFound maps the store's not-found to the engine's.

@@ -1204,6 +1204,23 @@ func (service *Service) ready() error {
 
 // context is the service's lifetime (lifetime), or the background for a
 // service that New did not build, as some tests build.
+// bound is ctx, a caller's, ended also once the service shuts down, and a
+// stop that frees it, so work a caller asks for ends when either does. It
+// carries the service's process owner, as its lifetime does, so a process
+// started under it is marked as this Inkuna's and counted: a crash's
+// leftovers are found on the next start, and shutdown waits for it.
+func (service *Service) bound(ctx context.Context) (context.Context, context.CancelFunc) {
+	if service.processes != nil {
+		ctx = proc.WithOwner(ctx, service.processes)
+	}
+	merged, cancel := context.WithCancel(ctx)
+	unhook := context.AfterFunc(service.context(), cancel)
+	return merged, func() {
+		unhook()
+		cancel()
+	}
+}
+
 func (service *Service) context() context.Context {
 	if service.lifetime != nil {
 		return service.lifetime

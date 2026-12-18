@@ -1,6 +1,8 @@
 package app
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -8,6 +10,7 @@ import (
 
 	"github.com/inkuna-ai/inkuna/internal/config"
 	"github.com/inkuna-ai/inkuna/internal/domain"
+	"github.com/inkuna-ai/inkuna/internal/proc"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
 	"github.com/inkuna-ai/inkuna/internal/secrets"
 	"github.com/inkuna-ai/inkuna/internal/testutil/fakeclock"
@@ -100,4 +103,44 @@ func TestEventsGoToTheEmitterGiven(t *testing.T) {
 		t.Fatalf("sent %q, want the event", sent)
 	}
 	newService().emit("runs:changed", nil)
+}
+
+// Work a caller asks for ends when its context does, and when the service
+// shuts down.
+func TestBoundEndsWithTheCallerOrTheService(t *testing.T) {
+	t.Parallel()
+	lifetime, shutdown := context.WithCancel(context.Background())
+	service := &Service{lifetime: lifetime}
+	caller, cancel := context.WithCancel(context.Background())
+	bounded, stop := service.bound(caller)
+	cancel()
+	<-bounded.Done()
+	stop()
+
+	bounded, stop = service.bound(context.Background())
+	defer stop()
+	shutdown()
+	<-bounded.Done()
+	if !errors.Is(bounded.Err(), context.Canceled) {
+		t.Fatalf("after shutdown the bound context is %v, want cancelled", bounded.Err())
+	}
+}
+
+// A process started under a bound context is the service's: it carries the
+// service's mark, so the next start finds it if a crash left it running.
+func TestBoundCarriesTheServicesProcessOwner(t *testing.T) {
+	t.Parallel()
+	owner := proc.NewOwner("instance-bound")
+	lifetime, shutdown := context.WithCancel(proc.WithOwner(context.Background(), owner))
+	defer shutdown()
+	service := &Service{lifetime: lifetime, processes: owner}
+	bounded, stop := service.bound(context.Background())
+	defer stop()
+	command := proc.Command(bounded, "git", "--version")
+	if err := command.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(command.Env, proc.Mark("instance-bound")) {
+		t.Fatalf("a process started under a bound context has no mark: %v", command.Env)
+	}
 }
