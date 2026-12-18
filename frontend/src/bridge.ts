@@ -150,10 +150,6 @@ import {
   RunFileExcerpt,
   RunFilePatch,
   RunMessages,
-  PlanRerun as PlanRerunOf,
-  RerunRuleEdits as RerunRuleEditsOf,
-  RerunWorkflowRun as RerunWorkflowRunOf,
-  ReviseRerun as ReviseRerunOf,
   RunFailure as RunFailureOf,
   RunResume as RunResumeOf,
   RunReview as RunReviewOf,
@@ -197,9 +193,13 @@ import {
   CancelWorkflowRun,
   Capabilities,
   ChooseDirectory,
+  PlanRerun as PlanRerunOf,
   PlanWorkflow,
   RequestChanges,
+  RerunRuleEdits as RerunRuleEditsOf,
+  RerunWorkflowRun as RerunWorkflowRunOf,
   ResumeWorkflowRun,
+  ReviseRerun as ReviseRerunOf,
   ReviseWorkflow,
   SaveCSV,
   SaveCheckLog,
@@ -290,19 +290,6 @@ declare global {
           RunReview?(runID: string): Promise<RunReview>;
           RunResume?(runID: string): Promise<RunResume>;
           RunFailure?(runID: string): Promise<RunFailure>;
-          PlanRerun?(runID: string): Promise<RerunPlan>;
-          ReviseRerun?(
-            runID: string,
-            workflowJSON: string,
-          ): Promise<RerunRevision>;
-          RerunWorkflowRun?(
-            runID: string,
-            request: RerunRequest,
-          ): Promise<WorkflowRun>;
-          RerunRuleEdits?(
-            runID: string,
-            workflowJSON: string,
-          ): Promise<RuleEdits>;
           RunTask?(runID: string): Promise<TaskSpec>;
           RunComments?(runID: string, to: string): Promise<RunComments>;
           SaveComment?(runID: string, draft: CommentDraft): Promise<void>;
@@ -475,6 +462,19 @@ declare global {
             title: string,
           ): Promise<{ task: TaskSpec; branching?: BranchPlan }>;
           StartWorkflow?(workflowJSON: string): Promise<EngineRun>;
+          PlanRerun?(runID: string): Promise<RerunPlan>;
+          ReviseRerun?(
+            runID: string,
+            workflowJSON: string,
+          ): Promise<RerunRevision>;
+          RerunWorkflowRun?(
+            runID: string,
+            request: RerunRequest,
+          ): Promise<EngineRun>;
+          RerunRuleEdits?(
+            runID: string,
+            workflowJSON: string,
+          ): Promise<RuleEdits>;
         };
       };
     };
@@ -1195,7 +1195,7 @@ export async function getRunFailure(runID: string): Promise<RunFailure> {
 
 /** The plan a stopped run ran under, for the approval screen to edit. */
 export async function planRerun(runID: string): Promise<RerunPlan> {
-  if (!service()?.PlanRerun) throw new Error(rerunUnavailable);
+  if (!desktop()?.PlanRerun) throw new Error(rerunUnavailable);
   const rerun = recordValue(await PlanRerunOf(runID), "rerun");
   return {
     runId: String(rerun.runId),
@@ -1204,12 +1204,12 @@ export async function planRerun(runID: string): Promise<RerunPlan> {
   };
 }
 
-/** Rebuilds a rerun's plan around the approval screen's edits, in Go. */
+/** Stores the approval screen's edits to a rerun's plan, as Go rebuilds them. */
 export async function reviseRerun(
   runID: string,
   workflowJSON: string,
 ): Promise<RerunRevision> {
-  if (!service()?.ReviseRerun) throw new Error(rerunUnavailable);
+  if (!desktop()?.ReviseRerun) throw new Error(rerunUnavailable);
   const revision = recordValue(
     await ReviseRerunOf(runID, workflowJSON),
     "rerun revision",
@@ -1229,10 +1229,10 @@ export async function rerunWorkflowRun(
   runID: string,
   request: RerunRequest,
 ): Promise<WorkflowRun> {
-  if (!service()?.RerunWorkflowRun) throw new Error(rerunUnavailable);
-  return normalizeWorkflowRun(
-    await RerunWorkflowRunOf(runID, request as never),
-  );
+  if (!desktop()?.RerunWorkflowRun) throw new Error(rerunUnavailable);
+  // A rerun that starts over is a new run; one that resumes is this one.
+  const run = await RerunWorkflowRunOf(runID, request as never);
+  return getWorkflowRun(run.id);
 }
 
 /**
@@ -1243,7 +1243,7 @@ export async function rerunRuleEdits(
   runID: string,
   workflowJSON: string,
 ): Promise<RuleEdits> {
-  if (!service()?.RerunRuleEdits) throw new Error(rerunUnavailable);
+  if (!desktop()?.RerunRuleEdits) throw new Error(rerunUnavailable);
   const edits = (await RerunRuleEditsOf(
     runID,
     workflowJSON,

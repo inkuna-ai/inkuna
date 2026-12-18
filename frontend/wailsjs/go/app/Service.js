@@ -154,10 +154,6 @@ export function ParseAgent(arg1) {
   return window['go']['app']['Service']['ParseAgent'](arg1);
 }
 
-export function PlanRerun(arg1) {
-  return window['go']['app']['Service']['PlanRerun'](arg1);
-}
-
 export function PreviewCatalogItem(arg1, arg2, arg3, arg4) {
   return window['go']['app']['Service']['PreviewCatalogItem'](arg1, arg2, arg3, arg4);
 }
@@ -214,24 +210,12 @@ export function RepinRemoteAgent(arg1, arg2) {
   return window['go']['app']['Service']['RepinRemoteAgent'](arg1, arg2);
 }
 
-export function RerunRuleEdits(arg1, arg2) {
-  return window['go']['app']['Service']['RerunRuleEdits'](arg1, arg2);
-}
-
-export function RerunWorkflowRun(arg1, arg2) {
-  return window['go']['app']['Service']['RerunWorkflowRun'](arg1, arg2);
-}
-
 export function ResolveThread(arg1, arg2, arg3) {
   return window['go']['app']['Service']['ResolveThread'](arg1, arg2, arg3);
 }
 
 export function RetryTrackerChange(arg1, arg2) {
   return window['go']['app']['Service']['RetryTrackerChange'](arg1, arg2);
-}
-
-export function ReviseRerun(arg1, arg2) {
-  return window['go']['app']['Service']['ReviseRerun'](arg1, arg2);
 }
 
 export function Rules(arg1) {

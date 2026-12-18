@@ -28,6 +28,7 @@ func attached(t *testing.T) (*fixture.Fixture, *App, *engine.Local) {
 		t.Fatal(err)
 	}
 	adapter := New(nil, nil, engine.Capabilities{})
+	Lend(adapter, offline.Service)
 	Attach(adapter, local)
 	t.Cleanup(func() { _ = Close(adapter, context.Background()) })
 	return offline, adapter, local

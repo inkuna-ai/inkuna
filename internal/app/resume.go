@@ -160,7 +160,7 @@ func (service *Service) resumeOutlook(ctx context.Context, execution storage.Exe
 //
 // Given the plan a person approved for a rerun, it is the same resume under
 // that plan: the steps they edited run again with everything after them,
-// and the round records the plan it replaced (RerunWorkflowRun).
+// and the round records the plan it replaced (a rerun that resumes).
 //
 // check, when set, is asked under configMu once the plan is settled, before
 // anything is written: an approval's policy digest and run.start decision,

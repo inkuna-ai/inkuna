@@ -1,7 +1,7 @@
 package app
 
 import (
-	"encoding/json"
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -36,25 +36,23 @@ type RuleEditView struct {
 	Text   string `json:"text"`
 }
 
-// RerunRuleEdits makes a rerun's access changes to the rule its run was
+// RerunRuleEditsOf makes a rerun's access changes to the rule its run was
 // planned from, for the person to review and save in the Rules editor. The
 // plan is Go's rebuilding of their edits against the run's plan, as
-// RerunWorkflowRun would run it. A step's changes are each of its
+// a rerun of it would run it. A step's changes are each of its
 // permission, commands, and allowed paths that differ from what its stage
 // gave it when the run was planned (WorkflowStep.RuleAccess), the ones the
 // run was approved with included. Each is made to the stage of the same id,
 // unless the rule has no such stage any more or the stage now gives that
 // field something else than it did then: an edit made to the rule since is
 // never undone.
-func (service *Service) RerunRuleEdits(runID, workflowJSON string) (RuleEditsView, error) {
+//
+// It is a function, not a method, so Wails never offers it to the view; the
+// desktop's rerun screen calls it (docs/adr/014-desktop-engine-migration.md).
+func RerunRuleEditsOf(ctx context.Context, service *Service, runID string, edited domain.WorkflowSpec) (RuleEditsView, error) {
 	if err := service.ready(); err != nil {
 		return RuleEditsView{}, err
 	}
-	var edited domain.WorkflowSpec
-	if err := json.Unmarshal([]byte(workflowJSON), &edited); err != nil {
-		return RuleEditsView{}, fmt.Errorf("decode workflow: %w", err)
-	}
-	ctx := service.context()
 	execution, err := service.store.Execution(ctx, runID)
 	if errors.Is(err, domain.ErrNotFound) {
 		return RuleEditsView{}, fmt.Errorf("run %q was not found", runID)

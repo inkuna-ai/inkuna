@@ -1,6 +1,6 @@
 ---
 title: "ADR-013: A rerun's plan is stored as its own plan, and its approval may resume the run in place"
-lastUpdated: 2026-12-16
+lastUpdated: 2026-12-17
 author: Brandon Manning
 tags: [architecture, engine, storage]
 status: current
@@ -12,7 +12,7 @@ The issue that needs this decision: #114. It amends [ADR-011](011-approvals.md),
 
 ## Context
 
-A person reruns a stopped run by approving a plan for it: the plan the run ran, as they edit it. On the desktop, `PlanRerun` builds that plan from the run each time and stores nothing. `RerunWorkflowRun` then either resumes the run in place, under the edits, or starts it over as a new run from an approval.
+A person reruns a stopped run by approving a plan for it: the plan the run ran, as they edit it. On the desktop, `PlanRerun` built that plan from the run each time and stored nothing, until #131 moved it onto `Engine` (below). `RerunWorkflowRun` then either resumes the run in place, under the edits, or starts it over as a new run from an approval.
 
 The engine's `Plan` takes `From`, a stopped run, and its `Start` takes `Resume`, saying how ([ADR-010](010-engine-public-types.md)). For `Plan`, `Revise`, and `Approve` to name a rerun's plan by ID and digest, as they name any plan, it must be stored. Two things are not settled:
 
@@ -42,7 +42,7 @@ The engine's `Plan` takes `From`, a stopped run, and its `Start` takes `Resume`,
 - **`Start`** of a rerun plan's approval must say how, in `Resume`, in the round the person saw the run stop in. One of any other approval must not.
   - With `StartOver`, it starts a new run from the approval, as any start does. The stopped run is left as it was.
   - Without it, it resumes the stopped run in place under the approved plan, as a resume under an edited plan does. The approval is checked as a start checks it, the policies are asked at `run.start`, and the approval is spent in the transaction that starts the resumed round. Its `Run` is the resumed run. Refused before that, it stays pending.
-- **The desktop is unchanged.** Its rerun screen builds the plan from the run each time, and its resume under an edited plan takes no approval.
+- **The desktop goes through `Engine` (since #131).** Its rerun screen plans the rerun with `Plan` (`From` the stopped run), so the plan is stored here; each edit is a `Revise` of it, from the digest the screen last saw; and **Rerun** approves it and starts from the approval with `Resume`, for a resume in place and for starting over alike, so both spend an approval as a headless caller's do ([ADR-014](014-desktop-engine-migration.md)). What the screen shows beside the plan, what resuming would do, is read from the service until `*Local` serves it.
 
 ## Consequences
 
@@ -54,7 +54,7 @@ The engine's `Plan` takes `From`, a stopped run, and its `Start` takes `Resume`,
 **Harder:**
 
 - Plans are read from two tables. A rerun plan's workflow keeps the ID of the plan it reruns, so it is named by the rerun plan's ID, never by its workflow's.
-- The desktop and the engine rerun differently until the desktop moves onto `Engine`.
+- The desktop and a headless caller rerun the same way: a stored rerun plan, revised under its digest, approved, and started.
 
 **What must stay true, and where Go checks it:**
 
@@ -66,4 +66,4 @@ The engine's `Plan` takes `From`, a stopped run, and its `Start` takes `Resume`,
 | Only a stopped run is rerun, and only a rerun's approval says how | `TestOnlyAStoppedRunIsRerun` |
 | A rerun plan is deleted with its run or its task | `internal/storage` delete tests |
 
-**Worth revisiting** when the desktop moves onto `Engine`, which would store its rerun plans too.
+**Revisited** in #131: the desktop moved onto `Engine` and stores its rerun plans here too, which this decision already allowed for.

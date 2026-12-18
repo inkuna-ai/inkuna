@@ -732,13 +732,13 @@ describe("Inkuna desktop flows", () => {
       changes: [],
     };
     service.RunResume = async () => resume;
-    service.PlanRerun = async () => ({
+    window.go!.desktop!.App!.PlanRerun = async () => ({
       runId: failed.id,
       plan: workflowPlan,
       resume,
     });
     let finishRerun: (run: WorkflowRun) => void = () => {};
-    service.RerunWorkflowRun = () =>
+    window.go!.desktop!.App!.RerunWorkflowRun = () =>
       new Promise<WorkflowRun>((resolve) => (finishRerun = resolve));
     window.go!.desktop!.App!.PlanWorkflow = async () => planB;
     render(<App />);
