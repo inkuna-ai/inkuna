@@ -1,6 +1,6 @@
 ---
 title: Configuration
-lastUpdated: 2026-12-15
+lastUpdated: 2026-12-17
 author: Brandon Manning
 tags: [config]
 status: current
@@ -438,4 +438,4 @@ Either way the repository on disk, its branches, its runs' worktrees, GitHub, an
 
 ## Desktop Settings screen
 
-The Settings screen in the app edits the same file through the `Configuration`, `SaveConfiguration`, `SaveSecret`, `SaveTypeSafeKey`, and `DeleteSecret` bindings. Saving validates the file, writes it, reloads the effective configuration, and brings the projects in line with its repositories ([Projects](#projects)). Secret fields show only whether a value is available and where it came from. Changes apply to new runs; runs already in flight keep the runtimes they started with.
+The Settings screen in the app edits the same file through the `Configuration`, `SaveConfiguration`, `SaveSecret`, `SaveTypeSafeKey`, and `DeleteSecret` bindings. Secrets and the TypeSafe key are also `*pkg/engine.Local` methods (`SaveSecret`, `DeleteSecret`, `RemoveSecretDeclaration`, `SaveTypeSafeKey`), so a program embedding the engine can set them without the window; none returns a value. Saving validates the file, writes it, reloads the effective configuration, and brings the projects in line with its repositories ([Projects](#projects)). Secret fields show only whether a value is available and where it came from. Changes apply to new runs; runs already in flight keep the runtimes they started with.

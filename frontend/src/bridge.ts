@@ -97,19 +97,16 @@ import {
   AuthenticateGitHub,
   AuthenticateLinear,
   AuthenticationStatus as GetAuthenticationStatus,
-  Configuration,
   Dashboard,
   DeleteAgent,
   DeleteRemoteAgent,
   DeleteRuntime,
-  DeleteSecret,
   DocContent,
   DocGraph,
   DocReads,
   Docs,
   ForgetLinearAuthentication,
   ParseAgent,
-  RemoveSecretDeclaration,
   Rules,
   RulesFromYAML,
   RulesToYAML,
@@ -123,17 +120,13 @@ import {
   RepinRemoteAgent,
   Runtimes,
   SaveAgent,
-  SaveConfiguration,
   SaveRemoteAgent,
   SaveRules,
   SaveRuntime,
-  SaveSecret,
-  SaveTypeSafeKey,
   SetRemoteAgentEnabled,
   TestRuntime,
   ListUserMCPServers,
   SignInUserMCPServer,
-  ValidateConfiguration,
 } from "../wailsjs/go/app/Service";
 import {
   AddProject,
@@ -145,9 +138,11 @@ import {
   CheckPullRequests,
   ChooseDirectory,
   CommentTarget,
+  Configuration,
   DeleteBranch,
   DeleteComment,
   DeleteRun,
+  DeleteSecret,
   DeleteTasks,
   FetchProject,
   GateArtifacts,
@@ -165,6 +160,7 @@ import {
   RemoveKeptWorktree,
   RemoveProject,
   RemoveRunWorktree,
+  RemoveSecretDeclaration,
   RequestChanges,
   RerunRuleEdits as RerunRuleEditsOf,
   RerunWorkflowRun as RerunWorkflowRunOf,
@@ -192,6 +188,9 @@ import {
   SaveCSV,
   SaveCheckLog,
   SaveComment,
+  SaveConfiguration,
+  SaveSecret,
+  SaveTypeSafeKey,
   SetFileViewed,
   SetPlanTitle,
   ShareSettings,
@@ -202,6 +201,7 @@ import {
   Thread as GetThread,
   Threads,
   UpdateBranch,
+  ValidateConfiguration,
   WorkflowRun as GetWorkflowRun,
   WorkflowRuns,
 } from "../wailsjs/go/desktop/App";
@@ -233,7 +233,6 @@ declare global {
             scope: string,
             name: string,
           ): Promise<void>;
-          RemoveSecretDeclaration?(name: string): Promise<ConfigurationInfo>;
           Docs?(projectID: string): Promise<DocsInfo>;
           DocContent?(projectID: string, path: string): Promise<DocContentInfo>;
           DocGraph?(projectID: string, scope: string): Promise<DocGraphInfo>;
@@ -285,9 +284,6 @@ declare global {
             name: string,
             definitionJSON: string,
           ): Promise<void>;
-          Configuration?(): Promise<ConfigurationInfo>;
-          SaveConfiguration?(fileJSON: string): Promise<ConfigurationInfo>;
-          ValidateConfiguration?(fileJSON: string): Promise<ConfigFieldError[]>;
           Runtimes?(): Promise<RuntimeInfo[]>;
           SaveRuntime?(
             name: string,
@@ -312,9 +308,6 @@ declare global {
             enabled: boolean,
           ): Promise<RemoteAgent[]>;
           DeleteRemoteAgent?(name: string): Promise<RemoteAgent[]>;
-          SaveSecret?(name: string, value: string): Promise<ConfigurationInfo>;
-          SaveTypeSafeKey?(value: string): Promise<ConfigurationInfo>;
-          DeleteSecret?(name: string): Promise<ConfigurationInfo>;
         };
       };
       desktop?: {
@@ -473,6 +466,13 @@ declare global {
             projectID: string,
             branch: string,
           ): Promise<BranchSyncInfo>;
+          Configuration?(): Promise<ConfigurationInfo>;
+          ValidateConfiguration?(fileJSON: string): Promise<ConfigFieldError[]>;
+          SaveConfiguration?(fileJSON: string): Promise<ConfigurationInfo>;
+          SaveSecret?(name: string, value: string): Promise<ConfigurationInfo>;
+          DeleteSecret?(name: string): Promise<ConfigurationInfo>;
+          RemoveSecretDeclaration?(name: string): Promise<ConfigurationInfo>;
+          SaveTypeSafeKey?(value: string): Promise<ConfigurationInfo>;
         };
       };
     };
@@ -1674,14 +1674,14 @@ const previewConfiguration: ConfigurationInfo = {
 };
 
 export async function getConfiguration(): Promise<ConfigurationInfo> {
-  if (!service()?.Configuration) return previewConfiguration;
+  if (!desktop()?.Configuration) return previewConfiguration;
   return Configuration() as unknown as Promise<ConfigurationInfo>;
 }
 
 export async function saveConfiguration(
   fileJSON: string,
 ): Promise<ConfigurationInfo> {
-  if (!service()?.SaveConfiguration)
+  if (!desktop()?.SaveConfiguration)
     throw new Error("Setup is available in the Inkuna desktop app");
   return SaveConfiguration(fileJSON) as unknown as Promise<ConfigurationInfo>;
 }
@@ -1693,7 +1693,7 @@ export async function saveConfiguration(
 export async function validateConfiguration(
   fileJSON: string,
 ): Promise<ConfigFieldError[]> {
-  if (!service()?.ValidateConfiguration) return [];
+  if (!desktop()?.ValidateConfiguration) return [];
   return (await ValidateConfiguration(fileJSON)) ?? [];
 }
 
@@ -1807,7 +1807,7 @@ export async function saveSecret(
   name: string,
   value: string,
 ): Promise<ConfigurationInfo> {
-  if (!service()?.SaveSecret)
+  if (!desktop()?.SaveSecret)
     throw new Error("Secrets are stored by the Inkuna desktop app");
   return SaveSecret(name, value) as unknown as Promise<ConfigurationInfo>;
 }
@@ -1819,7 +1819,7 @@ export async function saveSecret(
 export async function saveTypeSafeKey(
   value: string,
 ): Promise<ConfigurationInfo> {
-  if (!service()?.SaveTypeSafeKey)
+  if (!desktop()?.SaveTypeSafeKey)
     throw new Error("Secrets are stored by the Inkuna desktop app");
   return SaveTypeSafeKey(value) as unknown as Promise<ConfigurationInfo>;
 }
@@ -1828,7 +1828,7 @@ export async function saveTypeSafeKey(
 export async function removeSecretDeclaration(
   name: string,
 ): Promise<ConfigurationInfo> {
-  if (!service()?.RemoveSecretDeclaration)
+  if (!desktop()?.RemoveSecretDeclaration)
     throw new Error("Secrets are available in the Inkuna desktop app");
   return RemoveSecretDeclaration(name) as unknown as Promise<ConfigurationInfo>;
 }
@@ -1843,7 +1843,7 @@ export async function chooseDirectory(title: string): Promise<string> {
 }
 
 export async function deleteSecret(name: string): Promise<ConfigurationInfo> {
-  if (!service()?.DeleteSecret)
+  if (!desktop()?.DeleteSecret)
     throw new Error("Secrets are stored by the Inkuna desktop app");
   return DeleteSecret(name) as unknown as Promise<ConfigurationInfo>;
 }

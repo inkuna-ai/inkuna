@@ -38,10 +38,6 @@ export function CheckRules(arg1, arg2) {
   return window['go']['app']['Service']['CheckRules'](arg1, arg2);
 }
 
-export function Configuration() {
-  return window['go']['app']['Service']['Configuration']();
-}
-
 export function Dashboard() {
   return window['go']['app']['Service']['Dashboard']();
 }
@@ -56,10 +52,6 @@ export function DeleteRemoteAgent(arg1) {
 
 export function DeleteRuntime(arg1) {
   return window['go']['app']['Service']['DeleteRuntime'](arg1);
-}
-
-export function DeleteSecret(arg1) {
-  return window['go']['app']['Service']['DeleteSecret'](arg1);
 }
 
 export function DocContent(arg1, arg2) {
@@ -110,10 +102,6 @@ export function RemoteAgents() {
   return window['go']['app']['Service']['RemoteAgents']();
 }
 
-export function RemoveSecretDeclaration(arg1) {
-  return window['go']['app']['Service']['RemoveSecretDeclaration'](arg1);
-}
-
 export function RepinRemoteAgent(arg1, arg2) {
   return window['go']['app']['Service']['RepinRemoteAgent'](arg1, arg2);
 }
@@ -138,10 +126,6 @@ export function SaveAgent(arg1, arg2, arg3, arg4) {
   return window['go']['app']['Service']['SaveAgent'](arg1, arg2, arg3, arg4);
 }
 
-export function SaveConfiguration(arg1) {
-  return window['go']['app']['Service']['SaveConfiguration'](arg1);
-}
-
 export function SaveGlobalDefinition(arg1, arg2, arg3) {
   return window['go']['app']['Service']['SaveGlobalDefinition'](arg1, arg2, arg3);
 }
@@ -158,14 +142,6 @@ export function SaveRuntime(arg1, arg2) {
   return window['go']['app']['Service']['SaveRuntime'](arg1, arg2);
 }
 
-export function SaveSecret(arg1, arg2) {
-  return window['go']['app']['Service']['SaveSecret'](arg1, arg2);
-}
-
-export function SaveTypeSafeKey(arg1) {
-  return window['go']['app']['Service']['SaveTypeSafeKey'](arg1);
-}
-
 export function SetRemoteAgentEnabled(arg1, arg2) {
   return window['go']['app']['Service']['SetRemoteAgentEnabled'](arg1, arg2);
 }
@@ -180,8 +156,4 @@ export function StageLibrary(arg1, arg2) {
 
 export function TestRuntime(arg1) {
   return window['go']['app']['Service']['TestRuntime'](arg1);
-}
-
-export function ValidateConfiguration(arg1) {
-  return window['go']['app']['Service']['ValidateConfiguration'](arg1);
 }

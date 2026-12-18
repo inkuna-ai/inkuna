@@ -4,6 +4,7 @@ import {engine} from '../models';
 import {desktop} from '../models';
 import {app} from '../models';
 import {domain} from '../models';
+import {config} from '../models';
 
 export function AddProject(arg1:string,arg2:string,arg3:string):Promise<engine.Project>;
 
@@ -23,11 +24,15 @@ export function ChooseDirectory(arg1:string):Promise<string>;
 
 export function CommentTarget(arg1:string,arg2:string,arg3:string,arg4:number):Promise<string>;
 
+export function Configuration():Promise<app.ConfigurationView>;
+
 export function DeleteBranch(arg1:string,arg2:string,arg3:string):Promise<engine.Branches>;
 
 export function DeleteComment(arg1:string,arg2:string):Promise<void>;
 
 export function DeleteRun(arg1:string,arg2:engine.DeleteOptions):Promise<engine.DeleteReport>;
+
+export function DeleteSecret(arg1:string):Promise<app.ConfigurationView>;
 
 export function DeleteTasks(arg1:Array<string>,arg2:engine.DeleteOptions):Promise<engine.DeleteReport>;
 
@@ -62,6 +67,8 @@ export function RemoveKeptWorktree(arg1:string):Promise<void>;
 export function RemoveProject(arg1:string,arg2:boolean):Promise<engine.ProjectRemoval>;
 
 export function RemoveRunWorktree(arg1:string):Promise<engine.Run>;
+
+export function RemoveSecretDeclaration(arg1:string):Promise<app.ConfigurationView>;
 
 export function RequestChanges(arg1:string,arg2:desktop.FeedbackRequest):Promise<engine.Run>;
 
@@ -117,6 +124,12 @@ export function SaveCheckLog(arg1:string):Promise<string>;
 
 export function SaveComment(arg1:string,arg2:engine.CommentDraft):Promise<void>;
 
+export function SaveConfiguration(arg1:string):Promise<app.ConfigurationView>;
+
+export function SaveSecret(arg1:string,arg2:string):Promise<app.ConfigurationView>;
+
+export function SaveTypeSafeKey(arg1:string):Promise<app.ConfigurationView>;
+
 export function SetFileViewed(arg1:string,arg2:string,arg3:string,arg4:boolean):Promise<void>;
 
 export function SetPlanTitle(arg1:string,arg2:string):Promise<desktop.PlanTitle>;
@@ -136,6 +149,8 @@ export function Thread(arg1:string):Promise<app.ThreadDetailView>;
 export function Threads():Promise<Array<app.ThreadView>>;
 
 export function UpdateBranch(arg1:string,arg2:string):Promise<engine.Branches>;
+
+export function ValidateConfiguration(arg1:string):Promise<Array<config.FieldError>>;
 
 export function WorkflowRun(arg1:string):Promise<app.WorkflowRunView>;
 

@@ -142,9 +142,9 @@ type ArtifactView struct {
 	Binary    bool   `json:"binary,omitempty"`
 }
 
-// Configuration returns inkuna.yaml and the status of every declared secret.
+// ConfigurationOf returns inkuna.yaml and the status of every declared secret.
 // Secret values never leave the keychain.
-func (service *Service) Configuration() (ConfigurationView, error) {
+func ConfigurationOf(_ context.Context, service *Service) (ConfigurationView, error) {
 	return service.configurationView(), nil
 }
 
@@ -169,10 +169,10 @@ func libraryProblems(library rules.Library) []rules.LibraryProblem {
 	return library.Problems
 }
 
-// ValidateConfiguration reports every problem SaveConfiguration would reject,
+// ValidateConfigurationOf reports every problem SaveConfiguration would reject,
 // keyed by field so the settings view can show each beside its control.
 // Nothing is saved.
-func (service *Service) ValidateConfiguration(fileJSON string) ([]config.FieldError, error) {
+func ValidateConfigurationOf(_ context.Context, service *Service, fileJSON string) ([]config.FieldError, error) {
 	file, err := decodeConfigurationFile(fileJSON)
 	if err != nil {
 		return nil, err
@@ -192,9 +192,9 @@ func decodeConfigurationFile(fileJSON string) (config.File, error) {
 	return file, nil
 }
 
-// SaveConfiguration validates and writes inkuna.yaml, then reloads the
+// SaveConfigurationOf validates and writes inkuna.yaml, then reloads the
 // effective configuration. Runs already in flight are unaffected.
-func (service *Service) SaveConfiguration(fileJSON string) (ConfigurationView, error) {
+func SaveConfigurationOf(_ context.Context, service *Service, fileJSON string) (ConfigurationView, error) {
 	file, err := decodeConfigurationFile(fileJSON)
 	if err != nil {
 		return ConfigurationView{}, err
@@ -370,9 +370,9 @@ func (plan *dataDirRelocation) apply(service *Service, file config.File, path st
 }
 
 // syncRepository upserts a project declared in inkuna.yaml.
-// SaveSecret stores a value in the OS keychain and declares the name in
+// SaveSecretOf stores a value in the OS keychain and declares the name in
 // inkuna.yaml when it is new. The value is never logged or persisted here.
-func (service *Service) SaveSecret(name, value string) (ConfigurationView, error) {
+func SaveSecretOf(_ context.Context, service *Service, name, value string) (ConfigurationView, error) {
 	name = strings.TrimSpace(name)
 	if err := secrets.ValidateName(name); err != nil {
 		return ConfigurationView{}, err
@@ -400,14 +400,14 @@ func (service *Service) SaveSecret(name, value string) (ConfigurationView, error
 		if err != nil {
 			return ConfigurationView{}, err
 		}
-		return service.SaveConfiguration(string(encoded))
+		return SaveConfigurationOf(service.context(), service, string(encoded))
 	}
 	return service.configurationView(), nil
 }
 
-// DeleteSecret removes a value from the keychain. The declaration stays so
+// DeleteSecretOf removes a value from the keychain. The declaration stays so
 // the UI keeps showing that the secret is expected.
-func (service *Service) DeleteSecret(name string) (ConfigurationView, error) {
+func DeleteSecretOf(_ context.Context, service *Service, name string) (ConfigurationView, error) {
 	if service.secretStore == nil {
 		return ConfigurationView{}, errors.New("secret store is unavailable")
 	}
