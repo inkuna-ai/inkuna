@@ -614,9 +614,10 @@ describe("Inkuna desktop flows", () => {
   // A change of project resets the Agents form, so New request, which
   // brings back a project when none is chosen, waits for the answer.
   it("keeps an agent edited with no project when leaving is declined", async () => {
-    const service = window.go!.app!.Service!;
-    service.Agents = async () => [] as never;
-    service.AgentLocations = async () => ({ global: "/tmp/data/agents" });
+    window.go!.desktop!.App!.Agents = async () => [] as never;
+    window.go!.desktop!.App!.AgentLocations = async () => ({
+      global: "/tmp/data/agents",
+    });
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /Agents/ }));
     fireEvent.change(await screen.findByLabelText("Agents project"), {
@@ -1931,7 +1932,7 @@ describe("Inkuna desktop flows", () => {
       exists: false,
       path: "/tmp/inkuna/.inkuna/rules.yaml",
     });
-    window.go!.app!.Service!.Agents = async () => [];
+    window.go!.desktop!.App!.Agents = async () => [];
     window.go!.app!.Service!.RulesToYAML = async (_project, documentJSON) =>
       `# yaml\n${documentJSON}`;
     window.go!.app!.Service!.RulesFromYAML = async (_project, content) =>
@@ -2029,7 +2030,7 @@ describe("Inkuna desktop flows", () => {
       exists: true,
       path: "/tmp/inkuna/.inkuna/rules.yaml",
     });
-    window.go!.app!.Service!.Agents = async () => [];
+    window.go!.desktop!.App!.Agents = async () => [];
     window.go!.app!.Service!.RulesToYAML = async (_project, documentJSON) =>
       `# yaml\n${documentJSON}`;
     window.go!.app!.Service!.RulesFromYAML = async (_project, content) =>
@@ -2114,7 +2115,7 @@ describe("Inkuna desktop flows", () => {
   it("inserts a shared group into a flow and saves the use, not its stages", async () => {
     const saved: string[] = [];
     window.go!.app!.Service!.Rules = async () => sharedRules();
-    window.go!.app!.Service!.Agents = async () => [];
+    window.go!.desktop!.App!.Agents = async () => [];
     window.go!.app!.Service!.StageLibrary = async (_project, documentJSON) =>
       stageLibrary(documentJSON) as never;
     window.go!.app!.Service!.SaveRules = async (_project, documentJSON) => {
@@ -2171,7 +2172,7 @@ describe("Inkuna desktop flows", () => {
   it("overrides a shared stage's field for one use and resets another to inherited", async () => {
     const saved: string[] = [];
     window.go!.app!.Service!.Rules = async () => sharedRules();
-    window.go!.app!.Service!.Agents = async () => [];
+    window.go!.desktop!.App!.Agents = async () => [];
     window.go!.app!.Service!.StageLibrary = async (_project, documentJSON) =>
       stageLibrary(documentJSON) as never;
     window.go!.app!.Service!.SaveRules = async (_project, documentJSON) => {
@@ -2222,7 +2223,7 @@ describe("Inkuna desktop flows", () => {
 
   it("points at the flow entry Go refused a save for", async () => {
     window.go!.app!.Service!.Rules = async () => sharedRules();
-    window.go!.app!.Service!.Agents = async () => [];
+    window.go!.desktop!.App!.Agents = async () => [];
     window.go!.app!.Service!.StageLibrary = async (_project, documentJSON) =>
       stageLibrary(documentJSON) as never;
     const reason =
@@ -2265,7 +2266,7 @@ describe("Inkuna desktop flows", () => {
     const saved: string[] = [];
     let globalSaves = 0;
     window.go!.app!.Service!.Rules = async () => sharedRules();
-    window.go!.app!.Service!.Agents = async () => [];
+    window.go!.desktop!.App!.Agents = async () => [];
     window.go!.app!.Service!.StageLibrary = async (_project, documentJSON) =>
       stageLibrary(documentJSON) as never;
     window.go!.app!.Service!.SaveGlobalDefinition = async () => {
@@ -2344,8 +2345,8 @@ describe("Inkuna desktop flows", () => {
     let agents: Array<Record<string, unknown>> = [builtIn];
     const saves: Array<[string, string, Record<string, unknown>]> = [];
     const deletes: string[] = [];
-    window.go!.app!.Service!.Agents = async () => agents as never;
-    window.go!.app!.Service!.AgentLocations = async () => ({
+    window.go!.desktop!.App!.Agents = async () => agents as never;
+    window.go!.desktop!.App!.AgentLocations = async () => ({
       repository: "/tmp/inkuna/.inkuna/agents",
       global: "/tmp/data/agents",
     });
@@ -2357,7 +2358,7 @@ describe("Inkuna desktop flows", () => {
         file: { secrets: [{ name: "SNYK_TOKEN" }] },
         secrets: [],
       }) as never;
-    window.go!.app!.Service!.ParseAgent = async (content) => {
+    window.go!.desktop!.App!.ParseAgent = async (content) => {
       if (!content.startsWith("---")) throw new Error("missing frontmatter");
       return {
         name: "migration-writer",
@@ -2368,7 +2369,7 @@ describe("Inkuna desktop flows", () => {
         source: "",
       };
     };
-    window.go!.app!.Service!.SaveAgent = async (
+    window.go!.desktop!.App!.SaveAgent = async (
       _project,
       scope,
       originalName,
@@ -2395,7 +2396,7 @@ describe("Inkuna desktop flows", () => {
       return view as never;
     };
     let finishDelete = () => {};
-    window.go!.app!.Service!.DeleteAgent = (_project, scope, name) => {
+    window.go!.desktop!.App!.DeleteAgent = (_project, scope, name) => {
       deletes.push(`${scope}/${name}`);
       agents = [builtIn];
       return new Promise((resolve) => (finishDelete = resolve));
@@ -2517,7 +2518,7 @@ describe("Inkuna desktop flows", () => {
     );
 
     // Another project's locations never stand in while this one's load.
-    window.go!.app!.Service!.AgentLocations = () => new Promise(() => {});
+    window.go!.desktop!.App!.AgentLocations = () => new Promise(() => {});
     fireEvent.change(screen.getByLabelText("Agents project"), {
       target: { value: "" },
     });
@@ -2579,9 +2580,10 @@ describe("Inkuna desktop flows", () => {
     const previews: string[][] = [];
     const saves: Array<Record<string, unknown>> = [];
     const repins: string[] = [];
-    const service = window.go!.app!.Service!;
-    service.Agents = async () => [];
-    service.AgentLocations = async () => ({ global: "/tmp/data/agents" });
+    window.go!.desktop!.App!.Agents = async () => [];
+    window.go!.desktop!.App!.AgentLocations = async () => ({
+      global: "/tmp/data/agents",
+    });
     window.go!.desktop!.App!.Configuration = async () =>
       ({
         path: "",
@@ -2590,14 +2592,17 @@ describe("Inkuna desktop flows", () => {
         file: { secrets: [{ name: "ADVISOR_TOKEN" }] },
         secrets: [],
       }) as never;
-    service.RemoteAgents = async () => remote as never;
-    service.PreviewRemoteAgent = async (cardURL, existingName) => {
+    window.go!.desktop!.App!.RemoteAgents = async () => remote as never;
+    window.go!.desktop!.App!.PreviewRemoteAgent = async (
+      cardURL,
+      existingName,
+    ) => {
       previews.push([cardURL, existingName]);
       if (cardURL.includes("internal"))
         throw new Error("remote agents must be on a public address");
       return preview(cardChanged) as never;
     };
-    service.SaveRemoteAgent = async (requestJSON) => {
+    window.go!.desktop!.App!.SaveRemoteAgent = async (requestJSON) => {
       const request = JSON.parse(requestJSON);
       saves.push(request);
       remote = [
@@ -2620,17 +2625,17 @@ describe("Inkuna desktop flows", () => {
       ];
       return remote as never;
     };
-    service.SetRemoteAgentEnabled = async (name, enabled) => {
+    window.go!.desktop!.App!.SetRemoteAgentEnabled = async (name, enabled) => {
       remote = remote.map((agent) =>
         agent.name === name ? { ...agent, enabled } : agent,
       );
       return remote as never;
     };
-    service.RepinRemoteAgent = async (name, digest) => {
+    window.go!.desktop!.App!.RepinRemoteAgent = async (name, digest) => {
       repins.push(`${name}@${digest}`);
       return remote as never;
     };
-    service.DeleteRemoteAgent = async () => {
+    window.go!.desktop!.App!.DeleteRemoteAgent = async () => {
       remote = [];
       return remote as never;
     };
@@ -2798,7 +2803,7 @@ describe("Inkuna desktop flows", () => {
       exists: true,
       path: "/tmp/inkuna/.inkuna/rules.yaml",
     });
-    service.Agents = async () =>
+    window.go!.desktop!.App!.Agents = async () =>
       [
         {
           definition: {
@@ -2811,7 +2816,7 @@ describe("Inkuna desktop flows", () => {
           card: { name: "implementer" },
         },
       ] as never;
-    service.RemoteAgents = async () =>
+    window.go!.desktop!.App!.RemoteAgents = async () =>
       [
         {
           name: "security-advisor",
@@ -2984,7 +2989,7 @@ describe("Inkuna desktop flows", () => {
       },
     });
     let finishSlow: (value: never) => void = () => {};
-    window.go!.app!.Service!.Agents = (projectID) =>
+    window.go!.desktop!.App!.Agents = (projectID) =>
       projectID
         ? new Promise((resolve) => (finishSlow = resolve))
         : Promise.resolve([listed("global-agent")] as never);
@@ -3056,7 +3061,7 @@ describe("Inkuna desktop flows", () => {
       exists: true,
       path: "/tmp/inkuna/.inkuna/rules.yaml",
     });
-    window.go!.app!.Service!.Agents = async () => [];
+    window.go!.desktop!.App!.Agents = async () => [];
     window.go!.app!.Service!.RulesToYAML = async (_project, documentJSON) => {
       yamlCalls += 1;
       if (yamlCalls > 1) throw new Error("render failed");
@@ -3624,8 +3629,8 @@ describe("Inkuna desktop flows", () => {
 
     // Pickers elsewhere offer the added runtimes; a read-only one says so and
     // is left out once the agent needs to write.
-    window.go!.app!.Service!.Agents = async () => [];
-    window.go!.app!.Service!.AgentLocations = async () => ({
+    window.go!.desktop!.App!.Agents = async () => [];
+    window.go!.desktop!.App!.AgentLocations = async () => ({
       global: "/tmp/data/agents",
     });
     fireEvent.click(screen.getByRole("button", { name: /Agents/ }));

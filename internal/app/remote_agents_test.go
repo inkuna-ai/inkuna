@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -526,5 +528,40 @@ func TestFilesARemoteAgentReturnsAreScrubbedAndNeverFetched(t *testing.T) {
 	restored, err := service.RunContext(run.ID, "advice")
 	if err != nil || restored.Prompt == "" || restored.Agent != "security-advisor" || restored.Handoff == nil || !strings.HasPrefix(restored.Handoff.Summary, "Advice from remote agent") {
 		t.Fatalf("a finished remote step should restore its payload and handoff: %+v %v", restored, err)
+	}
+}
+
+// A re-pin whose request ends while the card is being fetched pins nothing
+// and says why.
+func TestARepinWhoseRequestEndsPinsNothing(t *testing.T) {
+	t.Setenv(config.EnvDataDir, "")
+	t.Setenv(config.EnvConfigFile, "")
+	arrived := make(chan struct{}, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		arrived <- struct{}{}
+		<-request.Context().Done()
+	}))
+	defer server.Close()
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
+	service.config.ConfigPath = filepath.Join(service.dataDir, "inkuna.yaml")
+	if _, err := service.editConfiguration(func(current *config.File) error {
+		current.RemoteAgents = []config.RemoteAgentConfig{{Name: "advisor", CardURL: server.URL + "/card", AllowInsecure: true}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		_, err := RepinRemoteAgentOf(ctx, service, "advisor", "the-digest-reviewed")
+		done <- err
+	}()
+	<-arrived
+	cancel()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Fatalf("a re-pin whose request ended = %v, want context.Canceled", err)
+	}
+	if entry, ok := service.config.File.RemoteAgent("advisor"); !ok || entry.Pinned != nil {
+		t.Fatalf("the agent after a cancelled re-pin = %+v, want it unpinned", entry)
 	}
 }

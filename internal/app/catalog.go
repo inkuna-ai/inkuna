@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -45,13 +46,15 @@ type CatalogListing struct {
 	Sources []sources.Report `json:"sources,omitempty"`
 }
 
-// CatalogItems lists the agents, skills, rules, shared stages, and groups
+// CatalogItemsOf lists the agents, skills, rules, shared stages, and groups
 // the catalog offers to add, each with what it needs, its file's content,
 // and where the project, when one is given, and the global directories
 // already have it. A project's listing adds what its definition sources
 // offer, each item naming its source and scope, and reports every
 // definition they share.
-func (service *Service) CatalogItems(projectID string) (CatalogListing, error) {
+func CatalogItemsOf(ctx context.Context, service *Service, projectID string) (CatalogListing, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	shipped, err := loadCatalog()
 	if err != nil {
 		return CatalogListing{}, err
@@ -63,7 +66,7 @@ func (service *Service) CatalogItems(projectID string) (CatalogListing, error) {
 	if strings.TrimSpace(projectID) != "" {
 		var project storage.Project
 		if target, project, targetErr = service.catalogTarget(projectID, false); targetErr == nil {
-			reading = service.readSources(service.context(), project)
+			reading = service.readSources(ctx, project)
 			listing.Sources = reading.Reports
 		}
 	}
@@ -101,22 +104,22 @@ func (listing *CatalogListing) addItems(shipped catalog.Catalog, projectID strin
 	}
 }
 
-// PreviewCatalogItem is what AddCatalogItem would do with the same
+// PreviewCatalogItemOf is what AddCatalogItem would do with the same
 // arguments, without writing anything: the item and each agent, skill,
 // shared stage, and group it would bring, its notes, such as the built-in
 // rules being written with a first rule, or Go's reason for refusing it.
-func (service *Service) PreviewCatalogItem(projectID, name, source string, global bool) (catalog.Result, error) {
+func PreviewCatalogItemOf(_ context.Context, service *Service, projectID, name, source string, global bool) (catalog.Result, error) {
 	return service.catalogAdd(projectID, name, source, global, catalog.Catalog.Preview)
 }
 
-// AddCatalogItem copies a catalog item, with every agent, skill, shared
+// AddCatalogItemOf copies a catalog item, with every agent, skill, shared
 // stage, and group it needs that is missing there, into a project's .inkuna
 // directory and rules file, or with global into this machine's global agent
 // and stage library directories, where projectID is not needed. The item is
 // the built-in catalog's, or with source the one that definition source
 // offers the project now. It never overwrites: an item whose name is taken
 // there is refused, naming where. The next plan uses what it added.
-func (service *Service) AddCatalogItem(projectID, name, source string, global bool) (catalog.Result, error) {
+func AddCatalogItemOf(_ context.Context, service *Service, projectID, name, source string, global bool) (catalog.Result, error) {
 	return service.catalogAdd(projectID, name, source, global, catalog.Catalog.Add)
 }
 
@@ -188,7 +191,7 @@ func (service *Service) catalogTarget(projectID string, global bool) (catalog.Ta
 	if err != nil {
 		return catalog.Target{}, storage.Project{}, err
 	}
-	locations, err := service.AgentLocations(projectID)
+	locations, err := AgentLocationsOf(service.context(), service, projectID)
 	if err != nil {
 		return catalog.Target{}, storage.Project{}, err
 	}
