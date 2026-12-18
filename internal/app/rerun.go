@@ -115,6 +115,11 @@ func RerunOutlook(ctx context.Context, service *Service, runID string, edited, r
 	if err != nil {
 		return RerunRevision{}, fmt.Errorf("this run cannot be rerun: %w", err)
 	}
+	// personEdits compares the plans step by step, so an edit that is not
+	// of the run's plan, such as one with no steps, is refused before it.
+	if !sameSteps(base, edited) || !sameSteps(base, revised) {
+		return RerunRevision{}, refuse(RefusedInvalid, "the edited plan does not have the run's %d steps in order; review the plan again", len(base.Steps))
+	}
 	steps := personEdits(base, edited, revised)
 	if resume.Refusal == "" {
 		if resume, err = service.resumeOutlook(ctx, execution, revised, steps, resume); err != nil {
@@ -145,6 +150,19 @@ func (service *Service) approveRerun(ctx context.Context, base, approved domain.
 		return domain.WorkflowSpec{}, nil, err
 	}
 	return revision.spec, personEdits(base, approved, revision.spec), nil
+}
+
+// sameSteps reports whether plan has base's steps, in base's order.
+func sameSteps(base, plan domain.WorkflowSpec) bool {
+	if len(plan.Steps) != len(base.Steps) {
+		return false
+	}
+	for index := range base.Steps {
+		if plan.Steps[index].ID != base.Steps[index].ID {
+			return false
+		}
+	}
+	return true
 }
 
 // personEdits names the steps of base whose plan the person changed in an

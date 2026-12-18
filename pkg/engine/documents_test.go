@@ -289,10 +289,27 @@ func TestTheRerunScreensAreDocumentsOnLocal(t *testing.T) {
 	if !slices.Contains(outlook.Edited, "security") || outlook.Workflow.Steps[1].Agent != "reviewer" {
 		t.Fatalf("the rerun outlook = %+v, want the security stage edited", outlook)
 	}
-	if _, err := local.RerunOutlook(ctx, run.ID, revised.ID, json.RawMessage("not a workflow")); !isRefusal(err, RefusalInvalid) {
-		t.Fatalf("an outlook of an edit that is not a workflow = %v, want refused as invalid", err)
+	for name, edit := range map[string]string{"not JSON": "not a workflow", "empty": "{}", "null": "null", "no steps": `{"steps":[]}`, "steps out of order": reordered(t, workflow)} {
+		if _, err := local.RerunOutlook(ctx, run.ID, revised.ID, json.RawMessage(edit)); !isRefusal(err, RefusalInvalid) {
+			t.Fatalf("an outlook of an edit %s = %v, want refused as invalid", name, err)
+		}
 	}
 	documentAs[app.RuleEditsView](t, DocumentRuleEdits)(local.RerunRuleEdits(ctx, run.ID, workflow))
+}
+
+// reordered is workflow with its first two steps swapped.
+func reordered(t *testing.T, workflow json.RawMessage) string {
+	t.Helper()
+	var spec domain.WorkflowSpec
+	if err := json.Unmarshal(workflow, &spec); err != nil {
+		t.Fatal(err)
+	}
+	spec.Steps[0], spec.Steps[1] = spec.Steps[1], spec.Steps[0]
+	data, err := json.Marshal(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
 }
 
 func isRefusal(err error, code RefusalCode) bool {
