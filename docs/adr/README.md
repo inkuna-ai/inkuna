@@ -55,6 +55,7 @@ Records are not published on docs.inkuna.ai, which builds only the top level of 
 | ADR | Decision | Status |
 | --- | --- | --- |
 | [ADR-001](001-headless-engine-api.md) | A headless engine in `pkg/engine`, behind a small `Engine` interface | current |
+| [ADR-002](002-foreground-cli-runs.md) | A run started from `inkunactl` is owned by the foreground process, which can pause it at a review gate | current |
 | [ADR-007](007-run-event-envelope.md) | Run events are a facts-only envelope in `pkg/event`, numbered per run | deprecated |
 | [ADR-009](009-store-behind-an-interface.md) | The store sits behind an interface, and the run event log is its first part | current |
 | [ADR-010](010-engine-public-types.md) | The engine's public types: plans as a summary and a document, typed IDs, one Decide | current |
@@ -68,11 +69,11 @@ Numbers already set aside for decisions that upcoming work needs, so they keep t
 
 | ADR | Decision |
 | --- | --- |
-| 002 | Foreground CLI or persistent service: lifecycle and ownership |
 | 003 | Scheduler failure and cancellation semantics, and resource locks |
 | 004 | Strict isolation backend, supported platforms, and trust model |
 | 005 | Cost reservation, unknown usage, and provider billing limits |
 | 006 | Run state machine, recovery boundaries, and external idempotency |
 | 008 | Benchmark protocol freeze, safety requirements, and decision thresholds |
+| 016 | Serving an engine: transport, host authentication, and which runs each caller may read (set aside by ADR-002) |
 
-When a set-aside record is written, it moves to the index. The next new number is 016.
+When a set-aside record is written, it moves to the index. The next new number is 017.

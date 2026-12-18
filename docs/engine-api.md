@@ -84,7 +84,7 @@ A program on another machine drives an engine it does not own. The calls are the
 - **It retries by operation ID.** A request whose answer was lost is sent again unchanged. A different request under the same ID gets `ErrOperationConflict`, so a client that changes a request makes a new ID for it.
 - **It sees no local paths.** A `Run` carries no worktree or file path. The content of a run stays on the machine that ran it.
 
-Who may connect to a hosted engine, and which runs each caller may read, is ADR-002's decision. Until then, no engine is served outside its own process.
+Who may connect to a hosted engine, and which runs each caller may read, is ADR-016's decision, which [ADR-002](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/002-foreground-cli-runs.md) set aside. Until then, no engine is served outside its own process, and a run started from `inkunactl` is owned by the process that started it.
 
 ## Errors a caller handles
 

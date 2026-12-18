@@ -258,8 +258,8 @@ Runtime support follows separately.
 | Question | Settled by |
 | --- | --- |
 | The final `Engine` method list, the request, result, and error types, the `Cursor` shapes, how two requests compare under one operation ID, how a stream is closed, how long operation IDs and `Changes` are kept | the issue that defines the engine's public types |
-| A foreground process or a long-running service, and who owns the engine's lifetime when it is hosted | ADR-002 |
-| Host authentication and access control: who may connect, and what each caller may read | ADR-002, or a record it names, before any engine is served beyond its process |
+| A foreground process or a long-running service, and who owns the engine's lifetime when it is hosted | [ADR-002](002-foreground-cli-runs.md) |
+| Host authentication and access control: who may connect, and what each caller may read | ADR-016, which [ADR-002](002-foreground-cli-runs.md) names, before any engine is served beyond its process |
 | The run state machine, recovery, and idempotency toward outside systems | ADR-006 |
 | The event envelope | ADR-007 |
 | The runtime interface | its own issue |
