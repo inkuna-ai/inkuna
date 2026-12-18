@@ -35,7 +35,7 @@ func RemoveSecretDeclarationOf(_ context.Context, service *Service, name string)
 		}
 	}
 	if name == config.EnvLinearAPIKey {
-		service.ForgetLinearAuthentication()
+		ForgetLinearAuthenticationOf(service.context(), service)
 	}
 	file := service.config.File
 	file.Secrets = withoutSecret(file.Secrets, func(secret config.SecretRef) string { return secret.Name }, name)

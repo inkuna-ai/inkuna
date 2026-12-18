@@ -12,6 +12,14 @@ export function AnswerInput(arg1:desktop.InputAnswer):Promise<engine.Decision>;
 
 export function ApproveReview(arg1:string,arg2:number):Promise<engine.Run>;
 
+export function AuthenticateClaude():Promise<engine.ProviderAuthentication>;
+
+export function AuthenticateGitHub():Promise<engine.ProviderAuthentication>;
+
+export function AuthenticateLinear(arg1:string):Promise<engine.ProviderAuthentication>;
+
+export function AuthenticationStatus():Promise<engine.Authentication>;
+
 export function CancelWorkflowRun(arg1:string):Promise<engine.Run>;
 
 export function Capabilities():Promise<engine.Capabilities>;
@@ -32,17 +40,23 @@ export function DeleteComment(arg1:string,arg2:string):Promise<void>;
 
 export function DeleteRun(arg1:string,arg2:engine.DeleteOptions):Promise<engine.DeleteReport>;
 
+export function DeleteRuntime(arg1:string):Promise<Array<app.RuntimeView>>;
+
 export function DeleteSecret(arg1:string):Promise<app.ConfigurationView>;
 
 export function DeleteTasks(arg1:Array<string>,arg2:engine.DeleteOptions):Promise<engine.DeleteReport>;
 
 export function FetchProject(arg1:string):Promise<engine.Branches>;
 
+export function ForgetLinearAuthentication():Promise<engine.ProviderAuthentication>;
+
 export function GateArtifacts(arg1:string,arg2:string):Promise<Array<app.GateStep>>;
 
 export function ImportLinearIssue(arg1:string):Promise<app.LinearIssueView>;
 
 export function InspectRepository(arg1:string):Promise<engine.RepositoryCandidate>;
+
+export function ListUserMCPServers(arg1:string):Promise<Array<engine.UserServer>>;
 
 export function MarkStoryDone(arg1:string):Promise<app.StoryDoneView>;
 
@@ -118,6 +132,8 @@ export function RunUsage(arg1:string):Promise<app.RunUsageView>;
 
 export function RunViewed(arg1:string):Promise<Array<engine.ViewedFile>>;
 
+export function Runtimes():Promise<Array<app.RuntimeView>>;
+
 export function SaveCSV(arg1:string,arg2:string):Promise<string>;
 
 export function SaveCheckLog(arg1:string):Promise<string>;
@@ -125,6 +141,8 @@ export function SaveCheckLog(arg1:string):Promise<string>;
 export function SaveComment(arg1:string,arg2:engine.CommentDraft):Promise<void>;
 
 export function SaveConfiguration(arg1:string):Promise<app.ConfigurationView>;
+
+export function SaveRuntime(arg1:string,arg2:string):Promise<Array<app.RuntimeView>>;
 
 export function SaveSecret(arg1:string,arg2:string):Promise<app.ConfigurationView>;
 
@@ -136,6 +154,8 @@ export function SetPlanTitle(arg1:string,arg2:string):Promise<desktop.PlanTitle>
 
 export function ShareSettings(arg1:string,arg2:string,arg3:string):Promise<engine.Branches>;
 
+export function SignInUserMCPServer(arg1:string,arg2:string):Promise<void>;
+
 export function StartWorkflow(arg1:string):Promise<engine.Run>;
 
 export function StorageUsage():Promise<engine.StorageUsage>;
@@ -143,6 +163,8 @@ export function StorageUsage():Promise<engine.StorageUsage>;
 export function TaskCost(arg1:string):Promise<domain.TaskCost>;
 
 export function TaskCosts(arg1:string,arg2:string,arg3:string):Promise<domain.PeriodCost>;
+
+export function TestRuntime(arg1:string):Promise<engine.RuntimeTest>;
 
 export function Thread(arg1:string):Promise<app.ThreadDetailView>;
 

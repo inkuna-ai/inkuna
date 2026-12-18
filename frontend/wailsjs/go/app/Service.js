@@ -14,22 +14,6 @@ export function Agents(arg1) {
   return window['go']['app']['Service']['Agents'](arg1);
 }
 
-export function AuthenticateClaude() {
-  return window['go']['app']['Service']['AuthenticateClaude']();
-}
-
-export function AuthenticateGitHub() {
-  return window['go']['app']['Service']['AuthenticateGitHub']();
-}
-
-export function AuthenticateLinear(arg1) {
-  return window['go']['app']['Service']['AuthenticateLinear'](arg1);
-}
-
-export function AuthenticationStatus() {
-  return window['go']['app']['Service']['AuthenticationStatus']();
-}
-
 export function CatalogItems(arg1) {
   return window['go']['app']['Service']['CatalogItems'](arg1);
 }
@@ -48,10 +32,6 @@ export function DeleteAgent(arg1, arg2, arg3) {
 
 export function DeleteRemoteAgent(arg1) {
   return window['go']['app']['Service']['DeleteRemoteAgent'](arg1);
-}
-
-export function DeleteRuntime(arg1) {
-  return window['go']['app']['Service']['DeleteRuntime'](arg1);
 }
 
 export function DocContent(arg1, arg2) {
@@ -74,16 +54,8 @@ export function ExpandRules(arg1, arg2) {
   return window['go']['app']['Service']['ExpandRules'](arg1, arg2);
 }
 
-export function ForgetLinearAuthentication() {
-  return window['go']['app']['Service']['ForgetLinearAuthentication']();
-}
-
 export function GlobalDefinitionUsers(arg1, arg2) {
   return window['go']['app']['Service']['GlobalDefinitionUsers'](arg1, arg2);
-}
-
-export function ListUserMCPServers(arg1) {
-  return window['go']['app']['Service']['ListUserMCPServers'](arg1);
 }
 
 export function ParseAgent(arg1) {
@@ -118,10 +90,6 @@ export function RulesToYAML(arg1, arg2) {
   return window['go']['app']['Service']['RulesToYAML'](arg1, arg2);
 }
 
-export function Runtimes() {
-  return window['go']['app']['Service']['Runtimes']();
-}
-
 export function SaveAgent(arg1, arg2, arg3, arg4) {
   return window['go']['app']['Service']['SaveAgent'](arg1, arg2, arg3, arg4);
 }
@@ -138,22 +106,10 @@ export function SaveRules(arg1, arg2) {
   return window['go']['app']['Service']['SaveRules'](arg1, arg2);
 }
 
-export function SaveRuntime(arg1, arg2) {
-  return window['go']['app']['Service']['SaveRuntime'](arg1, arg2);
-}
-
 export function SetRemoteAgentEnabled(arg1, arg2) {
   return window['go']['app']['Service']['SetRemoteAgentEnabled'](arg1, arg2);
 }
 
-export function SignInUserMCPServer(arg1, arg2) {
-  return window['go']['app']['Service']['SignInUserMCPServer'](arg1, arg2);
-}
-
 export function StageLibrary(arg1, arg2) {
   return window['go']['app']['Service']['StageLibrary'](arg1, arg2);
-}
-
-export function TestRuntime(arg1) {
-  return window['go']['app']['Service']['TestRuntime'](arg1);
 }

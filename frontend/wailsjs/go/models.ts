@@ -509,92 +509,6 @@ export namespace app {
 		    return a;
 		}
 	}
-	export class WriteAccessView {
-	    status: string;
-	    detail: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new WriteAccessView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.status = source["status"];
-	        this.detail = source["detail"];
-	    }
-	}
-	export class ProviderAuthenticationView {
-	    provider: string;
-	    authenticated: boolean;
-	    account?: string;
-	    detail: string;
-	    write?: WriteAccessView;
-	
-	    static createFrom(source: any = {}) {
-	        return new ProviderAuthenticationView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.provider = source["provider"];
-	        this.authenticated = source["authenticated"];
-	        this.account = source["account"];
-	        this.detail = source["detail"];
-	        this.write = this.convertValues(source["write"], WriteAccessView);
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	export class AuthenticationView {
-	    github: ProviderAuthenticationView;
-	    claude: ProviderAuthenticationView;
-	    linear: ProviderAuthenticationView;
-	
-	    static createFrom(source: any = {}) {
-	        return new AuthenticationView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.github = this.convertValues(source["github"], ProviderAuthenticationView);
-	        this.claude = this.convertValues(source["claude"], ProviderAuthenticationView);
-	        this.linear = this.convertValues(source["linear"], ProviderAuthenticationView);
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
 	export class CardChange {
 	    field: string;
 	    before: string;
@@ -1507,7 +1421,6 @@ export namespace app {
 	    }
 	}
 	
-	
 	export class PullRequestView {
 	    number: number;
 	    title: string;
@@ -2291,24 +2204,6 @@ export namespace app {
 		    }
 		    return a;
 		}
-	}
-	export class RuntimeTestView {
-	    available: boolean;
-	    path?: string;
-	    version?: string;
-	    detail?: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new RuntimeTestView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.available = source["available"];
-	        this.path = source["path"];
-	        this.version = source["version"];
-	        this.detail = source["detail"];
-	    }
 	}
 	export class RuntimeView {
 	    name: string;
@@ -5390,6 +5285,92 @@ export namespace domain {
 
 export namespace engine {
 	
+	export class WriteAccess {
+	    status: string;
+	    detail: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WriteAccess(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.status = source["status"];
+	        this.detail = source["detail"];
+	    }
+	}
+	export class ProviderAuthentication {
+	    provider: string;
+	    authenticated: boolean;
+	    account?: string;
+	    detail: string;
+	    write?: WriteAccess;
+	
+	    static createFrom(source: any = {}) {
+	        return new ProviderAuthentication(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.provider = source["provider"];
+	        this.authenticated = source["authenticated"];
+	        this.account = source["account"];
+	        this.detail = source["detail"];
+	        this.write = this.convertValues(source["write"], WriteAccess);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Authentication {
+	    github: ProviderAuthentication;
+	    claude: ProviderAuthentication;
+	    linear: ProviderAuthentication;
+	
+	    static createFrom(source: any = {}) {
+	        return new Authentication(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.github = this.convertValues(source["github"], ProviderAuthentication);
+	        this.claude = this.convertValues(source["claude"], ProviderAuthentication);
+	        this.linear = this.convertValues(source["linear"], ProviderAuthentication);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class BranchDeletion {
 	    branch: string;
 	    commit: string;
@@ -6723,6 +6704,7 @@ export namespace engine {
 		    return a;
 		}
 	}
+	
 	export class PullRequestCheck {
 	    checked: number;
 	    linked: number;
@@ -6878,6 +6860,24 @@ export namespace engine {
 		    return a;
 		}
 	}
+	export class RuntimeTest {
+	    available: boolean;
+	    path?: string;
+	    version?: string;
+	    detail?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RuntimeTest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.available = source["available"];
+	        this.path = source["path"];
+	        this.version = source["version"];
+	        this.detail = source["detail"];
+	    }
+	}
 	
 	
 	
@@ -6964,6 +6964,32 @@ export namespace engine {
 		}
 	}
 	
+	export class UserServer {
+	    name: string;
+	    source?: string;
+	    transport?: string;
+	    url?: string;
+	    command?: string;
+	    status: string;
+	    detail?: string;
+	    signIn?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new UserServer(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.source = source["source"];
+	        this.transport = source["transport"];
+	        this.url = source["url"];
+	        this.command = source["command"];
+	        this.status = source["status"];
+	        this.detail = source["detail"];
+	        this.signIn = source["signIn"];
+	    }
+	}
 	export class ViewedFile {
 	    path: string;
 	    blob: string;
@@ -6978,6 +7004,7 @@ export namespace engine {
 	        this.blob = source["blob"];
 	    }
 	}
+	
 	
 
 }
@@ -7735,37 +7762,6 @@ export namespace rules {
 	
 	
 	
-
-}
-
-export namespace runtime {
-	
-	export class UserServer {
-	    name: string;
-	    source?: string;
-	    transport?: string;
-	    url?: string;
-	    command?: string;
-	    status: string;
-	    detail?: string;
-	    signIn?: boolean;
-	
-	    static createFrom(source: any = {}) {
-	        return new UserServer(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.name = source["name"];
-	        this.source = source["source"];
-	        this.transport = source["transport"];
-	        this.url = source["url"];
-	        this.command = source["command"];
-	        this.status = source["status"];
-	        this.detail = source["detail"];
-	        this.signIn = source["signIn"];
-	    }
-	}
 
 }
 

@@ -93,19 +93,13 @@ import {
   PreviewCatalogItem,
   AgentLocations as GetAgentLocations,
   Agents,
-  AuthenticateClaude,
-  AuthenticateGitHub,
-  AuthenticateLinear,
-  AuthenticationStatus as GetAuthenticationStatus,
   Dashboard,
   DeleteAgent,
   DeleteRemoteAgent,
-  DeleteRuntime,
   DocContent,
   DocGraph,
   DocReads,
   Docs,
-  ForgetLinearAuthentication,
   ParseAgent,
   Rules,
   RulesFromYAML,
@@ -118,20 +112,19 @@ import {
   PreviewRemoteAgent,
   RemoteAgents,
   RepinRemoteAgent,
-  Runtimes,
   SaveAgent,
   SaveRemoteAgent,
   SaveRules,
-  SaveRuntime,
   SetRemoteAgentEnabled,
-  TestRuntime,
-  ListUserMCPServers,
-  SignInUserMCPServer,
 } from "../wailsjs/go/app/Service";
 import {
   AddProject,
   AnswerInput,
   ApproveReview,
+  AuthenticateClaude,
+  AuthenticateGitHub,
+  AuthenticateLinear,
+  AuthenticationStatus as GetAuthenticationStatus,
   CancelWorkflowRun,
   Capabilities,
   CheckLog,
@@ -142,12 +135,15 @@ import {
   DeleteBranch,
   DeleteComment,
   DeleteRun,
+  DeleteRuntime,
   DeleteSecret,
   DeleteTasks,
   FetchProject,
+  ForgetLinearAuthentication,
   GateArtifacts,
   ImportLinearIssue,
   InspectRepository,
+  ListUserMCPServers,
   MarkStoryDone,
   PlanRerun as PlanRerunOf,
   PlanWorkflow,
@@ -185,19 +181,23 @@ import {
   RunTask as RunTaskOf,
   RunUsage,
   RunViewed,
+  Runtimes,
   SaveCSV,
   SaveCheckLog,
   SaveComment,
   SaveConfiguration,
+  SaveRuntime,
   SaveSecret,
   SaveTypeSafeKey,
   SetFileViewed,
   SetPlanTitle,
   ShareSettings,
+  SignInUserMCPServer,
   StartWorkflow,
   StorageUsage as GetStorageUsage,
   TaskCost,
   TaskCosts,
+  TestRuntime,
   Thread as GetThread,
   Threads,
   UpdateBranch,
@@ -214,11 +214,6 @@ declare global {
       app?: {
         Service?: {
           Dashboard(): Promise<DashboardData>;
-          AuthenticationStatus(): Promise<AuthenticationStatus>;
-          AuthenticateClaude(): Promise<ProviderAuthentication>;
-          AuthenticateGitHub(): Promise<ProviderAuthentication>;
-          AuthenticateLinear(apiKey: string): Promise<ProviderAuthentication>;
-          ForgetLinearAuthentication(): Promise<ProviderAuthentication>;
           Agents?(projectID: string): Promise<AgentInfo[]>;
           AgentLocations?(projectID: string): Promise<AgentLocations>;
           ParseAgent?(content: string): Promise<AgentDefinition>;
@@ -284,15 +279,6 @@ declare global {
             name: string,
             definitionJSON: string,
           ): Promise<void>;
-          Runtimes?(): Promise<RuntimeInfo[]>;
-          SaveRuntime?(
-            name: string,
-            runtimeJSON: string,
-          ): Promise<RuntimeInfo[]>;
-          DeleteRuntime?(name: string): Promise<RuntimeInfo[]>;
-          TestRuntime?(name: string): Promise<RuntimeTest>;
-          ListUserMCPServers?(name: string): Promise<UserMCPServer[]>;
-          SignInUserMCPServer?(runtime: string, server: string): Promise<void>;
           RemoteAgents?(): Promise<RemoteAgent[]>;
           PreviewRemoteAgent?(
             cardURL: string,
@@ -473,6 +459,20 @@ declare global {
           DeleteSecret?(name: string): Promise<ConfigurationInfo>;
           RemoveSecretDeclaration?(name: string): Promise<ConfigurationInfo>;
           SaveTypeSafeKey?(value: string): Promise<ConfigurationInfo>;
+          Runtimes?(): Promise<RuntimeInfo[]>;
+          SaveRuntime?(
+            name: string,
+            runtimeJSON: string,
+          ): Promise<RuntimeInfo[]>;
+          DeleteRuntime?(name: string): Promise<RuntimeInfo[]>;
+          TestRuntime?(name: string): Promise<RuntimeTest>;
+          AuthenticationStatus?(): Promise<AuthenticationStatus>;
+          AuthenticateClaude?(): Promise<ProviderAuthentication>;
+          AuthenticateGitHub?(): Promise<ProviderAuthentication>;
+          AuthenticateLinear?(apiKey: string): Promise<ProviderAuthentication>;
+          ForgetLinearAuthentication?(): Promise<ProviderAuthentication>;
+          ListUserMCPServers?(name: string): Promise<UserMCPServer[]>;
+          SignInUserMCPServer?(runtime: string, server: string): Promise<void>;
         };
       };
     };
@@ -576,12 +576,12 @@ const unavailableAuthentication: AuthenticationStatus = {
 };
 
 export async function getAuthenticationStatus(): Promise<AuthenticationStatus> {
-  if (!service()?.AuthenticationStatus) return unavailableAuthentication;
+  if (!desktop()?.AuthenticationStatus) return unavailableAuthentication;
   return GetAuthenticationStatus() as Promise<AuthenticationStatus>;
 }
 
 export async function authenticateGitHub(): Promise<ProviderAuthentication> {
-  if (!service()?.AuthenticateGitHub)
+  if (!desktop()?.AuthenticateGitHub)
     throw new Error(
       "GitHub authentication is available in the Inkuna desktop app",
     );
@@ -589,7 +589,7 @@ export async function authenticateGitHub(): Promise<ProviderAuthentication> {
 }
 
 export async function authenticateClaude(): Promise<ProviderAuthentication> {
-  if (!service()?.AuthenticateClaude)
+  if (!desktop()?.AuthenticateClaude)
     throw new Error(
       "Claude Code authentication is available in the Inkuna desktop app",
     );
@@ -599,7 +599,7 @@ export async function authenticateClaude(): Promise<ProviderAuthentication> {
 export async function authenticateLinear(
   apiKey: string,
 ): Promise<ProviderAuthentication> {
-  if (!service()?.AuthenticateLinear)
+  if (!desktop()?.AuthenticateLinear)
     throw new Error(
       "Linear authentication is available in the Inkuna desktop app",
     );
@@ -607,7 +607,7 @@ export async function authenticateLinear(
 }
 
 export async function forgetLinearAuthentication(): Promise<ProviderAuthentication> {
-  if (!service()?.ForgetLinearAuthentication)
+  if (!desktop()?.ForgetLinearAuthentication)
     throw new Error(
       "Linear authentication is available in the Inkuna desktop app",
     );
@@ -1701,7 +1701,7 @@ const runtimesUnavailable = "Runtimes are managed by the Inkuna desktop app";
 
 /** Every declared runtime, built-ins first; the preview knows the built-ins. */
 export async function listRuntimes(): Promise<RuntimeInfo[]> {
-  if (!service()?.Runtimes) return builtInRuntimes;
+  if (!desktop()?.Runtimes) return builtInRuntimes;
   return ((await Runtimes()) ?? []) as unknown as RuntimeInfo[];
 }
 
@@ -1709,7 +1709,7 @@ export async function saveRuntime(
   name: Runtime,
   config: RuntimeConfig,
 ): Promise<RuntimeInfo[]> {
-  if (!service()?.SaveRuntime) throw new Error(runtimesUnavailable);
+  if (!desktop()?.SaveRuntime) throw new Error(runtimesUnavailable);
   return (await SaveRuntime(
     name,
     JSON.stringify(config),
@@ -1718,13 +1718,13 @@ export async function saveRuntime(
 
 /** Removes an added runtime; a built-in goes back to its defaults. */
 export async function deleteRuntime(name: Runtime): Promise<RuntimeInfo[]> {
-  if (!service()?.DeleteRuntime) throw new Error(runtimesUnavailable);
+  if (!desktop()?.DeleteRuntime) throw new Error(runtimesUnavailable);
   return (await DeleteRuntime(name)) as unknown as RuntimeInfo[];
 }
 
 /** Resolves the binary and runs the version probe. */
 export async function testRuntime(name: Runtime): Promise<RuntimeTest> {
-  if (!service()?.TestRuntime) throw new Error(runtimesUnavailable);
+  if (!desktop()?.TestRuntime) throw new Error(runtimesUnavailable);
   return TestRuntime(name);
 }
 
@@ -1735,7 +1735,7 @@ export async function testRuntime(name: Runtime): Promise<RuntimeTest> {
 export async function listUserMCPServers(
   name: Runtime,
 ): Promise<UserMCPServer[]> {
-  if (!service()?.ListUserMCPServers) throw new Error(runtimesUnavailable);
+  if (!desktop()?.ListUserMCPServers) throw new Error(runtimesUnavailable);
   return (await ListUserMCPServers(name)) as unknown as UserMCPServer[];
 }
 
@@ -1744,7 +1744,7 @@ export async function signInUserMCPServer(
   runtime: Runtime,
   server: string,
 ): Promise<void> {
-  if (!service()?.SignInUserMCPServer) throw new Error(runtimesUnavailable);
+  if (!desktop()?.SignInUserMCPServer) throw new Error(runtimesUnavailable);
   return SignInUserMCPServer(runtime, server);
 }
 

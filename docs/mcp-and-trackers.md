@@ -1,6 +1,6 @@
 ---
 title: MCP servers and tracker write-back
-lastUpdated: 2026-11-27
+lastUpdated: 2026-12-17
 author: Brandon Manning
 tags: [mcp, trackers, runtime, engine, design]
 status: current
@@ -156,7 +156,7 @@ The step's context envelope carries `mcpServers` (name, description, command or 
 
 ## The user's own servers
 
-`runtimes.<name>.userMcp` names servers from the user's own setup in that CLI, as the CLI lists them, that every step on the runtime is given with all their tools. It is separate from `userConfig`, which brings back hooks, memory, and the rest, and it is now the only way a worker starts one of the user's servers: with `userConfig` and no `userMcp`, Codex and Copilot are told to switch off every server of the user's they would start. The Runtimes view lists a runtime's servers on request (`ListUserMCPServers`) with what the CLI says of each, for the user to tick, and signs in to one that needs it (`SignInUserMCPServer`).
+`runtimes.<name>.userMcp` names servers from the user's own setup in that CLI, as the CLI lists them, that every step on the runtime is given with all their tools. It is separate from `userConfig`, which brings back hooks, memory, and the rest, and it is now the only way a worker starts one of the user's servers: with `userConfig` and no `userMcp`, Codex and Copilot are told to switch off every server of the user's they would start. The Runtimes view lists a runtime's servers on request (`ListUserMCPServers`) with what the CLI says of each, for the user to tick, and signs in to one that needs it (`SignInUserMCPServer`); both are `*pkg/engine.Local` methods (`UserServers`, `SignInUserServer`), so a program embedding the engine lists and signs in the same way.
 
 | Runtime | With `userMcp` |
 | --- | --- |

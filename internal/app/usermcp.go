@@ -114,12 +114,14 @@ func (service *Service) userServerRuntime(name string) (agentruntime.UserServers
 	return servers, nil
 }
 
-// ListUserMCPServers lists the MCP servers a runtime's CLI finds in the
+// ListUserMCPServersOf lists the MCP servers a runtime's CLI finds in the
 // user's own setup, with what it says of each, for Settings to choose from.
 // It runs in the home directory, so a repository's project servers are not
 // among them. Claude Code connects to every server to list them, which can
 // take a few seconds.
-func (service *Service) ListUserMCPServers(name string) ([]agentruntime.UserServer, error) {
+func ListUserMCPServersOf(ctx context.Context, service *Service, name string) ([]agentruntime.UserServer, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	servers, err := service.userServerRuntime(name)
 	if err != nil {
 		return nil, err
@@ -128,16 +130,18 @@ func (service *Service) ListUserMCPServers(name string) ([]agentruntime.UserServ
 	if err != nil {
 		return nil, fmt.Errorf("find the home directory to list your MCP servers from: %w", err)
 	}
-	listed, err := servers.ListUserServers(service.context(), home)
+	listed, err := servers.ListUserServers(ctx, home)
 	if listed == nil {
 		listed = []agentruntime.UserServer{}
 	}
 	return listed, err
 }
 
-// SignInUserMCPServer runs a runtime's own sign-in for one of the user's MCP
+// SignInUserMCPServerOf runs a runtime's own sign-in for one of the user's MCP
 // servers, which opens the browser, and returns once it has ended.
-func (service *Service) SignInUserMCPServer(runtimeName, server string) error {
+func SignInUserMCPServerOf(ctx context.Context, service *Service, runtimeName, server string) error {
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	servers, err := service.userServerRuntime(runtimeName)
 	if err != nil {
 		return err
@@ -146,7 +150,7 @@ func (service *Service) SignInUserMCPServer(runtimeName, server string) error {
 	if err != nil {
 		return fmt.Errorf("find the home directory to sign in from: %w", err)
 	}
-	return servers.SignInUserServer(service.context(), home, server)
+	return servers.SignInUserServer(ctx, home, server)
 }
 
 // resolveUserServers asks the step's runtime about the user's servers the
