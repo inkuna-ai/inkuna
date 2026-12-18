@@ -29,9 +29,9 @@ type App struct {
 	// plans are the plans the approval screen shows, at the digest each
 	// next edit is made from.
 	plans plans
-	// lent is the service the engine runs on, which the rerun screen reads
-	// what it shows from until *Local serves it in public types; nil until
-	// Lend (docs/adr/014-desktop-engine-migration.md).
+	// lent is the service the engine runs on, which settings and the
+	// editors read until *Local serves them as documents; nil until Lend
+	// (docs/adr/015-view-documents.md).
 	lent atomic.Pointer[service.Service]
 
 	mu       sync.RWMutex

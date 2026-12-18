@@ -53,6 +53,8 @@ func RerunRuleEditsOf(ctx context.Context, service *Service, runID string, edite
 	if err := service.ready(); err != nil {
 		return RuleEditsView{}, err
 	}
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	execution, err := service.store.Execution(ctx, runID)
 	if errors.Is(err, domain.ErrNotFound) {
 		return RuleEditsView{}, fmt.Errorf("run %q was not found", runID)

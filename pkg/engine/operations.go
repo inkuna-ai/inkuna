@@ -11,7 +11,6 @@ import (
 
 	"github.com/inkuna-ai/inkuna/internal/app"
 	"github.com/inkuna-ai/inkuna/internal/domain"
-	internalengine "github.com/inkuna-ai/inkuna/internal/engine"
 	"github.com/inkuna-ai/inkuna/internal/plandoc"
 	"github.com/inkuna-ai/inkuna/internal/storage"
 	"github.com/inkuna-ai/inkuna/internal/storage/approval"
@@ -238,9 +237,6 @@ func (local *Local) Plan(ctx context.Context, request PlanRequest) (Plan, error)
 			view.SourceKind, view.SourceReference = source.Kind, source.Reference
 		}
 		planned, err := app.EnginePlan(ctx, local.engine.Service(), view)
-		if err == nil {
-			internalengine.KeepPlanView(ctx, planned)
-		}
 		return planned.Workflow.ID, err
 	}, planOf)
 }

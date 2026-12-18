@@ -1,0 +1,15 @@
+changes
+changes[].path
+changes[].status
+kept
+kept[].id
+kept[].state
+kept[].title
+refusal
+rerun
+rerun[].id
+rerun[].state
+rerun[].title
+round
+stopped
+workspace

@@ -9,17 +9,17 @@ import (
 
 	service "github.com/inkuna-ai/inkuna/internal/app"
 	"github.com/inkuna-ai/inkuna/internal/domain"
-	internalengine "github.com/inkuna-ai/inkuna/internal/engine"
 	"github.com/inkuna-ai/inkuna/internal/plandoc"
 	"github.com/inkuna-ai/inkuna/pkg/engine"
 )
 
 // The approval screen's bindings: planning a task, editing the plan,
 // retitling it, and Approve & run, each through the engine
-// (docs/adr/014-desktop-engine-migration.md). Until *Local serves the
-// screen in public types, they take and return the service's view of a
-// plan, which this package may import until internal/app.Service is
-// unbound.
+// (docs/adr/014-desktop-engine-migration.md). The screen is the plan
+// screen's document, read from what the engine keeps with the plan
+// (docs/adr/015-view-documents.md). Planning still takes the service's
+// request type, and Approve & run checks the plan with the service's rule,
+// until internal/app.Service is unbound.
 
 // errPlanGone is what an edit of a plan the adapter did not make, or no
 // longer holds, is refused with: the screen shows a plan from this launch.
@@ -91,10 +91,10 @@ type PlanTitle struct {
 // orchestrator staffs it, and routing picks the models. It returns the plan
 // as the approval screen shows it, with what planning decided and spent,
 // and nothing runs until Approve & run.
-func (app *App) PlanWorkflow(request service.WorkflowRequestView) (service.WorkflowPlanView, error) {
+func (app *App) PlanWorkflow(request service.WorkflowRequestView) (any, error) {
 	local, ctx, err := app.engine()
 	if err != nil {
-		return service.WorkflowPlanView{}, err
+		return nil, err
 	}
 	task := &engine.TaskRequest{
 		Title: request.Title, Objective: request.Objective, AcceptanceCriteria: request.AcceptanceCriteria,
@@ -103,22 +103,21 @@ func (app *App) PlanWorkflow(request service.WorkflowRequestView) (service.Workf
 	if request.SourceKind != "" || request.SourceReference != "" {
 		task.Source = &engine.Source{Kind: request.SourceKind, Reference: request.SourceReference}
 	}
-	var view service.WorkflowPlanView
-	plan, err := local.Plan(internalengine.WithPlanView(ctx, &view), engine.PlanRequest{
+	plan, err := local.Plan(ctx, engine.PlanRequest{
 		OperationID: app.operations.id(), Project: engine.ProjectID(request.ProjectID), Task: task,
 		Rule: request.RuleName, Restaff: request.Restaff,
 	})
 	if err != nil {
-		return service.WorkflowPlanView{}, forView(err)
+		return nil, forView(err)
 	}
 	held := &heldPlan{}
 	if err := held.keep(plan); err != nil {
-		return service.WorkflowPlanView{}, err
+		return nil, err
 	}
 	app.plans.put(string(plan.ID), held)
-	// The screen edits what the engine stored, which is what it digests.
-	view.Task, view.Workflow = held.task, held.workflow
-	return view, nil
+	// The screen is read from what the engine stored, which is what it
+	// digests and the screen edits.
+	return body(local.PlanView(ctx, plan.ID))
 }
 
 // ReviseWorkflow stores the approval screen's edits to a plan: on each

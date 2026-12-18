@@ -1,0 +1,14 @@
+[].agent
+[].binary
+[].content
+[].createdAt
+[].description
+[].digest
+[].executionId
+[].kind
+[].mediaType
+[].name
+[].size
+[].stepId
+[].taskId
+[].truncated

@@ -42,14 +42,14 @@ func TestARerunResumesThroughTheEngine(t *testing.T) {
 	offline, adapter, local := attached(t)
 	runID := cancelled(t, offline, adapter, local, "Add a flag")
 
-	screen, err := adapter.PlanRerun(runID)
+	screen, err := as[service.RerunView](t)(adapter.PlanRerun(runID))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if screen.RunID != runID || len(screen.Plan.Workflow.Steps) == 0 || len(screen.Plan.Candidates) == 0 || !screen.Resume.Stopped {
 		t.Fatalf("the rerun screen = %+v", screen)
 	}
-	revision, err := adapter.ReviseRerun(runID, edit(t, screen.Plan.Workflow, "security", "reviewer"))
+	revision, err := as[service.RerunRevision](t)(adapter.ReviseRerun(runID, edit(t, screen.Plan.Workflow, "security", "reviewer")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestARerunResumesThroughTheEngine(t *testing.T) {
 		t.Fatalf("the rerun is run %s, want %s resumed in place", run.ID, runID)
 	}
 	storedRun(t, local, runID, engine.RunReviewing, 2)
-	if _, err := adapter.ReviseRerun(runID, string(shown)); !errors.Is(err, errPlanGone) {
+	if _, err := as[service.RerunRevision](t)(adapter.ReviseRerun(runID, string(shown))); !errors.Is(err, errPlanGone) {
 		t.Fatalf("editing a rerun plan that ran = %v, want errPlanGone", err)
 	}
 	kinds := operationsOf(t, offline)
@@ -89,7 +89,7 @@ func TestARerunStartsOverAsANewRun(t *testing.T) {
 	t.Parallel()
 	offline, adapter, local := attached(t)
 	runID := cancelled(t, offline, adapter, local, "Add a flag")
-	screen, err := adapter.PlanRerun(runID)
+	screen, err := as[service.RerunView](t)(adapter.PlanRerun(runID))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestARerunStartsOverAsANewRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := adapter.RerunRuleEdits(runID, string(shown)); err != nil {
+	if _, err := as[service.RuleEditsView](t)(adapter.RerunRuleEdits(runID, string(shown))); err != nil {
 		t.Fatalf("the rule edits of the rerun: %v", err)
 	}
 	run, err := adapter.RerunWorkflowRun(runID, appRerun(screen.Resume.Round, string(shown), true))
@@ -134,7 +134,7 @@ func TestARerunStartsNothingTheScreenDidNotShow(t *testing.T) {
 	t.Parallel()
 	offline, adapter, local := attached(t)
 	runID := cancelled(t, offline, adapter, local, "Add a flag")
-	screen, err := adapter.PlanRerun(runID)
+	screen, err := as[service.RerunView](t)(adapter.PlanRerun(runID))
 	if err != nil {
 		t.Fatal(err)
 	}

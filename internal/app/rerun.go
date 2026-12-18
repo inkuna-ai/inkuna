@@ -47,13 +47,14 @@ type RerunRequest struct {
 // cancelled, or was interrupted, under plan, the rerun plan the engine
 // stored for it: the plan with its project, the agents a step may take, and
 // the MCP servers declared, and what resuming under it would do. It is a
-// function, not a method, so Wails never offers it to the view; the desktop
-// composes the screen from it until *Local serves it in public types
-// (docs/adr/014-desktop-engine-migration.md).
+// function, not a method, so Wails never offers it to the view; pkg/engine
+// serves it as the rerun screen's document (docs/adr/015-view-documents.md).
 func RerunScreen(ctx context.Context, service *Service, runID string, plan domain.WorkflowSpec) (RerunView, error) {
 	if err := service.ready(); err != nil {
 		return RerunView{}, err
 	}
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	execution, resume, err := service.stoppedRun(runID)
 	if err != nil {
 		return RerunView{}, err
@@ -101,6 +102,8 @@ func RerunOutlook(ctx context.Context, service *Service, runID string, edited, r
 	if err := service.ready(); err != nil {
 		return RerunRevision{}, err
 	}
+	ctx, stop := service.bound(ctx)
+	defer stop()
 	execution, resume, err := service.stoppedRun(runID)
 	if err != nil {
 		return RerunRevision{}, err
@@ -111,6 +114,11 @@ func RerunOutlook(ctx context.Context, service *Service, runID string, edited, r
 	base, err := service.store.ExecutionPlan(ctx, runID)
 	if err != nil {
 		return RerunRevision{}, fmt.Errorf("this run cannot be rerun: %w", err)
+	}
+	// personEdits compares the plans step by step, so an edit that is not
+	// of the run's plan, such as one with no steps, is refused before it.
+	if !sameSteps(base, edited) || !sameSteps(base, revised) {
+		return RerunRevision{}, refuse(RefusedInvalid, "the edited plan does not have the run's %d steps in order; review the plan again", len(base.Steps))
 	}
 	steps := personEdits(base, edited, revised)
 	if resume.Refusal == "" {
@@ -142,6 +150,19 @@ func (service *Service) approveRerun(ctx context.Context, base, approved domain.
 		return domain.WorkflowSpec{}, nil, err
 	}
 	return revision.spec, personEdits(base, approved, revision.spec), nil
+}
+
+// sameSteps reports whether plan has base's steps, in base's order.
+func sameSteps(base, plan domain.WorkflowSpec) bool {
+	if len(plan.Steps) != len(base.Steps) {
+		return false
+	}
+	for index := range base.Steps {
+		if plan.Steps[index].ID != base.Steps[index].ID {
+			return false
+		}
+	}
+	return true
 }
 
 // personEdits names the steps of base whose plan the person changed in an

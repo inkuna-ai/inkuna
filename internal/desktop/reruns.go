@@ -14,8 +14,8 @@ import (
 // The rerun screen's bindings: planning a rerun of a stopped run, editing
 // its plan, and rerunning it, through the engine's stored rerun plans
 // (docs/adr/013-rerun-plans.md, docs/adr/014-desktop-engine-migration.md).
-// What the screen shows beside the plan, what resuming under it would do,
-// is read from the lent service until *Local serves it.
+// The screen and what resuming under an edit would do are documents *Local
+// serves (docs/adr/015-view-documents.md).
 
 // errNotLent is what a screen read from the service returns before the
 // service is lent.
@@ -37,54 +37,46 @@ func (app *App) service() (*service.Service, error) {
 // interrupted: the engine stores the plan it ran as the rerun's plan, for
 // the approval screen to edit, and the screen shows it with what resuming
 // under it would do.
-func (app *App) PlanRerun(runID string) (service.RerunView, error) {
+func (app *App) PlanRerun(runID string) (any, error) {
 	local, ctx, err := app.engine()
 	if err != nil {
-		return service.RerunView{}, err
-	}
-	lent, err := app.service()
-	if err != nil {
-		return service.RerunView{}, err
+		return nil, err
 	}
 	plan, err := local.Plan(ctx, engine.PlanRequest{OperationID: app.operations.id(), From: engine.RunID(runID)})
 	if err != nil {
-		return service.RerunView{}, forView(err)
+		return nil, forView(err)
 	}
 	held := &heldPlan{}
 	if err := held.keep(plan); err != nil {
-		return service.RerunView{}, err
+		return nil, err
 	}
 	app.plans.put(rerunKey(runID), held)
-	return service.RerunScreen(ctx, lent, runID, held.workflow)
+	return body(local.RerunView(ctx, engine.RunID(runID), plan.ID))
 }
 
 // ReviseRerun stores the approval screen's edits to a rerun's plan as its
 // next version, which Go rebuilds as it does a first plan's, and says what
 // resuming under it would do: the steps the person edited run again with
 // everything after them.
-func (app *App) ReviseRerun(runID, workflowJSON string) (service.RerunRevision, error) {
+func (app *App) ReviseRerun(runID, workflowJSON string) (any, error) {
 	var edited domain.WorkflowSpec
 	if err := json.Unmarshal([]byte(workflowJSON), &edited); err != nil {
-		return service.RerunRevision{}, fmt.Errorf("decode workflow: %w", err)
+		return nil, fmt.Errorf("decode workflow: %w", err)
 	}
 	local, ctx, err := app.engine()
 	if err != nil {
-		return service.RerunRevision{}, err
-	}
-	lent, err := app.service()
-	if err != nil {
-		return service.RerunRevision{}, err
+		return nil, err
 	}
 	held, err := app.plans.get(rerunKey(runID))
 	if err != nil {
-		return service.RerunRevision{}, err
+		return nil, err
 	}
 	held.mu.Lock()
 	defer held.mu.Unlock()
 	if err := app.revise(ctx, local, held, held.task, edited); err != nil {
-		return service.RerunRevision{}, err
+		return nil, err
 	}
-	return service.RerunOutlook(ctx, lent, runID, edited, held.workflow)
+	return body(local.RerunOutlook(ctx, engine.RunID(runID), held.id, json.RawMessage(workflowJSON)))
 }
 
 // RerunWorkflowRun reruns a stopped run under the plan the person approved
@@ -137,18 +129,10 @@ func (app *App) RerunWorkflowRun(runID string, request service.RerunRequest) (en
 
 // RerunRuleEdits makes a rerun's access changes to the rule its run was
 // planned from, for the person to review and save in the Rules editor.
-func (app *App) RerunRuleEdits(runID, workflowJSON string) (service.RuleEditsView, error) {
-	var edited domain.WorkflowSpec
-	if err := json.Unmarshal([]byte(workflowJSON), &edited); err != nil {
-		return service.RuleEditsView{}, fmt.Errorf("decode workflow: %w", err)
-	}
-	_, ctx, err := app.engine()
+func (app *App) RerunRuleEdits(runID, workflowJSON string) (any, error) {
+	local, ctx, err := app.engine()
 	if err != nil {
-		return service.RuleEditsView{}, err
+		return nil, err
 	}
-	lent, err := app.service()
-	if err != nil {
-		return service.RuleEditsView{}, err
-	}
-	return service.RerunRuleEditsOf(ctx, lent, runID, edited)
+	return body(local.RerunRuleEdits(ctx, engine.RunID(runID), json.RawMessage(workflowJSON)))
 }
