@@ -2,10 +2,8 @@ package desktop
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 
-	service "github.com/inkuna-ai/inkuna/internal/app"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/plandoc"
 	"github.com/inkuna-ai/inkuna/pkg/engine"
@@ -17,21 +15,9 @@ import (
 // The screen and what resuming under an edit would do are documents *Local
 // serves (docs/adr/015-view-documents.md).
 
-// errNotLent is what a screen read from the service returns before the
-// service is lent.
-var errNotLent = errors.New("the desktop's run screens are not available in this build")
-
 // rerunKey is where the plans hold a run's rerun plan: by the run, since the
 // screen names the run it reruns, never the plan.
 func rerunKey(runID string) string { return "rerun:" + runID }
-
-func (app *App) service() (*service.Service, error) {
-	lent := app.lent.Load()
-	if lent == nil {
-		return nil, errNotLent
-	}
-	return lent, nil
-}
 
 // PlanRerun starts a rerun of a run that failed, was cancelled, or was
 // interrupted: the engine stores the plan it ran as the rerun's plan, for
@@ -79,6 +65,18 @@ func (app *App) ReviseRerun(runID, workflowJSON string) (any, error) {
 	return body(local.RerunOutlook(ctx, engine.RunID(runID), held.id, json.RawMessage(workflowJSON)))
 }
 
+// RerunRequest is how a person reruns a stopped run: the round they saw it
+// stop in, the plan as they approved it, as JSON, and whether to start over.
+// A resume also says what to do with what is uncommitted in the run's
+// workspace, as ResumeRequest does.
+type RerunRequest struct {
+	Round     int      `json:"round"`
+	Workflow  string   `json:"workflow"`
+	StartOver bool     `json:"startOver"`
+	Discard   bool     `json:"discard"`
+	Changes   []string `json:"changes"`
+}
+
 // RerunWorkflowRun reruns a stopped run under the plan the person approved
 // for it: the engine approves the rerun plan as the screen shows it, then
 // starts from the approval, resuming the run in place, a new round on its
@@ -86,7 +84,7 @@ func (app *App) ReviseRerun(runID, workflowJSON string) (any, error) {
 // own operation ID. An edit the screen sent that the engine has not stored
 // is stored first, and the run starts only if Go's rebuilding of it is what
 // the screen showed.
-func (app *App) RerunWorkflowRun(runID string, request service.RerunRequest) (engine.Run, error) {
+func (app *App) RerunWorkflowRun(runID string, request RerunRequest) (engine.Run, error) {
 	var approved domain.WorkflowSpec
 	if err := json.Unmarshal([]byte(request.Workflow), &approved); err != nil {
 		return engine.Run{}, fmt.Errorf("decode workflow: %w", err)
@@ -107,7 +105,7 @@ func (app *App) RerunWorkflowRun(runID string, request service.RerunRequest) (en
 		}
 		// What Go stored must be what the person saw, or they would approve
 		// what they did not.
-		if err := service.CheckApprovalShown(held.workflow, approved); err != nil {
+		if err := plandoc.CheckShown(held.workflow, approved); err != nil {
 			return engine.Run{}, err
 		}
 	}

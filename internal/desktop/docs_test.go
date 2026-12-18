@@ -1,13 +1,16 @@
 package desktop
 
-import "testing"
+import (
+	"testing"
 
-// The Dashboard and the docs graph read through the lent service, and the
-// docs through *Local.
+	"github.com/inkuna-ai/inkuna/internal/app"
+)
+
+// The Dashboard, the docs graph, and the docs read through *Local.
 func TestDocsAndTheDashboardGoThroughTheAdapter(t *testing.T) {
 	t.Parallel()
 	offline, adapter, _ := attached(t)
-	dashboard, err := adapter.Dashboard()
+	dashboard, err := as[app.Dashboard](t)(adapter.Dashboard())
 	if err != nil || len(dashboard.Projects) == 0 {
 		t.Fatalf("the dashboard = %+v %v", dashboard.Projects, err)
 	}
@@ -20,7 +23,7 @@ func TestDocsAndTheDashboardGoThroughTheAdapter(t *testing.T) {
 	if _, err := adapter.DocReads(offline.ProjectID, "no-such-doc.md"); err != nil {
 		t.Fatalf("the reads of a doc: %v", err)
 	}
-	if _, err := adapter.DocGraph(offline.ProjectID, "all"); err != nil {
+	if _, err := as[app.DocGraphView](t)(adapter.DocGraph(offline.ProjectID, "all")); err != nil {
 		t.Fatalf("the docs graph: %v", err)
 	}
 }

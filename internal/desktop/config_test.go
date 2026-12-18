@@ -16,8 +16,8 @@ func secretStatus(statuses []secrets.Status, name string) (secrets.Status, bool)
 	return statuses[index], true
 }
 
-// Secrets change through *Local and the settings form reads the result
-// through the lent service; no value comes back.
+// Secrets change through *Local and the settings form reads the result as
+// the configuration document; no value comes back.
 func TestSecretsAndSettingsGoThroughTheAdapter(t *testing.T) {
 	t.Parallel()
 	_, adapter, _ := attached(t)

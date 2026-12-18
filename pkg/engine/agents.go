@@ -10,8 +10,7 @@ import (
 // card: where definitions live, and deleting, enabling, and re-pinning
 // them. They are on *Local: the definitions and inkuna.yaml are this
 // machine's. Reading and saving the definitions, remote agents' cards, and
-// the catalog stay on the lent service until #148 gives them public types
-// (docs/adr/014-desktop-engine-migration.md).
+// the catalog are view documents (editors.go, docs/adr/015-view-documents.md).
 
 // AgentLocations are the directories a project's agent definitions are read
 // from and saved to.

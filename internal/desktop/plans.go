@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"sync"
 
-	service "github.com/inkuna-ai/inkuna/internal/app"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/plandoc"
 	"github.com/inkuna-ai/inkuna/pkg/engine"
@@ -17,9 +16,7 @@ import (
 // retitling it, and Approve & run, each through the engine
 // (docs/adr/014-desktop-engine-migration.md). The screen is the plan
 // screen's document, read from what the engine keeps with the plan
-// (docs/adr/015-view-documents.md). Planning still takes the service's
-// request type, and Approve & run checks the plan with the service's rule,
-// until internal/app.Service is unbound.
+// (docs/adr/015-view-documents.md).
 
 // errPlanGone is what an edit of a plan the adapter did not make, or no
 // longer holds, is refused with: the screen shows a plan from this launch.
@@ -87,11 +84,31 @@ type PlanTitle struct {
 	Branching *domain.BranchPlan `json:"branching,omitempty"`
 }
 
+// WorkflowRequest is a task as the composer sends it. Title names the task;
+// left blank, planning writes one from Objective, the task's details.
+type WorkflowRequest struct {
+	ProjectID          string          `json:"projectId"`
+	Title              string          `json:"title,omitempty"`
+	Objective          string          `json:"objective"`
+	AcceptanceCriteria []string        `json:"acceptanceCriteria"`
+	Constraints        []string        `json:"constraints"`
+	Labels             []string        `json:"labels,omitempty"`
+	Kind               domain.TaskKind `json:"kind"`
+	SourceKind         string          `json:"sourceKind"`
+	SourceReference    string          `json:"sourceReference,omitempty"`
+	// RuleName, when set, bypasses rule matching: the named rule (or
+	// "default") shapes the workflow.
+	RuleName string `json:"ruleName,omitempty"`
+	// Restaff asks the orchestrator to staff the auto stages even when an
+	// identical plan's decision is kept, and keeps the new one instead.
+	Restaff bool `json:"restaff,omitempty"`
+}
+
 // PlanWorkflow plans a task through the engine: rules choose the flow, the
 // orchestrator staffs it, and routing picks the models. It returns the plan
 // as the approval screen shows it, with what planning decided and spent,
 // and nothing runs until Approve & run.
-func (app *App) PlanWorkflow(request service.WorkflowRequestView) (any, error) {
+func (app *App) PlanWorkflow(request WorkflowRequest) (any, error) {
 	local, ctx, err := app.engine()
 	if err != nil {
 		return nil, err
@@ -201,7 +218,7 @@ func (app *App) StartWorkflow(workflowJSON string) (engine.Run, error) {
 		}
 		// What Go stored must be what the person saw, or they would approve
 		// what they did not.
-		if err := service.CheckApprovalShown(held.workflow, approved); err != nil {
+		if err := plandoc.CheckShown(held.workflow, approved); err != nil {
 			return engine.Run{}, err
 		}
 	}

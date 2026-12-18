@@ -6,8 +6,7 @@ import (
 	"github.com/inkuna-ai/inkuna/pkg/engine"
 )
 
-// Projects and branches answer through *Local, and the tracker reads
-// through the lent service.
+// Projects, branches, and the tracker writes answer through *Local.
 func TestProjectsAndTrackersGoThroughTheAdapter(t *testing.T) {
 	t.Parallel()
 	offline, adapter, local := attached(t)

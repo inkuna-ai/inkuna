@@ -14,41 +14,57 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/inkuna-ai/inkuna/internal/agent"
 	"github.com/inkuna-ai/inkuna/internal/app"
+	"github.com/inkuna-ai/inkuna/internal/catalog"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/plandoc"
+	"github.com/inkuna-ai/inkuna/internal/rules"
 )
 
 var updateShapes = flag.Bool("update", false, "record the documents' new keys in testdata/documents")
 
 // documentTypes is the view each kind's body is written from.
 var documentTypes = map[DocumentKind]reflect.Type{
-	DocumentRun:           reflect.TypeFor[app.WorkflowRunView](),
-	DocumentRuns:          reflect.TypeFor[[]app.WorkflowRunView](),
-	DocumentRunTask:       reflect.TypeFor[domain.TaskSpec](),
-	DocumentStepContext:   reflect.TypeFor[app.StepContextView](),
-	DocumentArtifacts:     reflect.TypeFor[[]app.ArtifactView](),
-	DocumentArtifact:      reflect.TypeFor[app.ArtifactView](),
-	DocumentGateArtifacts: reflect.TypeFor[[]app.GateStep](),
-	DocumentRounds:        reflect.TypeFor[[]app.RoundView](),
-	DocumentFailure:       reflect.TypeFor[app.RunFailureView](),
-	DocumentReview:        reflect.TypeFor[app.ReviewView](),
-	DocumentResume:        reflect.TypeFor[app.ResumeView](),
-	DocumentMessages:      reflect.TypeFor[[]app.RunTaskView](),
-	DocumentThreads:       reflect.TypeFor[[]app.ThreadView](),
-	DocumentThread:        reflect.TypeFor[app.ThreadDetailView](),
-	DocumentPlanScreen:    reflect.TypeFor[app.WorkflowPlanView](),
-	DocumentRerun:         reflect.TypeFor[app.RerunView](),
-	DocumentRerunOutlook:  reflect.TypeFor[app.RerunRevision](),
-	DocumentRuleEdits:     reflect.TypeFor[app.RuleEditsView](),
-	DocumentConfiguration: reflect.TypeFor[app.ConfigurationView](),
-	DocumentRuntimes:      reflect.TypeFor[[]app.RuntimeView](),
-	DocumentRunUsage:      reflect.TypeFor[app.RunUsageView](),
-	DocumentTaskCost:      reflect.TypeFor[domain.TaskCost](),
-	DocumentPeriodCost:    reflect.TypeFor[domain.PeriodCost](),
-	DocumentLinearIssue:   reflect.TypeFor[app.LinearIssueView](),
-	DocumentStoryDone:     reflect.TypeFor[app.StoryDoneView](),
-	DocumentTrackerChange: reflect.TypeFor[app.TrackerChangeView](),
+	DocumentRun:                reflect.TypeFor[app.WorkflowRunView](),
+	DocumentRuns:               reflect.TypeFor[[]app.WorkflowRunView](),
+	DocumentRunTask:            reflect.TypeFor[domain.TaskSpec](),
+	DocumentStepContext:        reflect.TypeFor[app.StepContextView](),
+	DocumentArtifacts:          reflect.TypeFor[[]app.ArtifactView](),
+	DocumentArtifact:           reflect.TypeFor[app.ArtifactView](),
+	DocumentGateArtifacts:      reflect.TypeFor[[]app.GateStep](),
+	DocumentRounds:             reflect.TypeFor[[]app.RoundView](),
+	DocumentFailure:            reflect.TypeFor[app.RunFailureView](),
+	DocumentReview:             reflect.TypeFor[app.ReviewView](),
+	DocumentResume:             reflect.TypeFor[app.ResumeView](),
+	DocumentMessages:           reflect.TypeFor[[]app.RunTaskView](),
+	DocumentThreads:            reflect.TypeFor[[]app.ThreadView](),
+	DocumentThread:             reflect.TypeFor[app.ThreadDetailView](),
+	DocumentPlanScreen:         reflect.TypeFor[app.WorkflowPlanView](),
+	DocumentRerun:              reflect.TypeFor[app.RerunView](),
+	DocumentRerunOutlook:       reflect.TypeFor[app.RerunRevision](),
+	DocumentRuleEdits:          reflect.TypeFor[app.RuleEditsView](),
+	DocumentConfiguration:      reflect.TypeFor[app.ConfigurationView](),
+	DocumentRuntimes:           reflect.TypeFor[[]app.RuntimeView](),
+	DocumentRunUsage:           reflect.TypeFor[app.RunUsageView](),
+	DocumentTaskCost:           reflect.TypeFor[domain.TaskCost](),
+	DocumentPeriodCost:         reflect.TypeFor[domain.PeriodCost](),
+	DocumentLinearIssue:        reflect.TypeFor[app.LinearIssueView](),
+	DocumentStoryDone:          reflect.TypeFor[app.StoryDoneView](),
+	DocumentTrackerChange:      reflect.TypeFor[app.TrackerChangeView](),
+	DocumentAgents:             reflect.TypeFor[[]app.AgentView](),
+	DocumentAgentDefinition:    reflect.TypeFor[agent.Definition](),
+	DocumentAgent:              reflect.TypeFor[app.AgentView](),
+	DocumentRemoteAgents:       reflect.TypeFor[[]app.RemoteAgentView](),
+	DocumentRemoteAgentPreview: reflect.TypeFor[app.RemoteAgentPreview](),
+	DocumentCatalog:            reflect.TypeFor[app.CatalogListing](),
+	DocumentCatalogResult:      reflect.TypeFor[catalog.Result](),
+	DocumentRules:              reflect.TypeFor[app.RulesView](),
+	DocumentStageLibrary:       reflect.TypeFor[app.StageLibraryView](),
+	DocumentRulesCheck:         reflect.TypeFor[app.RulesProblem](),
+	DocumentRulesDocument:      reflect.TypeFor[rules.Document](),
+	DocumentDocGraph:           reflect.TypeFor[app.DocGraphView](),
+	DocumentDashboard:          reflect.TypeFor[app.Dashboard](),
 }
 
 // keyPaths lists every key a value of typ writes as JSON, by its path from

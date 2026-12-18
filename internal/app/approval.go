@@ -12,6 +12,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/agent"
 	"github.com/inkuna-ai/inkuna/internal/config"
 	"github.com/inkuna-ai/inkuna/internal/domain"
+	"github.com/inkuna-ai/inkuna/internal/plandoc"
 	"github.com/inkuna-ai/inkuna/internal/planner"
 	"github.com/inkuna-ai/inkuna/internal/rules"
 	"github.com/inkuna-ai/inkuna/internal/skill"
@@ -279,66 +280,22 @@ func checkServersUnchanged(spec domain.WorkflowSpec, file config.File) error {
 	return nil
 }
 
-// checkApprovalCurrent refuses an approval whose agent and evaluation steps
-// no longer show what Go derives for their edits: the view is stale because
-// an agent, a skill, or a routing band changed after the plan was shown, or
-// it was never revised for an access edit Go settles itself, such as the
-// paths a step made read-only gives up.
 // CheckApprovalShown refuses an approval of shown, the plan a person saw and
-// approved, when Go's rebuilding of it (rebuilt) differs in any step's
-// staffing or access: they would approve something they did not see. The
-// desktop stores an edit before approving it, and checks this between the
-// two (docs/adr/014-desktop-engine-migration.md). It is a function, not a
-// method, so Wails never offers it to the view.
+// approved, when Go's rebuilding of it (rebuilt) differs in its steps or
+// any step's staffing or access (plandoc.CheckShown), as a refusal of the
+// plan's state.
 func CheckApprovalShown(rebuilt, shown domain.WorkflowSpec) error {
-	if len(rebuilt.Steps) != len(shown.Steps) {
-		return refuse(RefusedState, "the approved plan has %d steps and Go's has %d; review the plan again", len(shown.Steps), len(rebuilt.Steps))
-	}
-	for index := range rebuilt.Steps {
-		if rebuilt.Steps[index].ID != shown.Steps[index].ID {
-			return refuse(RefusedState, "the approved plan's steps are out of order; review the plan again")
-		}
-	}
-	if err := checkApprovalCurrent(rebuilt, shown); err != nil {
-		return refusing(RefusedState, err)
-	}
-	return nil
+	return refusing(RefusedState, plandoc.CheckShown(rebuilt, shown))
 }
 
+// checkApprovalCurrent refuses an approval whose agent and evaluation steps
+// no longer show what Go derives for their edits (plandoc.CheckCurrent).
 func checkApprovalCurrent(revised, approved domain.WorkflowSpec) error {
-	for index := range revised.Steps {
-		want, got := revised.Steps[index], approved.Steps[index]
-		switch want.Kind {
-		case domain.StepEvaluation:
-			if !sameCommands(want.Commands, got.Commands) {
-				return fmt.Errorf("step %q: the approved commands are out of date; review the plan again", want.ID)
-			}
-			continue
-		case domain.StepAgent:
-		default:
-			continue
-		}
-		if want.Agent != got.Agent || want.Runtime != got.Runtime || modelOf(want) != modelOf(got) ||
-			scoreOf(want) != scoreOf(got) || !sameStrings(want.SelectedSkills, got.SelectedSkills) || !sameStrings(want.MCPServers, got.MCPServers) ||
-			!sameStrings(want.UserMCP, got.UserMCP) || domain.JoinTrackerKinds(want.TrackerKinds, ",") != domain.JoinTrackerKinds(got.TrackerKinds, ",") {
-			return fmt.Errorf("step %q: the approved staffing is out of date for its agent, runtime, and complexity; review the plan again", want.ID)
-		}
-		if want.Permission != got.Permission || !sameCommands(want.Commands, got.Commands) || !sameStrings(want.AllowedPaths, got.AllowedPaths) {
-			return fmt.Errorf("step %q: the approved access is out of date for its permission, commands, and allowed paths; review the plan again", want.ID)
-		}
-	}
-	return nil
+	return plandoc.CheckCurrent(revised, approved)
 }
 
 func sameCommands(left, right [][]string) bool {
 	return slices.EqualFunc(left, right, sameStrings)
-}
-
-func modelOf(step domain.WorkflowStep) string {
-	if step.ModelSelection == nil {
-		return ""
-	}
-	return step.ModelSelection.Model + "/" + step.ModelSelection.ReasoningEffort
 }
 
 func scoreOf(step domain.WorkflowStep) int {
