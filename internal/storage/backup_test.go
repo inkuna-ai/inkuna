@@ -1,0 +1,197 @@
+package storage
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/inkuna-ai/inkuna/internal/domain"
+	"github.com/inkuna-ai/inkuna/internal/testutil/fakeclock"
+)
+
+// olderDatabase is a database at path as the build before this one's last
+// migration left it, with a project in it.
+func olderDatabase(t *testing.T, path string) {
+	t.Helper()
+	store, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.UpsertProject(context.Background(), Project{ID: "project", Name: "Project", Repository: t.TempDir(), DefaultRuntime: domain.RuntimeClaude}); err != nil {
+		t.Fatal(err)
+	}
+	// What the latest migration added, taken away again.
+	if _, err := store.db.Exec(`DELETE FROM schema_migrations WHERE version = ?`, LatestMigration()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.db.Exec(`ALTER TABLE workflows DROP COLUMN planning_json`); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// backupsIn lists the backups in the directory beside path, oldest first.
+func backupsIn(t *testing.T, path string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(BackupDirectory(path))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	slices.Sort(names)
+	return names
+}
+
+// A database an older build used is copied before it is migrated: the copy
+// is the database as that build left it, only its owner reads it, and it
+// is made once. A new database is not copied.
+func TestADatabaseIsBackedUpBeforeItIsMigrated(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "inkuna.db")
+	olderDatabase(t, path)
+	if backups := backupsIn(t, path); backups != nil {
+		t.Fatalf("a new database was backed up: %v", backups)
+	}
+	previous := Migrations()[len(Migrations())-2]
+	clock := fakeclock.At(time.Date(2026, 12, 18, 9, 30, 0, 0, time.UTC), time.Millisecond)
+	store, err := Open(path, WithClock(clock))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// Named for when it was made, in UTC, and the last migration it had.
+	backups := backupsIn(t, path)
+	if len(backups) != 1 || !strings.HasPrefix(backups[0], "inkuna-20261218T0930") || !strings.HasSuffix(backups[0], "Z-"+strings.TrimSuffix(previous, ".sql")+".db") {
+		t.Fatalf("the backups are %v, want one made at 09:30 after %s", backups, previous)
+	}
+	backup := filepath.Join(BackupDirectory(path), backups[0])
+	applied, err := AppliedMigrations(backup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(applied, LatestMigration()) || !slices.Contains(applied, previous) {
+		t.Fatalf("the backup applied %v, want up to %s", applied, previous)
+	}
+	copied, err := sql.Open("sqlite", "file:"+backup+"?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = copied.Close() }()
+	var projects int
+	if err := copied.QueryRow(`SELECT count(*) FROM projects WHERE id = 'project'`).Scan(&projects); err != nil || projects != 1 {
+		t.Fatalf("the backup holds %d of the project, %v", projects, err)
+	}
+	if runtime.GOOS != "windows" {
+		if info, err := os.Stat(backup); err != nil || info.Mode().Perm() != 0o600 {
+			t.Fatalf("the backup's mode = %v, %v; want 0600", info.Mode().Perm(), err)
+		}
+	}
+	if applied, err := AppliedMigrations(path); err != nil || !slices.Contains(applied, LatestMigration()) {
+		t.Fatalf("the database applied %v, %v; want every migration", applied, err)
+	}
+
+	// Nothing left to migrate, nothing to copy.
+	store, err = Open(path, WithClock(clock))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if backups := backupsIn(t, path); len(backups) != 1 {
+		t.Fatalf("opening a migrated database backed it up again: %v", backups)
+	}
+}
+
+// Only the newest backups are kept, and a file that is not one stays.
+func TestOnlyTheNewestBackupsAreKept(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "inkuna.db")
+	clock := fakeclock.At(time.Date(2026, 12, 18, 9, 30, 0, 0, time.UTC), time.Millisecond)
+	store, err := Open(path, WithClock(clock))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	if err := os.MkdirAll(BackupDirectory(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	notes := filepath.Join(BackupDirectory(path), "notes.txt")
+	if err := os.WriteFile(notes, []byte("mine"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var made []string
+	for range backupsKept + 2 {
+		backup, err := store.backUp(context.Background(), LatestMigration())
+		if err != nil {
+			t.Fatal(err)
+		}
+		made = append(made, filepath.Base(backup))
+		clock.Advance(time.Hour)
+	}
+	want := append(made[len(made)-backupsKept:], "notes.txt")
+	if got := backupsIn(t, path); !slices.Equal(got, want) {
+		t.Fatalf("the backup directory holds %v, want %v", got, want)
+	}
+}
+
+// A database whose backup cannot be written is migrated only when someone
+// chose to, told why: by default, or when they say no, it is left as it
+// was, and when they say yes, it is migrated without a copy.
+func TestADatabaseThatCannotBeBackedUpIsMigratedOnlyWhenChosen(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "inkuna.db")
+	olderDatabase(t, path)
+	// A file where the backup directory goes.
+	if err := os.WriteFile(BackupDirectory(path), []byte("in the way"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	migrated := func() bool {
+		t.Helper()
+		applied, err := AppliedMigrations(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.Contains(applied, LatestMigration())
+	}
+
+	_, err := Open(path)
+	var refused *BackupError
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "back up the database before migrating it") || migrated() {
+		t.Fatalf("opening a database that cannot be backed up, with no one to ask = %v; want refused and left as it was", err)
+	}
+
+	var told error
+	_, err = Open(path, WithBackupFailure(func(reason error) bool { told = reason; return false }))
+	if !errors.As(err, &refused) || told == nil || !errors.Is(refused, told) || migrated() {
+		t.Fatalf("opening it when told %v and answering no = %v; want refused for that reason", told, err)
+	}
+
+	store, err := Open(path, WithBackupFailure(func(error) bool { return true }))
+	if err != nil {
+		t.Fatalf("opening it when answering yes = %v; want it migrated", err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !migrated() {
+		t.Fatal("a database whose upgrade without a backup was chosen was not migrated")
+	}
+}

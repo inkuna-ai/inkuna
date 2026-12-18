@@ -8,6 +8,7 @@ package engine
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/inkuna-ai/inkuna/internal/app"
@@ -31,6 +32,10 @@ type Options struct {
 	// context expires before cancelling what is still running. When false,
 	// Close cancels active runs at once.
 	DrainOnClose bool
+	// OnBackupFailure decides whether to migrate a database that could not
+	// be backed up first: it is given why, and true migrates it without a
+	// copy. Nil refuses, and the engine does not start.
+	OnBackupFailure func(reason error) bool
 	// App are options for the service, such as a test's clock and runtimes.
 	// The engine adds its own emitter, which pkg/engine serves as
 	// (*Local).LocalEvents.
@@ -59,7 +64,11 @@ type Engine struct {
 // away a second launch, which would otherwise find the data directory taken
 // rather than bring the first window forward.
 func New(options Options) (*Engine, error) {
-	service, err := app.New(options.DataDir, options.Product, options.Extensions, options.App...)
+	appOptions := options.App
+	if options.OnBackupFailure != nil {
+		appOptions = append(slices.Clone(appOptions), app.WithBackupFailure(options.OnBackupFailure))
+	}
+	service, err := app.New(options.DataDir, options.Product, options.Extensions, appOptions...)
 	if err != nil {
 		return nil, err
 	}

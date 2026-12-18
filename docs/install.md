@@ -1,6 +1,6 @@
 ---
 title: Installing Inkuna
-lastUpdated: 2026-12-10
+lastUpdated: 2026-12-18
 author: Brandon Manning
 tags: [install, update, release, inkunactl, config]
 status: current
@@ -294,6 +294,14 @@ flowchart TD
 `inkunactl update --rollback` swaps the app and `inkunactl` kept as `*.previous` back in with `install.SwapPrevious`, and keeps the builds it replaces as `*.previous` in their place, so a second rollback undoes the first. It says which build it goes back to, from `install.previous.json`, and asks first. It refuses while the app runs, checking before it asks and again after the answer, in case the app was opened meanwhile, and when there is no previous build. Each swap is three renames through a hidden directory beside the build (`.<name>.swap-*`), so a running `inkunactl` can swap itself out on Windows too. When the CLI's swap fails after the app's, the app is swapped back, so the two always match. Afterwards, `install.json` records the build the restored `inkunactl` reports, and `install.previous.json` the one it replaced. Each keeps the checkout its build came from, so after rolling back to a build of another checkout, that checkout is the one the next update fetches and builds.
 
 A rollback leaves the checkout where the update put it, so the next `inkunactl update` builds the channel's target again. It leaves the database too: migrations the newer build ran stay. A build refuses a database that has migrations it does not know (`Store.Migrate`, `storage.NewerDatabaseError`), naming them and saying to update, since its code may misread or damage what the newer build wrote. Migrations removed from Inkuna since (`retiredMigrations`) count as known. So before it asks, the rollback compares the database's migrations (`storage.AppliedMigrations`, read-only) with the newest one the build it restores knows, which `inkunactl version --json` reports as `migration`, and warns when that build would refuse the database. A build from before builds reported it opens any database, and the rollback says so. Roll back to recover from a broken build, then update again once it is fixed.
+
+**Going back to the database an older build used.** Before a build applies migrations to a database that already has some, it copies the database as it is to `backups/` in the data directory (`VACUUM INTO`, a consistent copy even while it is in use), named for when it was made and the last migration the database had, such as `inkuna-20261218T093000.000Z-035_outbox.db`. It keeps the newest three, readable only by their owner. If the copy cannot be written, such as when the disk is full, the build says why and asks before migrating without one: the app in a dialog, and `inkunactl tasks delete` at its prompt. Not upgrading is the default, and then nothing changes: fix the problem and open Inkuna again. A caller of `pkg/engine` decides with `Options.OnBackupFailure`; without it, `Open` does not migrate. A new database is not copied. To go back fully after an upgrade:
+
+1. Quit Inkuna.
+2. Roll back the build (`inkunactl update --rollback`), or install the older release.
+3. In the data directory, replace `inkuna.db` with the backup made by the upgrade, and delete `inkuna.db-wal` and `inkuna.db-shm` if they are there.
+
+Anything done since the upgrade, such as runs and answers, is in the replaced database and not in the backup.
 
 ## Invariants
 

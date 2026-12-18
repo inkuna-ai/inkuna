@@ -50,6 +50,13 @@ type Options struct {
 	// (ShutdownCancel, the default) or waits for them to finish until Close's
 	// context expires before cancelling what remains (ShutdownDrain).
 	ShutdownPolicy ShutdownPolicy
+	// OnBackupFailure decides whether Open migrates a database that an older
+	// build used when it could not copy it to the data directory's backups
+	// first. It is given why, before anything changes, and true migrates the
+	// database without a copy, which no older build can then open. Nil
+	// refuses, and Open fails with the reason (docs/install.md, Rolling
+	// back).
+	OnBackupFailure func(reason error) bool
 }
 
 // ErrDataDirInUse is what Open returns, wrapped, while another engine or
@@ -86,10 +93,11 @@ func Open(ctx context.Context, options Options) (*Local, error) {
 		return nil, fmt.Errorf("open the engine: unknown shutdown policy %q", options.ShutdownPolicy)
 	}
 	engine, err := internalengine.Open(ctx, internalengine.Options{
-		DataDir:      options.DataDir,
-		Product:      options.Product,
-		Extensions:   options.Extensions,
-		DrainOnClose: drain,
+		DataDir:         options.DataDir,
+		Product:         options.Product,
+		Extensions:      options.Extensions,
+		DrainOnClose:    drain,
+		OnBackupFailure: options.OnBackupFailure,
 	})
 	if err != nil {
 		return nil, err

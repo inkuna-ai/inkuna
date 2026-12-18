@@ -23,6 +23,7 @@ type options struct {
 	secrets       secrets.Store
 	environ       func(string) string
 	emitter       func(name string, data any)
+	backupFailure func(reason error) bool
 }
 
 // WithClock makes c the clock that stamps the service's records and IDs, its
@@ -72,6 +73,14 @@ func WithEnvironment(getenv func(string) string) Option {
 // called before Startup, when the window cannot receive them yet.
 func WithEmitter(emit func(name string, data any)) Option {
 	return func(options *options) { options.emitter = emit }
+}
+
+// WithBackupFailure has decide say whether Startup migrates a database it
+// could not back up first: it is given why, and true migrates it without a
+// copy. Without it, such a database is not migrated and Startup fails
+// (storage.WithBackupFailure).
+func WithBackupFailure(decide func(reason error) bool) Option {
+	return func(options *options) { options.backupFailure = decide }
 }
 
 // AddEmitter sends the change events the view listens for through emit as
