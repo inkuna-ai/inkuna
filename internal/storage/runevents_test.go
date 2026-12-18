@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -259,4 +260,45 @@ func storedEvents(t *testing.T, store *Store) []string {
 		all = append(all, row)
 	}
 	return all
+}
+
+// queryPlan is how SQLite would run query, one step per line.
+func queryPlan(t *testing.T, store *Store, query string, args ...any) string {
+	t.Helper()
+	rows, err := store.db.Query("EXPLAIN QUERY PLAN "+query, args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var steps []string
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		steps = append(steps, detail)
+	}
+	return strings.Join(steps, "\n")
+}
+
+// The backfill and every event a run logs read the log through indexes:
+// a database from before the log holds hundreds of thousands of events,
+// and reading the whole log, or sorting every stored event, for each one
+// made the upgrade take far longer than a person waits.
+func TestTheRunEventLogIsReadThroughIndexes(t *testing.T) {
+	t.Parallel()
+	store, err := Open(filepath.Join(t.TempDir(), "inkuna.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	for _, query := range []string{countAttemptKind, lastAttemptError, firstAttemptStart} {
+		if plan := queryPlan(t, store, query, "run-1-step", "stage.started"); strings.Contains(plan, "SCAN run_events") || !strings.Contains(plan, "run_events_attempt_kind_idx") {
+			t.Errorf("%s\nreads the log as\n%s", query, plan)
+		}
+	}
+	if plan := queryPlan(t, store, backfillPage, "run-1", 0, backfillBatch); strings.Contains(plan, "SCAN e") || strings.Contains(plan, "SCAN events") {
+		t.Errorf("a backfill page reads every stored event:\n%s", plan)
+	}
 }

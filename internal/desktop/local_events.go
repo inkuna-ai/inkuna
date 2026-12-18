@@ -71,6 +71,15 @@ func reloadLocal(emit Emitter) {
 	emit(EventUsage, "")
 }
 
+// reloadEverything tells the view to read again everything it shows, as when
+// the engine opens after the view first read, or fails to.
+func reloadEverything(emit Emitter) {
+	reload(emit)
+	emit(EventChecks, "")
+	emit(EventMessages, engine.ThreadNotice{})
+	emit(EventUsage, "")
+}
+
 // followLocalEvents sends every local event the engine emits to the view
 // until ctx ends or the engine closes. Nothing stores them, so a reader
 // that fell behind subscribes again from now and tells the view to read
