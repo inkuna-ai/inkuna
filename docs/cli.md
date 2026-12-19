@@ -10,6 +10,20 @@ status: draft
 
 `inkunactl workflow` drives Inkuna's headless engine (`pkg/engine`) from a terminal or a CI job without the desktop app. This document specifies the machine-readable output contract (`--json` and `--jsonl`), stdout and stderr separation, process exit codes, noninteractive approval inputs, and secret redaction that `cmd/inkunactl` enforces. [ADR-002](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/002-foreground-cli-runs.md) decides foreground run ownership and checkpoints, [ADR-011](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/011-approvals.md) decides how approvals bind to plans and decisions, and [ADR-017](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/017-cli-output-exit-codes-noninteractive.md) records the contract decisions below.
 
+## Commands
+
+Each command takes its flags before or after its arguments. The commands that only read open the database read-only through `engine.OpenReader` and take no lock, so they work beside the desktop app or a run another `inkunactl` owns ([ADR-002](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/002-foreground-cli-runs.md)). `INKUNA_DATA_DIR` chooses the data directory, as it does for the app.
+
+| Command | What it does | `--json` `result` |
+| --- | --- | --- |
+| `workflow validate FILE` | Validates a workflow specification. Without `--json` it prints `{"valid":true,"steps":N}`. | `{"valid", "steps"}` |
+| `workflow status RUN_ID` | Reads one run. It exits `0` whatever the run's state, since it only reports where the run is. | `Run` |
+| `workflow status [--project ID] [--state STATE]... [--limit N] [--after CURSOR]` | Lists runs, newest first, a page at a time. `--after` takes the page's `next`. | `RunPage` |
+| `workflow events [--after CURSOR] [--follow] RUN_ID` | Prints the run's events after the cursor. Without `--follow` it stops at the last event stored when it was asked, even while the run is live. With `--follow` it waits for each event the run's owner stores, and ends when the run does. With `--jsonl` each event is a line on stdout; without it, a line per event gives its number, time, kind, stage, and outcome. | `{"events": [...], "cursor"}` |
+| `workflow decisions [--state pending\|answered\|cancelled]... [--run RUN_ID] [--project ID]` | Lists what runs wait on a person for, and what was decided, oldest first. | `[]Decision` |
+
+A run, state, or cursor the engine does not know is refused with exit code `2` (`not_found` or `invalid`). A data directory with no database fails with exit code `1`, and nothing is created there.
+
 ## Output streams and modes
 
 Every `inkunactl workflow` command separates results from diagnostics:

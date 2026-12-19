@@ -63,6 +63,12 @@ sequenceDiagram
    - A repeat returns the object the first request made, as it is now: a retried `Start` shows the run's current state. A refused request is answered with the same refusal for 7 days. A request that failed, such as one whose context was cancelled before its object was made, is not stored, and sending it again tries again.
    - Cancelling the context a request was sent with stops it only until its object is being written: `Plan`'s calls to the orchestrator end, and the plan is saved whole or not at all. A `Plan` that failed may leave behind what its calls spent, and the task they planned, but no plan.
 
+### Reading without an engine
+
+`inkunactl workflow status`, `events`, and `decisions` only read, so they do not open an engine, which would take the data directory's lock ([ADR-002](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/002-foreground-cli-runs.md)). They open an `engine.Reader` with `engine.OpenReader`. It opens the database read-only (SQLite's `mode=ro`), takes no lock, and migrates nothing, so it works beside the desktop app or an engine in another process. It refuses a database whose migrations are not exactly this build's.
+
+A `Reader` has `Engine`'s reads, `Run`, `Runs`, `Decisions`, and `RunEvents`, and returns what `*Local` returns for the same directory, because both map the store through the same code. Its `RunEvents` follows a live run by looking for the events its owner stores. A run whose engine crashed stays live in the database until the next engine on the directory marks it interrupted, so a caller following one bounds the wait with its context. `Close` ends the reader's streams with `ErrClosed` and closes the database.
+
 ## The desktop
 
 The desktop is the same workflow with more screens, and it learns of changes it did not make.

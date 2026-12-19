@@ -80,6 +80,11 @@ func (local *Local) Run(ctx context.Context, id RunID) (Run, error) {
 		return Run{}, err
 	}
 	defer release()
+	return readRunByID(ctx, store, id)
+}
+
+// readRunByID reads one run from store, for Local and Reader alike.
+func readRunByID(ctx context.Context, store *storage.Store, id RunID) (Run, error) {
 	execution, err := store.Execution(ctx, string(id))
 	if err != nil {
 		return Run{}, notFound(err, "run "+string(id))
@@ -170,6 +175,11 @@ func (local *Local) Runs(ctx context.Context, query RunQuery) (RunPage, error) {
 		return RunPage{}, err
 	}
 	defer release()
+	return listRuns(ctx, store, query)
+}
+
+// listRuns reads a page of runs from store, for Local and Reader alike.
+func listRuns(ctx context.Context, store *storage.Store, query RunQuery) (RunPage, error) {
 	limit := query.Limit
 	switch {
 	case limit < 0:
@@ -238,6 +248,11 @@ func (local *Local) Decisions(ctx context.Context, query DecisionQuery) ([]Decis
 		return nil, err
 	}
 	defer release()
+	return listDecisions(ctx, store, query)
+}
+
+// listDecisions reads decisions from store, for Local and Reader alike.
+func listDecisions(ctx context.Context, store *storage.Store, query DecisionQuery) ([]Decision, error) {
 	filter := storage.InputFilter{Run: string(query.Run), Project: string(query.Project)}
 	for _, state := range query.States {
 		switch state {
@@ -349,6 +364,24 @@ func (local *Local) RunEvents(ctx context.Context, id RunID, after Cursor) (Even
 		return nil, err
 	}
 	defer release()
+	return openRunEvents(ctx, local, store, id, after, local.eventPoll)
+}
+
+// storeSource is what an event stream reads through: the engine's store,
+// or a Reader's, and a channel that closes once its owner starts closing.
+type storeSource interface {
+	acquireStore() (*storage.Store, func(), error)
+	closing() <-chan struct{}
+}
+
+// closing is closed once Close has begun.
+func (local *Local) closing() <-chan struct{} {
+	return local.engine.Closing()
+}
+
+// openRunEvents opens a stream of run id's events after the cursor, read
+// through source, whose store is store; poll 0 is eventPollInterval.
+func openRunEvents(ctx context.Context, source storeSource, store *storage.Store, id RunID, after Cursor, poll time.Duration) (EventStream, error) {
 	sequence, err := eventSequence(after)
 	if err != nil {
 		return nil, err
@@ -357,16 +390,15 @@ func (local *Local) RunEvents(ctx context.Context, id RunID, after Cursor) (Even
 		return nil, notFound(err, "run "+string(id))
 	}
 	streamContext, cancel := context.WithCancel(ctx)
-	poll := local.eventPoll
 	if poll <= 0 {
 		poll = eventPollInterval
 	}
-	return &eventStream{local: local, run: string(id), context: streamContext, cancel: cancel, after: sequence, poll: poll}, nil
+	return &eventStream{source: source, run: string(id), context: streamContext, cancel: cancel, after: sequence, poll: poll}, nil
 }
 
 // eventStream reads a run's events from the store.
 type eventStream struct {
-	local   *Local
+	source  storeSource
 	run     string
 	context context.Context
 	cancel  context.CancelFunc
@@ -393,7 +425,7 @@ func (stream *eventStream) Next(ctx context.Context) (event.Event, error) {
 			return event.Event{}, err
 		}
 		select {
-		case <-stream.local.engine.Closing():
+		case <-stream.source.closing():
 			return event.Event{}, ErrClosed
 		default:
 		}
@@ -403,7 +435,7 @@ func (stream *eventStream) Next(ctx context.Context) (event.Event, error) {
 			stream.after = next.Sequence
 			return next, nil
 		}
-		store, release, err := stream.local.acquireStore()
+		store, release, err := stream.source.acquireStore()
 		if err != nil {
 			return event.Event{}, err
 		}
@@ -429,7 +461,7 @@ func (stream *eventStream) Next(ctx context.Context) (event.Event, error) {
 		timer := time.NewTimer(stream.poll)
 		select {
 		case <-timer.C:
-		case <-stream.local.engine.Closing():
+		case <-stream.source.closing():
 			timer.Stop()
 			return event.Event{}, ErrClosed
 		case <-reading.Done():
