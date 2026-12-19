@@ -169,17 +169,21 @@ func TestWorkflowValidateLegacyAndJSONContract(t *testing.T) {
 
 	t.Run("argument-echoing usage errors redact declared secrets", func(t *testing.T) {
 		t.Parallel()
-		secretVal := "declared-secret-value"
-		provider := staticRedactor(namedSecret{name: "API_TOKEN", value: secretVal})
-		for _, args := range [][]string{{secretVal}, {"validate", "--" + secretVal}, {"validate", "--json", "--" + secretVal}} {
-			var stdout, stderr bytes.Buffer
-			err := runWorkflow(args, nil, &stdout, &stderr, provider)
-			var failure exitError
-			if !errors.As(err, &failure) || failure.code != exitInvalid {
-				t.Fatalf("args %v: expected exitInvalid (%d), got %v", args, exitInvalid, err)
-			}
-			if strings.Contains(stdout.String(), secretVal) || strings.Contains(stderr.String(), secretVal) {
-				t.Fatalf("args %v leaked declared secret:\nstdout=%s\nstderr=%s", args, stdout.String(), stderr.String())
+		for _, secretVal := range []string{"declared-secret-value", `abc"def`} {
+			provider := staticRedactor(namedSecret{name: "API_TOKEN", value: secretVal})
+			for _, args := range [][]string{{secretVal}, {"validate", "--" + secretVal}, {"validate", "--json", "--" + secretVal}} {
+				var stdout, stderr bytes.Buffer
+				err := runWorkflow(args, nil, &stdout, &stderr, provider)
+				var failure exitError
+				if !errors.As(err, &failure) || failure.code != exitInvalid {
+					t.Fatalf("args %v: expected exitInvalid (%d), got %v", args, exitInvalid, err)
+				}
+				escaped := goQuotedInner(secretVal)
+				for _, leaked := range []string{secretVal, escaped} {
+					if strings.Contains(stdout.String(), leaked) || strings.Contains(stderr.String(), leaked) {
+						t.Fatalf("args %v leaked declared secret %q:\nstdout=%s\nstderr=%s", args, leaked, stdout.String(), stderr.String())
+					}
+				}
 			}
 		}
 	})

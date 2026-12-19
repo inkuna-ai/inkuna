@@ -9,6 +9,7 @@ import (
 	"io"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -493,10 +494,20 @@ type outputRedactor struct {
 // stderr. Longer values are ordered first so overlapping substrings are
 // replaced whole.
 func newOutputRedactor(declared []namedSecret) *outputRedactor {
-	unique := make([]string, 0, len(declared))
-	seen := make(map[string]struct{}, len(declared))
+	unique := make([]string, 0, len(declared)*2)
+	seen := make(map[string]struct{}, len(declared)*2)
 	shortNames := make([]string, 0)
 	seenShort := make(map[string]struct{})
+	addForm := func(form string) {
+		if len(form) < shortestHiddenSecret {
+			return
+		}
+		if _, ok := seen[form]; ok {
+			return
+		}
+		seen[form] = struct{}{}
+		unique = append(unique, form)
+	}
 	for _, entry := range declared {
 		if entry.value == "" {
 			continue
@@ -510,11 +521,13 @@ func newOutputRedactor(declared []namedSecret) *outputRedactor {
 			}
 			continue
 		}
-		if _, ok := seen[entry.value]; ok {
-			continue
+		addForm(entry.value)
+		// Also include the Go %q-escaped inner form so error messages that
+		// quote user input (e.g. fmt.Errorf("unknown ... %q", arg)) still
+		// redact secrets containing quotes, backslashes, or control characters.
+		if quoted := goQuotedInner(entry.value); quoted != "" {
+			addForm(quoted)
 		}
-		seen[entry.value] = struct{}{}
-		unique = append(unique, entry.value)
 	}
 	slices.Sort(shortNames)
 	slices.SortFunc(unique, func(a, b string) int {
@@ -557,6 +570,16 @@ func newOutputRedactor(declared []namedSecret) *outputRedactor {
 		encodedCheckForms: checkForms,
 		skippedShortNames: shortNames,
 	}
+}
+
+// goQuotedInner returns strconv.Quote(value) without its enclosing quotes so
+// secrets formatted into errors with %q are still redacted.
+func goQuotedInner(value string) string {
+	quoted := strconv.Quote(value)
+	if len(quoted) < 2 {
+		return ""
+	}
+	return quoted[1 : len(quoted)-1]
 }
 
 // jsonInnerString returns the JSON-encoded content of value without its
