@@ -31,13 +31,15 @@ Three output modes are supported:
 
 ```mermaid
 flowchart LR
-    cmd["inkunactl workflow ..."] --> redact["Redacting writer (literal secrets + runtime.Redact)"]
-    redact --> mode{"Output mode"}
-    mode -->|"--json"| jsonOut["stdout: one Result envelope"]
-    mode -->|"--jsonl"| jsonlOut["stdout: pkg/event.Event lines"]
-    mode -->|"default"| humanOut["stdout: human summary"]
+    cmd["inkunactl workflow ..."] --> mode{"Output mode"}
+    mode -->|"--json"| redactJSON["Redact strings before encode + final byte check"]
+    redactJSON --> jsonOut["stdout: one Result envelope"]
+    mode -->|"--jsonl"| redactJSONL["Redact strings before encode + final byte check"]
+    redactJSONL --> jsonlOut["stdout: pkg/event.Event lines"]
+    mode -->|"default"| redactHuman["Line-buffered redacting writer"]
+    redactHuman --> humanOut["stdout: human summary"]
     cmd --> diag["Progress, prompts, warnings, diagnostics"]
-    diag --> redactErr["Redacting stderr writer"]
+    diag --> redactErr["Line-buffered redacting writer"]
     redactErr --> errOut["stderr"]
 ```
 
@@ -51,10 +53,10 @@ Under `--json`, every invocation writes one JSON object to stdout, regardless of
 | `command` | yes | string | Canonical subcommand name (for example `"workflow run"`, `"workflow plan"`, `"workflow approve"`). |
 | `status` | yes | string | Closed-set outcome: `"ok"`, `"failed"`, `"invalid"`, `"cancelled"`, `"paused"`, `"needs_input"`, or `"timed_out"`. |
 | `exitCode` | yes | integer | Process exit code (`0`–`6`), matching `status` one-to-one. |
-| `result` | no | object or array | Typed payload from `pkg/engine` (`Plan`, `Approval`, `Run`, `RunPage`, `[]Decision`) or validation result. Omitted when no object exists. |
+| `result` | no | object or array | Typed payload from `pkg/engine` (`Plan`, `Approval`, `Run`, `RunPage`, `[]Decision`) or validation result. Omitted when no object exists. On `"needs_input"`, `result` is the `Run` in state `"cancelled"`. |
 | `awaiting` | no | string | Present when `status` is `"paused"` or `"needs_input"`. Closed set: `"plan_approval"` or `"decision"`. |
-| `pending` | no | `[]engine.Decision` | Present when `awaiting` is `"decision"`: the pending decisions waiting for an answer. |
-| `error` | no | object | Present on `"failed"` and `"invalid"` (and optionally on `"cancelled"` or `"timed_out"`). See [Error object](#error-object). |
+| `pending` | no | `[]engine.Decision` | Present when `awaiting` is `"decision"`: on `"paused"`, the pending decisions waiting at the gate (`state: "pending"`); on `"needs_input"`, the decisions the CLI could not answer, as stored when it stopped (`state: "cancelled"`, because the run was cancelled). |
+| `error` | no | object | Present on `"failed"`, `"invalid"`, and `"needs_input"` (and optionally on `"cancelled"` or `"timed_out"`). See [Error object](#error-object). |
 
 ### Error object
 
@@ -72,6 +74,7 @@ Standard `error.code` values map directly from `pkg/engine` errors and CLI condi
 | `plan_changed` | `engine.ErrPlanChanged` | `2` |
 | `not_found` | `engine.ErrNotFound` | `2` |
 | `operation_conflict` | `engine.ErrOperationConflict` | `2` |
+| `cursor_expired` | `engine.ErrCursorExpired` | `2` |
 | `usage` | Bad CLI flags, arguments, or invalid `--answers` file | `2` |
 | `data_dir_in_use` | `engine.ErrDataDirInUse` | `1` |
 | `closed` | `engine.ErrClosed` | `1` |
@@ -81,6 +84,8 @@ Standard `error.code` values map directly from `pkg/engine` errors and CLI condi
 | `cancelled` | Signal cancellation or `engine.RunCancelled` | `3` |
 | `needs_input` | Mid-step decision had no matching noninteractive answer | `5` |
 | `timed_out` | Bounded wait limit exceeded | `6` |
+
+`engine.ErrSubscriberBehind` is handled internally by resubscribing from the last cursor and never reaches the caller.
 
 ### Compatibility
 
@@ -167,6 +172,55 @@ A run paused at a review gate in noninteractive mode (exit code `4`, never `0`):
 }
 ```
 
+A noninteractive `workflow run` stopped because a mid-step question had no matching answer (exit code `5`; `result` is the cancelled `Run` and `pending` holds the unanswered decision as stored in state `"cancelled"`):
+
+```json
+{
+  "schemaVersion": 1,
+  "command": "workflow run",
+  "status": "needs_input",
+  "exitCode": 5,
+  "awaiting": "decision",
+  "result": {
+    "schemaVersion": 1,
+    "id": "run_01J...",
+    "plan": "plan_01J...",
+    "digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "project": "proj_01J...",
+    "task": "task_01J...",
+    "title": "Add health check endpoint",
+    "state": "cancelled",
+    "round": 1,
+    "startedAt": "2026-12-18T21:00:00Z",
+    "finishedAt": "2026-12-18T21:01:30Z",
+    "cost": {
+      "inputTokens": 6200,
+      "cacheWriteTokens": 0,
+      "cacheReadTokens": 1000,
+      "outputTokens": 840,
+      "turns": 2
+    }
+  },
+  "pending": [
+    {
+      "schemaVersion": 1,
+      "id": "dec_01J...",
+      "run": "run_01J...",
+      "stage": "implement",
+      "round": 1,
+      "kind": "input",
+      "state": "cancelled",
+      "askedBy": "agent:implementer",
+      "question": "Which port should the health endpoint listen on?"
+    }
+  ],
+  "error": {
+    "code": "needs_input",
+    "message": "run stopped because a mid-step decision requires an explicit answer"
+  }
+}
+```
+
 A noninteractive `workflow run` that planned a task without an explicit plan approval (exit code `4`, never `0`):
 
 ```json
@@ -183,7 +237,16 @@ A noninteractive `workflow run` that planned a task without an explicit plan app
     "project": "proj_01J...",
     "task": "task_01J...",
     "title": "Add health check endpoint",
-    "stages": [],
+    "stages": [
+      {
+        "id": "implement",
+        "title": "Implement",
+        "kind": "agent",
+        "agent": "implementer",
+        "runtime": "claude",
+        "permission": "worktree"
+      }
+    ],
     "cost": {
       "inputTokens": 3100,
       "cacheWriteTokens": 0,
@@ -232,8 +295,8 @@ Every `inkunactl workflow` command exits with one of seven cross-platform codes:
 | --- | --- | --- | --- |
 | `0` | `ExitOK` | `ok` | Command succeeded, and any foreground run reached `completed`. |
 | `1` | `ExitFailed` | `failed` | Execution, runtime, storage, or environment failure (`RunFailed`, `RunInterrupted`, `ErrDataDirInUse`, `ErrClosed`, unexpected I/O or engine error). |
-| `2` | `ExitInvalid` | `invalid` | Validation failure, bad flags or usage, invalid `--answers` file, `*engine.Refusal` (`invalid`, `state`, `policy`, `approval`, `budget`), `ErrPlanChanged`, `ErrNotFound`, or `ErrOperationConflict`. |
-| `3` | `ExitCancelled` | `cancelled` | Foreground run was cancelled by `SIGINT`, `SIGTERM`, `SIGHUP`, or ended in `RunCancelled`. |
+| `2` | `ExitInvalid` | `invalid` | Validation failure, bad flags or usage, invalid or ambiguous `--answers` file, `*engine.Refusal` (`invalid`, `state`, `policy`, `approval`, `budget`), `ErrPlanChanged`, `ErrNotFound`, `ErrOperationConflict`, or `ErrCursorExpired`. |
+| `3` | `ExitCancelled` | `cancelled` | Foreground run was cancelled by signal (`SIGINT`, `SIGTERM`, or `SIGHUP` on Unix; Ctrl-C, Ctrl-Break, or console close on Windows) or ended in `RunCancelled`. |
 | `4` | `ExitPaused` | `paused` | Stopped at an approval checkpoint: pending plan approval, or a review gate reached in noninteractive mode or with `--no-wait`. |
 | `5` | `ExitNeedsInput` | `needs_input` | Noninteractive run stopped because a mid-step decision (`input`, `permission`, `sign-in`, `check`) had no matching explicit answer. |
 | `6` | `ExitTimedOut` | `timed_out` | Bounded wait limit exceeded before the run finished. |
@@ -246,7 +309,7 @@ Noninteractive mode is active when `--non-interactive` is set or when stdin is n
 
 1. **The CLI never prompts on stdin.**
 2. **There is no blanket auto-approve option.** `inkunactl workflow` has no `--auto-approve`, `--yes`, or wildcard approval flag. Every approval must name what was inspected.
-3. **A pending approval is never reported as success.** Reaching an unapproved plan or an unanswered review gate always exits `4` (`paused`).
+3. **For commands asked to start or advance a run (`run`, `approve` of a gate, `resume`), a pending approval is never reported as success.** Reaching an unapproved plan or a review gate always exits `4` (`paused`). `workflow plan`, which is only asked to produce a plan, exits `0` when planning succeeds.
 
 ```mermaid
 sequenceDiagram
@@ -274,34 +337,37 @@ sequenceDiagram
 
 ### Plan approvals
 
-- `workflow plan` produces a `Plan` with its `id` and canonical `digest`, without starting a run.
+- `workflow plan` produces a `Plan` with its `id` and canonical `digest`, without starting a run, and exits `0`.
 - `workflow approve --plan PLAN_ID --digest SHA256` calls `Engine.Approve` for that exact plan and digest ([ADR-011](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/011-approvals.md)).
 - `workflow run` starts a run only when given `--approval APPROVAL_ID` or an explicit `--plan PLAN_ID --digest SHA256`.
 - Calling `workflow run` noninteractively with a new task and no explicit approval plans the task and exits `4` (`paused`, `awaiting: "plan_approval"`) with the `Plan` in `result`.
 
-### Stage decision answers (`--answers FILE`)
+### Review gates
 
-When a noninteractive run needs to answer mid-step decisions (or explicitly answer a known review gate), the caller passes `--answers FILE` (YAML or JSON). Go decodes the file strictly before opening the engine and rejects unknown keys, missing required fields, or invalid values with exit code `2`.
+Review gates are never answered from `--answers`: a pre-written review approval would approve changes nobody inspected ([ADR-011](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/011-approvals.md)), so `kind: review` in `--answers` is rejected at decode time with exit code `2`. In noninteractive mode (or with `--no-wait`), reaching a review gate leaves the run paused at the gate, closes the engine, and exits `4` (`paused`, `awaiting: "decision"`). Reopening uses `workflow approve --run RUN_ID --decision DECISION_ID --stage STAGE --round ROUND` (with `--approve` or `--request-changes`), naming the decision ID the caller inspected.
+
+### Mid-step decision answers (`--answers FILE`)
+
+When a noninteractive run needs to answer mid-step decisions, the caller passes `--answers FILE` (YAML or JSON). Go decodes and validates the file strictly before opening the engine and rejects unknown keys, missing required fields, forbidden kinds, or overlapping entries with exit code `2`.
 
 Top-level fields:
 
 | Field | Required | Type | Meaning |
 | --- | --- | --- | --- |
 | `version` | yes | integer | Must be `1`. |
-| `answers` | yes | list | Explicit decision answers. May be empty. |
+| `answers` | yes | list | Explicit mid-step decision answers. May be empty. |
 
 Each entry in `answers`:
 
 | Field | Required | Type | Meaning |
 | --- | --- | --- | --- |
 | `stage` | yes | string | Exact stage ID. Wildcards and globs are forbidden. |
-| `kind` | yes | string | Exact `pkg/event.GateKind`: `"input"`, `"permission"`, `"sign-in"`, `"check"`, or `"review"`. |
+| `kind` | yes | string | Exact mid-step `pkg/event.GateKind`: `"input"`, `"permission"`, `"sign-in"`, or `"check"`. `"review"` is forbidden (exit `2`). |
 | `round` | no | integer | If set (`>= 1`), matches only that run round. Omitting or `0` matches any round. |
 | `question` | no | string | If set, must match `Decision.Question` verbatim. |
 | `asks` | when `kind` is `permission` | `[]string` | Exact set of commands or tools in `Decision.Asks` (order-independent, non-empty, no wildcards). Forbidden for other kinds. |
 | `text` | for `input`, `check` | string | Answer text. For `check`, must match one of `Decision.Options`. |
-| `allow` | for `permission`, `sign-in` | boolean | `true` to grant/allow, `false` to deny/skip. |
-| `review` | for `review` | object | Either `{"approve": true}` or `{"changes": [{"stage": "...", "text": "..."}]}` (never both). |
+| `allow` | for `permission`, `sign-in` | boolean | For `permission`, `true` to grant or `false` to deny. For `sign-in`, only `false` (skip) is accepted noninteractively; `allow: true` is rejected at decode time (exit `2`) because signing in to a user's MCP server requires a person. |
 
 Example `answers.yaml`:
 
@@ -318,6 +384,9 @@ answers:
     asks:
       - "go test ./..."
     allow: true
+  - stage: implement
+    kind: sign-in
+    allow: false
   - stage: verify
     kind: check
     text: "retry"
@@ -326,28 +395,25 @@ answers:
 ### Matching and consumption rules
 
 1. **Exact match only.** An entry matches a pending `engine.Decision` only if `stage`, `kind`, optional `round`, optional `question`, and (for `permission`) the exact `asks` set all match.
-2. **No ambiguity.** If two unused entries match the same pending decision, Go refuses the match as a validation error (exit `2`) and stops the run rather than guessing.
-3. **Single use.** Once an entry answers a decision, it is consumed and cannot match another decision in the same CLI invocation. A workflow expecting the same prompt in round 1 and round 2 supplies two entries (or sets `round: 1` and `round: 2`).
-4. **Unmatched review gate.** Leaves the run paused at its gate, closes the engine, and exits `4` (`paused`, `awaiting: "decision"`).
-5. **Unmatched mid-step decision.** Because mid-step decisions cannot outlive the engine ([ADR-002](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/002-foreground-cli-runs.md)), Go cancels the run, closes the engine, and exits `5` (`needs_input`, `awaiting: "decision"`).
+2. **Decode-time ambiguity check.** Before opening the engine, Go rejects with exit code `2` any two entries whose match keys (`stage`, `kind`, `round`, `question`, and for `permission` the `asks` set) could match the same decision (for example, one with `round: 0` and another with `round: 1` for the same `stage`, `kind`, and overlapping `question`). A repeated prompt needs distinct `round` or `question` values.
+3. **Single use.** Once an entry answers a decision, it is consumed and cannot match another decision in the same CLI invocation.
+4. **Unmatched mid-step decision.** Because mid-step decisions cannot outlive the engine ([ADR-002](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/002-foreground-cli-runs.md)), Go cancels the run, closes the engine, and exits `5` (`needs_input`, `awaiting: "decision"`), reporting the cancelled `Run` in `result` and the unanswered decision(s) as stored (state `"cancelled"`) in `pending`.
 
 ## Secret redaction
 
 No raw secret may appear in stdout or stderr under any output mode (`--json`, `--jsonl`, or default):
 
-- Every CLI output stream wraps its writer in a redactor that applies:
-  1. literal replacement (`[REDACTED]`) for every non-empty value of every secret declared in the loaded configuration (`internal/secrets`);
-  2. pattern-based credential redaction (`internal/runtime.Redact`) for bearer tokens, API keys, passwords, and credential key/value pairs.
-- Redaction covers JSON envelopes, `error.message`, refusal reasons, echoed decision questions, progress lines, and human-readable summaries.
-- `pkg/event.Event` lines under `--jsonl` already exclude free text and secrets by schema ([ADR-009](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/009-store-behind-an-interface.md)), and still pass through the literal-secret check before writing.
+- **Which secrets are scrubbed.** The CLI resolves the values of the secrets declared in `inkuna.yaml` (including MCP server secrets), environment first, through `secrets.Resolver`. `inkuna.yaml` never holds secret values. A keychain read failure makes that secret unavailable and does not fail a read-only command, matching `secrets.Resolver.Environment`.
+- **Structured output (`--json` and `--jsonl`).** String values in the typed envelope or `pkg/event.Event` are redacted before encoding (literal declared secret values and `internal/runtime.Redact`), never by running regexes over encoded bytes, so the output stays valid JSON and JSON-escaped secrets (`"`, `\`, `<`, `>`, `&`) are still caught. A final byte check over the encoded output verifies that neither the raw nor the JSON-escaped form of any declared secret appears before bytes are written to stdout.
+- **Human output and stderr.** Both write through a line-buffered redacting writer modelled on `internal/app/checklog.go`: it holds back a partial match across `Write` calls, skips literal values shorter than `shortestHiddenSecret` (`6` bytes) so short values do not garble ordinary text, and applies `internal/runtime.Redact` to each completed line.
 
 ## Invariants
 
-- **Go is the only validator.** Flag conflicts, `--answers` strict decoding, exact matching, ambiguity detection, and exit-code classification live in Go (`cmd/inkunactl`), never in shell wrappers.
-- **Pending approvals never exit `0`.** Both plan approval pauses and review-gate pauses exit `4` (`paused`).
+- **Go is the only validator.** Flag conflicts, `--answers` strict decoding and decode-time overlap rejection, exact matching, and exit-code classification live in Go (`cmd/inkunactl`), never in shell wrappers.
+- **Pending approvals never exit `0` when starting or advancing a run.** `run`, `approve` of a gate, and `resume` always exit `4` (`paused`) at an unapproved plan or a review gate. `workflow plan`, which only creates a plan, exits `0` on success.
 - **One JSON object per `--json` call.** Stdout under `--json` is always one parseable `schemaVersion: 1` JSON object, even on pause, cancellation, refusal, or crash recovery failure.
-- **No blanket auto-approve.** `inkunactl workflow` exposes no flag or input syntax that approves unseen plans or uninspected permissions.
-- **No raw secrets leave the process.** Both stdout and stderr pass through literal and pattern redaction before bytes are written.
+- **No blanket auto-approve.** `inkunactl workflow` exposes no flag or input syntax that approves unseen plans, pre-approves review gates, signs in unattended, or grants uninspected permissions.
+- **No raw secrets leave the process.** Structured output redacts string values before encoding with a final raw and JSON-escaped byte check, and human stdout and stderr use a line-buffered redacting writer modelled on `internal/app/checklog.go`.
 
 ## Related docs
 
