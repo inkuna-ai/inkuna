@@ -45,7 +45,8 @@ type Engine interface {
 	// Runs lists runs, newest first, a page at a time.
 	Runs(ctx context.Context, query RunQuery) (RunPage, error)
 	// RunEvents streams a run's events after the cursor: those stored,
-	// then each as it happens, with no gap and no repeat.
+	// then each as it happens, with no gap and no repeat. A cursor past
+	// the run's last event is refused as invalid.
 	RunEvents(ctx context.Context, id RunID, after Cursor) (EventStream, error)
 	// Changes streams a notice of each change across the engine after the
 	// cursor, or from now for the empty cursor. A reader reads what changed

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"sync"
 
 	"github.com/inkuna-ai/inkuna/internal/config"
@@ -54,21 +55,95 @@ func resolveRedactor(load redactorProvider) *outputRedactor {
 	return load()
 }
 
+// workflowUsage lists the workflow subcommands.
+var workflowUsage = strings.Join([]string{
+	workflowValidateUsage,
+	workflowStatusUsage,
+	workflowEventsUsage,
+	workflowDecisionsUsage,
+}, "\n")
+
+// workflowCommand is what the workflow subcommands run with. main builds it
+// from the process; a test builds its own, with a data directory of its own,
+// so it changes nothing every test shares.
+type workflowCommand struct {
+	stdin        io.Reader
+	stdout       io.Writer
+	stderr       io.Writer
+	loadRedactor redactorProvider
+	// dataDir is the data directory; "" discovers it as the desktop does.
+	dataDir string
+	// eventsOpened, when set, runs once workflow events has opened its
+	// stream and before it reads the run, so a test can store events
+	// between the two reads.
+	eventsOpened func()
+}
+
 // runWorkflow dispatches inkunactl workflow subcommands under ADR-017's output,
 // exit-code, and redaction contract. Static usage errors return before
 // resolving configured secrets.
 func runWorkflow(args []string, stdin io.Reader, stdout, stderr io.Writer, loadRedactor redactorProvider) error {
+	return workflowCommand{stdin: stdin, stdout: stdout, stderr: stderr, loadRedactor: loadRedactor}.run(args)
+}
+
+// run dispatches one workflow subcommand.
+func (cmd workflowCommand) run(args []string) error {
 	if len(args) == 0 {
-		streams := newWorkflowStreams(outputHuman, stdout, stderr, nil)
-		return streams.fail("workflow", usageError{err: errors.New(workflowValidateUsage)})
+		streams := newWorkflowStreams(outputHuman, cmd.stdout, cmd.stderr, nil)
+		return streams.fail("workflow", usageError{err: errors.New(workflowUsage)})
 	}
 	switch args[0] {
 	case "validate":
-		return runWorkflowValidate(args[1:], stdin, stdout, stderr, loadRedactor)
+		return runWorkflowValidate(args[1:], cmd.stdin, cmd.stdout, cmd.stderr, cmd.loadRedactor)
+	case "status":
+		return cmd.runWorkflowStatus(args[1:])
+	case "events":
+		return cmd.runWorkflowEvents(args[1:])
+	case "decisions":
+		return cmd.runWorkflowDecisions(args[1:])
 	default:
-		streams := newWorkflowStreams(outputHuman, stdout, stderr, resolveRedactor(loadRedactor))
-		return streams.fail("workflow", usageError{err: fmt.Errorf("unknown workflow command %q\n%s", args[0], workflowValidateUsage)})
+		streams := newWorkflowStreams(outputHuman, cmd.stdout, cmd.stderr, resolveRedactor(cmd.loadRedactor))
+		return streams.fail("workflow", usageError{err: fmt.Errorf("unknown workflow command %q\n%s", args[0], workflowUsage)})
 	}
+}
+
+// parse parses a subcommand's flags, which may come before or after its
+// arguments, with the output flags every subcommand shares; define adds the
+// subcommand's own. It returns the streams to report on and the arguments.
+// A usage error is already reported, under the output mode the flags chose
+// when they chose one, and is returned as the command's exit.
+func (cmd workflowCommand) parse(command, usage string, args []string, streamsEvents bool, define func(*flag.FlagSet)) (*workflowStreams, []string, error) {
+	flags := flag.NewFlagSet(command, flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	asJSON := flags.Bool("json", false, "emit one versioned JSON result envelope on stdout")
+	asJSONL := flags.Bool("jsonl", false, "stream run events as JSON lines on stdout")
+	_ = flags.Bool("non-interactive", false, "do not prompt on stdin")
+	if define != nil {
+		define(flags)
+	}
+	var positional []string
+	for {
+		if err := flags.Parse(args); err != nil {
+			mode := outputHuman
+			if *asJSON && !*asJSONL {
+				mode = outputJSON
+			}
+			streams := newWorkflowStreams(mode, cmd.stdout, cmd.stderr, resolveRedactor(cmd.loadRedactor))
+			return nil, nil, streams.fail(command, usageError{err: fmt.Errorf("%w\n%s", err, usage)})
+		}
+		if flags.NArg() == 0 {
+			break
+		}
+		positional = append(positional, flags.Arg(0))
+		args = flags.Args()[1:]
+	}
+	mode, err := parseOutputMode(*asJSON, *asJSONL, streamsEvents)
+	if err != nil {
+		// Conflicting or unsupported output flags cannot select a single
+		// format safely, so the usage error goes to stderr.
+		return nil, nil, newWorkflowStreams(outputHuman, cmd.stdout, cmd.stderr, nil).fail(command, err)
+	}
+	return newWorkflowStreams(mode, cmd.stdout, cmd.stderr, resolveRedactor(cmd.loadRedactor)), positional, nil
 }
 
 // runWorkflowValidate validates a workflow JSON specification. Plain
