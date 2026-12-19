@@ -73,6 +73,10 @@ type workflowCommand struct {
 	loadRedactor redactorProvider
 	// dataDir is the data directory; "" discovers it as the desktop does.
 	dataDir string
+	// eventsOpened, when set, runs once workflow events has opened its
+	// stream and before it reads the run, so a test can store events
+	// between the two reads.
+	eventsOpened func()
 }
 
 // runWorkflow dispatches inkunactl workflow subcommands under ADR-017's output,

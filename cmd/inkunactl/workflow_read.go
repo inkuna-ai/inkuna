@@ -120,18 +120,25 @@ func (cmd workflowCommand) runWorkflowEvents(args []string) error {
 	}
 	defer func() { _ = reader.Close() }()
 	id := pkgengine.RunID(positional[0])
-	// Read first, so without --follow the command stops at the last event
-	// stored now rather than waiting on a live run. RunEvents refuses a
-	// cursor past that event, so the loop below always reaches it.
-	run, err := reader.Run(ctx, id)
-	if err != nil {
-		return streams.fail(command, err)
-	}
+	// Without --follow the command stops at the last event stored when it
+	// was asked rather than waiting on a live run. The stream opens first:
+	// RunEvents refuses a cursor past the last event stored as it opens,
+	// so the run read after it has a LastEvent at or past the cursor. That
+	// event is stored and the stream sends every stored event in order, so
+	// the loop below always reaches it, even if events were stored between
+	// the two reads.
 	stream, err := reader.RunEvents(ctx, id, pkgengine.Cursor(after))
 	if err != nil {
 		return streams.fail(command, err)
 	}
 	defer func() { _ = stream.Close() }()
+	if cmd.eventsOpened != nil {
+		cmd.eventsOpened()
+	}
+	run, err := reader.Run(ctx, id)
+	if err != nil {
+		return streams.fail(command, err)
+	}
 
 	result := workflowEventsResult{Events: []event.Event{}, Cursor: stream.Cursor()}
 	for follow || stream.Cursor() != run.LastEvent {
