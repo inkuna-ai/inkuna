@@ -180,3 +180,36 @@ func TestAReaderOnADirectoryWithNoDatabaseFails(t *testing.T) {
 		t.Fatalf("OpenReader with an ended context = %v", err)
 	}
 }
+
+// A cursor past the run's last event is one no stream of this run gave:
+// the engine and a reader refuse it, rather than wait on a live run for an
+// event that may never come.
+func TestACursorPastTheLastEventIsRefused(t *testing.T) {
+	t.Parallel()
+	offline, local := offlineEngine(t)
+	paused := reviewing(t, offline, local, "Add a flag")
+	reader := openReader(t, offline)
+	ctx := context.Background()
+	run, err := reader.Run(ctx, RunID(paused.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	last, err := eventSequence(run.LastEvent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	past := eventCursor(last + 1)
+	var refusal *Refusal
+	if _, err := local.RunEvents(ctx, run.ID, past); !errors.As(err, &refusal) || refusal.Code != RefusalInvalid {
+		t.Fatalf("the engine's stream after %s = %v, want refused as invalid", past, err)
+	}
+	if _, err := reader.RunEvents(ctx, run.ID, past); !errors.As(err, &refusal) || refusal.Code != RefusalInvalid {
+		t.Fatalf("the reader's stream after %s = %v, want refused as invalid", past, err)
+	}
+	// The last event's own cursor is up to date, not past it.
+	stream, err := reader.RunEvents(ctx, run.ID, run.LastEvent)
+	if err != nil {
+		t.Fatalf("a stream from the last event = %v", err)
+	}
+	_ = stream.Close()
+}

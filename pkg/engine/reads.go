@@ -386,8 +386,15 @@ func openRunEvents(ctx context.Context, source storeSource, store *storage.Store
 	if err != nil {
 		return nil, err
 	}
-	if _, _, err := store.RunProgress(ctx, string(id)); err != nil {
+	last, _, err := store.RunProgress(ctx, string(id))
+	if err != nil {
 		return nil, notFound(err, "run "+string(id))
+	}
+	// Every cursor this run's events gave is at or before its last stored
+	// event. One past it names no event, and following it would wait for
+	// one that may never come and then skip those before it.
+	if sequence > last {
+		return nil, &Refusal{Code: RefusalInvalid, Reason: "the event cursor is past the run's last event: it is not one RunEvents gave for this run"}
 	}
 	streamContext, cancel := context.WithCancel(ctx)
 	if poll <= 0 {

@@ -22,7 +22,7 @@ Each command takes its flags before or after its arguments. The commands that on
 | `workflow events [--after CURSOR] [--follow] RUN_ID` | Prints the run's events after the cursor. Without `--follow` it stops at the last event stored when it was asked, even while the run is live. With `--follow` it waits for each event the run's owner stores, and ends when the run does. With `--jsonl` each event is a line on stdout; without it, a line per event gives its number, time, kind, stage, and outcome. | `{"events": [...], "cursor"}` |
 | `workflow decisions [--state pending\|answered\|cancelled]... [--run RUN_ID] [--project ID]` | Lists what runs wait on a person for, and what was decided, oldest first. | `[]Decision` |
 
-A run, state, or cursor the engine does not know is refused with exit code `2` (`not_found` or `invalid`). A data directory with no database fails with exit code `1`, and nothing is created there.
+A run, state, or cursor the engine does not know is refused with exit code `2` (`not_found` or `invalid`), and so is an `--after` cursor past the run's last event, which no event of the run gave. A data directory with no database fails with exit code `1`, and nothing is created there.
 
 ## Output streams and modes
 

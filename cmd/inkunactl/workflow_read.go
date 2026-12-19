@@ -121,8 +121,8 @@ func (cmd workflowCommand) runWorkflowEvents(args []string) error {
 	defer func() { _ = reader.Close() }()
 	id := pkgengine.RunID(positional[0])
 	// Read first, so without --follow the command stops at the last event
-	// stored now rather than waiting on a live run. A cursor past it is not
-	// one this run's events gave.
+	// stored now rather than waiting on a live run. RunEvents refuses a
+	// cursor past that event, so the loop below always reaches it.
 	run, err := reader.Run(ctx, id)
 	if err != nil {
 		return streams.fail(command, err)

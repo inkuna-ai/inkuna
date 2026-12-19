@@ -67,7 +67,7 @@ sequenceDiagram
 
 `inkunactl workflow status`, `events`, and `decisions` only read, so they do not open an engine, which would take the data directory's lock ([ADR-002](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/002-foreground-cli-runs.md)). They open an `engine.Reader` with `engine.OpenReader`. It opens the database read-only (SQLite's `mode=ro`), takes no lock, and migrates nothing, so it works beside the desktop app or an engine in another process. It refuses a database whose migrations are not exactly this build's.
 
-A `Reader` has `Engine`'s reads, `Run`, `Runs`, `Decisions`, and `RunEvents`, and returns what `*Local` returns for the same directory, because both map the store through the same code. Its `RunEvents` follows a live run by looking for the events its owner stores. A run whose engine crashed stays live in the database until the next engine on the directory marks it interrupted, so a caller following one bounds the wait with its context. `Close` ends the reader's streams with `ErrClosed` and closes the database.
+A `Reader` has `Engine`'s reads, `Run`, `Runs`, `Decisions`, and `RunEvents`, and returns what `*Local` returns for the same directory, because both map the store through the same code. Its `RunEvents` follows a live run by looking for the events its owner stores. Like the engine's, it refuses a cursor past the run's last event as invalid, since no stream of that run gave it. A run whose engine crashed stays live in the database until the next engine on the directory marks it interrupted, so a caller following one bounds the wait with its context. `Close` ends the reader's streams with `ErrClosed` and closes the database.
 
 ## The desktop
 

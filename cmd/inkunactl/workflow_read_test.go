@@ -247,6 +247,24 @@ func TestWorkflowEventsPrintsWhatIsStored(t *testing.T) {
 		t.Fatalf("events after the last = %d %+v", upToDate.code, empty)
 	}
 
+	// A cursor past the last event names none: it is refused at once, with
+	// or without --follow, rather than waiting on the live run.
+	past := cursorOf(mustSequence(t, paused.LastEvent) + 1)
+	for _, follow := range []string{"--follow=false", "--follow"} {
+		done := make(chan workflowOutcome, 1)
+		go func() {
+			done <- runWorkflowIn(offline.DataDir, "events", "--json", follow, "--after", string(past), string(paused.ID))
+		}()
+		select {
+		case beyond := <-done:
+			if beyond.code != exitInvalid || beyond.envelope(t).Error.Code != "invalid" {
+				t.Fatalf("events %s after %s = %d %s", follow, past, beyond.code, beyond.stdout)
+			}
+		case <-time.After(fixture.Wait):
+			t.Fatalf("events %s after %s waited on the live run", follow, past)
+		}
+	}
+
 	human := runWorkflowIn(offline.DataDir, "events", string(paused.ID))
 	if human.code != exitOK || !strings.HasPrefix(human.stdout, "1  ") || !strings.Contains(human.stdout, string(event.KindRunCreated)) {
 		t.Fatalf("human events = %d\n%s", human.code, human.stdout)
