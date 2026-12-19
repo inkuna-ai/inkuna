@@ -365,7 +365,7 @@ Each entry in `answers`:
 | `kind` | yes | string | Exact mid-step `pkg/event.GateKind`: `"input"`, `"permission"`, `"sign-in"`, or `"check"`. `"review"` is forbidden (exit `2`). |
 | `round` | no | integer | If set (`>= 1`), matches only that run round. Omitting or `0` matches any round. |
 | `question` | no | string | If set, must match `Decision.Question` verbatim. |
-| `asks` | when `kind` is `permission` | `[]string` | Exact set of commands or tools in `Decision.Asks` (order-independent, non-empty, no wildcards). Forbidden for other kinds. |
+| `asks` | when `kind` is `permission` | `[]string` | Exact set of commands or tools in `Decision.Asks` (order-independent, non-empty, matched verbatim). Bare wildcard grants (`*` and `**`) are forbidden, while literal glob characters in an exact command (such as `find . -name '*.go'`) are allowed. Forbidden for other kinds. |
 | `text` | for `input`, `check` | string | Answer text. For `check`, must match one of `Decision.Options`. |
 | `allow` | for `permission`, `sign-in` | boolean | For `permission`, `true` to grant or `false` to deny. For `sign-in`, only `false` (skip) is accepted noninteractively; `allow: true` is rejected at decode time (exit `2`) because signing in to a user's MCP server requires a person. |
 
@@ -401,11 +401,11 @@ answers:
 
 ## Secret redaction
 
-No raw secret may appear in stdout or stderr under any output mode (`--json`, `--jsonl`, or default):
+No declared secret of at least `shortestHiddenSecret` (`6`) bytes or credential pattern may appear in stdout or stderr under any output mode (`--json`, `--jsonl`, or default):
 
 - **Which secrets are scrubbed.** The CLI resolves the values of the secrets declared in `inkuna.yaml` (including MCP server secrets), environment first, through `secrets.Resolver`. `inkuna.yaml` never holds secret values. A keychain read failure makes that secret unavailable and does not fail a read-only command, matching `secrets.Resolver.Environment`. The `shortestHiddenSecret` (`6`-byte) minimum from `internal/app/checklog.go` applies to every output mode (`--json`, `--jsonl`, human stdout, and stderr) so short values neither garble text nor withhold JSON results; when a declared secret is skipped for being shorter than 6 bytes, `inkunactl` writes one warning per command to stderr naming the secret (never its value).
 - **Structured output (`--json` and `--jsonl`).** String values in the typed envelope or `pkg/event.Event` are redacted before encoding (literal declared secret values and `internal/runtime.Redact`), never by running regexes over encoded bytes, so the output stays valid JSON and JSON-escaped secrets (`"`, `\`, `<`, `>`, `&`) are still caught. Raw JSON fields in a payload, such as `Plan.Document`, are decoded and their string values redacted the same way before the payload is encoded again. A final byte check over the encoded output verifies that neither the raw nor the JSON-escaped form of any declared secret appears before bytes are written to stdout.
-- **The final check fails closed.** If it finds a declared secret, nothing containing it is written. Under `--json`, stdout gets an envelope with `status: "failed"`, `exitCode: 1`, and `error.code: "internal"` in its place. Under `--jsonl`, the event line is withheld, the stream stops there, and the CLI reports the failure on stderr and exits `1`, closing the engine as on any other internal failure.
+- **The final check fails closed.** If it finds a declared secret, nothing containing it is written. Under `--json`, stdout gets an envelope with `status: "failed"`, `exitCode: 1`, and `error.code: "internal"` in its place; if a declared secret collides with `"internal"`, `error.code` uses `"output_withheld"`, and if it collides with a required envelope keyword (`schemaVersion`, `command`, `status`, `exitCode`, `failed`), stdout is withheld and stderr reports the failure rather than emitting the secret. Under `--jsonl`, the event line is withheld, the stream stops there, and the CLI reports the failure on stderr and exits `1`, closing the engine as on any other internal failure.
 - **Human output and stderr.** Both write through a line-buffered redacting writer modelled on `internal/app/checklog.go`: it holds back a partial match across `Write` calls and applies `internal/runtime.Redact` to each completed line.
 
 ## Invariants
@@ -414,7 +414,7 @@ No raw secret may appear in stdout or stderr under any output mode (`--json`, `-
 - **Pending approvals never exit `0` when starting or advancing a run.** `run`, `approve` of a gate, and `resume` always exit `4` (`paused`) at an unapproved plan or a review gate. `workflow plan`, which only creates a plan, exits `0` on success.
 - **One JSON object per `--json` call.** Stdout under `--json` is always one parseable `schemaVersion: 1` JSON object, even on pause, cancellation, refusal, or crash recovery failure.
 - **No blanket auto-approve.** `inkunactl workflow` exposes no flag or input syntax that approves unseen plans, pre-approves review gates, signs in unattended, or grants uninspected permissions.
-- **No raw secrets leave the process.** Structured output redacts string values before encoding with a final raw and JSON-escaped byte check, and human stdout and stderr use a line-buffered redacting writer modelled on `internal/app/checklog.go`.
+- **No raw secrets leave the process.** Structured output redacts string values before encoding with a final raw and JSON-escaped byte check (failing closed on collision), human stdout and stderr use a line-buffered redacting writer modelled on `internal/app/checklog.go`, and declared secrets shorter than `shortestHiddenSecret` (`6` bytes) are skipped with one stderr warning per command naming the secret.
 
 ## Related docs
 

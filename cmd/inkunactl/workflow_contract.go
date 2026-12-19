@@ -634,7 +634,8 @@ func (redactor *outputRedactor) redactJSON(value any, indent bool) ([]byte, erro
 	}
 	// Match json.NewEncoder's default HTML escaping for compact --jsonl lines
 	// so `workflow events --jsonl` and `inkunactl run events` emit identical bytes.
-	encoded, err := redactor.scrubJSONTokens(raw, indent, !indent)
+	_, isEnvelope := value.(workflowResult)
+	encoded, err := redactor.scrubJSONTokens(raw, indent, !indent, isEnvelope)
 	if err != nil {
 		return nil, err
 	}
@@ -648,14 +649,34 @@ type jsonTokenFrame struct {
 	isObject       bool
 	count          int
 	expectKey      bool
+	currentKey     string
 	pendingCredKey bool
 }
 
+// isClosedEnvelopeMetadata reports whether the current value position in a
+// workflowResult envelope holds closed-set or canonical envelope metadata
+// (command, status, awaiting, error.code) that must never be mutated to
+// "[REDACTED]". If a declared secret collides with one of these values,
+// preserving it lets verifyNoEncodedSecret trigger the fail-closed fallback.
+func isClosedEnvelopeMetadata(stack []jsonTokenFrame) bool {
+	if len(stack) == 1 && stack[0].isObject {
+		switch stack[0].currentKey {
+		case "command", "status", "awaiting":
+			return true
+		}
+	}
+	if len(stack) == 2 && stack[0].isObject && stack[1].isObject {
+		return stack[0].currentKey == "error" && stack[1].currentKey == "code"
+	}
+	return false
+}
+
 // scrubJSONTokens walks a valid JSON document token by token, preserving
-// original key order and key names (never mutating envelope fields or creating
-// duplicate keys) while scrubbing string values and values under credential
-// keys. Any secret appearing in a key is caught by verifyNoEncodedSecret.
-func (redactor *outputRedactor) scrubJSONTokens(raw []byte, indent, escapeHTML bool) ([]byte, error) {
+// original key order, key names, and (for workflowResult envelopes) closed-set
+// metadata values while scrubbing string values and values under credential
+// keys. Any secret appearing in a key or preserved metadata value is caught by
+// verifyNoEncodedSecret.
+func (redactor *outputRedactor) scrubJSONTokens(raw []byte, indent, escapeHTML, preserveEnvelopeMeta bool) ([]byte, error) {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.UseNumber()
 
@@ -692,6 +713,7 @@ func (redactor *outputRedactor) scrubJSONTokens(raw []byte, indent, escapeHTML b
 		top.count++
 		if top.isObject {
 			top.expectKey = true
+			top.currentKey = ""
 			top.pendingCredKey = false
 		}
 	}
@@ -755,6 +777,7 @@ func (redactor *outputRedactor) scrubJSONTokens(raw []byte, indent, escapeHTML b
 				if indent {
 					writeIndent(len(stack))
 				}
+				top.currentKey = typed
 				top.pendingCredKey = isCredentialKey(typed)
 				if err := writeEncodedString(typed); err != nil {
 					return nil, err
@@ -769,9 +792,14 @@ func (redactor *outputRedactor) scrubJSONTokens(raw []byte, indent, escapeHTML b
 			}
 			beginValue()
 			val := typed
-			if len(stack) > 0 && stack[len(stack)-1].isObject && stack[len(stack)-1].pendingCredKey && val != "" {
+			switch {
+			case preserveEnvelopeMeta && isClosedEnvelopeMetadata(stack):
+				// Preserve closed-set envelope metadata so schemaVersion 1
+				// clients never see status: "[REDACTED]"; verifyNoEncodedSecret
+				// catches any collision and triggers the fail-closed fallback.
+			case len(stack) > 0 && stack[len(stack)-1].isObject && stack[len(stack)-1].pendingCredKey && val != "":
 				val = redactedPlaceholder
-			} else {
+			default:
 				val = redactor.redactStructuredText(val)
 			}
 			if err := writeEncodedString(val); err != nil {

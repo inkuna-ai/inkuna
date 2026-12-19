@@ -660,6 +660,30 @@ func TestWorkflowStreamsSeparateStdoutAndStderrAndRedactSecrets(t *testing.T) {
 		if strings.Contains(cmdOut.String(), `"[REDACTED]": "workflow validate"`) || strings.Contains(cmdOut.String(), "command") {
 			t.Fatalf("envelope key must neither be mutated nor leaked:\n%s", cmdOut.String())
 		}
+
+		// A declared secret equal to "invalid" never mutates status to "[REDACTED]"
+		// with exitCode 2; preserving closed-set envelope metadata lets the final
+		// check trigger the fail-closed fallback envelope with exitCode 1.
+		invRedactor := newOutputRedactor([]namedSecret{{name: "INV_SECRET", value: "invalid"}})
+		var invOut, invErr bytes.Buffer
+		invStreams := newWorkflowStreams(outputJSON, &invOut, &invErr, invRedactor)
+		err = invStreams.fail("workflow validate", usageError{err: errors.New("bad input")})
+		if !errors.As(err, &exitErr) || exitErr.code != exitFailed || exitErr.Error() != "" {
+			t.Fatalf("expected silent exitFailed when secret equals status \"invalid\", got %v", err)
+		}
+		if invErr.Len() != 0 {
+			t.Fatalf("expected empty stderr on fallback envelope, got %q", invErr.String())
+		}
+		if strings.Contains(invOut.String(), "invalid") || strings.Contains(invOut.String(), `"status": "[REDACTED]"`) {
+			t.Fatalf("status must not be mutated to [REDACTED] or leak \"invalid\":\n%s", invOut.String())
+		}
+		var invParsed workflowResult
+		if err := json.Unmarshal(invOut.Bytes(), &invParsed); err != nil {
+			t.Fatalf("fallback must be valid JSON: %v\n%s", err, invOut.String())
+		}
+		if invParsed.Status != statusFailed || invParsed.ExitCode != exitFailed || invParsed.Error == nil || invParsed.Error.Code != "internal" {
+			t.Fatalf("unexpected fallback for secret \"invalid\": %+v", invParsed)
+		}
 	})
 
 	t.Run("json redacts credential keys inside nested plan document without breaking numbers", func(t *testing.T) {
