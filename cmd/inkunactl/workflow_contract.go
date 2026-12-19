@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -95,6 +96,8 @@ const (
 
 // workflowResult is the single versioned JSON document written to stdout under
 // --json for every inkunactl workflow outcome, including pauses and failures.
+// When Awaiting is awaitingDecision, MarshalJSON always emits the "pending"
+// key (as [] if nil or empty); otherwise "pending" is omitted (ADR-017).
 type workflowResult struct {
 	SchemaVersion int                  `json:"schemaVersion"`
 	Command       string               `json:"command"`
@@ -104,6 +107,55 @@ type workflowResult struct {
 	Result        any                  `json:"result,omitempty"`
 	Pending       []pkgengine.Decision `json:"pending,omitempty"`
 	Error         *workflowError       `json:"error,omitempty"`
+}
+
+// MarshalJSON preserves field order and ensures "pending" is present whenever
+// Awaiting is awaitingDecision (even when empty) and omitted otherwise.
+func (result workflowResult) MarshalJSON() ([]byte, error) {
+	if result.Awaiting == awaitingDecision {
+		pending := result.Pending
+		if pending == nil {
+			pending = []pkgengine.Decision{}
+		}
+		type decisionEnvelope struct {
+			SchemaVersion int                  `json:"schemaVersion"`
+			Command       string               `json:"command"`
+			Status        workflowStatus       `json:"status"`
+			ExitCode      int                  `json:"exitCode"`
+			Awaiting      workflowAwaiting     `json:"awaiting"`
+			Result        any                  `json:"result,omitempty"`
+			Pending       []pkgengine.Decision `json:"pending"`
+			Error         *workflowError       `json:"error,omitempty"`
+		}
+		return json.Marshal(decisionEnvelope{
+			SchemaVersion: result.SchemaVersion,
+			Command:       result.Command,
+			Status:        result.Status,
+			ExitCode:      result.ExitCode,
+			Awaiting:      result.Awaiting,
+			Result:        result.Result,
+			Pending:       pending,
+			Error:         result.Error,
+		})
+	}
+	type plainEnvelope struct {
+		SchemaVersion int              `json:"schemaVersion"`
+		Command       string           `json:"command"`
+		Status        workflowStatus   `json:"status"`
+		ExitCode      int              `json:"exitCode"`
+		Awaiting      workflowAwaiting `json:"awaiting,omitempty"`
+		Result        any              `json:"result,omitempty"`
+		Error         *workflowError   `json:"error,omitempty"`
+	}
+	return json.Marshal(plainEnvelope{
+		SchemaVersion: result.SchemaVersion,
+		Command:       result.Command,
+		Status:        result.Status,
+		ExitCode:      result.ExitCode,
+		Awaiting:      result.Awaiting,
+		Result:        result.Result,
+		Error:         result.Error,
+	})
 }
 
 // workflowError is the structured error inside a workflowResult.
@@ -209,8 +261,10 @@ func workflowPausedDecision(command string, run pkgengine.Run, pending []pkgengi
 
 // workflowNeedsInput builds the input-required envelope for a noninteractive
 // run stopped because a mid-step decision had no matching explicit answer.
-// run is the Run in state "cancelled" and pending holds the unanswered
-// decisions as stored when it stopped (state "cancelled").
+// Callers must cancel the run first, then pass the resulting Run (in state
+// "cancelled") and the unanswered decisions as stored when it stopped (state
+// "cancelled"). workflowFromRun does not return needs_input directly for a
+// still-waiting run.
 func workflowNeedsInput(command string, run pkgengine.Run, pending []pkgengine.Decision) workflowResult {
 	return workflowResult{
 		SchemaVersion: workflowSchemaVersion,
@@ -228,7 +282,10 @@ func workflowNeedsInput(command string, run pkgengine.Run, pending []pkgengine.D
 }
 
 // workflowFromRun classifies the outcome of driving a run to a terminal or
-// checkpoint state. Pending approvals and review gates never map to exitOK.
+// review-gate checkpoint state. Pending approvals and review gates never map
+// to exitOK. A RunWaiting run with non-review decisions is not a final outcome
+// (mid-step questions cannot outlive the CLI); callers must cancel the run and
+// construct the envelope with workflowNeedsInput instead.
 func workflowFromRun(command string, run pkgengine.Run, pending []pkgengine.Decision) workflowResult {
 	switch run.State {
 	case pkgengine.RunCompleted:
@@ -239,7 +296,7 @@ func workflowFromRun(command string, run pkgengine.Run, pending []pkgengine.Deci
 		if len(pending) > 0 && allReviewDecisions(pending) {
 			return workflowPausedDecision(command, run, pending)
 		}
-		return workflowNeedsInput(command, run, pending)
+		return unfinishedRunResult(command, run)
 	case pkgengine.RunCancelled:
 		return workflowResult{
 			SchemaVersion: workflowSchemaVersion,
@@ -277,19 +334,24 @@ func workflowFromRun(command string, run pkgengine.Run, pending []pkgengine.Deci
 			},
 		}
 	default:
-		// A run still active when the caller stopped following it is never
-		// reported as succeeded.
-		return workflowResult{
-			SchemaVersion: workflowSchemaVersion,
-			Command:       command,
-			Status:        statusFailed,
-			ExitCode:      exitFailed,
-			Result:        run,
-			Error: &workflowError{
-				Code:    "internal",
-				Message: fmt.Sprintf("run did not finish (state %q)", run.State),
-			},
-		}
+		return unfinishedRunResult(command, run)
+	}
+}
+
+// unfinishedRunResult reports a run that was still active (or waiting on an
+// uncancelled mid-step decision) when the caller stopped following it; it is
+// never reported as succeeded.
+func unfinishedRunResult(command string, run pkgengine.Run) workflowResult {
+	return workflowResult{
+		SchemaVersion: workflowSchemaVersion,
+		Command:       command,
+		Status:        statusFailed,
+		ExitCode:      exitFailed,
+		Result:        run,
+		Error: &workflowError{
+			Code:    "internal",
+			Message: fmt.Sprintf("run did not finish (state %q)", run.State),
+		},
 	}
 }
 
@@ -316,7 +378,9 @@ func workflowFromError(command string, err error) workflowResult {
 }
 
 // classifyWorkflowError classifies an error into a closed workflowStatus and
-// structured workflowError. ErrSubscriberBehind is handled internally by
+// structured workflowError. Only waitTimeoutError maps to statusTimedOut; a
+// bare or wrapped context.DeadlineExceeded from internal calls maps to
+// statusFailed/"internal". ErrSubscriberBehind is handled internally by
 // resubscribing and never reaches this classifier.
 func classifyWorkflowError(err error) (workflowStatus, workflowError) {
 	if err == nil {
@@ -339,7 +403,7 @@ func classifyWorkflowError(err error) (workflowStatus, workflowError) {
 		return statusInvalid, workflowError{Code: "usage", Message: err.Error()}
 	}
 	var timeout waitTimeoutError
-	if errors.As(err, &timeout) || errors.Is(err, context.DeadlineExceeded) {
+	if errors.As(err, &timeout) {
 		return statusTimedOut, workflowError{Code: "timed_out", Message: err.Error()}
 	}
 	if errors.Is(err, context.Canceled) {
@@ -366,36 +430,57 @@ func classifyWorkflowError(err error) (workflowStatus, workflowError) {
 }
 
 // shortestHiddenSecret matches internal/app/checklog.go so short values do
-// not garble ordinary CLI text.
+// not garble ordinary human stdout and stderr text. Structured --json and
+// --jsonl redaction keeps every non-empty declared secret regardless of length.
 const shortestHiddenSecret = 6
 
 // longestPendingOutputLine bounds a line buffered without a newline so a
 // stream cannot grow memory without bound, matching internal/app/checklog.go.
 const longestPendingOutputLine = 64 << 10
 
+// maxCredentialKeyHoldback caps how many trailing key-like bytes are held
+// across a forced drain of an oversized line so a split key such as
+// "pass" + "word=hunter2" is still caught while guaranteeing forward progress.
+const maxCredentialKeyHoldback = 32
+
 const redactedPlaceholder = "[REDACTED]"
 
 var redactedBytes = []byte(redactedPlaceholder)
 
+// errOutputContainedSecret signals that the final encoded-byte guard found a
+// declared secret in serialized JSON or JSONL output.
+var errOutputContainedSecret = errors.New("refused to emit encoded JSON containing a declared secret")
+
+// trailingCredentialPattern matches a credential key and separator (plus any
+// partial value) at the end of a forced-drain chunk, mirroring
+// internal/runtime/runtime.go's secretPattern.
+var trailingCredentialPattern = regexp.MustCompile(`(?i)(api[_-]?key|token|secret|password|authorization)(\s*["'=:]+\s*)([^",}\r\n]*)$`)
+
 // outputRedactor scrubs both resolved declared secret values and credential
 // patterns from every string or JSON value emitted by inkunactl workflow.
 type outputRedactor struct {
-	literal    *strings.Replacer
-	rawSecrets [][]byte
-	// encodedCheckForms holds both raw and JSON-escaped forms of each secret
-	// for the final byte check over encoded JSON and JSONL output.
+	// structuredLiteral replaces every non-empty declared secret in --json
+	// and --jsonl string tokens before encoding.
+	structuredLiteral *strings.Replacer
+	// streamSecrets holds declared secrets of at least shortestHiddenSecret
+	// bytes for the line-buffered human stdout/stderr writer.
+	streamSecrets [][]byte
+	// encodedCheckForms holds raw and JSON-escaped forms of every non-empty
+	// declared secret for the final byte check over encoded JSON and JSONL.
 	encodedCheckForms [][]byte
 }
 
-// newOutputRedactor constructs a redactor for declared secret values. Values
-// shorter than shortestHiddenSecret are skipped, and longer values are
-// replaced before shorter ones so a secret containing another as a substring
-// is removed whole.
+// newOutputRedactor constructs a redactor for declared secret values. Every
+// non-empty value is included in structured (--json/--jsonl) literal
+// replacement and encoded byte checks; values shorter than
+// shortestHiddenSecret are skipped only for the line-buffered human/stderr
+// writer. Longer values are ordered first so overlapping substrings are
+// replaced whole.
 func newOutputRedactor(values []string) *outputRedactor {
 	unique := make([]string, 0, len(values))
 	seen := make(map[string]struct{}, len(values))
 	for _, value := range values {
-		if len(value) < shortestHiddenSecret {
+		if value == "" {
 			continue
 		}
 		if _, ok := seen[value]; ok {
@@ -414,11 +499,11 @@ func newOutputRedactor(values []string) *outputRedactor {
 		return &outputRedactor{}
 	}
 	pairs := make([]string, 0, len(unique)*2)
-	rawSecrets := make([][]byte, 0, len(unique))
+	streamSecrets := make([][]byte, 0, len(unique))
 	checkSeen := make(map[string]struct{}, len(unique)*3)
 	checkForms := make([][]byte, 0, len(unique)*3)
 	addCheckForm := func(form string) {
-		if len(form) < shortestHiddenSecret {
+		if form == "" {
 			return
 		}
 		if _, ok := checkSeen[form]; ok {
@@ -429,7 +514,9 @@ func newOutputRedactor(values []string) *outputRedactor {
 	}
 	for _, value := range unique {
 		pairs = append(pairs, value, redactedPlaceholder)
-		rawSecrets = append(rawSecrets, []byte(value))
+		if len(value) >= shortestHiddenSecret {
+			streamSecrets = append(streamSecrets, []byte(value))
+		}
 		addCheckForm(value)
 		if escaped := jsonInnerString(value, false); escaped != "" {
 			addCheckForm(escaped)
@@ -439,8 +526,8 @@ func newOutputRedactor(values []string) *outputRedactor {
 		}
 	}
 	return &outputRedactor{
-		literal:           strings.NewReplacer(pairs...),
-		rawSecrets:        rawSecrets,
+		structuredLiteral: strings.NewReplacer(pairs...),
+		streamSecrets:     streamSecrets,
 		encodedCheckForms: checkForms,
 	}
 }
@@ -479,13 +566,23 @@ func loadConfiguredSecretValues(cfg config.Config, resolver secrets.Resolver) []
 	return values
 }
 
-// text applies literal secret replacement followed by pattern-based redaction.
-func (redactor *outputRedactor) text(value string) string {
+// redactStructuredKey applies literal replacement for declared secrets on a
+// JSON object key without applying credential-pattern regexes to key names.
+func (redactor *outputRedactor) redactStructuredKey(key string) string {
+	if key == "" || redactor == nil || redactor.structuredLiteral == nil {
+		return key
+	}
+	return redactor.structuredLiteral.Replace(key)
+}
+
+// redactStructuredText applies literal replacement for every non-empty
+// declared secret followed by pattern-based redaction for JSON string values.
+func (redactor *outputRedactor) redactStructuredText(value string) string {
 	if value == "" {
 		return value
 	}
-	if redactor != nil && redactor.literal != nil {
-		value = redactor.literal.Replace(value)
+	if redactor != nil && redactor.structuredLiteral != nil {
+		value = redactor.structuredLiteral.Replace(value)
 	}
 	return agentruntime.Redact(value)
 }
@@ -505,37 +602,184 @@ func isCredentialKey(key string) bool {
 		strings.HasSuffix(lower, "_password")
 }
 
-// redactJSON redacts string values inside the structured representation before
-// encoding (never running regexes over encoded bytes, so JSON structure stays
-// valid and JSON-escaped secrets are still found), then runs a final byte
-// check over the encoded output for both raw and JSON-escaped forms of every
-// declared secret.
+// redactJSON marshals value, walks its JSON token stream in exact field order
+// while scrubbing string keys and values (and replacing string values under
+// credential keys) before re-encoding, and finishes with a byte check over
+// the encoded output for both raw and JSON-escaped forms of every declared
+// secret. Compact output (indent=false) matches json.NewEncoder byte-for-byte
+// so --jsonl lines match `inkunactl run events`.
 func (redactor *outputRedactor) redactJSON(value any, indent bool) ([]byte, error) {
 	raw, err := json.Marshal(value)
 	if err != nil {
 		return nil, fmt.Errorf("encode JSON output: %w", err)
 	}
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
-	var tree any
-	if err := decoder.Decode(&tree); err != nil {
-		return nil, fmt.Errorf("decode JSON for redaction: %w", err)
+	// Match json.NewEncoder's default HTML escaping for compact --jsonl lines
+	// so `workflow events --jsonl` and `inkunactl run events` emit identical bytes.
+	encoded, err := redactor.scrubJSONTokens(raw, indent, !indent)
+	if err != nil {
+		return nil, err
 	}
-	sanitized := redactor.scrubValue(tree)
-	var buffer bytes.Buffer
-	encoder := json.NewEncoder(&buffer)
-	encoder.SetEscapeHTML(false)
-	if indent {
-		encoder.SetIndent("", "  ")
-	}
-	if err := encoder.Encode(sanitized); err != nil {
-		return nil, fmt.Errorf("encode redacted JSON output: %w", err)
-	}
-	encoded := buffer.Bytes()
 	if err := redactor.verifyNoEncodedSecret(encoded); err != nil {
 		return nil, err
 	}
 	return encoded, nil
+}
+
+type jsonTokenFrame struct {
+	isObject       bool
+	count          int
+	expectKey      bool
+	pendingCredKey bool
+}
+
+// scrubJSONTokens walks a valid JSON document token by token, preserving
+// original key order while scrubbing string keys, string values, and values
+// under credential-like keys.
+func (redactor *outputRedactor) scrubJSONTokens(raw []byte, indent, escapeHTML bool) ([]byte, error) {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+
+	var out bytes.Buffer
+	out.Grow(len(raw) + 64)
+	var stack []jsonTokenFrame
+
+	writeIndent := func(depth int) {
+		out.WriteByte('\n')
+		for range depth {
+			out.WriteString("  ")
+		}
+	}
+	beginValue := func() {
+		if len(stack) == 0 {
+			return
+		}
+		top := &stack[len(stack)-1]
+		if top.isObject {
+			return
+		}
+		if top.count > 0 {
+			out.WriteByte(',')
+		}
+		if indent {
+			writeIndent(len(stack))
+		}
+	}
+	endValue := func() {
+		if len(stack) == 0 {
+			return
+		}
+		top := &stack[len(stack)-1]
+		top.count++
+		if top.isObject {
+			top.expectKey = true
+			top.pendingCredKey = false
+		}
+	}
+	writeEncodedString := func(s string) error {
+		var tmp bytes.Buffer
+		enc := json.NewEncoder(&tmp)
+		enc.SetEscapeHTML(escapeHTML)
+		if err := enc.Encode(s); err != nil {
+			return fmt.Errorf("encode JSON string: %w", err)
+		}
+		b := tmp.Bytes()
+		if len(b) > 0 && b[len(b)-1] == '\n' {
+			b = b[:len(b)-1]
+		}
+		out.Write(b)
+		return nil
+	}
+
+	for {
+		tok, err := decoder.Token()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return nil, fmt.Errorf("scan JSON for redaction: %w", err)
+		}
+		switch typed := tok.(type) {
+		case json.Delim:
+			switch typed {
+			case '{':
+				beginValue()
+				out.WriteByte('{')
+				stack = append(stack, jsonTokenFrame{isObject: true, expectKey: true})
+			case '}':
+				frame := stack[len(stack)-1]
+				stack = stack[:len(stack)-1]
+				if indent && frame.count > 0 {
+					writeIndent(len(stack))
+				}
+				out.WriteByte('}')
+				endValue()
+			case '[':
+				beginValue()
+				out.WriteByte('[')
+				stack = append(stack, jsonTokenFrame{isObject: false})
+			case ']':
+				frame := stack[len(stack)-1]
+				stack = stack[:len(stack)-1]
+				if indent && frame.count > 0 {
+					writeIndent(len(stack))
+				}
+				out.WriteByte(']')
+				endValue()
+			}
+		case string:
+			if len(stack) > 0 && stack[len(stack)-1].isObject && stack[len(stack)-1].expectKey {
+				top := &stack[len(stack)-1]
+				if top.count > 0 {
+					out.WriteByte(',')
+				}
+				if indent {
+					writeIndent(len(stack))
+				}
+				top.pendingCredKey = isCredentialKey(typed)
+				if err := writeEncodedString(redactor.redactStructuredKey(typed)); err != nil {
+					return nil, err
+				}
+				if indent {
+					out.WriteString(": ")
+				} else {
+					out.WriteByte(':')
+				}
+				top.expectKey = false
+				continue
+			}
+			beginValue()
+			val := typed
+			if len(stack) > 0 && stack[len(stack)-1].isObject && stack[len(stack)-1].pendingCredKey && val != "" {
+				val = redactedPlaceholder
+			} else {
+				val = redactor.redactStructuredText(val)
+			}
+			if err := writeEncodedString(val); err != nil {
+				return nil, err
+			}
+			endValue()
+		case json.Number:
+			beginValue()
+			out.WriteString(typed.String())
+			endValue()
+		case bool:
+			beginValue()
+			if typed {
+				out.WriteString("true")
+			} else {
+				out.WriteString("false")
+			}
+			endValue()
+		case nil:
+			beginValue()
+			out.WriteString("null")
+			endValue()
+		default:
+			return nil, fmt.Errorf("unexpected JSON token %T", tok)
+		}
+	}
+	out.WriteByte('\n')
+	return out.Bytes(), nil
 }
 
 // verifyNoEncodedSecret is the final guard over encoded JSON/JSONL bytes,
@@ -546,45 +790,24 @@ func (redactor *outputRedactor) verifyNoEncodedSecret(encoded []byte) error {
 	}
 	for _, form := range redactor.encodedCheckForms {
 		if bytes.Contains(encoded, form) {
-			return errors.New("refused to emit encoded JSON containing a declared secret")
+			return errOutputContainedSecret
 		}
 	}
 	return nil
 }
 
-func (redactor *outputRedactor) scrubValue(value any) any {
-	switch typed := value.(type) {
-	case string:
-		return redactor.text(typed)
-	case []any:
-		for i, item := range typed {
-			typed[i] = redactor.scrubValue(item)
-		}
-		return typed
-	case map[string]any:
-		for key, item := range typed {
-			if str, ok := item.(string); ok && isCredentialKey(key) && str != "" {
-				typed[key] = redactedPlaceholder
-				continue
-			}
-			typed[key] = redactor.scrubValue(item)
-		}
-		return typed
-	default:
-		return value
-	}
-}
-
 // redactingWriter is a line-buffered redacting writer modelled on
 // internal/app/checklog.go: it holds back trailing bytes that could be the
 // prefix of a declared secret across Write calls, replaces literal secrets
-// before splitting lines, and applies internal/runtime.Redact to each
+// before splitting lines, preserves credential-pattern context across forced
+// drains of oversized lines, and applies internal/runtime.Redact to each
 // completed line. Call Flush to emit any trailing partial line.
 type redactingWriter struct {
-	mu       sync.Mutex
-	dst      io.Writer
-	redactor *outputRedactor
-	pending  []byte
+	mu            sync.Mutex
+	dst           io.Writer
+	redactor      *outputRedactor
+	pending       []byte
+	suppressValue bool
 }
 
 func (writer *redactingWriter) Write(data []byte) (int, error) {
@@ -607,14 +830,29 @@ func (writer *redactingWriter) Flush() error {
 	defer writer.mu.Unlock()
 	if writer.dst == nil {
 		writer.pending = nil
+		writer.suppressValue = false
 		return nil
 	}
 	return writer.drain(true)
 }
 
 func (writer *redactingWriter) drain(final bool) error {
+	// If an earlier forced drain ended inside a credential value, discard
+	// continuation bytes until one of secretPattern's terminating delimiters.
+	if writer.suppressValue {
+		delim := bytes.IndexAny(writer.pending, "\",}\r\n")
+		if delim < 0 {
+			writer.pending = nil
+			if final {
+				writer.suppressValue = false
+			}
+			return nil
+		}
+		writer.pending = writer.pending[delim:]
+		writer.suppressValue = false
+	}
 	if writer.redactor != nil {
-		for _, value := range writer.redactor.rawSecrets {
+		for _, value := range writer.redactor.streamSecrets {
 			if bytes.Contains(writer.pending, value) {
 				writer.pending = bytes.ReplaceAll(writer.pending, value, redactedBytes)
 			}
@@ -635,16 +873,80 @@ func (writer *redactingWriter) drain(final bool) error {
 		writer.pending = writer.pending[end+1:]
 		ready -= end + 1
 	}
-	if ready > 0 && (final || ready > longestPendingOutputLine) {
+	if ready > 0 && final {
 		if err := writer.emit(writer.pending[:ready]); err != nil {
 			return err
 		}
 		writer.pending = writer.pending[ready:]
+	} else if !final && ready > longestPendingOutputLine {
+		if err := writer.forcedDrain(ready); err != nil {
+			return err
+		}
 	}
 	if len(writer.pending) == 0 {
 		writer.pending = nil
 	}
 	return nil
+}
+
+// forcedDrain flushes an oversized line chunk without letting a credential
+// pattern split across the cut leak its value in the next Write.
+func (writer *redactingWriter) forcedDrain(ready int) error {
+	chunk := writer.pending[:ready]
+	if loc := trailingCredentialPattern.FindSubmatchIndex(chunk); loc != nil {
+		// loc[0] is the start of the match; loc[5] is the end of the separator
+		// group (group 2). Emit everything before the match redacted, emit the
+		// key+separator and [REDACTED], then suppress continuation bytes until
+		// a secretPattern delimiter arrives.
+		prefix := chunk[:loc[0]]
+		keyAndSep := chunk[loc[0]:loc[5]]
+		if len(prefix) > 0 {
+			if err := writer.emit(prefix); err != nil {
+				return err
+			}
+		}
+		if _, err := writer.dst.Write(keyAndSep); err != nil {
+			return err
+		}
+		if _, err := writer.dst.Write(redactedBytes); err != nil {
+			return err
+		}
+		writer.pending = writer.pending[ready:]
+		writer.suppressValue = true
+		return nil
+	}
+	// Hold back a small trailing key-like suffix (e.g. "pass" before
+	// "word=secret") so a credential key split across the forced cut is still
+	// recognized when the next chunk arrives.
+	cut := ready - credentialKeyHoldback(chunk)
+	if cut <= 0 {
+		cut = ready
+	}
+	if err := writer.emit(chunk[:cut]); err != nil {
+		return err
+	}
+	writer.pending = writer.pending[cut:]
+	return nil
+}
+
+// credentialKeyHoldback returns how many trailing bytes (up to
+// maxCredentialKeyHoldback) could be the start of a credential key and
+// separator waiting for the next Write.
+func credentialKeyHoldback(chunk []byte) int {
+	limit := min(len(chunk), maxCredentialKeyHoldback)
+	held := 0
+	for held < limit {
+		b := chunk[len(chunk)-1-held]
+		if (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || b == '_' || b == '-' || b == ' ' || b == '\t' || b == '"' || b == '\'' || b == '=' || b == ':' {
+			held++
+			continue
+		}
+		break
+	}
+	if held >= len(chunk) {
+		return 0
+	}
+	return held
 }
 
 // heldBack reports how many trailing bytes in pending match the prefix of a
@@ -654,7 +956,7 @@ func (writer *redactingWriter) heldBack() int {
 		return 0
 	}
 	held := 0
-	for _, value := range writer.redactor.rawSecrets {
+	for _, value := range writer.redactor.streamSecrets {
 		for length := min(len(value)-1, len(writer.pending)); length > held; length-- {
 			if bytes.HasSuffix(writer.pending, value[:length]) {
 				held = length
@@ -724,10 +1026,37 @@ func (streams *workflowStreams) writeHuman(format string, args ...any) error {
 // writeJSONResult writes the single --json envelope to stdout, redacted, and
 // returns nil when result.ExitCode == exitOK or a silent exitError with
 // result.ExitCode otherwise (so main does not duplicate the error on stderr).
+// If redacting or encoding result fails, writeJSONResult fails closed by
+// writing one minimal failed/internal fallback envelope without the offending
+// payload and returning a silent exitError(exitFailed).
 func (streams *workflowStreams) writeJSONResult(result workflowResult) error {
 	data, err := streams.redactor.redactJSON(result, true)
 	if err != nil {
-		return err
+		message := "output withheld: failed to encode JSON result"
+		if errors.Is(err, errOutputContainedSecret) {
+			message = "output withheld: it contained a declared secret"
+		}
+		fallback := workflowResult{
+			SchemaVersion: workflowSchemaVersion,
+			Command:       result.Command,
+			Status:        statusFailed,
+			ExitCode:      exitFailed,
+			Error: &workflowError{
+				Code:    "internal",
+				Message: message,
+			},
+		}
+		var buf bytes.Buffer
+		enc := json.NewEncoder(&buf)
+		enc.SetEscapeHTML(false)
+		enc.SetIndent("", "  ")
+		if encErr := enc.Encode(fallback); encErr != nil {
+			return encErr
+		}
+		if _, writeErr := streams.stdout.Write(buf.Bytes()); writeErr != nil {
+			return writeErr
+		}
+		return exitError{code: exitFailed}
 	}
 	if _, err := streams.stdout.Write(data); err != nil {
 		return err
@@ -740,10 +1069,18 @@ func (streams *workflowStreams) writeJSONResult(result workflowResult) error {
 
 // writeEvent writes one raw pkg/event.Event as a compact JSON line to stdout
 // (redacted of any declared secret values), flushing immediately if supported.
+// On redaction or encoding failure, nothing is written to stdout, a redacted
+// diagnostic is written to stderr, and a silent exitError(exitFailed) stops
+// the stream.
 func (streams *workflowStreams) writeEvent(ev event.Event) error {
 	data, err := streams.redactor.redactJSON(ev, false)
 	if err != nil {
-		return err
+		message := "event withheld: failed to encode event"
+		if errors.Is(err, errOutputContainedSecret) {
+			message = "event withheld: it contained a declared secret"
+		}
+		_ = streams.diagnostic("inkunactl: %s", message)
+		return exitError{code: exitFailed}
 	}
 	if _, err := streams.stdout.Write(data); err != nil {
 		return err

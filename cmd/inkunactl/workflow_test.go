@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -46,6 +47,11 @@ func validTestWorkflowSpec() domain.WorkflowSpec {
 	}
 }
 
+func staticRedactor(values ...string) redactorProvider {
+	redactor := newOutputRedactor(values)
+	return func() *outputRedactor { return redactor }
+}
+
 func TestWorkflowValidateLegacyAndJSONContract(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -61,7 +67,7 @@ func TestWorkflowValidateLegacyAndJSONContract(t *testing.T) {
 	t.Run("legacy plain validate preserves output", func(t *testing.T) {
 		t.Parallel()
 		var stdout, stderr bytes.Buffer
-		if err := runWorkflow([]string{"validate", validPath}, nil, &stdout, &stderr, nil); err != nil {
+		if err := runWorkflow([]string{"validate", validPath}, nil, &stdout, &stderr, staticRedactor()); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if stderr.Len() != 0 {
@@ -79,7 +85,7 @@ func TestWorkflowValidateLegacyAndJSONContract(t *testing.T) {
 	t.Run("json validate emits versioned envelope on success", func(t *testing.T) {
 		t.Parallel()
 		var stdout, stderr bytes.Buffer
-		if err := runWorkflow([]string{"validate", "--json", "--non-interactive", validPath}, nil, &stdout, &stderr, nil); err != nil {
+		if err := runWorkflow([]string{"validate", "--json", "--non-interactive", validPath}, nil, &stdout, &stderr, staticRedactor()); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if stderr.Len() != 0 {
@@ -105,7 +111,7 @@ func TestWorkflowValidateLegacyAndJSONContract(t *testing.T) {
 	t.Run("json validate reports invalid workflow with exitInvalid and empty stderr", func(t *testing.T) {
 		t.Parallel()
 		var stdout, stderr bytes.Buffer
-		err := runWorkflow([]string{"validate", "--json", invalidPath}, nil, &stdout, &stderr, nil)
+		err := runWorkflow([]string{"validate", "--json", invalidPath}, nil, &stdout, &stderr, staticRedactor())
 		var failure exitError
 		if !errors.As(err, &failure) || failure.code != exitInvalid {
 			t.Fatalf("expected exitInvalid (%d), got %v", exitInvalid, err)
@@ -125,7 +131,7 @@ func TestWorkflowValidateLegacyAndJSONContract(t *testing.T) {
 	t.Run("default validate reports malformed JSON on stderr with empty stdout and exitInvalid", func(t *testing.T) {
 		t.Parallel()
 		var stdout, stderr bytes.Buffer
-		err := runWorkflow([]string{"validate", malformedPath}, nil, &stdout, &stderr, nil)
+		err := runWorkflow([]string{"validate", malformedPath}, nil, &stdout, &stderr, staticRedactor())
 		var failure exitError
 		if !errors.As(err, &failure) || failure.code != exitInvalid {
 			t.Fatalf("expected exitInvalid (%d), got %v", exitInvalid, err)
@@ -138,10 +144,15 @@ func TestWorkflowValidateLegacyAndJSONContract(t *testing.T) {
 		}
 	})
 
-	t.Run("jsonl rejected on validate with exitInvalid", func(t *testing.T) {
+	t.Run("jsonl rejected on validate with exitInvalid without resolving secrets", func(t *testing.T) {
 		t.Parallel()
+		var calls atomic.Int32
+		loader := func() *outputRedactor {
+			calls.Add(1)
+			return newOutputRedactor(nil)
+		}
 		var stdout, stderr bytes.Buffer
-		err := runWorkflow([]string{"validate", "--jsonl", validPath}, nil, &stdout, &stderr, nil)
+		err := runWorkflow([]string{"validate", "--jsonl", validPath}, nil, &stdout, &stderr, loader)
 		var failure exitError
 		if !errors.As(err, &failure) || failure.code != exitInvalid {
 			t.Fatalf("expected exitInvalid (%d), got %v", exitInvalid, err)
@@ -149,15 +160,28 @@ func TestWorkflowValidateLegacyAndJSONContract(t *testing.T) {
 		if stdout.Len() != 0 {
 			t.Fatalf("expected empty stdout, got %q", stdout.String())
 		}
+		if calls.Load() != 0 {
+			t.Fatalf("redactor loader called %d times on usage error, want 0", calls.Load())
+		}
 	})
 
-	t.Run("unknown subcommand exits with exitInvalid", func(t *testing.T) {
+	t.Run("unknown subcommand and missing args skip redactor loader", func(t *testing.T) {
 		t.Parallel()
-		var stdout, stderr bytes.Buffer
-		err := runWorkflow([]string{"bogus"}, nil, &stdout, &stderr, nil)
-		var failure exitError
-		if !errors.As(err, &failure) || failure.code != exitInvalid {
-			t.Fatalf("expected exitInvalid (%d), got %v", exitInvalid, err)
+		var calls atomic.Int32
+		loader := func() *outputRedactor {
+			calls.Add(1)
+			return newOutputRedactor(nil)
+		}
+		for _, args := range [][]string{nil, {"bogus"}, {"validate"}, {"validate", "--bogus-flag"}} {
+			var stdout, stderr bytes.Buffer
+			err := runWorkflow(args, nil, &stdout, &stderr, loader)
+			var failure exitError
+			if !errors.As(err, &failure) || failure.code != exitInvalid {
+				t.Fatalf("args %v: expected exitInvalid (%d), got %v", args, exitInvalid, err)
+			}
+		}
+		if calls.Load() != 0 {
+			t.Fatalf("redactor loader called %d times on usage errors, want 0", calls.Load())
 		}
 	})
 
@@ -165,7 +189,7 @@ func TestWorkflowValidateLegacyAndJSONContract(t *testing.T) {
 		t.Parallel()
 		secretFile := filepath.Join(dir, "token=supersecret999.json")
 		var stdout, stderr bytes.Buffer
-		err := runWorkflowValidate([]string{"--json", secretFile}, nil, &stdout, &stderr, newOutputRedactor([]string{"supersecret999"}))
+		err := runWorkflowValidate([]string{"--json", secretFile}, nil, &stdout, &stderr, staticRedactor("supersecret999"))
 		var failure exitError
 		if !errors.As(err, &failure) || failure.code != exitFailed {
 			t.Fatalf("expected exitFailed (%d), got %v", exitFailed, err)

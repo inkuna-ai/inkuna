@@ -120,12 +120,12 @@ func TestClassifyWorkflowErrorCoversAllEngineAndCLICases(t *testing.T) {
 			wantStatus: statusCancelled, wantExit: exitCancelled, wantCode: "cancelled",
 		},
 		{
-			name:       "context deadline exceeded",
-			err:        fmt.Errorf("wait: %w", context.DeadlineExceeded),
-			wantStatus: statusTimedOut, wantExit: exitTimedOut, wantCode: "timed_out",
+			name:       "internal context deadline exceeded maps to failed",
+			err:        fmt.Errorf("close engine: %w", context.DeadlineExceeded),
+			wantStatus: statusFailed, wantExit: exitFailed, wantCode: "internal",
 		},
 		{
-			name:       "wait timeout error",
+			name:       "wait timeout error maps to timed_out",
 			err:        waitTimeoutError{err: errors.New("exceeded 5m wait limit")},
 			wantStatus: statusTimedOut, wantExit: exitTimedOut, wantCode: "timed_out",
 		},
@@ -196,18 +196,19 @@ func TestWorkflowFromRunNeverReportsPendingApprovalAsSuccess(t *testing.T) {
 		wantStatus   workflowStatus
 		wantExit     int
 		wantAwaiting workflowAwaiting
+		wantErrCode  string
 	}{
-		{"completed", pkgengine.RunCompleted, nil, statusOK, exitOK, ""},
-		{"reviewing pauses", pkgengine.RunReviewing, reviewDecision, statusPaused, exitPaused, awaitingDecision},
-		{"waiting on review pauses", pkgengine.RunWaiting, reviewDecision, statusPaused, exitPaused, awaitingDecision},
-		{"waiting on mid-step needs input", pkgengine.RunWaiting, inputDecision, statusNeedsInput, exitNeedsInput, awaitingDecision},
-		{"waiting without decisions needs input", pkgengine.RunWaiting, nil, statusNeedsInput, exitNeedsInput, awaitingDecision},
-		{"cancelled", pkgengine.RunCancelled, nil, statusCancelled, exitCancelled, ""},
-		{"failed", pkgengine.RunFailed, nil, statusFailed, exitFailed, ""},
-		{"interrupted", pkgengine.RunInterrupted, nil, statusFailed, exitFailed, ""},
-		{"queued is not ok", pkgengine.RunQueued, nil, statusFailed, exitFailed, ""},
-		{"running is not ok", pkgengine.RunRunning, nil, statusFailed, exitFailed, ""},
-		{"cancelling is not ok", pkgengine.RunCancelling, nil, statusFailed, exitFailed, ""},
+		{"completed", pkgengine.RunCompleted, nil, statusOK, exitOK, "", ""},
+		{"reviewing pauses", pkgengine.RunReviewing, reviewDecision, statusPaused, exitPaused, awaitingDecision, ""},
+		{"waiting on review pauses", pkgengine.RunWaiting, reviewDecision, statusPaused, exitPaused, awaitingDecision, ""},
+		{"waiting on mid-step is not a final outcome", pkgengine.RunWaiting, inputDecision, statusFailed, exitFailed, "", "internal"},
+		{"waiting without decisions is not a final outcome", pkgengine.RunWaiting, nil, statusFailed, exitFailed, "", "internal"},
+		{"cancelled", pkgengine.RunCancelled, nil, statusCancelled, exitCancelled, "", "cancelled"},
+		{"failed", pkgengine.RunFailed, nil, statusFailed, exitFailed, "", "run_failed"},
+		{"interrupted", pkgengine.RunInterrupted, nil, statusFailed, exitFailed, "", "run_interrupted"},
+		{"queued is not ok", pkgengine.RunQueued, nil, statusFailed, exitFailed, "", "internal"},
+		{"running is not ok", pkgengine.RunRunning, nil, statusFailed, exitFailed, "", "internal"},
+		{"cancelling is not ok", pkgengine.RunCancelling, nil, statusFailed, exitFailed, "", "internal"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -216,6 +217,9 @@ func TestWorkflowFromRunNeverReportsPendingApprovalAsSuccess(t *testing.T) {
 			if got.Status != test.wantStatus || got.ExitCode != test.wantExit || got.Awaiting != test.wantAwaiting {
 				t.Fatalf("got status=%q exit=%d awaiting=%q, want status=%q exit=%d awaiting=%q",
 					got.Status, got.ExitCode, got.Awaiting, test.wantStatus, test.wantExit, test.wantAwaiting)
+			}
+			if test.wantErrCode != "" && (got.Error == nil || got.Error.Code != test.wantErrCode) {
+				t.Fatalf("error = %+v, want code %q", got.Error, test.wantErrCode)
 			}
 			if test.state != pkgengine.RunCompleted && got.ExitCode == exitOK {
 				t.Fatalf("non-completed run state %q must never exit 0", test.state)
@@ -227,6 +231,98 @@ func TestWorkflowFromRunNeverReportsPendingApprovalAsSuccess(t *testing.T) {
 	if pausedPlan.Status != statusPaused || pausedPlan.ExitCode != exitPaused || pausedPlan.Awaiting != awaitingPlanApproval {
 		t.Fatalf("paused plan = %+v, want paused/4/plan_approval", pausedPlan)
 	}
+
+	cancelledDecisions := []pkgengine.Decision{{
+		SchemaVersion: pkgengine.SchemaVersion,
+		ID:            "dec-input",
+		Run:           "run-1",
+		Stage:         "implement",
+		Round:         1,
+		Kind:          event.GateInput,
+		State:         pkgengine.DecisionCancelled,
+		Question:      "Which port?",
+	}}
+	needsInput := workflowNeedsInput("workflow run", pkgengine.Run{ID: "run-1", State: pkgengine.RunCancelled}, cancelledDecisions)
+	if needsInput.Status != statusNeedsInput || needsInput.ExitCode != exitNeedsInput ||
+		needsInput.Awaiting != awaitingDecision || needsInput.Error == nil || needsInput.Error.Code != "needs_input" {
+		t.Fatalf("workflowNeedsInput = %+v, want needs_input/5/decision", needsInput)
+	}
+}
+
+func TestWorkflowResultPendingKeyPresenceAndFieldOrder(t *testing.T) {
+	t.Parallel()
+	redactor := newOutputRedactor(nil)
+	run := pkgengine.Run{ID: "run-1", State: pkgengine.RunReviewing}
+	plan := pkgengine.Plan{ID: "plan-1", Digest: "abc"}
+	decision := pkgengine.Decision{ID: "dec-1", Run: "run-1", Stage: "review", Round: 1, Kind: event.GateReview, State: pkgengine.DecisionPending}
+
+	tests := []struct {
+		name        string
+		result      workflowResult
+		wantPending bool
+		wantEmpty   bool
+	}{
+		{"decision with non-empty pending includes pending", workflowPausedDecision("workflow run", run, []pkgengine.Decision{decision}), true, false},
+		{"decision with nil pending includes empty pending array", workflowPausedDecision("workflow run", run, nil), true, true},
+		{"decision with empty pending includes empty pending array", workflowNeedsInput("workflow run", pkgengine.Run{ID: "run-1", State: pkgengine.RunCancelled}, []pkgengine.Decision{}), true, true},
+		{"plan_approval omits pending", workflowPausedPlan("workflow run", plan), false, false},
+		{"ok omits pending", workflowOK("workflow plan", plan), false, false},
+		{"error omits pending", workflowFromError("workflow run", errors.New("boom")), false, false},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			encoded, err := redactor.redactJSON(test.result, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var raw map[string]json.RawMessage
+			if err := json.Unmarshal(encoded, &raw); err != nil {
+				t.Fatalf("invalid JSON: %v\n%s", err, encoded)
+			}
+			val, present := raw["pending"]
+			if present != test.wantPending {
+				t.Fatalf("pending present = %v, want %v:\n%s", present, test.wantPending, encoded)
+			}
+			if test.wantEmpty && string(val) != "[]" {
+				t.Fatalf("empty pending = %s, want []", val)
+			}
+			// Envelopes must begin with schemaVersion, command, status, exitCode in that order.
+			keys := topLevelJSONKeys(t, encoded)
+			wantPrefix := []string{"schemaVersion", "command", "status", "exitCode"}
+			if len(keys) < len(wantPrefix) {
+				t.Fatalf("keys = %v, want prefix %v", keys, wantPrefix)
+			}
+			for i, wantKey := range wantPrefix {
+				if keys[i] != wantKey {
+					t.Fatalf("key %d = %q, want %q (all keys: %v)", i, keys[i], wantKey, keys)
+				}
+			}
+		})
+	}
+}
+
+func topLevelJSONKeys(t *testing.T, data []byte) []string {
+	t.Helper()
+	dec := json.NewDecoder(bytes.NewReader(data))
+	tok, err := dec.Token()
+	if err != nil || tok != json.Delim('{') {
+		t.Fatalf("expected object start, got (%v, %v)", tok, err)
+	}
+	var keys []string
+	for dec.More() {
+		keyTok, err := dec.Token()
+		if err != nil {
+			t.Fatal(err)
+		}
+		keys = append(keys, keyTok.(string))
+		var discard json.RawMessage
+		if err := dec.Decode(&discard); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return keys
 }
 
 func TestParseOutputModeRejectsConflictsAndNonStreamingJSONL(t *testing.T) {
@@ -295,7 +391,7 @@ func TestWorkflowStreamsSeparateStdoutAndStderrAndRedactSecrets(t *testing.T) {
 	if err := store.Set("ESCAPED_SECRET", `sec"ret\val<&>123`); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Set("TINY_VAL", "abc"); err != nil {
+	if err := store.Set("SHORT_STRUCTURED", "s3cr3"); err != nil {
 		t.Fatal(err)
 	}
 	cfg := config.Config{
@@ -304,7 +400,7 @@ func TestWorkflowStreamsSeparateStdoutAndStderrAndRedactSecrets(t *testing.T) {
 				{Name: "LINEAR_API_KEY"},
 				{Name: "SHORT_PART"},
 				{Name: "ESCAPED_SECRET"},
-				{Name: "TINY_VAL"},
+				{Name: "SHORT_STRUCTURED"},
 				{Name: "MISSING_SECRET"},
 			},
 		},
@@ -315,11 +411,11 @@ func TestWorkflowStreamsSeparateStdoutAndStderrAndRedactSecrets(t *testing.T) {
 	}
 	redactor := newOutputRedactor(loadConfiguredSecretValues(cfg, resolver))
 
-	t.Run("json error goes only to stdout and redacts raw and JSON-escaped secrets", func(t *testing.T) {
+	t.Run("json error redacts raw, JSON-escaped, and short declared secrets", func(t *testing.T) {
 		t.Parallel()
 		var stdout, stderr bytes.Buffer
 		streams := newWorkflowStreams(outputJSON, &stdout, &stderr, redactor)
-		err := streams.fail("workflow run", errors.New(`upstream failed with lin_api_super_secret_value, sec"ret\val<&>123, abc, and Authorization: Bearer sk-live-999`))
+		err := streams.fail("workflow run", errors.New(`upstream failed with lin_api_super_secret_value, sec"ret\val<&>123, s3cr3, and Authorization: Bearer sk-live-999`))
 		var exitErr exitError
 		if !errors.As(err, &exitErr) || exitErr.code != exitFailed || exitErr.Error() != "" {
 			t.Fatalf("expected silent exitError(%d), got %v", exitFailed, err)
@@ -328,14 +424,10 @@ func TestWorkflowStreamsSeparateStdoutAndStderrAndRedactSecrets(t *testing.T) {
 			t.Fatalf("expected empty stderr on --json error, got %q", stderr.String())
 		}
 		out := stdout.String()
-		for _, leaked := range []string{"lin_api_super_secret_value", "super_secret", `sec"ret`, `sec\"ret`, "sk-live-999"} {
+		for _, leaked := range []string{"lin_api_super_secret_value", "super_secret", `sec"ret`, `sec\"ret`, "s3cr3", "sk-live-999"} {
 			if strings.Contains(out, leaked) {
 				t.Fatalf("stdout leaked secret %q:\n%s", leaked, out)
 			}
-		}
-		// Values shorter than shortestHiddenSecret are skipped so ordinary words stay intact.
-		if !strings.Contains(out, "abc") {
-			t.Fatalf("values shorter than shortestHiddenSecret must not be replaced:\n%s", out)
 		}
 		var parsed workflowResult
 		if err := json.Unmarshal(stdout.Bytes(), &parsed); err != nil {
@@ -343,6 +435,41 @@ func TestWorkflowStreamsSeparateStdoutAndStderrAndRedactSecrets(t *testing.T) {
 		}
 		if parsed.Status != statusFailed || parsed.ExitCode != exitFailed || parsed.Error == nil {
 			t.Fatalf("parsed envelope = %+v", parsed)
+		}
+	})
+
+	t.Run("short declared secret is redacted in jsonl and kept in human output", func(t *testing.T) {
+		t.Parallel()
+		var jsonlOut, jsonlErr bytes.Buffer
+		jsonlStreams := newWorkflowStreams(outputJSONL, &jsonlOut, &jsonlErr, redactor)
+		if err := jsonlStreams.writeEvent(event.Event{
+			SchemaVersion: event.SchemaVersion,
+			Installation:  "inst-1",
+			Run:           "run-1",
+			Sequence:      1,
+			Time:          "2026-12-18T21:00:00Z",
+			Kind:          event.KindStageTool,
+			Project:       "proj-1",
+			Task:          "task-1",
+			Round:         1,
+			Tool:          "read-s3cr3",
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(jsonlOut.String(), "s3cr3") {
+			t.Fatalf("JSONL leaked short declared secret:\n%s", jsonlOut.String())
+		}
+
+		var humanOut, humanErr bytes.Buffer
+		humanStreams := newWorkflowStreams(outputHuman, &humanOut, &humanErr, redactor)
+		if err := humanStreams.writeHuman("short s3cr3 stays; long lin_api_super_secret_value hides\n"); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(humanOut.String(), "s3cr3") {
+			t.Fatalf("human stdout must skip values shorter than shortestHiddenSecret: %q", humanOut.String())
+		}
+		if strings.Contains(humanOut.String(), "lin_api_super_secret_value") {
+			t.Fatalf("human stdout leaked long secret: %q", humanOut.String())
 		}
 	})
 
@@ -362,6 +489,155 @@ func TestWorkflowStreamsSeparateStdoutAndStderrAndRedactSecrets(t *testing.T) {
 		}
 	})
 
+	t.Run("writeJSONResult fails closed with one fallback envelope when numeric output contains secret", func(t *testing.T) {
+		t.Parallel()
+		numRedactor := newOutputRedactor([]string{"123456"})
+		var stdout, stderr bytes.Buffer
+		streams := newWorkflowStreams(outputJSON, &stdout, &stderr, numRedactor)
+		run := pkgengine.Run{
+			SchemaVersion: pkgengine.SchemaVersion,
+			ID:            "run-1",
+			State:         pkgengine.RunCompleted,
+			Cost:          event.Usage{InputTokens: 1234567},
+		}
+		err := streams.writeJSONResult(workflowOK("workflow run", run))
+		var exitErr exitError
+		if !errors.As(err, &exitErr) || exitErr.code != exitFailed || exitErr.Error() != "" {
+			t.Fatalf("expected silent exitError(%d), got %v", exitFailed, err)
+		}
+		if stderr.Len() != 0 {
+			t.Fatalf("expected empty stderr on fallback envelope, got %q", stderr.String())
+		}
+		if strings.Contains(stdout.String(), "123456") {
+			t.Fatalf("fallback leaked secret:\n%s", stdout.String())
+		}
+		var parsed workflowResult
+		if err := json.Unmarshal(stdout.Bytes(), &parsed); err != nil {
+			t.Fatalf("fallback must be valid JSON: %v\n%s", err, stdout.String())
+		}
+		if parsed.SchemaVersion != workflowSchemaVersion || parsed.Command != "workflow run" ||
+			parsed.Status != statusFailed || parsed.ExitCode != exitFailed ||
+			parsed.Result != nil || parsed.Pending != nil ||
+			parsed.Error == nil || parsed.Error.Code != "internal" ||
+			parsed.Error.Message != "output withheld: it contained a declared secret" {
+			t.Fatalf("unexpected fallback envelope: %+v", parsed)
+		}
+	})
+
+	t.Run("writeJSONResult fails closed on JSON marshal failure", func(t *testing.T) {
+		t.Parallel()
+		var stdout, stderr bytes.Buffer
+		streams := newWorkflowStreams(outputJSON, &stdout, &stderr, redactor)
+		err := streams.writeJSONResult(workflowOK("workflow run", func() {}))
+		var exitErr exitError
+		if !errors.As(err, &exitErr) || exitErr.code != exitFailed || exitErr.Error() != "" {
+			t.Fatalf("expected silent exitError(%d), got %v", exitFailed, err)
+		}
+		if stderr.Len() != 0 {
+			t.Fatalf("expected empty stderr, got %q", stderr.String())
+		}
+		var parsed workflowResult
+		if err := json.Unmarshal(stdout.Bytes(), &parsed); err != nil {
+			t.Fatalf("fallback must be valid JSON: %v\n%s", err, stdout.String())
+		}
+		if parsed.Status != statusFailed || parsed.ExitCode != exitFailed || parsed.Error == nil || parsed.Error.Code != "internal" {
+			t.Fatalf("unexpected marshal fallback: %+v", parsed)
+		}
+	})
+
+	t.Run("writeEvent fails closed with empty stdout and diagnostic on stderr", func(t *testing.T) {
+		t.Parallel()
+		numRedactor := newOutputRedactor([]string{"123456"})
+		var stdout, stderr bytes.Buffer
+		streams := newWorkflowStreams(outputJSONL, &stdout, &stderr, numRedactor)
+		err := streams.writeEvent(event.Event{
+			SchemaVersion: event.SchemaVersion,
+			Installation:  "inst-1",
+			Run:           "run-1",
+			Sequence:      1234567,
+			Time:          "2026-12-18T21:00:00Z",
+			Kind:          event.KindRunCreated,
+			Project:       "proj-1",
+			Task:          "task-1",
+			Round:         1,
+		})
+		var exitErr exitError
+		if !errors.As(err, &exitErr) || exitErr.code != exitFailed || exitErr.Error() != "" {
+			t.Fatalf("expected silent exitError(%d), got %v", exitFailed, err)
+		}
+		if stdout.Len() != 0 {
+			t.Fatalf("withheld event must write nothing to stdout, got %q", stdout.String())
+		}
+		if !strings.Contains(stderr.String(), "event withheld") || strings.Contains(stderr.String(), "123456") {
+			t.Fatalf("unexpected stderr: %q", stderr.String())
+		}
+	})
+
+	t.Run("secret used as map key in Plan.Document is redacted rather than refused", func(t *testing.T) {
+		t.Parallel()
+		var stdout, stderr bytes.Buffer
+		streams := newWorkflowStreams(outputJSON, &stdout, &stderr, redactor)
+		plan := pkgengine.Plan{
+			SchemaVersion: pkgengine.SchemaVersion,
+			ID:            "plan-1",
+			Digest:        "deadbeef",
+			Project:       "proj-1",
+			Task:          "task-1",
+			Title:         "Uses lin_api_super_secret_value",
+			Stages:        []pkgengine.Stage{},
+			Cost:          event.Usage{InputTokens: 12400, OutputTokens: 320, Turns: 1},
+			Document:      json.RawMessage(`{"documentVersion":1,"lin_api_super_secret_value":"ok","nested":{"api_key":"raw-key","custom_token":"tok-99","inputTokens":500}}`),
+		}
+		if err := streams.writeJSONResult(workflowOK("workflow plan", plan)); err != nil {
+			t.Fatalf("secret map key must be redacted, not refused: %v", err)
+		}
+		out := stdout.String()
+		for _, leaked := range []string{"lin_api_super_secret_value", "raw-key", "tok-99"} {
+			if strings.Contains(out, leaked) {
+				t.Fatalf("JSON leaked %q:\n%s", leaked, out)
+			}
+		}
+		if !strings.Contains(out, `"[REDACTED]": "ok"`) {
+			t.Fatalf("expected redacted map key:\n%s", out)
+		}
+		if !strings.Contains(out, `"inputTokens": 12400`) || !strings.Contains(out, `"inputTokens": 500`) {
+			t.Fatalf("numeric token counts must be preserved:\n%s", out)
+		}
+	})
+
+	t.Run("jsonl matches inkunactl run events byte for byte", func(t *testing.T) {
+		t.Parallel()
+		ev := event.Event{
+			SchemaVersion: event.SchemaVersion,
+			Installation:  "inst-1",
+			Run:           "run-1",
+			Sequence:      7,
+			Time:          "2026-12-18T21:02:15Z",
+			Kind:          event.KindStageTool,
+			Project:       "proj-1",
+			Task:          "task-1",
+			Round:         1,
+			Stage:         "implement",
+			Attempt:       "att-1",
+			AttemptNumber: 1,
+			Runtime:       "claude",
+			Tool:          "Read",
+			Refs:          &event.Refs{Paths: []string{"a&b.go"}},
+		}
+		var want bytes.Buffer
+		if err := json.NewEncoder(&want).Encode(ev); err != nil {
+			t.Fatal(err)
+		}
+		var got, stderr bytes.Buffer
+		streams := newWorkflowStreams(outputJSONL, &got, &stderr, newOutputRedactor(nil))
+		if err := streams.writeEvent(ev); err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(got.Bytes(), want.Bytes()) {
+			t.Fatalf("jsonl mismatch:\ngot:  %s\nwant: %s", got.String(), want.String())
+		}
+	})
+
 	t.Run("line-buffered writer holds back partial secrets across Write calls", func(t *testing.T) {
 		t.Parallel()
 		var buf bytes.Buffer
@@ -369,7 +645,6 @@ func TestWorkflowStreamsSeparateStdoutAndStderrAndRedactSecrets(t *testing.T) {
 		if _, err := writer.Write([]byte("prefix lin_api_su")); err != nil {
 			t.Fatal(err)
 		}
-		// The prefix matching the start of the secret must be held back.
 		if strings.Contains(buf.String(), "lin_api_su") {
 			t.Fatalf("partial secret prefix leaked before completion: %q", buf.String())
 		}
@@ -388,89 +663,62 @@ func TestWorkflowStreamsSeparateStdoutAndStderrAndRedactSecrets(t *testing.T) {
 		}
 	})
 
-	t.Run("jsonl streams events on stdout and diagnostics on stderr", func(t *testing.T) {
+	t.Run("line-buffered writer preserves credential context across forced drains of oversized lines", func(t *testing.T) {
 		t.Parallel()
-		var stdout, stderr bytes.Buffer
-		streams := newWorkflowStreams(outputJSONL, &stdout, &stderr, redactor)
-		if err := streams.diagnostic("starting with key lin_api_super_secret_value"); err != nil {
-			t.Fatal(err)
+		pad := strings.Repeat("x", longestPendingOutputLine+16)
+		cases := []struct {
+			name   string
+			first  string
+			second string
+			leaked []string
+			want   string
+		}{
+			{
+				name:   "split right after equals",
+				first:  pad + " password=",
+				second: "hunter2\n",
+				leaked: []string{"hunter2"},
+				want:   "password=[REDACTED]\n",
+			},
+			{
+				name:   "split mid-value",
+				first:  pad + " password=hun",
+				second: "ter2, ok\n",
+				leaked: []string{"hun", "ter2"},
+				want:   "password=[REDACTED], ok\n",
+			},
+			{
+				name:   "split mid-key",
+				first:  pad + " pass",
+				second: "word=hunter2\n",
+				leaked: []string{"hunter2"},
+				want:   "password=[REDACTED]\n",
+			},
 		}
-		if err := streams.writeEvent(event.Event{
-			SchemaVersion: event.SchemaVersion,
-			Installation:  "inst-1",
-			Run:           "run-1",
-			Sequence:      1,
-			Time:          "2026-12-18T21:00:00Z",
-			Kind:          event.KindRunCreated,
-			Project:       "proj-1",
-			Task:          "task-1",
-			Round:         1,
-		}); err != nil {
-			t.Fatal(err)
-		}
-		err := streams.fail("workflow run", errors.New("token=topsecret42"))
-		var exitErr exitError
-		if !errors.As(err, &exitErr) || exitErr.code != exitFailed {
-			t.Fatalf("expected exitFailed, got %v", err)
-		}
-		lines := strings.Split(strings.TrimSpace(stdout.String()), "\n")
-		if len(lines) != 1 {
-			t.Fatalf("expected 1 JSONL event on stdout, got %d:\n%s", len(lines), stdout.String())
-		}
-		var ev event.Event
-		if err := json.Unmarshal([]byte(lines[0]), &ev); err != nil {
-			t.Fatalf("stdout JSONL line must parse as event.Event: %v", err)
-		}
-		if ev.Kind != event.KindRunCreated || ev.Sequence != 1 {
-			t.Fatalf("unexpected event: %+v", ev)
-		}
-		errText := stderr.String()
-		if strings.Contains(errText, "lin_api_super_secret_value") || strings.Contains(errText, "topsecret42") {
-			t.Fatalf("stderr leaked secret:\n%s", errText)
-		}
-		if !strings.Contains(errText, "[REDACTED]") {
-			t.Fatalf("expected [REDACTED] in stderr, got:\n%s", errText)
-		}
-	})
-
-	t.Run("json redacts credential keys inside nested plan document without breaking numbers", func(t *testing.T) {
-		t.Parallel()
-		var stdout, stderr bytes.Buffer
-		streams := newWorkflowStreams(outputJSON, &stdout, &stderr, redactor)
-		plan := pkgengine.Plan{
-			SchemaVersion: pkgengine.SchemaVersion,
-			ID:            "plan-1",
-			Digest:        "deadbeef",
-			Project:       "proj-1",
-			Task:          "task-1",
-			Title:         "Uses lin_api_super_secret_value",
-			Stages:        []pkgengine.Stage{},
-			Cost:          event.Usage{InputTokens: 12400, OutputTokens: 320, Turns: 1},
-			Document:      json.RawMessage(`{"documentVersion":1,"nested":{"api_key":"raw-key","custom_token":"tok-99","inputTokens":500}}`),
-		}
-		if err := streams.writeJSONResult(workflowOK("workflow plan", plan)); err != nil {
-			t.Fatal(err)
-		}
-		out := stdout.String()
-		for _, leaked := range []string{"lin_api_super_secret_value", "raw-key", "tok-99"} {
-			if strings.Contains(out, leaked) {
-				t.Fatalf("JSON leaked %q:\n%s", leaked, out)
-			}
-		}
-		if !strings.Contains(out, `"inputTokens": 12400`) || !strings.Contains(out, `"inputTokens": 500`) {
-			t.Fatalf("numeric token counts must be preserved:\n%s", out)
-		}
-	})
-
-	t.Run("human stdout redacts secrets", func(t *testing.T) {
-		t.Parallel()
-		var stdout, stderr bytes.Buffer
-		streams := newWorkflowStreams(outputHuman, &stdout, &stderr, redactor)
-		if err := streams.writeHuman("done password=hunter2 key=lin_api_super_secret_value\n"); err != nil {
-			t.Fatal(err)
-		}
-		if strings.Contains(stdout.String(), "hunter2") || strings.Contains(stdout.String(), "lin_api_super_secret_value") {
-			t.Fatalf("human stdout leaked secret: %q", stdout.String())
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				var buf bytes.Buffer
+				writer := &redactingWriter{dst: &buf, redactor: redactor}
+				if _, err := writer.Write([]byte(tc.first)); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := writer.Write([]byte(tc.second)); err != nil {
+					t.Fatal(err)
+				}
+				if err := writer.Flush(); err != nil {
+					t.Fatal(err)
+				}
+				got := buf.String()
+				for _, leaked := range tc.leaked {
+					if strings.Contains(got, leaked) {
+						t.Fatalf("forced drain leaked %q in tail %q", leaked, got[len(got)-min(len(got), 80):])
+					}
+				}
+				if !strings.HasSuffix(got, tc.want) {
+					t.Fatalf("tail = %q, want suffix %q", got[len(got)-min(len(got), 80):], tc.want)
+				}
+			})
 		}
 	})
 }

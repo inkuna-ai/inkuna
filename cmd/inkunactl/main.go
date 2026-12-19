@@ -187,7 +187,7 @@ func runIO(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		}
 		return errors.New("usage: artifact put STORE NAME MEDIA_TYPE | artifact read STORE DIGEST")
 	case "workflow":
-		return runWorkflow(args[1:], stdin, stdout, stderr, keychain)
+		return runWorkflow(args[1:], stdin, stdout, stderr, lazyWorkflowRedactor(keychain))
 	default:
 		return fmt.Errorf("unknown command %q", args[0])
 	}

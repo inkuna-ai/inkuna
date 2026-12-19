@@ -173,7 +173,7 @@ func validateAnswerEntry(index int, entry answerEntry) (answerEntry, error) {
 			if ask == "" {
 				return answerEntry{}, fmt.Errorf("%s: permission ask must not be empty", prefix)
 			}
-			if ask == "*" || ask == "**" {
+			if hasWildcard(ask) {
 				return answerEntry{}, fmt.Errorf("%s: permission ask %q must name an exact command or tool, not a wildcard", prefix, ask)
 			}
 			if _, dup := seenAsks[ask]; dup {
@@ -310,10 +310,7 @@ func sameAskSet(want, got []string) bool {
 		return false
 	}
 	left := slices.Clone(want)
-	right := make([]string, len(got))
-	for i, ask := range got {
-		right[i] = strings.TrimSpace(ask)
-	}
+	right := slices.Clone(got)
 	slices.Sort(left)
 	slices.Sort(right)
 	return slices.Equal(left, right)

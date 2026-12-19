@@ -110,6 +110,10 @@ func TestParseAnswerBookStrictlyRejectsInvalidAndAmbiguousInputs(t *testing.T) {
 		{"permission missing asks", "version: 1\nanswers:\n  - stage: s\n    kind: permission\n    allow: true\n", "exact asks"},
 		{"permission wildcard ask", "version: 1\nanswers:\n  - stage: s\n    kind: permission\n    asks: [\"*\"]\n    allow: true\n", "wildcard"},
 		{"permission double star ask", "version: 1\nanswers:\n  - stage: s\n    kind: permission\n    asks: [\"**\"]\n    allow: true\n", "wildcard"},
+		{"permission embedded star git ask", "version: 1\nanswers:\n  - stage: s\n    kind: permission\n    asks: [\"git *\"]\n    allow: true\n", "wildcard"},
+		{"permission embedded star mcp tool ask", "version: 1\nanswers:\n  - stage: s\n    kind: permission\n    asks: [\"mcp__server__*\"]\n    allow: true\n", "wildcard"},
+		{"permission embedded question mark ask", "version: 1\nanswers:\n  - stage: s\n    kind: permission\n    asks: [\"cat file?.txt\"]\n    allow: true\n", "wildcard"},
+		{"permission embedded brackets ask", "version: 1\nanswers:\n  - stage: s\n    kind: permission\n    asks: [\"ls [a-z]\"]\n    allow: true\n", "wildcard"},
 		{"permission duplicate ask", "version: 1\nanswers:\n  - stage: s\n    kind: permission\n    asks: [\"go test\", \"go test\"]\n    allow: true\n", "duplicate"},
 		{"permission missing allow", "version: 1\nanswers:\n  - stage: s\n    kind: permission\n    asks: [\"go test\"]\n", "allow is required"},
 		{"sign-in with asks", "version: 1\nanswers:\n  - stage: s\n    kind: sign-in\n    asks: [\"x\"]\n    allow: false\n", "asks is only allowed"},
@@ -255,7 +259,13 @@ answers:
 		t.Fatalf("expected round 2 match: req=%+v matched=%v err=%v", req2, matched, err)
 	}
 
-	// Permission asks require exact set equality (order-independent).
+	// Permission asks require exact set equality (order-independent, decision asks not trimmed).
+	if _, matched, err := book.match(pkgengine.Decision{
+		ID: "dec-perm-untrimmed", Run: "run-1", Stage: "implement", Round: 1, Kind: event.GatePermission,
+		Asks: []string{" go test ./...", "git status"},
+	}, "op-pu"); err != nil || matched {
+		t.Fatalf("decision asks with leading space must not match verbatim ask: matched=%v err=%v", matched, err)
+	}
 	if _, matched, err := book.match(pkgengine.Decision{
 		ID: "dec-perm-extra", Run: "run-1", Stage: "implement", Round: 1, Kind: event.GatePermission,
 		Asks: []string{"go test ./...", "git status", "rm -rf /"},
