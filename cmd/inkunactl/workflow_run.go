@@ -125,15 +125,7 @@ func (cmd workflowCommand) planRequest(ctx context.Context, local *pkgengine.Loc
 // the repository holding the current directory. It reads the projects
 // read-only, beside the engine the command opened.
 func (cmd workflowCommand) resolveProject(ctx context.Context, value string) (pkgengine.ProjectID, error) {
-	dataDir := cmd.dataDir
-	if dataDir == "" {
-		configuration, err := config.Load()
-		if err != nil {
-			return "", fmt.Errorf("load configuration: %w", err)
-		}
-		dataDir = configuration.DataDir
-	}
-	store, err := storage.OpenReadOnly(filepath.Join(dataDir, "inkuna.db"))
+	store, err := cmd.readStore()
 	if err != nil {
 		return "", fmt.Errorf("read the projects: %w", err)
 	}
@@ -412,17 +404,68 @@ func (cmd workflowCommand) runWorkflowRun(args []string) error {
 	if round > 0 {
 		start.Resume = &pkgengine.ResumeFrom{Round: round, StartOver: startOver}
 	}
+	// A run resumed in place goes on from its last event, read before Start
+	// sets it going so no event of the resumed round is missed; a new run is
+	// followed from its first.
+	var after pkgengine.Cursor
+	if start.Resume != nil && !startOver {
+		stopped, err := cmd.stoppedRunOf(ctx, approvalID)
+		if err != nil {
+			return streams.fail(command, err)
+		}
+		if stopped != "" {
+			before, err := local.Run(ctx, stopped)
+			if err != nil {
+				return streams.fail(command, err)
+			}
+			after = before.LastEvent
+		}
+	}
 	run, err := local.Start(ctx, start)
 	if err != nil {
 		return streams.fail(command, err)
 	}
-	// A run resumed in place goes on from its last event; a new one is
-	// followed from its first.
-	var after pkgengine.Cursor
-	if start.Resume != nil && !startOver {
-		after = run.LastEvent
-	}
 	return d.follow(ctx, run, after)
+}
+
+// stoppedRunOf is the stopped run an approval of a rerun plan resumes in
+// place, read from the database beside the engine, which records the
+// approval before it returns it. It is "" for an approval it cannot find or
+// of any other plan: Start then refuses it, or follow's first look at what
+// the run waits on covers what the cursor skips.
+func (cmd workflowCommand) stoppedRunOf(ctx context.Context, approvalID string) (pkgengine.RunID, error) {
+	store, err := cmd.readStore()
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = store.Close() }()
+	approved, err := store.Approval(ctx, approvalID)
+	if err != nil || approved.RerunPlan == "" {
+		return "", nil
+	}
+	rerun, err := store.RerunPlan(ctx, approved.RerunPlan)
+	if err != nil {
+		return "", nil
+	}
+	return pkgengine.RunID(rerun.Run), nil
+}
+
+// readStore opens the data directory's database read-only, beside the
+// engine the command opened.
+func (cmd workflowCommand) readStore() (*storage.Store, error) {
+	dataDir := cmd.dataDir
+	if dataDir == "" {
+		configuration, err := config.Load()
+		if err != nil {
+			return nil, fmt.Errorf("load configuration: %w", err)
+		}
+		dataDir = configuration.DataDir
+	}
+	store, err := storage.OpenReadOnly(filepath.Join(dataDir, "inkuna.db"))
+	if err != nil {
+		return nil, fmt.Errorf("read the database: %w", err)
+	}
+	return store, nil
 }
 
 // runWorkflowResume resumes a stopped run where it stopped, in the round

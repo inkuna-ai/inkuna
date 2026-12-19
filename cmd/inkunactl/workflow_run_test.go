@@ -3,10 +3,12 @@ package main
 import (
 	"bytes"
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -46,7 +48,12 @@ func fixtureEngines(offline *fixture.Fixture) openEngineFunc {
 type cli struct {
 	offline *fixture.Fixture
 	// stdin, when set, is what a person types; interactive asks them.
-	stdin       string
+	// input, when set, is read instead.
+	stdin string
+	input io.Reader
+	// watch, when set, also gets what the command writes to stderr, as it
+	// writes it.
+	watch       io.Writer
 	interactive bool
 	signals     func() (<-chan os.Signal, func())
 }
@@ -54,8 +61,16 @@ type cli struct {
 func (c cli) run(args ...string) workflowOutcome {
 	var stdout, stderr bytes.Buffer
 	interactive := c.interactive
+	var input io.Reader = strings.NewReader(c.stdin)
+	if c.input != nil {
+		input = c.input
+	}
+	var errors io.Writer = &stderr
+	if c.watch != nil {
+		errors = io.MultiWriter(&stderr, c.watch)
+	}
 	cmd := workflowCommand{
-		stdin: strings.NewReader(c.stdin), stdout: &stdout, stderr: &stderr, loadRedactor: staticRedactor(),
+		stdin: input, stdout: &stdout, stderr: errors, loadRedactor: staticRedactor(),
 		dataDir: c.offline.DataDir, engineOpener: fixtureEngines(c.offline), interactive: &interactive, signals: c.signals,
 	}
 	return outcomeOf(cmd.run(args), &stdout, &stderr)
@@ -413,5 +428,231 @@ func TestTheCommandsThatChangeStateRefuseBadFlags(t *testing.T) {
 				t.Fatalf("exit %d, want %d\n%s%s", outcome.code, exitInvalid, outcome.stdout, outcome.stderr)
 			}
 		})
+	}
+}
+
+// waitForPending waits until run id waits on a decision of kind, read
+// read-only beside the CLI's engine.
+func waitForPending(t *testing.T, dataDir string, id pkgengine.RunID, kind event.GateKind) pkgengine.Decision {
+	t.Helper()
+	reader, err := pkgengine.OpenReader(context.Background(), pkgengine.ReaderOptions{DataDir: dataDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = reader.Close() }()
+	deadline := time.Now().Add(fixture.Wait)
+	for time.Now().Before(deadline) {
+		decisions, err := reader.Decisions(context.Background(), pkgengine.DecisionQuery{Run: id, States: []pkgengine.DecisionState{pkgengine.DecisionPending}})
+		if err == nil {
+			for _, decision := range decisions {
+				if decision.Kind == kind {
+					return decision
+				}
+			}
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("run %s never waited on a %s", id, kind)
+	return pkgengine.Decision{}
+}
+
+// newestRun is the newest run in the data directory, read read-only.
+func newestRun(t *testing.T, dataDir string) pkgengine.RunID {
+	t.Helper()
+	reader, err := pkgengine.OpenReader(context.Background(), pkgengine.ReaderOptions{DataDir: dataDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = reader.Close() }()
+	deadline := time.Now().Add(fixture.Wait)
+	for time.Now().Before(deadline) {
+		if page, err := reader.Runs(context.Background(), pkgengine.RunQuery{Limit: 1}); err == nil && len(page.Runs) == 1 {
+			return page.Runs[0].ID
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("no run started")
+	return ""
+}
+
+// A signal while the person is asked a question, or a review, cancels the
+// run: the prompt it ended is not an unanswered question, nor a review left
+// paused, and the CLI says how to resume the run.
+func TestASignalDuringAPromptCancelsTheRun(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name string
+		kind event.GateKind
+		// prompt is what the CLI asks, which the signal waits for.
+		prompt string
+	}{{"a question", event.GateInput, "asks: Which database?"}, {"a review", event.GateReview, "[l]eave it paused:"}} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			offline := stopped(t, fixture.Options{})
+			if test.kind == event.GateInput {
+				asksADatabase(offline)
+			}
+			var plan pkgengine.Plan
+			cli{offline: offline}.run("plan", "--json", "--project", offline.ProjectID, "Add a flag").envelope(t).result(t, &plan)
+			// A person who never answers.
+			silent, typing := io.Pipe()
+			defer func() { _ = typing.Close() }()
+			relay := make(chan os.Signal, 1)
+			watched := &watchedText{}
+			script := cli{offline: offline, interactive: true, input: silent, watch: watched, signals: func() (<-chan os.Signal, func()) { return relay, func() {} }}
+			done := make(chan workflowOutcome, 1)
+			go func() { done <- script.run("run", "--json", "--plan", string(plan.ID), "--digest", plan.Digest) }()
+			waitForPending(t, offline.DataDir, newestRun(t, offline.DataDir), test.kind)
+			// The person is being asked when the signal comes.
+			watched.waitFor(t, test.prompt)
+			relay <- os.Interrupt
+			var outcome workflowOutcome
+			select {
+			case outcome = <-done:
+			case <-time.After(fixture.Wait):
+				t.Fatal("the signal did not stop the run")
+			}
+			var run pkgengine.Run
+			outcome.envelope(t).result(t, &run)
+			if outcome.code != exitCancelled || run.State != pkgengine.RunCancelled {
+				t.Fatalf("run = %d %q: %+v", outcome.code, outcome.stderr, run)
+			}
+			if !strings.Contains(outcome.stderr, "inkunactl workflow resume --round 1 "+string(run.ID)) {
+				t.Fatalf("stderr does not say how to resume: %q", outcome.stderr)
+			}
+		})
+	}
+}
+
+// An approved rerun plan resumes the stopped run in place, and the CLI
+// follows it from where it stopped to its review gate.
+func TestAnApprovedRerunResumesInPlaceToItsGate(t *testing.T) {
+	t.Parallel()
+	offline := stopped(t, fixture.Options{})
+	script := cli{offline: offline}
+	_, run := pausedByScript(t, script, offline)
+	var cancelled pkgengine.Run
+	script.run("cancel", "--json", string(run.ID)).envelope(t).result(t, &cancelled)
+
+	var rerun pkgengine.Plan
+	planned := script.run("plan", "--json", "--from", string(run.ID))
+	planned.envelope(t).result(t, &rerun)
+	if planned.code != exitOK || rerun.From != run.ID {
+		t.Fatalf("plan --from = %d %q: %+v", planned.code, planned.stderr, rerun)
+	}
+	var approval pkgengine.Approval
+	script.run("approve", "--json", "--plan", string(rerun.ID), "--digest", rerun.Digest).envelope(t).result(t, &approval)
+	outcome := script.run("run", "--jsonl", "--approval", string(approval.ID), "--round", "1")
+	events := decodeEventLines(t, outcome.stdout)
+	if outcome.code != exitPaused || len(events) == 0 || events[len(events)-1].Kind != event.KindRunWaiting {
+		t.Fatalf("run --approval --round = %d %q: %+v", outcome.code, outcome.stderr, events)
+	}
+	// Followed from where it stopped: nothing from before is sent again.
+	if events[0].Sequence <= mustSequence(t, cancelled.LastEvent) || events[0].Run != string(run.ID) {
+		t.Fatalf("the resumed run's events start at %d, before its stop at %s", events[0].Sequence, cancelled.LastEvent)
+	}
+}
+
+// TwoReviewRules has two review gates that wait at once.
+const TwoReviewRules = `version: 1
+rules:
+  - name: two-reviews
+    when:
+      kind: [implementation]
+    then:
+      stages:
+        - id: implement
+          title: Implement
+          kind: agent
+          agent: auto
+          permission: worktree-write
+        - id: design-review
+          kind: approval
+          review: true
+          dependsOn: [implement]
+        - id: code-review
+          kind: approval
+          review: true
+          dependsOn: [implement]
+        - id: done
+          kind: approval
+          dependsOn: [design-review, code-review]
+`
+
+// Approving one of two reviews that wait at once resolves both, as the
+// engine resolves a run's reviews together: the CLI asks what is pending
+// after each answer, so it does not ask the other, and follows the run on.
+func TestApprovingOneOfTwoReviewsFollowsTheRunOn(t *testing.T) {
+	t.Parallel()
+	offline := stopped(t, fixture.Options{Rules: TwoReviewRules})
+	outcome := cli{offline: offline, interactive: true, stdin: "y\na\n"}.run("run", "--project", offline.ProjectID, "Add a flag")
+	if outcome.code != exitOK || !strings.Contains(outcome.stdout, ": completed, round 1") {
+		t.Fatalf("run = %d\n%s%s", outcome.code, outcome.stdout, outcome.stderr)
+	}
+	if asked := strings.Count(outcome.stderr, "review of stage"); asked != 1 {
+		t.Fatalf("asked %d reviews, want 1:\n%s", asked, outcome.stderr)
+	}
+}
+
+// watchedText is stderr as the command writes it, safe to read meanwhile.
+type watchedText struct {
+	mu   sync.Mutex
+	text strings.Builder
+}
+
+func (watched *watchedText) Write(data []byte) (int, error) {
+	watched.mu.Lock()
+	defer watched.mu.Unlock()
+	return watched.text.Write(data)
+}
+
+// waitFor waits until the command has written want.
+func (watched *watchedText) waitFor(t *testing.T, want string) {
+	t.Helper()
+	deadline := time.Now().Add(fixture.Wait)
+	for time.Now().Before(deadline) {
+		watched.mu.Lock()
+		written := watched.text.String()
+		watched.mu.Unlock()
+		if strings.Contains(written, want) {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("the command never wrote %q", want)
+}
+
+// A gate whose waiting event is before the cursor the CLI follows from, as
+// when a resumed run stores it before the cursor is read, is still found:
+// the run pauses at it rather than the CLI waiting for an event that came.
+func TestFollowingFromPastAGateStillPausesAtIt(t *testing.T) {
+	t.Parallel()
+	offline := stopped(t, fixture.Options{})
+	review, run := pausedByScript(t, cli{offline: offline}, offline)
+	ctx := context.Background()
+	local, err := fixtureEngines(offline)(ctx, offline.DataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = local.Close(ctx) }()
+	now, err := local.Run(ctx, run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	streams := newWorkflowStreams(outputJSON, &stdout, &stderr, nil)
+	cmd := workflowCommand{stdin: strings.NewReader(""), signals: func() (<-chan os.Signal, func()) { return nil, func() {} }}
+	d := cmd.newDriver("workflow run", streams, local, driveOptions{key: "test"})
+	done := make(chan error, 1)
+	go func() { done <- d.follow(ctx, now, now.LastEvent) }()
+	var followed error
+	select {
+	case followed = <-done:
+	case <-time.After(fixture.Wait):
+		t.Fatal("following from past the gate waited for an event that came before it")
+	}
+	outcome := outcomeOf(followed, &stdout, &stderr)
+	if envelope := outcome.envelope(t); outcome.code != exitPaused || len(envelope.Pending) != 1 || envelope.Pending[0].ID != review.ID {
+		t.Fatalf("follow = %d %+v", outcome.code, envelope)
 	}
 }

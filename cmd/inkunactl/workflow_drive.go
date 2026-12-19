@@ -143,6 +143,17 @@ func (d *driver) follow(ctx context.Context, run pkgengine.Run, after pkgengine.
 		}
 	}()
 
+	// What the run waits on already, before the cursor: a run started or
+	// resumed in this process may have stored its gate before the caller
+	// read the cursor the stream starts after, and that gate's waiting
+	// event is never read.
+	paused, err := d.waiting(ctx, run.ID)
+	if err != nil {
+		return err
+	}
+	if paused != nil {
+		return d.report(*paused)
+	}
 	for {
 		next, err := stream.Next(ctx)
 		if errors.Is(err, io.EOF) {
@@ -182,59 +193,94 @@ func (d *driver) progress(next event.Event) error {
 	}
 }
 
-// waiting handles what the run waits on now. It returns the envelope to
-// report when the run pauses at a review gate, and nil when the run goes
-// on, or was stopped and ends on its own.
+// waiting handles what the run waits on now, one decision at a time,
+// reading what is pending again after each answer: an answer can resolve
+// others, as approving one review resolves every review of the run, or let
+// the run ask the next. It returns the envelope to report when the run
+// pauses at a review gate, and nil when the run goes on, or was stopped and
+// ends on its own.
 func (d *driver) waiting(ctx context.Context, id pkgengine.RunID) (*workflowResult, error) {
-	select {
-	case <-d.stopping:
-		return nil, nil
-	default:
+	for {
+		select {
+		case <-d.stopping:
+			return nil, nil
+		default:
+		}
+		pending, err := d.local.Decisions(ctx, pkgengine.DecisionQuery{Run: id, States: []pkgengine.DecisionState{pkgengine.DecisionPending}})
+		if err != nil {
+			return nil, d.streams.fail(d.command, err)
+		}
+		next, found := d.nextDecision(pending)
+		if !found {
+			return nil, nil
+		}
+		d.asked[next.ID] = true
+		if !isCheckpointGate(next.Kind) {
+			if d.answer(ctx, next) {
+				continue
+			}
+			// A prompt a signal ended is not a question nobody answered:
+			// the signal is cancelling the run, and ended reports that.
+			if d.wasInterrupted() {
+				return nil, nil
+			}
+			d.unanswered = append(d.unanswered, next.ID)
+			d.stop(id)
+			return nil, nil
+		}
+		if !d.interactive || d.noWait {
+			return d.pausedAt(ctx, id)
+		}
+		answered, err := d.askReview(ctx, next)
+		if d.wasInterrupted() {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, d.streams.fail(d.command, err)
+		}
+		if !answered {
+			return d.pausedAt(ctx, id)
+		}
+	}
+}
+
+// nextDecision is the first pending decision not yet asked: a mid-step
+// question before a review, since the run's stage waits on the question.
+func (d *driver) nextDecision(pending []pkgengine.Decision) (pkgengine.Decision, bool) {
+	for _, checkpoint := range []bool{false, true} {
+		for _, decision := range pending {
+			if !d.asked[decision.ID] && isCheckpointGate(decision.Kind) == checkpoint {
+				return decision, true
+			}
+		}
+	}
+	return pkgengine.Decision{}, false
+}
+
+// wasInterrupted reports whether a signal cancelled the run.
+func (d *driver) wasInterrupted() bool {
+	d.interruptedMu.Lock()
+	defer d.interruptedMu.Unlock()
+	return d.interrupted
+}
+
+// pausedAt is the envelope of a run left at its review gates, read as they
+// are now, and the command that reopens each, on stderr.
+func (d *driver) pausedAt(ctx context.Context, id pkgengine.RunID) (*workflowResult, error) {
+	run, err := d.local.Run(ctx, id)
+	if err != nil {
+		return nil, d.streams.fail(d.command, err)
 	}
 	pending, err := d.local.Decisions(ctx, pkgengine.DecisionQuery{Run: id, States: []pkgengine.DecisionState{pkgengine.DecisionPending}})
 	if err != nil {
 		return nil, d.streams.fail(d.command, err)
 	}
 	var reviews []pkgengine.Decision
-	for _, decision := range pending {
-		if d.asked[decision.ID] {
+	for _, review := range pending {
+		if !isCheckpointGate(review.Kind) {
 			continue
 		}
-		if isCheckpointGate(decision.Kind) {
-			reviews = append(reviews, decision)
-			continue
-		}
-		d.asked[decision.ID] = true
-		if !d.answer(ctx, decision) {
-			d.unanswered = append(d.unanswered, decision.ID)
-			d.stop(id)
-			return nil, nil
-		}
-	}
-	for _, review := range reviews {
-		d.asked[review.ID] = true
-		if !d.interactive || d.noWait {
-			return d.pausedAt(ctx, id, reviews)
-		}
-		answered, err := d.askReview(ctx, review)
-		if err != nil {
-			return nil, d.streams.fail(d.command, err)
-		}
-		if !answered {
-			return d.pausedAt(ctx, id, reviews)
-		}
-	}
-	return nil, nil
-}
-
-// pausedAt is the envelope of a run left at its review gate, and the
-// command that reopens it, on stderr.
-func (d *driver) pausedAt(ctx context.Context, id pkgengine.RunID, reviews []pkgengine.Decision) (*workflowResult, error) {
-	run, err := d.local.Run(ctx, id)
-	if err != nil {
-		return nil, d.streams.fail(d.command, err)
-	}
-	for _, review := range reviews {
+		reviews = append(reviews, review)
 		_ = d.streams.diagnostic("inkunactl: run %s is paused for review at stage %s; approve it with:\n  inkunactl workflow approve --run %s --decision %s --stage %s --round %d --approve", run.ID, review.Stage, run.ID, review.ID, review.Stage, review.Round)
 	}
 	result := workflowPausedDecision(d.command, run, reviews)
@@ -279,11 +325,14 @@ func (d *driver) ended(ctx context.Context, id pkgengine.RunID) error {
 	if err != nil {
 		return d.streams.fail(d.command, err)
 	}
-	if d.failure != nil {
+	// A signal is why the run stopped, whatever else failed as it did: an
+	// answer sent as the run was cancelling is refused.
+	interrupted := d.wasInterrupted()
+	if d.failure != nil && !interrupted {
 		_ = d.streams.diagnostic("inkunactl: run %s was cancelled", run.ID)
 		return d.streams.fail(d.command, d.failure)
 	}
-	if len(d.unanswered) > 0 {
+	if len(d.unanswered) > 0 && !interrupted {
 		decisions, err := d.local.Decisions(ctx, pkgengine.DecisionQuery{Run: id})
 		if err != nil {
 			return d.streams.fail(d.command, err)
@@ -296,9 +345,6 @@ func (d *driver) ended(ctx context.Context, id pkgengine.RunID) error {
 		}
 		return d.report(workflowNeedsInput(d.command, run, stopped))
 	}
-	d.interruptedMu.Lock()
-	interrupted := d.interrupted
-	d.interruptedMu.Unlock()
 	if interrupted || run.State == pkgengine.RunCancelled || run.State == pkgengine.RunFailed || run.State == pkgengine.RunInterrupted {
 		_ = d.streams.diagnostic("inkunactl: run %s is %s; its finished stages are kept. Resume it with:\n  inkunactl workflow resume --round %d %s", run.ID, run.State, run.Round, run.ID)
 	}
