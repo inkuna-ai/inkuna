@@ -110,10 +110,6 @@ func TestParseAnswerBookStrictlyRejectsInvalidAndAmbiguousInputs(t *testing.T) {
 		{"permission missing asks", "version: 1\nanswers:\n  - stage: s\n    kind: permission\n    allow: true\n", "exact asks"},
 		{"permission wildcard ask", "version: 1\nanswers:\n  - stage: s\n    kind: permission\n    asks: [\"*\"]\n    allow: true\n", "wildcard"},
 		{"permission double star ask", "version: 1\nanswers:\n  - stage: s\n    kind: permission\n    asks: [\"**\"]\n    allow: true\n", "wildcard"},
-		{"permission embedded star git ask", "version: 1\nanswers:\n  - stage: s\n    kind: permission\n    asks: [\"git *\"]\n    allow: true\n", "wildcard"},
-		{"permission embedded star mcp tool ask", "version: 1\nanswers:\n  - stage: s\n    kind: permission\n    asks: [\"mcp__server__*\"]\n    allow: true\n", "wildcard"},
-		{"permission embedded question mark ask", "version: 1\nanswers:\n  - stage: s\n    kind: permission\n    asks: [\"cat file?.txt\"]\n    allow: true\n", "wildcard"},
-		{"permission embedded brackets ask", "version: 1\nanswers:\n  - stage: s\n    kind: permission\n    asks: [\"ls [a-z]\"]\n    allow: true\n", "wildcard"},
 		{"permission duplicate ask", "version: 1\nanswers:\n  - stage: s\n    kind: permission\n    asks: [\"go test\", \"go test\"]\n    allow: true\n", "duplicate"},
 		{"permission missing allow", "version: 1\nanswers:\n  - stage: s\n    kind: permission\n    asks: [\"go test\"]\n", "allow is required"},
 		{"sign-in with asks", "version: 1\nanswers:\n  - stage: s\n    kind: sign-in\n    asks: [\"x\"]\n    allow: false\n", "asks is only allowed"},
@@ -314,6 +310,26 @@ answers:
 	}, "op-4")
 	if err != nil || !matched || checkReq.Text != "retry" {
 		t.Fatalf("expected check match: req=%+v matched=%v err=%v", checkReq, matched, err)
+	}
+
+	// An ask containing literal glob characters like `find . -name '*.go'`
+	// decodes cleanly and matches only that exact command string.
+	literalGlobBook, err := parseAnswerBook([]byte("version: 1\nanswers:\n  - stage: inspect\n    kind: permission\n    asks:\n      - \"find . -name '*.go'\"\n    allow: true\n"))
+	if err != nil {
+		t.Fatalf("literal glob command ask must decode: %v", err)
+	}
+	if _, matched, err := literalGlobBook.match(pkgengine.Decision{
+		ID: "dec-find-other", Run: "run-1", Stage: "inspect", Round: 1, Kind: event.GatePermission,
+		Asks: []string{"find . -name '*.txt'"},
+	}, "op-find-other"); err != nil || matched {
+		t.Fatalf("different find command must not match: matched=%v err=%v", matched, err)
+	}
+	findReq, matched, err := literalGlobBook.match(pkgengine.Decision{
+		ID: "dec-find", Run: "run-1", Stage: "inspect", Round: 1, Kind: event.GatePermission,
+		Asks: []string{"find . -name '*.go'"},
+	}, "op-find")
+	if err != nil || !matched || findReq.Allow == nil || !*findReq.Allow {
+		t.Fatalf("exact `find . -name '*.go'` ask must match: req=%+v matched=%v err=%v", findReq, matched, err)
 	}
 
 	if book.remaining() != 0 {

@@ -66,7 +66,7 @@ func runWorkflow(args []string, stdin io.Reader, stdout, stderr io.Writer, loadR
 	case "validate":
 		return runWorkflowValidate(args[1:], stdin, stdout, stderr, loadRedactor)
 	default:
-		streams := newWorkflowStreams(outputHuman, stdout, stderr, nil)
+		streams := newWorkflowStreams(outputHuman, stdout, stderr, resolveRedactor(loadRedactor))
 		return streams.fail("workflow", usageError{err: fmt.Errorf("unknown workflow command %q\n%s", args[0], workflowValidateUsage)})
 	}
 }
@@ -88,7 +88,7 @@ func runWorkflowValidate(args []string, _ io.Reader, stdout, stderr io.Writer, l
 		if *asJSON && !*asJSONL {
 			mode = outputJSON
 		}
-		streams := newWorkflowStreams(mode, stdout, stderr, nil)
+		streams := newWorkflowStreams(mode, stdout, stderr, resolveRedactor(loadRedactor))
 		return streams.fail(command, usageError{err: fmt.Errorf("%w\n%s", err, workflowValidateUsage)})
 	}
 
@@ -121,6 +121,7 @@ func runWorkflowValidate(args []string, _ io.Reader, stdout, stderr io.Writer, l
 	if mode == outputJSON {
 		return streams.writeJSONResult(workflowOK(command, payload))
 	}
+	streams.warnShortSecrets()
 	encoded, err := streams.redactor.redactJSON(payload, true)
 	if err != nil {
 		return streams.fail(command, err)

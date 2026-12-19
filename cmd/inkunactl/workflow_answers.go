@@ -173,7 +173,12 @@ func validateAnswerEntry(index int, entry answerEntry) (answerEntry, error) {
 			if ask == "" {
 				return answerEntry{}, fmt.Errorf("%s: permission ask must not be empty", prefix)
 			}
-			if hasWildcard(ask) {
+			// Unlike stage IDs (which reject any glob metacharacter), asks are
+			// exact worker command strings matched verbatim (pkg/engine/reads.go),
+			// so *, ?, [, and ] can be literal arguments such as
+			// `find . -name '*.go'`. Only bare wildcard grants ("*" / "**")
+			// are rejected here.
+			if ask == "*" || ask == "**" {
 				return answerEntry{}, fmt.Errorf("%s: permission ask %q must name an exact command or tool, not a wildcard", prefix, ask)
 			}
 			if _, dup := seenAsks[ask]; dup {
