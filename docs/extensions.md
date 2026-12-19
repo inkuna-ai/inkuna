@@ -1,6 +1,6 @@
 ---
 title: Extension API
-lastUpdated: 2026-12-15
+lastUpdated: 2026-12-19
 author: Brandon Manning
 tags: [extensions, architecture, config, ui, storage, planning]
 status: current
@@ -367,6 +367,7 @@ type UsageSink interface {
 - **One transaction.** `RecordUsage` writes the outbox row in the same transaction as the usage row whenever a usage sink is registered. A planning call is stored before its task is, so `recordPlanningCall` names the project and the person planning (`Store.RecordUsageFor`); any other call's are read from its run. Deleting history deletes a task's usage rows (`internal/storage/delete.go`), so a sink fed by reading the `usage` table later would lose every call of a task deleted before delivery. Deletion never touches the outbox.
 - **Backfill.** The first time a data directory starts with a usage sink registered, every existing usage row is queued once, oldest first, and the outbox records that it did (`outbox_backfills`). A usage row is queued at most once, so a call recorded while the backfill runs is not queued twice. Calls recorded later by a build without a usage sink are not queued.
 - **Never a prompt.** A record carries counts and figures only: no prompt, prompt section text, transcript, or file content. Section byte sizes stay local.
+- **What comes next.** [ADR-018](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/018-normalized-usage.md) adds fields to the record without removing any: `confidence`, the run event `sources` and `baseline` each figure was read from, `tokens.reasoning`, `premiumMilli`, and the cost in µUSD (`cost.micros`, `cost.estimatedMicros`) beside its cents. A call is then stored once by its call key, so a sink sees each call once, under the same ID.
 
 **Without a sink.** `inkunactl usage export [--since DATE] [--format csv|jsonl]` writes the same records from the local `usage` table, so anyone can audit their own costs: `Store.UsageSince` reads each row with the origin `queueUsage` would give it, and `UsageRecordOf` builds the record a sink receives, with the same ID. `jsonl` writes one `UsageRecord` per line as a sink's JSON; `csv` flattens it, with a reported cost and an estimated one in separate columns and an unknown cost left blank rather than zero ([architecture.md](architecture.md#cost-per-task)). `--since` keeps calls that ended at or after a local date or an RFC 3339 time. Unlike a sink, it sees only what history deletion left.
 

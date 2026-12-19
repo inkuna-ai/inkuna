@@ -1,6 +1,6 @@
 ---
 title: Inkuna architecture
-lastUpdated: 2026-12-18
+lastUpdated: 2026-12-19
 author: Brandon Manning
 tags: [architecture]
 status: current
@@ -335,6 +335,8 @@ flowchart LR
 
 Recording is a record of the run, not part of it: a row that cannot be stored becomes a warning on the step's timeline, or a note on the plan, and the run goes on.
 
+[ADR-018](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/018-normalized-usage.md) settles the normalized format these rows move to: costs and premium requests in exact integer units (µUSD, as the run event log already counts them), reasoning tokens as part of output, a confidence and the run events each row was read from, and a call key that stores each call once, including across a crash.
+
 A binary that embeds Inkuna can register a usage sink. Each row is then also queued for it, in the transaction that stores the row, and delivered from the outbox, without its prompt sections or digest ([extensions.md](extensions.md#usage-sink)).
 
 ## Cost accounting
@@ -366,6 +368,8 @@ flowchart TD
 - **The model.** `model` is the one Inkuna asked for, which can be an alias (`opus`) or empty when routing leaves the choice to the CLI. `model_used` is the one the stream named, and it is what prices the call; Codex names none, so its calls are priced by the model asked for.
 - **Subscriptions.** Claude Code prices a call at API list prices even when it is signed in to a subscription, which bills nothing per call. Its init event's `apiKeySource` is `none` for a subscription login, so the row records `auth_mode` `subscription`, or `api-key` for any key, and the run view and `inkunactl usage` say that such a reported cost is what the call would cost through the API, not a bill.
 - **Where it shows.** The run detail's usage table shows each call's cost marked by source (≈ for an estimate, `unknown` otherwise) with a hint saying where it came from, and the run's total. `inkunactl usage` prints the same, with the reported and estimated sums and the unpriced calls spelled out. What a whole task cost is read from the same rows ([below](#cost-per-task)).
+
+Under [ADR-018](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/018-normalized-usage.md), each call's cost becomes a whole number of µUSD, rounded once, so every grouping below adds up to its total exactly.
 
 Rows stored before costs had sources were migrated as they were measured: a cost the built-in `claude` runtime reported stays reported, and every other old row is unknown. A runtime added in `inkuna.yaml` stored its own name, so whether it wrote Claude Code's stream or Copilot's, whose figure was premium requests, cannot be told, and its figure is dropped rather than taken for money. A resumed Claude Code call recorded before this kept its session's cost so far, which cannot be told apart afterwards.
 
