@@ -39,7 +39,7 @@ func TestALaterRoundFindsTheSessionItsStepLastLeft(t *testing.T) {
 	if err != nil || !found {
 		t.Fatalf("round 2 finds round 1's session: %v %v", found, err)
 	}
-	want := StepSession{Session: "session-1", Runtime: domain.RuntimeClaude, WorkingDir: "/worktree", CacheUntil: cached, Usage: usage, Round: 1}
+	want := StepSession{Session: "session-1", Runtime: domain.RuntimeClaude, WorkingDir: "/worktree", CacheUntil: cached, Usage: usage, Round: 1, RunID: "run-1-implement"}
 	if session != want {
 		t.Fatalf("session %+v, want %+v", session, want)
 	}
@@ -122,5 +122,26 @@ func TestSettlingARoundRecordsRepliesAndMarksTheRestNoReply(t *testing.T) {
 	all, err := store.TargetFeedback(ctx, "run-1", "docs")
 	if err != nil || len(all) != 1 || all[0].Status != FeedbackOpen {
 		t.Fatalf("another target's items stay open: %+v %v", all, err)
+	}
+}
+
+func TestASessionKeptBeforeTheIntegerUnitsIsReadInThem(t *testing.T) {
+	t.Parallel()
+	store, spec := roundsStore(t)
+	ctx := context.Background()
+	if err := store.StartRun(ctx, "run-1-implement", "run-1", spec.ID, "implement", 1, domain.RuntimeClaude, "/worktree"); err != nil {
+		t.Fatal(err)
+	}
+	// As v0.3 kept it: the session's cost so far in cents, which the next
+	// round's totals include and its usage subtracts.
+	if _, err := store.DB().ExecContext(ctx, `UPDATE runs SET session='session-1', session_runtime='claude', session_usage='{"inputTokens":40,"reportedCents":36.66,"premiumRequests":0.33}' WHERE id='run-1-implement'`); err != nil {
+		t.Fatal(err)
+	}
+	session, found, err := store.LastSession(ctx, "run-1", "implement", 2)
+	if err != nil || !found {
+		t.Fatalf("session = %v, %v", found, err)
+	}
+	if want := (domain.Usage{InputTokens: 40, ReportedMicros: 366_600, PremiumMilli: 330}); session.Usage != want {
+		t.Fatalf("session usage = %+v, want %+v", session.Usage, want)
 	}
 }

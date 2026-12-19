@@ -321,7 +321,7 @@ func TestFailedAndTimedOutRunsKeepTheirUsage(t *testing.T) {
 	if err == nil || Outcome(err) != domain.OutcomeFailed {
 		t.Fatalf("an error result must fail the run: %v", err)
 	}
-	if want := (domain.Usage{InputTokens: 40, CacheWriteTokens: 3000, CacheReadTokens: 90000, OutputTokens: 2100, ReportedCents: 125, Turns: 9}); result.Usage != want || result.Output != nil {
+	if want := (domain.Usage{InputTokens: 40, CacheWriteTokens: 3000, CacheReadTokens: 90000, OutputTokens: 2100, ReportedMicros: 1250000, Turns: 9}); result.Usage != want || result.Output != nil {
 		t.Fatalf("failed run result = %+v, want only usage %+v", result, want)
 	}
 

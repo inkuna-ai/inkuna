@@ -309,7 +309,7 @@ func TestRunEventsEndsWhenClosedOrCancelled(t *testing.T) {
 func TestARunsCostIsKnownOnlyWhenEveryCallsIs(t *testing.T) {
 	t.Parallel()
 	call := func(run, source string, cents float64) domain.UsageRecord {
-		return domain.UsageRecord{ExecutionID: run, Usage: domain.Usage{InputTokens: 100, OutputTokens: 10, Turns: 1}, Cost: domain.Cost{Cents: cents, Source: source}}
+		return domain.UsageRecord{ExecutionID: run, Usage: domain.Usage{InputTokens: 100, OutputTokens: 10, Turns: 1}, Cost: domain.Cost{Micros: domain.MicrosOfCents(cents), Source: source}}
 	}
 	planning := call("", domain.CostReported, 50)
 	reported := costOf([]domain.UsageRecord{planning, call("run", domain.CostReported, 1.5), call("run", domain.CostReported, 0.25)}, "run")

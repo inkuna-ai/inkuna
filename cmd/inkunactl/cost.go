@@ -189,7 +189,7 @@ func writeTaskCost(stdout io.Writer, cost domain.TaskCost, objective, by string)
 	if err := table.Flush(); err != nil {
 		return err
 	}
-	if total.SubscriptionCents > 0 {
+	if total.SubscriptionMicros > 0 {
 		_, _ = fmt.Fprintln(stdout)
 	}
 	return subscriptionNote(stdout, total)
@@ -230,7 +230,7 @@ func csvTotals(total domain.CallTotals) []string {
 	usage := total.Usage
 	return []string{
 		strconv.Itoa(total.Calls), strconv.Itoa(usage.InputTokens), strconv.Itoa(usage.CacheWriteTokens), strconv.Itoa(usage.CacheReadTokens), strconv.Itoa(usage.OutputTokens),
-		strconv.FormatInt(total.DurationMs, 10), usd(total.Cost.ReportedCents), usd(total.Cost.EstimatedCents), strconv.Itoa(total.Cost.UnknownCalls), usd(total.BestCents), usd(total.SubscriptionCents),
+		strconv.FormatInt(total.DurationMs, 10), usd(domain.CentsOf(total.Cost.ReportedMicros)), usd(domain.CentsOf(total.Cost.EstimatedMicros)), strconv.Itoa(total.Cost.UnknownCalls), usd(domain.CentsOf(total.BestMicros)), usd(domain.CentsOf(total.SubscriptionMicros)),
 	}
 }
 
@@ -271,10 +271,10 @@ func writeTaskCostCSV(stdout io.Writer, cost domain.TaskCost, by string) error {
 }
 
 func subscriptionNote(stdout io.Writer, total domain.CallTotals) error {
-	if total.SubscriptionCents == 0 {
+	if total.SubscriptionMicros == 0 {
 		return nil
 	}
-	_, err := fmt.Fprintf(stdout, "%s of the reported cost came from a subscription login: what those calls would cost through the API, not what the subscription bills.\n", dollars(total.SubscriptionCents))
+	_, err := fmt.Fprintf(stdout, "%s of the reported cost came from a subscription login: what those calls would cost through the API, not what the subscription bills.\n", dollars(domain.CentsOf(total.SubscriptionMicros)))
 	return err
 }
 

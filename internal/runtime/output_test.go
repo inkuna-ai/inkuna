@@ -3,7 +3,6 @@ package runtime
 import (
 	"encoding/json"
 	"io"
-	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,7 +29,7 @@ func TestExtractOutputClaude(t *testing.T) {
 		t.Fatalf("unexpected output %s %v", output, ok)
 	}
 	usage, ok := ExtractUsage(domain.RuntimeClaude, payload)
-	want := domain.Usage{InputTokens: 100, CacheWriteTokens: 15, CacheReadTokens: 5, OutputTokens: 30, ReportedCents: 6.25, Turns: 4}
+	want := domain.Usage{InputTokens: 100, CacheWriteTokens: 15, CacheReadTokens: 5, OutputTokens: 30, ReportedMicros: 62500, Turns: 4}
 	if !ok || usage != want || usage.TotalInputTokens() != 120 {
 		t.Fatalf("unexpected usage %+v", usage)
 	}
@@ -159,27 +158,30 @@ func fixtureState(t *testing.T, kind domain.Runtime, stream io.Reader) *runState
 	return state
 }
 
-// sameUsage compares usages, allowing for the rounding of costs in cents.
+// sameUsage compares usages by their reasoning tokens' value, not where
+// they are kept.
 func sameUsage(got, want domain.Usage) bool {
-	near := func(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
-	if !near(got.ReportedCents, want.ReportedCents) || !near(got.PremiumRequests, want.PremiumRequests) {
+	if (got.ReasoningTokens == nil) != (want.ReasoningTokens == nil) || got.ReasoningTokens != nil && *got.ReasoningTokens != *want.ReasoningTokens {
 		return false
 	}
-	got.ReportedCents, got.PremiumRequests = want.ReportedCents, want.PremiumRequests
+	got.ReasoningTokens, want.ReasoningTokens = nil, nil
 	return got == want
 }
+
+func tokens(count int) *int { return &count }
 
 func TestUsageFromFixtureStreamsSplitsInput(t *testing.T) {
 	t.Parallel()
 	for kind, want := range map[domain.Runtime]domain.Usage{
 		// The result event's totals, not the per-message usage before it,
 		// with the writes to the one-hour cache and the reported cost.
-		domain.RuntimeClaude: {InputTokens: 8, CacheWriteTokens: 28325, LongCacheWriteTokens: 28325, CacheReadTokens: 27913, OutputTokens: 192, ReportedCents: 0.604093, Turns: 3},
-		// Cached tokens come out of input_tokens; Codex reports no cost.
-		domain.RuntimeCodex: {InputTokens: 315, CacheReadTokens: 24448, OutputTokens: 122},
+		domain.RuntimeClaude: {InputTokens: 8, CacheWriteTokens: 28325, LongCacheWriteTokens: 28325, CacheReadTokens: 27913, OutputTokens: 192, ReportedMicros: 6041, Turns: 3},
+		// Cached tokens come out of input_tokens; Codex reports no cost, and
+		// its reasoning is part of its output.
+		domain.RuntimeCodex: {InputTokens: 315, CacheReadTokens: 24448, OutputTokens: 122, ReasoningTokens: tokens(0)},
 		// The messages' output, with the premium requests from the result;
 		// Copilot reports no input tokens on stdout.
-		domain.RuntimeCopilot: {OutputTokens: 381, PremiumRequests: 0.33, Turns: 3},
+		domain.RuntimeCopilot: {OutputTokens: 381, PremiumMilli: 330, Turns: 3},
 	} {
 		file, err := os.Open(filepath.Join("testdata", "usage", string(kind)+".jsonl"))
 		if err != nil {
@@ -220,7 +222,7 @@ func TestUsageOfACallCutOffBeforeItsTotalsIsItsMessages(t *testing.T) {
 		t.Fatalf("usage of repeated messages = %+v, want %+v", got, want)
 	}
 	result := `{"type":"result","subtype":"success","num_turns":2,"total_cost_usd":0.01,"usage":{"input_tokens":5,"cache_creation_input_tokens":900,"cache_read_input_tokens":900,"output_tokens":50}}`
-	if got, want := fixtureUsage(t, domain.RuntimeClaude, strings.NewReader(stream+result+"\n"+next+"\n")), (domain.Usage{InputTokens: 5, CacheWriteTokens: 900, CacheReadTokens: 900, OutputTokens: 50, ReportedCents: 1, Turns: 2}); !sameUsage(got, want) {
+	if got, want := fixtureUsage(t, domain.RuntimeClaude, strings.NewReader(stream+result+"\n"+next+"\n")), (domain.Usage{InputTokens: 5, CacheWriteTokens: 900, CacheReadTokens: 900, OutputTokens: 50, ReportedMicros: 10000, Turns: 2}); !sameUsage(got, want) {
 		t.Fatalf("the result must replace the messages and stay: %+v, want %+v", got, want)
 	}
 }
@@ -303,21 +305,21 @@ func TestCallUsageOfAResumedSessionIsItsOwn(t *testing.T) {
 		first, next string
 		want        domain.Usage
 	}{
-		{domain.RuntimeClaude, jsonl(claudeFirst), jsonl(claudeNext), domain.Usage{InputTokens: 66, CacheWriteTokens: 4237, CacheReadTokens: 290475, OutputTokens: 2758, ReportedCents: 29.59, Turns: 6}},
+		{domain.RuntimeClaude, jsonl(claudeFirst), jsonl(claudeNext), domain.Usage{InputTokens: 66, CacheWriteTokens: 4237, CacheReadTokens: 290475, OutputTokens: 2758, ReportedMicros: 295900, Turns: 6}},
 		{domain.RuntimeCodex, jsonl(codexFirst), jsonl(codexNext), domain.Usage{InputTokens: 1100, CacheReadTokens: 900, OutputTokens: 20}},
-		{domain.RuntimeCopilot, copilotFirst, copilotNext, domain.Usage{OutputTokens: 55, PremiumRequests: 0.33, Turns: 1}},
+		{domain.RuntimeCopilot, copilotFirst, copilotNext, domain.Usage{OutputTokens: 55, PremiumMilli: 330, Turns: 1}},
 	} {
 		before, totals := totals(test.kind, test.first), totals(test.kind, test.next)
-		if got := CallUsage(test.kind, totals, before); !sameUsage(got, test.want) {
-			t.Errorf("%s resumed call = %+v, want %+v", test.kind, got, test.want)
+		if got, derived := CallUsage(test.kind, totals, before); !sameUsage(got, test.want) || !derived {
+			t.Errorf("%s resumed call = %+v (derived %v), want %+v derived", test.kind, got, derived, test.want)
 		}
 		// A new session's first call is all its own, and so is a call whose
 		// totals fell below the session's: the CLI started counting again.
-		if got := CallUsage(test.kind, before, domain.Usage{}); got != before {
-			t.Errorf("%s first call = %+v, want %+v", test.kind, got, before)
+		if got, derived := CallUsage(test.kind, before, domain.Usage{}); !sameUsage(got, before) || derived {
+			t.Errorf("%s first call = %+v (derived %v), want %+v", test.kind, got, derived, before)
 		}
-		if got := CallUsage(test.kind, before, totals); got != before {
-			t.Errorf("%s call after a restarted count = %+v, want %+v", test.kind, got, before)
+		if got, derived := CallUsage(test.kind, before, totals); !sameUsage(got, before) || derived {
+			t.Errorf("%s call after a restarted count = %+v (derived %v), want %+v", test.kind, got, derived, before)
 		}
 	}
 }
@@ -331,17 +333,18 @@ func TestFixtureStreamsGiveEachRuntimeItsCostSource(t *testing.T) {
 		requested string
 		table     pricing.Table
 		source    string
-		cents     float64
+		micros    int64
 	}{
 		// Claude Code reports a cost; the table's estimate sits beside it.
-		{domain.RuntimeClaude, "", pricing.Default(), domain.CostReported, 0.604093},
+		{domain.RuntimeClaude, "", pricing.Default(), domain.CostReported, 6041},
 		// Codex reports none and does not name its model, so the model Inkuna
 		// asked for prices its tokens.
-		{domain.RuntimeCodex, "gpt-5.6-luna", pricing.Default(), domain.CostEstimated, (315*0.2 + 24448*0.02 + 122*1.2) / 10_000},
+		// 315 x 0.2 + 24,448 x 0.02 + 122 x 1.2 µUSD is 698.36.
+		{domain.RuntimeCodex, "gpt-5.6-luna", pricing.Default(), domain.CostEstimated, 698},
 		{domain.RuntimeCodex, "", pricing.Default(), domain.CostUnknown, 0},
 		// Copilot's premium requests have no price until inkuna.yaml gives one.
 		{domain.RuntimeCopilot, "", pricing.Default(), domain.CostUnknown, 0},
-		{domain.RuntimeCopilot, "", withPremium, domain.CostEstimated, 0.33 * 4},
+		{domain.RuntimeCopilot, "", withPremium, domain.CostEstimated, 13_200},
 	} {
 		file, err := os.Open(filepath.Join("testdata", "usage", string(test.kind)+".jsonl"))
 		if err != nil {
@@ -353,12 +356,13 @@ func TestFixtureStreamsGiveEachRuntimeItsCostSource(t *testing.T) {
 		if model == "" {
 			model = test.requested
 		}
-		cost := test.table.Cost(test.kind, model, state.callUsage(test.kind))
-		if cost.Source != test.source || math.Abs(cost.Cents-test.cents) > 1e-9 {
-			t.Errorf("%s (%q) cost = %+v, want %s %.6f cents", test.kind, model, cost, test.source, test.cents)
+		usage, _ := state.callUsage(test.kind)
+		cost := test.table.Cost(test.kind, model, usage)
+		if cost.Source != test.source || cost.Micros != test.micros {
+			t.Errorf("%s (%q) cost = %+v, want %s %d µUSD", test.kind, model, cost, test.source, test.micros)
 		}
-		if test.kind == domain.RuntimeClaude && math.Abs(cost.EstimatedCents-cost.Cents) > 0.0001 {
-			t.Errorf("claude estimate %.6f cents strays from the reported %.6f", cost.EstimatedCents, cost.Cents)
+		if test.kind == domain.RuntimeClaude && (cost.EstimatedMicros < cost.Micros-1 || cost.EstimatedMicros > cost.Micros+1) {
+			t.Errorf("claude estimate %d µUSD strays from the reported %d", cost.EstimatedMicros, cost.Micros)
 		}
 	}
 }

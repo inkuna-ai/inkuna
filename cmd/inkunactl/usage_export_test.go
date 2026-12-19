@@ -76,12 +76,12 @@ func TestUsageExportCSVKeepsEachCostInItsSourcesColumn(t *testing.T) {
 		}
 		return cells
 	}
-	costs := []string{"cost_source", "reported_cents", "estimated_cents", "pricing_table_cents", "pricing_version"}
+	costs := []string{"cost_source", "reported_cents", "estimated_cents", "pricing_table_cents", "pricing_version", "reported_micros", "estimated_micros", "pricing_table_micros", "confidence"}
 	for call, want := range map[string][]string{
-		"run-1-research-researcher":   {"reported", "4", "", "4", "1"},
-		"run-1-implement-implementer": {"estimated", "", "2.5", "2.5", "1"},
+		"run-1-research-researcher":   {"reported", "4", "", "4", "1", "40000", "", "40000", "exact"},
+		"run-1-implement-implementer": {"estimated", "", "2.5", "2.5", "1", "", "25000", "25000", "exact"},
 		// Nothing priced it, so no figure stands in for one.
-		"run-1-implement-reviewer": {"unknown", "", "", "", ""},
+		"run-1-implement-reviewer": {"unknown", "", "", "", "", "", "", "", "exact"},
 	} {
 		if got := pick(calls[call], costs...); !reflect.DeepEqual(got, want) {
 			t.Fatalf("%s costs %v, want %v", call, got, want)
@@ -131,10 +131,13 @@ func TestUsageExportJSONLWritesUsageRecords(t *testing.T) {
 	if cost := records["run-1-implement-reviewer"].Cost; cost != (extension.Cost{Source: "unknown"}) {
 		t.Fatalf("the unpriced call costs %+v", cost)
 	}
-	if cost := records["run-1-research-researcher"].Cost; cost != (extension.Cost{Source: "reported", Cents: 4, EstimatedCents: 4, PricingVersion: 1}) {
+	if cost := records["run-1-research-researcher"].Cost; cost != (extension.Cost{Source: "reported", Micros: 40000, Cents: 4, EstimatedMicros: 40000, EstimatedCents: 4, PricingVersion: 1}) {
 		t.Fatalf("the reported call costs %+v", cost)
 	}
 	research := records["run-1-research-researcher"]
+	if research.Confidence != "exact" {
+		t.Fatalf("research call is %q", research.Confidence)
+	}
 	if research.Principal != "grace" || research.Run != "run-1" || research.Tokens != (extension.Tokens{Input: 10, CacheRead: 1000, Output: 100}) || research.AuthMode != "subscription" {
 		t.Fatalf("research call = %+v", research)
 	}

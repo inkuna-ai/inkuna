@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -41,16 +42,18 @@ func (store *Store) TaskCost(ctx context.Context, taskID string) (domain.TaskCos
 
 // costColumns are what a period's or a task's totals need of a usage row;
 // scanCost reads them into a call.
-const costColumns = `u.task_id,u.auth_mode,u.input_tokens,u.cache_write_tokens,u.long_cache_write_tokens,u.cache_read_tokens,u.output_tokens,u.reported_cents,u.premium_requests,u.turns,u.cost_cents,u.cost_source,u.estimated_cents,u.pricing_version,u.started_at,u.finished_at`
+const costColumns = `u.task_id,u.auth_mode,u.input_tokens,u.cache_write_tokens,u.long_cache_write_tokens,u.cache_read_tokens,u.output_tokens,u.reasoning_tokens,u.reported_micros,u.premium_milli,u.turns,u.cost_micros,u.cost_source,u.estimated_micros,u.pricing_version,u.confidence,u.started_at,u.finished_at`
 
 func scanCost(rows rowScanner) (domain.UsageRecord, error) {
 	var call domain.UsageRecord
 	var started, finished string
+	var reasoning sql.NullInt64
 	usage, price := &call.Usage, &call.Cost
-	if err := rows.Scan(&call.TaskID, &call.AuthMode, &usage.InputTokens, &usage.CacheWriteTokens, &usage.LongCacheWriteTokens, &usage.CacheReadTokens, &usage.OutputTokens, &usage.ReportedCents, &usage.PremiumRequests, &usage.Turns,
-		&price.Cents, &price.Source, &price.EstimatedCents, &price.PricingVersion, &started, &finished); err != nil {
+	if err := rows.Scan(&call.TaskID, &call.AuthMode, &usage.InputTokens, &usage.CacheWriteTokens, &usage.LongCacheWriteTokens, &usage.CacheReadTokens, &usage.OutputTokens, &reasoning, &usage.ReportedMicros, &usage.PremiumMilli, &usage.Turns,
+		&price.Micros, &price.Source, &price.EstimatedMicros, &price.PricingVersion, &call.Confidence, &started, &finished); err != nil {
 		return domain.UsageRecord{}, fmt.Errorf("read usage row: %w", err)
 	}
+	usage.ReasoningTokens = reasoningOf(reasoning)
 	call.StartedAt, _ = time.Parse(time.RFC3339Nano, started)
 	call.FinishedAt, _ = time.Parse(time.RFC3339Nano, finished)
 	return call, nil
@@ -143,8 +146,8 @@ func (store *Store) PeriodCost(ctx context.Context, projectID string, from, to t
 	// recently active first.
 	sort.SliceStable(cost.Tasks, func(a, b int) bool {
 		left, right := cost.Tasks[a], cost.Tasks[b]
-		if left.Total.BestCents != right.Total.BestCents {
-			return left.Total.BestCents > right.Total.BestCents
+		if left.Total.BestMicros != right.Total.BestMicros {
+			return left.Total.BestMicros > right.Total.BestMicros
 		}
 		return left.LastCallAt.After(right.LastCallAt)
 	})

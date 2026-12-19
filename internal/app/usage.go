@@ -116,13 +116,27 @@ func (service *Service) recordPlanningCall(ctx context.Context, origin storage.U
 	record := domain.UsageRecord{
 		TaskID: taskID, StepID: stepID, CallID: call.RunID, Turn: 1, Kind: domain.CallOrchestrator, Agent: agent.Orchestrator,
 		Runtime: options.Runtime, Model: options.Model, ModelUsed: call.ModelUsed, AuthMode: call.AuthMode, Usage: call.Usage, Sections: call.Sections, Outcome: call.Outcome,
-		StartedAt: call.StartedAt, FinishedAt: call.FinishedAt,
+		Confidence: confidenceOf(call.Confidence, call.Usage), StartedAt: call.StartedAt, FinishedAt: call.FinishedAt,
 	}
 	record.Cost = service.costOf(record)
 	if _, err := service.store.RecordUsageFor(context.WithoutCancel(ctx), record, origin); err != nil {
 		return []string{"The orchestrator's " + stepID + " usage was not recorded: " + err.Error()}
 	}
 	return nil
+}
+
+// confidenceOf is a call's confidence, for a runtime that did not say how
+// it obtained its figures, as a runtime another module provides may not:
+// the figures it gave are its own, as reported, and a call with none
+// reported nothing. The store refuses a row without a confidence.
+func confidenceOf(confidence string, usage domain.Usage) string {
+	switch {
+	case confidence != "":
+		return confidence
+	case usage == (domain.Usage{}):
+		return domain.ConfidenceNone
+	}
+	return domain.ConfidenceExact
 }
 
 // costOf prices a call by the stream its runtime writes, which decides what

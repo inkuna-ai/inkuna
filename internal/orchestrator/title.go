@@ -83,7 +83,7 @@ func (remote RuntimeRemote) ProposeTitle(ctx context.Context, request TitleReque
 		Permission: domain.PermissionReadOnly, Budget: domain.Budget{WallTimeSeconds: options.WallTimeSeconds, MaxTurns: options.MaxTurns, MaxOutputBytes: 64 << 10},
 		Model: options.Model, ReasoningEffort: options.ReasoningEffort, NoTools: true,
 	}, sink)
-	call.Usage, call.ModelUsed, call.AuthMode, call.Outcome, call.FinishedAt = result.Usage, result.Model, result.AuthMode, agentruntime.Outcome(err), clock.Or(options.Clock).Now()
+	call.Usage, call.Confidence, call.ModelUsed, call.AuthMode, call.Outcome, call.FinishedAt = result.Usage, result.Confidence, result.Model, result.AuthMode, agentruntime.Outcome(err), clock.Or(options.Clock).Now()
 	if err != nil {
 		return "", call, err
 	}

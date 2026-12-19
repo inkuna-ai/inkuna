@@ -149,7 +149,7 @@ func TestACallIsInTheRoundOfTheStepRunThatMadeIt(t *testing.T) {
 	record := func(execution, callID string, turn int) {
 		t.Helper()
 		call := domain.UsageRecord{TaskID: "task-1", ExecutionID: execution, StepID: "implement", CallID: callID, Turn: turn, Kind: domain.CallWorker, Agent: "implementer",
-			Runtime: domain.RuntimeClaude, Model: "haiku", Outcome: domain.OutcomeCompleted, StartedAt: at, FinishedAt: at}
+			Runtime: domain.RuntimeClaude, Model: "haiku", Outcome: domain.OutcomeCompleted, Confidence: domain.ConfidenceExact, StartedAt: at, FinishedAt: at}
 		if execution == "" {
 			call.Kind, call.StepID = domain.CallOrchestrator, "staffing"
 		}

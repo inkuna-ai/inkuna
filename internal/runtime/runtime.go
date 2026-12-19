@@ -109,8 +109,12 @@ type RunRequest struct {
 type RunResult struct {
 	Output json.RawMessage
 	// Usage is what this call used, without what a resumed session used
-	// before it.
-	Usage domain.Usage
+	// before it, and Confidence how its figures were obtained.
+	Usage      domain.Usage
+	Confidence string
+	// UsageSources are the UsageSource numbers of the events the figures
+	// were read from, in order.
+	UsageSources []int
 	// Model is the model the stream says the call used, and AuthMode how the
 	// runtime was signed in; each is empty when the stream does not say.
 	Model    string
@@ -217,8 +221,16 @@ type runState struct {
 	final    bool
 	messages map[string]domain.Usage
 	before   domain.Usage
-	model    string
-	authMode string
+	// carried counts the events that carried usage, which numbers them
+	// (domain.RunEvent.UsageSource). finalFrom is the event the totals came
+	// from, premiumFrom Copilot's result, and fromMessage each message's
+	// latest report.
+	carried     int
+	finalFrom   int
+	premiumFrom int
+	fromMessage map[string]int
+	model       string
+	authMode    string
 	// granted names the call's MCP servers, and aborted says why the call
 	// was stopped when one of them did not start; stop ends the CLI. given
 	// names the user's own servers the call was given, and noted those the
@@ -232,43 +244,82 @@ type runState struct {
 
 // callUsage is what this call used: the runtime's totals less what the
 // session had used before it, or, before the totals, the call's messages.
-func (state *runState) callUsage(kind domain.Runtime) domain.Usage {
+// Its confidence says which (ADR-018): exact totals, totals derived by
+// taking the session's earlier calls off, a partial sum of messages, or
+// none at all.
+func (state *runState) callUsage(kind domain.Runtime) (domain.Usage, string) {
 	if !state.final {
-		return state.usage
+		if state.carried == 0 {
+			return state.usage, domain.ConfidenceNone
+		}
+		return state.usage, domain.ConfidencePartial
 	}
-	return CallUsage(kind, state.usage, state.before)
+	usage, derived := CallUsage(kind, state.usage, state.before)
+	if derived {
+		return usage, domain.ConfidenceDerived
+	}
+	return usage, domain.ConfidenceExact
+}
+
+// usageSources numbers the events the call's figures were read from, in
+// order: the event with the runtime's totals, which replace its messages,
+// or else each message's latest report and Copilot's result.
+func (state *runState) usageSources() []int {
+	if state.finalFrom > 0 {
+		return []int{state.finalFrom}
+	}
+	sources := make([]int, 0, len(state.fromMessage)+1)
+	for _, source := range state.fromMessage {
+		sources = append(sources, source)
+	}
+	if state.premiumFrom > 0 {
+		sources = append(sources, state.premiumFrom)
+	}
+	sort.Ints(sources)
+	return sources
 }
 
 // observeUsage keeps the best usage the stream has reported so far. The
 // runtime's totals replace everything; before them, the messages it has
 // finished add up, so a call cut off before its totals still reports them.
-func (state *runState) observeUsage(kind domain.Runtime, payload map[string]any) {
+// It returns the number it gave an event that carried usage, and zero for
+// any other event.
+func (state *runState) observeUsage(kind domain.Runtime, payload map[string]any) int {
 	if usage, ok := ExtractUsage(kind, payload); ok {
-		state.usage, state.final = usage, true
-		return
+		state.carried++
+		state.usage, state.final, state.finalFrom = usage, true, state.carried
+		return state.carried
 	}
 	// Copilot's result adds its premium requests to the tokens its messages
 	// reported, which stay the call's measure.
 	if premium, ok := ExtractPremiumRequests(kind, payload); ok {
-		state.usage.PremiumRequests, state.final = premium, true
-		return
+		state.carried++
+		state.usage.PremiumMilli, state.final, state.premiumFrom = domain.MilliOf(premium), true, state.carried
+		return state.carried
 	}
 	id, usage, ok := ExtractMessageUsage(kind, payload)
-	if !ok || state.final {
-		return
+	if !ok {
+		return 0
+	}
+	state.carried++
+	if state.final {
+		// The totals already stand; a later message is stored like any
+		// other, but counts for nothing.
+		return state.carried
 	}
 	if state.messages == nil {
-		state.messages = map[string]domain.Usage{}
+		state.messages, state.fromMessage = map[string]domain.Usage{}, map[string]int{}
 	}
 	if id == "" {
 		// Without an id a message can only count once, as itself.
 		id = fmt.Sprintf("#%d", len(state.messages))
 	}
-	state.messages[id] = usage
+	state.messages[id], state.fromMessage[id] = usage, state.carried
 	state.usage = domain.Usage{}
 	for _, message := range state.messages {
 		state.usage = state.usage.Add(message)
 	}
+	return state.carried
 }
 
 // observeRequest keeps when the call's last model request was sent. The CLI
@@ -309,7 +360,8 @@ func toolResult(kind domain.Runtime, payload map[string]any) bool {
 // model acted before it failed. An output or denials from a failed run must
 // not be acted on.
 func (state *runState) partial(kind domain.Runtime) RunResult {
-	return RunResult{Usage: state.callUsage(kind), Model: state.model, AuthMode: state.authMode, Acted: state.acted}
+	usage, confidence := state.callUsage(kind)
+	return RunResult{Usage: usage, Confidence: confidence, UsageSources: state.usageSources(), Model: state.model, AuthMode: state.authMode, Acted: state.acted}
 }
 
 // Outcome names how a call to Start ended, from the error it returned.
@@ -676,8 +728,9 @@ func (runtime *commandRuntime) Start(parent context.Context, request RunRequest,
 	if len(output) > 0 {
 		output = scrubJSON(output, scrub)
 	}
+	usage, confidence := state.callUsage(runtime.kind)
 	result := RunResult{
-		Output: output, Usage: state.callUsage(runtime.kind), Model: state.model, AuthMode: state.authMode, Denials: state.denials,
+		Output: output, Usage: usage, Confidence: confidence, UsageSources: state.usageSources(), Model: state.model, AuthMode: state.authMode, Denials: state.denials,
 		Session: state.session, Acted: state.acted,
 	}
 	if state.final {
@@ -1443,11 +1496,12 @@ func (runtime *commandRuntime) scan(request RunRequest, reader io.Reader, events
 			emit(coded(event(request.RunID, 0, domain.EventWarning, "malformed runtime event", map[string]any{"line": redact(truncate(string(line), 512))}), inkevent.CodeMalformedOutput))
 			continue
 		}
+		carried := 0
 		if state != nil {
 			if output, ok := ExtractOutput(runtime.kind, payload); ok {
 				state.output = output
 			}
-			state.observeUsage(runtime.kind, payload)
+			carried = state.observeUsage(runtime.kind, payload)
 			if failure, ok := ExtractFailure(runtime.kind, payload); ok {
 				state.failure = failure
 			}
@@ -1492,6 +1546,17 @@ func (runtime *commandRuntime) scan(request RunRequest, reader io.Reader, events
 		normalized.Code = string(classified.code)
 		normalized.Tool = classified.tool
 		normalized.Reads = ExtractReads(runtime.kind, payload)
+		if carried > 0 {
+			// An event a call's figures are read from is always stored, past
+			// the budget too, with its usage whole, so a usage row's sources
+			// exist and show the figures as the runtime wrote them.
+			normalized.UsageSource = carried
+			if over || payloadBytes(payload) > maxPayloadBytes {
+				normalized.Payload = sanitize(usageOnly(payload))
+			}
+			events <- normalized
+			continue
+		}
 		emit(normalized)
 	}
 	if skipped := lines.takeSkipped(); skipped > 0 {
@@ -1718,14 +1783,51 @@ func redact(value string) string { return secretPattern.ReplaceAllString(value, 
 // runtime does for the events it stores, for output Inkuna keeps itself.
 func Redact(value string) string { return redact(value) }
 
+// maxPayloadBytes is as much of an event's payload as is stored; a longer
+// one is cut, which leaves it unreadable as JSON.
+const maxPayloadBytes = 16 << 10
+
 func sanitize(payload map[string]any) map[string]any {
 	data, err := json.Marshal(payload)
 	if err != nil {
 		return map[string]any{"warning": "payload could not be serialized"}
 	}
 	var sanitized map[string]any
-	_ = json.Unmarshal([]byte(redact(truncate(string(data), 16<<10))), &sanitized)
+	_ = json.Unmarshal([]byte(redact(truncate(string(data), maxPayloadBytes))), &sanitized)
 	return sanitized
+}
+
+func payloadBytes(payload map[string]any) int {
+	data, _ := json.Marshal(payload)
+	return len(data)
+}
+
+// usageOnly is the part of a runtime event that carries usage, whichever
+// runtime wrote it: the event's type, its totals and cost (Claude Code's
+// result, Codex's turn.completed, Copilot's result), and a message's id,
+// model, and usage (Claude Code's assistant message, Copilot's
+// assistant.message). It leaves out what the model wrote.
+func usageOnly(payload map[string]any) map[string]any {
+	kept := map[string]any{}
+	pick := func(from map[string]any, into map[string]any, keys ...string) {
+		for _, key := range keys {
+			if value, ok := from[key]; ok {
+				into[key] = value
+			}
+		}
+	}
+	pick(payload, kept, "type", "usage", "total_cost_usd", "num_turns", "session_id")
+	for _, nested := range []struct {
+		key  string
+		keys []string
+	}{{"message", []string{"id", "model", "usage"}}, {"data", []string{"messageId", "model", "outputTokens"}}} {
+		if inner, ok := payload[nested.key].(map[string]any); ok {
+			part := map[string]any{}
+			pick(inner, part, nested.keys...)
+			kept[nested.key] = part
+		}
+	}
+	return kept
 }
 
 func truncate(value string, limit int) string {

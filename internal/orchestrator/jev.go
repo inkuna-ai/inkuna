@@ -83,6 +83,9 @@ type JevCall struct {
 	// call failed.
 	Model string
 	Usage domain.Usage
+	// Confidence is exact for the tokens TypeSafe reported, and none for a
+	// call that failed before it answered.
+	Confidence string
 	// Sections are the encoded sizes of the state and the questions.
 	Sections   []domain.PromptSection
 	Outcome    string
@@ -298,7 +301,7 @@ func (jev Jev) Staff(ctx context.Context, request Request, registry agent.Regist
 		return JevStaffing{}, JevCall{}, errors.New("jev client is not configured")
 	}
 	asked := JevRequest(request, registry, jev.model())
-	call := JevCall{Model: asked.Model, StartedAt: clock.Or(jev.Clock).Now()}
+	call := JevCall{Model: asked.Model, Confidence: domain.ConfidenceNone, StartedAt: clock.Or(jev.Clock).Now()}
 	call.Sections = []domain.PromptSection{{Section: "state", Bytes: compactBytes(asked.State)}, {Section: "questions", Bytes: compactBytes(asked.Questions)}}
 	response, err := jev.Client.Evaluate(ctx, asked)
 	call.FinishedAt = clock.Or(jev.Clock).Now()
@@ -312,7 +315,7 @@ func (jev Jev) Staff(ctx context.Context, request Request, registry agent.Regist
 		call.Err = err
 		return JevStaffing{}, call, err
 	}
-	call.Outcome, call.Usage = domain.OutcomeCompleted, domain.Usage{InputTokens: response.Usage.InputTokens, OutputTokens: response.Usage.OutputTokens}
+	call.Outcome, call.Usage, call.Confidence = domain.OutcomeCompleted, domain.Usage{InputTokens: response.Usage.InputTokens, OutputTokens: response.Usage.OutputTokens}, domain.ConfidenceExact
 	if response.Model != "" {
 		call.Model = response.Model
 	}

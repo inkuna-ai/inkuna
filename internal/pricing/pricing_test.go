@@ -12,8 +12,6 @@ import (
 
 func amount(value float64) *float64 { return &value }
 
-func near(got, want float64) bool { return math.Abs(got-want) < 1e-9 }
-
 func TestBuiltInPricesCiteTheirSourceAndDate(t *testing.T) {
 	table := Default()
 	if table.Version != 1 || len(table.Models) == 0 {
@@ -57,8 +55,9 @@ func TestBuiltInTableReproducesClaudeCodesReportedCost(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s has no price", call.model)
 		}
-		if got := price.Cents(call.usage); math.Abs(got-call.dollars*100) > 0.001 {
-			t.Errorf("%s estimate = %.5f cents, Claude Code reported %.5f", call.model, got, call.dollars*100)
+		// Within a thousandth of a cent: ten millionths of a dollar.
+		if got, reported := price.Micros(call.usage), domain.MicrosOfUSD(call.dollars); got < reported-10 || got > reported+10 {
+			t.Errorf("%s estimate = %d µUSD, Claude Code reported %d", call.model, got, reported)
 		}
 	}
 }
@@ -67,8 +66,21 @@ func TestPriceSplitsCacheWritesByLifetime(t *testing.T) {
 	price := Price{Input: 1, CacheWrite: 2, LongCacheWrite: 4, CacheRead: 0.5, Output: 8}
 	usage := domain.Usage{InputTokens: 1_000_000, CacheWriteTokens: 3_000_000, LongCacheWriteTokens: 1_000_000, CacheReadTokens: 2_000_000, OutputTokens: 1_000_000}
 	// $1 input + 2M x $2 + 1M x $4 + 2M x $0.5 + $8 output = $18.
-	if got := price.Cents(usage); !near(got, 1800) {
-		t.Fatalf("cents = %v, want 1800", got)
+	if got := price.Micros(usage); got != 18_000_000 {
+		t.Fatalf("micros = %d, want 18,000,000", got)
+	}
+}
+
+func TestPriceRoundsTheWholeCallOnce(t *testing.T) {
+	// 0.3 µUSD of input and 0.3 of cache read: rounded apart each would be
+	// nothing, but the call cost 0.6, which is 1.
+	price := Price{Input: 0.3, CacheRead: 0.3}
+	if got := price.Micros(domain.Usage{InputTokens: 1, CacheReadTokens: 1}); got != 1 {
+		t.Fatalf("micros = %d, want 1", got)
+	}
+	// Exactly half rounds to even.
+	if got := (Price{Input: 0.5}).Micros(domain.Usage{InputTokens: 5}); got != 2 {
+		t.Fatalf("2.5 µUSD = %d, want 2", got)
 	}
 }
 
@@ -76,11 +88,11 @@ func TestCostOfAKnownModelIsEstimated(t *testing.T) {
 	usage := domain.Usage{InputTokens: 9000, CacheReadTokens: 1_000_000, OutputTokens: 10_000}
 	// gpt-5.6-terra: 9000 x $2 + 1M x $0.20 + 10k x $12 per million.
 	cost := Default().Cost(domain.RuntimeCodex, "gpt-5.6-terra", usage)
-	if cost.Source != domain.CostEstimated || !near(cost.Cents, 33.8) || !near(cost.EstimatedCents, 33.8) || cost.PricingVersion != 1 {
+	if cost.Source != domain.CostEstimated || cost.Micros != 338_000 || cost.EstimatedMicros != 338_000 || cost.PricingVersion != 1 {
 		t.Fatalf("codex cost = %+v", cost)
 	}
 	// A dated snapshot is priced like its model, and ids ignore case.
-	if cost := Default().Cost("", "Claude-Haiku-4-5-20251001", domain.Usage{OutputTokens: 1_000_000}); cost.Source != domain.CostEstimated || !near(cost.Cents, 500) {
+	if cost := Default().Cost("", "Claude-Haiku-4-5-20251001", domain.Usage{OutputTokens: 1_000_000}); cost.Source != domain.CostEstimated || cost.Micros != 5_000_000 {
 		t.Fatalf("dated snapshot cost = %+v", cost)
 	}
 }
@@ -105,30 +117,30 @@ func TestCostOfACallThatMeasuredNothingIsUnknown(t *testing.T) {
 }
 
 func TestReportedCostWinsAndKeepsTheEstimate(t *testing.T) {
-	usage := domain.Usage{OutputTokens: 1_000_000, ReportedCents: 2600}
+	usage := domain.Usage{OutputTokens: 1_000_000, ReportedMicros: 26_000_000}
 	cost := Default().Cost(domain.RuntimeClaude, "claude-opus-5-5", usage)
-	if cost.Source != domain.CostReported || cost.Cents != 2600 || !near(cost.EstimatedCents, 2000) || cost.PricingVersion != 1 {
+	if cost.Source != domain.CostReported || cost.Micros != 26_000_000 || cost.EstimatedMicros != 20_000_000 || cost.PricingVersion != 1 {
 		t.Fatalf("claude cost = %+v", cost)
 	}
 	// Without a price the reported cost still stands, with no estimate.
-	if cost := Default().Cost(domain.RuntimeClaude, "", usage); cost != (domain.Cost{Cents: 2600, Source: domain.CostReported}) {
+	if cost := Default().Cost(domain.RuntimeClaude, "", usage); cost != (domain.Cost{Micros: 26_000_000, Source: domain.CostReported}) {
 		t.Fatalf("unpriced reported cost = %+v", cost)
 	}
 	// A call cut off before Claude Code reported its cost is estimated.
-	if cost := Default().Cost(domain.RuntimeClaude, "claude-opus-5-5", domain.Usage{OutputTokens: 1_000_000}); cost.Source != domain.CostEstimated || !near(cost.Cents, 2000) {
+	if cost := Default().Cost(domain.RuntimeClaude, "claude-opus-5-5", domain.Usage{OutputTokens: 1_000_000}); cost.Source != domain.CostEstimated || cost.Micros != 20_000_000 {
 		t.Fatalf("cut-off claude cost = %+v", cost)
 	}
 }
 
 func TestCopilotIsPricedByPremiumRequestsOnly(t *testing.T) {
-	usage := domain.Usage{InputTokens: 4487, OutputTokens: 67, PremiumRequests: 0.33, Turns: 1}
+	usage := domain.Usage{InputTokens: 4487, OutputTokens: 67, PremiumMilli: 330, Turns: 1}
 	// Without a premium request price the cost is unknown, even for a model
 	// whose tokens the table could price.
 	if cost := Default().Cost(domain.RuntimeCopilot, "gpt-5-mini", usage); cost != (domain.Cost{Source: domain.CostUnknown}) {
 		t.Fatalf("copilot cost without a premium price = %+v", cost)
 	}
 	table := Default().With(Overrides{PremiumRequest: amount(0.04)})
-	if cost := table.Cost(domain.RuntimeCopilot, "claude-haiku-4.5", usage); cost.Source != domain.CostEstimated || !near(cost.Cents, 1.32) || !near(cost.EstimatedCents, 1.32) {
+	if cost := table.Cost(domain.RuntimeCopilot, "claude-haiku-4.5", usage); cost.Source != domain.CostEstimated || cost.Micros != 13_200 || cost.EstimatedMicros != 13_200 {
 		t.Fatalf("copilot cost = %+v", cost)
 	}
 	// A call cut off before Copilot's result reports no premium requests,
@@ -150,11 +162,11 @@ func TestConfiguredPriceWins(t *testing.T) {
 	if price != (Price{Input: 1, CacheWrite: 1, LongCacheWrite: 1, CacheRead: 0.1, Output: 10, Source: SourceConfig}) {
 		t.Fatalf("configured price = %+v", price)
 	}
-	if cost := table.Cost(domain.RuntimeCodex, "gpt-5.6-terra", domain.Usage{InputTokens: 1_000_000}); !near(cost.Cents, 100) || cost.Source != domain.CostEstimated {
+	if cost := table.Cost(domain.RuntimeCodex, "gpt-5.6-terra", domain.Usage{InputTokens: 1_000_000}); cost.Micros != 1_000_000 || cost.Source != domain.CostEstimated {
 		t.Fatalf("configured cost = %+v", cost)
 	}
 	// A configured free model is estimated at zero, not unknown.
-	if cost := table.Cost("", "house-model", domain.Usage{InputTokens: 50}); cost.Source != domain.CostEstimated || cost.Cents != 0 {
+	if cost := table.Cost("", "house-model", domain.Usage{InputTokens: 50}); cost.Source != domain.CostEstimated || cost.Micros != 0 {
 		t.Fatalf("free model cost = %+v", cost)
 	}
 	// The built-in table is unchanged.
@@ -202,7 +214,8 @@ func TestProblems(t *testing.T) {
 func TestJevIsPricedByItsInputTokensAlone(t *testing.T) {
 	// The spike's mean plan: 1,362 input tokens.
 	cost := Default().Cost("", "jev-1.14.0", domain.Usage{InputTokens: 1362})
-	if cost.Source != domain.CostEstimated || !near(cost.Cents, 1362*0.042/10_000) {
+	// 1,362 x 0.042 µUSD is 57.204, which rounds to 57.
+	if cost.Source != domain.CostEstimated || cost.Micros != 57 {
 		t.Fatalf("cost = %+v", cost)
 	}
 }

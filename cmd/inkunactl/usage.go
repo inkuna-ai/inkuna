@@ -111,9 +111,9 @@ func dollars(cents float64) string {
 func costLabel(cost domain.Cost) string {
 	switch cost.Source {
 	case domain.CostReported:
-		return dollars(cost.Cents)
+		return dollars(domain.CentsOf(cost.Micros))
 	case domain.CostEstimated:
-		return "≈" + dollars(cost.Cents)
+		return "≈" + dollars(domain.CentsOf(cost.Micros))
 	default:
 		return "?"
 	}
@@ -123,11 +123,11 @@ func costLabel(cost domain.Cost) string {
 // any part is one, with the calls nothing priced counted beside it. With
 // nothing priced it is unknown, not zero.
 func totalLabel(total domain.CostTotal) string {
-	if total.ReportedCents == 0 && total.EstimatedCents == 0 && total.UnknownCalls > 0 {
+	if total.ReportedMicros == 0 && total.EstimatedMicros == 0 && total.UnknownCalls > 0 {
 		return "?"
 	}
-	label := dollars(total.BestCents())
-	if total.EstimatedCents > 0 {
+	label := dollars(domain.CentsOf(total.BestMicros()))
+	if total.EstimatedMicros > 0 {
 		label = "≈" + label
 	}
 	if total.UnknownCalls > 0 {
@@ -140,11 +140,11 @@ func totalLabel(total domain.CostTotal) string {
 // another.
 func costSummary(total domain.CostTotal) string {
 	parts := make([]string, 0, 3)
-	if total.ReportedCents > 0 {
-		parts = append(parts, dollars(total.ReportedCents)+" reported")
+	if total.ReportedMicros > 0 {
+		parts = append(parts, dollars(domain.CentsOf(total.ReportedMicros))+" reported")
 	}
-	if total.EstimatedCents > 0 {
-		parts = append(parts, "≈"+dollars(total.EstimatedCents)+" estimated")
+	if total.EstimatedMicros > 0 {
+		parts = append(parts, "≈"+dollars(domain.CentsOf(total.EstimatedMicros))+" estimated")
 	}
 	if total.UnknownCalls > 0 {
 		parts = append(parts, fmt.Sprintf("%d %s without a price", total.UnknownCalls, plural(total.UnknownCalls, "call", "calls")))

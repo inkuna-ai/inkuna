@@ -353,9 +353,13 @@ type UsageRecord struct {
 	Outcome      string  // "completed", "failed", "timed-out", "cancelled"
 	StartedAt    time.Time
 	FinishedAt   time.Time
-	Tokens       Tokens  // input, cache write, one-hour cache write, cache read, output
+	Tokens       Tokens  // input, cache write, one-hour cache write, cache read, output, and reasoning, part of output
 	Premium      float64 // Copilot premium requests
-	Cost         Cost    // Source ("reported", "estimated", "unknown"), Cents, EstimatedCents, PricingVersion
+	PremiumMilli int64   // the same, in thousandths
+	Cost         Cost    // Source ("reported", "estimated", "unknown"), Micros and Cents, EstimatedMicros and EstimatedCents, PricingVersion
+	Confidence   string  // "exact", "derived", "partial", "none", or "legacy"
+	Sources      []int64 // the run events the figures were read from, by their sequence in the run's event log
+	Baseline     string  // the record whose session totals a derived call was reduced by
 }
 
 type UsageSink interface {
@@ -367,7 +371,7 @@ type UsageSink interface {
 - **One transaction.** `RecordUsage` writes the outbox row in the same transaction as the usage row whenever a usage sink is registered. A planning call is stored before its task is, so `recordPlanningCall` names the project and the person planning (`Store.RecordUsageFor`); any other call's are read from its run. Deleting history deletes a task's usage rows (`internal/storage/delete.go`), so a sink fed by reading the `usage` table later would lose every call of a task deleted before delivery. Deletion never touches the outbox.
 - **Backfill.** The first time a data directory starts with a usage sink registered, every existing usage row is queued once, oldest first, and the outbox records that it did (`outbox_backfills`). A usage row is queued at most once, so a call recorded while the backfill runs is not queued twice. Calls recorded later by a build without a usage sink are not queued.
 - **Never a prompt.** A record carries counts and figures only: no prompt, prompt section text, transcript, or file content. Section byte sizes stay local.
-- **What comes next.** [ADR-018](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/018-normalized-usage.md) adds fields to the record without removing any: `confidence`, the run event `sources` and `baseline` each figure was read from, `tokens.reasoning`, `premiumMilli`, and the cost in µUSD (`cost.micros`, `cost.estimatedMicros`) beside its cents. A call is then stored once by its call key, so a sink sees each call once, under the same ID.
+- **Exact sums.** Costs are whole millionths of a US dollar (`cost.micros`, `cost.estimatedMicros`) and premium requests whole thousandths (`premiumMilli`), so a sink's totals add up exactly; the fractions beside them are the same figures for readers from before ([ADR-018](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/018-normalized-usage.md)). `confidence` says how the figures were obtained, so a sink can tell a total that is a floor (`partial`, `none`, `legacy`) from one that is not. `sources` can be followed on the machine that made the call (`inkunactl run events`); the record never carries the events themselves. With `sources`, the record holds a slice, so Go cannot compare two records with `==`.
 
 **Without a sink.** `inkunactl usage export [--since DATE] [--format csv|jsonl]` writes the same records from the local `usage` table, so anyone can audit their own costs: `Store.UsageSince` reads each row with the origin `queueUsage` would give it, and `UsageRecordOf` builds the record a sink receives, with the same ID. `jsonl` writes one `UsageRecord` per line as a sink's JSON; `csv` flattens it, with a reported cost and an estimated one in separate columns and an unknown cost left blank rather than zero ([architecture.md](architecture.md#cost-per-task)). `--since` keeps calls that ended at or after a local date or an RFC 3339 time. Unlike a sink, it sees only what history deletion left.
 

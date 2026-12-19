@@ -49,7 +49,7 @@
     },
     "Usage": {
       "additionalProperties": false,
-      "description": "Usage is what one model call, or a sum of calls, consumed. Input is split the way providers bill it: InputTokens are read fresh, CacheWriteTokens are written to the prompt cache, and CacheReadTokens are served from it, so the three never overlap and TotalInputTokens is their sum. LongCacheWriteTokens are the part of CacheWriteTokens written to a cache that lasts an hour, which costs more to write than the five-minute one. ReportedCents is the cost the runtime itself reported, in cents, and zero when it reported none; PremiumRequests are the Copilot premium requests the call used, which Copilot bills instead of tokens.",
+      "description": "Usage is what one model call, or a sum of calls, consumed. Input is split the way providers bill it: InputTokens are read fresh, CacheWriteTokens are written to the prompt cache, and CacheReadTokens are served from it, so the three never overlap and TotalInputTokens is their sum. LongCacheWriteTokens are the part of CacheWriteTokens written to a cache that lasts an hour, which costs more to write than the five-minute one. ReasoningTokens are the part of OutputTokens the model spent reasoning, nil when the runtime does not say: providers bill reasoning as output, so it is never added to a total or priced apart. ReportedMicros is the cost the runtime itself reported, in millionths of a US dollar, and zero when it reported none; PremiumMilli are the Copilot premium requests the call used, in thousandths, which Copilot bills instead of tokens. Both are integers so that sums are exact (ADR-018). ReportedCents and PremiumRequests are the same two figures as fractions, for readers from before: MarshalJSON writes them from the integers, and in Go they are always zero, so nothing sums them.",
       "properties": {
         "cacheReadTokens": {
           "type": "integer"
@@ -66,11 +66,20 @@
         "outputTokens": {
           "type": "integer"
         },
+        "premiumMilli": {
+          "type": "integer"
+        },
         "premiumRequests": {
           "type": "number"
         },
+        "reasoningTokens": {
+          "type": "integer"
+        },
         "reportedCents": {
           "type": "number"
+        },
+        "reportedMicros": {
+          "type": "integer"
         },
         "turns": {
           "type": "integer"

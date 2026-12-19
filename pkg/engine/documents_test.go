@@ -67,9 +67,15 @@ var documentTypes = map[DocumentKind]reflect.Type{
 	DocumentDashboard:          reflect.TypeFor[app.Dashboard](),
 }
 
+// writesItsFields are the json.Marshalers that write their own fields, only
+// filling the fractions in from the integers (ADR-018), so their keys are
+// their fields'.
+var writesItsFields = []reflect.Type{reflect.TypeFor[domain.Usage](), reflect.TypeFor[domain.Cost](), reflect.TypeFor[domain.CostTotal](), reflect.TypeFor[domain.CallTotals]()}
+
 // keyPaths lists every key a value of typ writes as JSON, by its path from
 // the document's root: "steps[].id" is the id of each element of steps.
-// A type that writes itself (a time, raw JSON, a json.Marshaler) is one key.
+// A type that writes itself (a time, raw JSON, a json.Marshaler) is one key,
+// unless it writes its own fields.
 func keyPaths(typ reflect.Type) []string {
 	var paths []string
 	var walk func(reflect.Type, string, []reflect.Type)
@@ -77,7 +83,7 @@ func keyPaths(typ reflect.Type) []string {
 		for typ.Kind() == reflect.Pointer {
 			typ = typ.Elem()
 		}
-		if typ.Implements(reflect.TypeFor[json.Marshaler]()) || reflect.PointerTo(typ).Implements(reflect.TypeFor[json.Marshaler]()) {
+		if (typ.Implements(reflect.TypeFor[json.Marshaler]()) || reflect.PointerTo(typ).Implements(reflect.TypeFor[json.Marshaler]())) && !slices.Contains(writesItsFields, typ) {
 			return
 		}
 		switch typ.Kind() {

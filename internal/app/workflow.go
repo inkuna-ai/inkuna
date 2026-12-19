@@ -1556,6 +1556,14 @@ func (service *Service) recordSyntheticStep(executionID, stepRunID, summary stri
 // step run, so the sequence is assigned here to keep the primary key unique
 // and the timeline ordered.
 func (service *Service) appendRunEvent(executionID string, event domain.RunEvent) error {
+	_, err := service.appendNumberedRunEvent(executionID, event)
+	return err
+}
+
+// appendNumberedRunEvent is appendRunEvent that also returns the sequence
+// the event was stored under in its step run, so a call can name the events
+// its usage was read from.
+func (service *Service) appendNumberedRunEvent(executionID string, event domain.RunEvent) (int64, error) {
 	service.timelineMu.Lock()
 	defer service.timelineMu.Unlock()
 	service.runsMu.RLock()
@@ -1570,7 +1578,7 @@ func (service *Service) appendRunEvent(executionID string, event domain.RunEvent
 	if !counted {
 		var err error
 		if last, err = service.store.LastEventSequence(context.Background(), event.RunID); err != nil {
-			return err
+			return 0, err
 		}
 	}
 	service.runsMu.Lock()
@@ -1588,7 +1596,7 @@ func (service *Service) appendRunEvent(executionID string, event domain.RunEvent
 		event.Timestamp = service.now()
 	}
 	if err := service.store.AppendEvent(context.Background(), event); err != nil {
-		return err
+		return 0, err
 	}
 	service.updateRun(executionID, func(view *WorkflowRunView) {
 		view.Events = append(view.Events, event)
@@ -1596,7 +1604,7 @@ func (service *Service) appendRunEvent(executionID string, event domain.RunEvent
 			view.Events = append([]domain.RunEvent(nil), view.Events[len(view.Events)-liveRunEventLimit:]...)
 		}
 	})
-	return nil
+	return event.Sequence, nil
 }
 
 func (service *Service) runtimeFor(name domain.Runtime) (agentruntime.AgentRuntime, error) {

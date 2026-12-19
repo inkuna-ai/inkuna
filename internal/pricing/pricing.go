@@ -37,13 +37,16 @@ type Price struct {
 	Note           string  `json:"note,omitempty"`
 }
 
-// Cents prices what a call used at these rates.
-func (price Price) Cents(usage domain.Usage) float64 {
+// Micros prices what a call used at these rates, in millionths of a US
+// dollar. A rate in dollars per million tokens is millionths of a dollar per
+// token, so the call's figure is summed whole and rounded once, half to even,
+// never per kind of token.
+func (price Price) Micros(usage domain.Usage) int64 {
 	long := min(max(usage.LongCacheWriteTokens, 0), usage.CacheWriteTokens)
-	dollarsPerMillion := float64(usage.InputTokens)*price.Input +
+	micros := float64(usage.InputTokens)*price.Input +
 		float64(usage.CacheWriteTokens-long)*price.CacheWrite + float64(long)*price.LongCacheWrite +
 		float64(usage.CacheReadTokens)*price.CacheRead + float64(usage.OutputTokens)*price.Output
-	return dollarsPerMillion / 10_000
+	return int64(math.RoundToEven(micros))
 }
 
 // Table is the prices calls are estimated with, by model. Version names the
@@ -117,21 +120,23 @@ func (table Table) Cost(kind domain.Runtime, model string, usage domain.Usage) d
 		// A call cut off before Copilot's result reports no premium
 		// requests, and one on a model that takes none cannot be told from
 		// it, so neither is priced.
-		if table.PremiumRequest != nil && usage.PremiumRequests > 0 {
-			cents := usage.PremiumRequests * *table.PremiumRequest * 100
-			cost = domain.Cost{Cents: cents, Source: domain.CostEstimated, EstimatedCents: cents, PricingVersion: table.Version}
+		if table.PremiumRequest != nil && usage.PremiumMilli > 0 {
+			// Thousandths of a request at dollars per request are thousands
+			// of millionths of a dollar.
+			micros := int64(math.RoundToEven(float64(usage.PremiumMilli) * *table.PremiumRequest * 1_000))
+			cost = domain.Cost{Micros: micros, Source: domain.CostEstimated, EstimatedMicros: micros, PricingVersion: table.Version}
 		}
 		return cost
 	}
-	if usage.ReportedCents == 0 && usage.TotalInputTokens()+usage.OutputTokens == 0 {
+	if usage.ReportedMicros == 0 && usage.TotalInputTokens()+usage.OutputTokens == 0 {
 		return cost
 	}
 	if price, ok := table.Price(model); ok {
-		cost.EstimatedCents, cost.PricingVersion = price.Cents(usage), table.Version
-		cost.Cents, cost.Source = cost.EstimatedCents, domain.CostEstimated
+		cost.EstimatedMicros, cost.PricingVersion = price.Micros(usage), table.Version
+		cost.Micros, cost.Source = cost.EstimatedMicros, domain.CostEstimated
 	}
-	if usage.ReportedCents > 0 {
-		cost.Cents, cost.Source = usage.ReportedCents, domain.CostReported
+	if usage.ReportedMicros > 0 {
+		cost.Micros, cost.Source = usage.ReportedMicros, domain.CostReported
 	}
 	return cost
 }

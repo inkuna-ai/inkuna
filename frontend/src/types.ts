@@ -1926,8 +1926,14 @@ export interface Usage {
   longCacheWriteTokens?: number;
   cacheReadTokens?: number;
   outputTokens?: number;
-  /** The cost the runtime itself reported, in cents; absent when it reported none. */
+  /** The part of outputTokens spent reasoning; absent when the runtime does not say. */
+  reasoningTokens?: number;
+  /** The cost the runtime itself reported, in millionths of a dollar, which Go sums. */
+  reportedMicros?: number;
+  /** The same cost in cents; absent when it reported none. */
   reportedCents?: number;
+  /** Copilot premium requests in thousandths, which Go sums. */
+  premiumMilli?: number;
   /** Copilot premium requests: its requests weighted by each model's multiplier. */
   premiumRequests?: number;
   turns?: number;
@@ -1935,20 +1941,37 @@ export interface Usage {
 /** Where a call's cost came from; figures of different sources are never summed as one. */
 export type CostSource = "reported" | "estimated" | "unknown";
 /**
- * What a call cost, in cents, and where the figure came from. estimatedCents
- * is the pricing table's figure, kept beside a reported cost.
+ * What a call cost, in millionths of a dollar and in cents, and where the
+ * figure came from. The estimate is the pricing table's figure, kept beside a
+ * reported cost.
  */
 export interface Cost {
+  /** Go writes it on every call; the view reads cents. */
+  micros?: number;
   cents: number;
   source: CostSource | string;
+  estimatedMicros?: number;
   estimatedCents?: number;
   pricingVersion?: number;
 }
 /** Calls' costs summed by source; calls nothing priced are counted, never valued. */
 export interface CostTotal {
+  /** The sums Go adds up exactly; the view reads the cents beside them. */
+  reportedMicros?: number;
   reportedCents: number;
+  estimatedMicros?: number;
   estimatedCents: number;
   unknownCalls: number;
+}
+/** How a call's figures were obtained (ADR-018). */
+export type Confidence = "exact" | "derived" | "partial" | "none" | "legacy";
+/** A group's calls counted by how their figures were obtained. */
+export interface ConfidenceCounts {
+  exact: number;
+  derived: number;
+  partial: number;
+  none: number;
+  legacy: number;
 }
 /** The size of one part of a prompt as it was sent; name tells skills apart. */
 export interface PromptSection {
@@ -1996,6 +2019,12 @@ export interface UsageRecord {
   outcome: string;
   startedAt: string;
   finishedAt: string;
+  /** How the call's figures were obtained; absent on a call still running. */
+  confidence?: Confidence | string;
+  /** The run events, by sequence, the call's figures were read from. */
+  sources?: number[];
+  /** The usage row whose session totals a derived call was reduced by. */
+  baseline?: number;
 }
 /** Every call a run paid for, planning first, and Go's sum of them. */
 export interface RunUsage {
@@ -2012,8 +2041,12 @@ export interface RunUsage {
 export interface CallTotals {
   usage: Usage;
   cost: CostTotal;
+  /** The sums Go adds up exactly; the view reads the cents beside them. */
+  bestMicros?: number;
   bestCents: number;
+  subscriptionMicros?: number;
   subscriptionCents: number;
+  confidence?: ConfidenceCounts;
   calls: number;
   durationMs: number;
 }

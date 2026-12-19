@@ -95,9 +95,24 @@ type UsageRecord struct {
 	StartedAt  time.Time `json:"startedAt"`
 	FinishedAt time.Time `json:"finishedAt"`
 	Tokens     Tokens    `json:"tokens"`
-	// Premium is the Copilot premium requests the call used.
-	Premium float64 `json:"premium,omitempty"`
-	Cost    Cost    `json:"cost"`
+	// Premium is the Copilot premium requests the call used, and
+	// PremiumMilli the same in whole thousandths, which add up exactly.
+	Premium      float64 `json:"premium,omitempty"`
+	PremiumMilli int64   `json:"premiumMilli,omitempty"`
+	Cost         Cost    `json:"cost"`
+	// Confidence says how the call's figures were obtained: "exact" (the
+	// runtime's final figures), "derived" (a resumed session's, less what
+	// it had reported before), "partial" (the messages of a call that ended
+	// before its final figures, a floor), "none" (nothing reported), or
+	// "legacy" (stored before confidence was recorded).
+	Confidence string `json:"confidence"`
+	// Sources are the sequence numbers, in the run event log of the call's
+	// run on the machine that made it, of the events its figures were read
+	// from. A planning call has none.
+	Sources []int64 `json:"sources,omitempty"`
+	// Baseline is the ID of the record whose session totals a derived
+	// call's figures were reduced by.
+	Baseline string `json:"baseline,omitempty"`
 }
 
 // Tokens are the tokens a call read and wrote.
@@ -109,18 +124,25 @@ type Tokens struct {
 	LongCacheWrite int `json:"longCacheWrite"`
 	CacheRead      int `json:"cacheRead"`
 	Output         int `json:"output"`
+	// Reasoning is the part of Output the model spent reasoning, nil when
+	// the runtime does not say. It is never added to Output.
+	Reasoning *int `json:"reasoning,omitempty"`
 }
 
 // Cost is what a call cost and where the figure came from, so reported and
-// estimated sums can be kept apart and calls nothing priced counted.
+// estimated sums can be kept apart and calls nothing priced counted. Micros
+// are whole millionths of a US dollar, which add up exactly; Cents are the
+// same figures as fractions of a cent.
 type Cost struct {
 	// Source is "reported" (the runtime said), "estimated" (Inkuna priced
 	// the tokens), or "unknown" (neither could).
 	Source string  `json:"source"`
+	Micros int64   `json:"micros"`
 	Cents  float64 `json:"cents"`
-	// EstimatedCents is Inkuna's own price for the tokens, set beside a
+	// EstimatedMicros is Inkuna's own price for the tokens, set beside a
 	// reported cost when the pricing table knew the model.
-	EstimatedCents float64 `json:"estimatedCents,omitempty"`
+	EstimatedMicros int64   `json:"estimatedMicros,omitempty"`
+	EstimatedCents  float64 `json:"estimatedCents,omitempty"`
 	// PricingVersion is the pricing table that estimated it, so estimates
 	// can be repriced when a table is found wrong.
 	PricingVersion int `json:"pricingVersion,omitempty"`

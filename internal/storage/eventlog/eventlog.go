@@ -9,7 +9,6 @@ package eventlog
 import (
 	"context"
 	"encoding/json"
-	"math"
 	"path"
 	"strings"
 	"time"
@@ -207,10 +206,10 @@ func usageOf(usage domain.Usage) *event.Usage {
 		CacheReadTokens:  int64(usage.CacheReadTokens),
 		OutputTokens:     int64(usage.OutputTokens),
 		Turns:            int64(usage.Turns),
-		PremiumRequests:  usage.PremiumRequests,
+		PremiumRequests:  domain.RequestsOf(usage.PremiumMilli),
 	}
-	if usage.ReportedCents > 0 {
-		micros := int64(math.Round(usage.ReportedCents * 10_000))
+	if usage.ReportedMicros > 0 {
+		micros := usage.ReportedMicros
 		facts.CostMicros = &micros
 		facts.CostSource = event.CostReported
 	}

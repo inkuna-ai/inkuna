@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"strings"
 	"time"
 
 	inkuna "github.com/inkuna-ai/inkuna/internal/app"
@@ -78,6 +79,7 @@ var usageExportHeader = []string{
 	"id", "installation", "principal", "project", "task", "run", "step", "call", "turn", "kind", "agent", "runtime", "model", "model_used", "auth_mode", "outcome",
 	"started_at", "finished_at", "input_tokens", "cache_write_tokens", "long_cache_write_tokens", "cache_read_tokens", "output_tokens", "premium_requests",
 	"cost_source", "reported_cents", "estimated_cents", "pricing_table_cents", "pricing_version",
+	"reasoning_tokens", "premium_milli", "confidence", "sources", "baseline", "reported_micros", "estimated_micros", "pricing_table_micros",
 }
 
 // writeUsageCSV writes a row per call. A call's one cost figure goes in
@@ -85,7 +87,12 @@ var usageExportHeader = []string{
 // kind, as `inkunactl cost` keeps them, and a call nothing priced leaves
 // both blank rather than zero. pricing_table_cents is the pricing table's
 // figure, which a reported cost carries beside it; it and pricing_version
-// are blank when the table did not price the call.
+// are blank when the table did not price the call. The columns after them
+// came with ADR-018, so a sheet built on the earlier ones keeps working:
+// the same three figures in whole millionths of a dollar, which add up
+// exactly, the premium requests in thousandths, reasoning tokens (blank
+// when the runtime did not say), the confidence, and the run events the
+// figures were read from, separated by spaces.
 func writeUsageCSV(stdout io.Writer, records []extension.UsageRecord) error {
 	writer := csv.NewWriter(stdout)
 	_ = writer.Write(usageExportHeader)
@@ -100,17 +107,28 @@ func writeUsageCSV(stdout io.Writer, records []extension.UsageRecord) error {
 		row := append(text, timeCell(record.StartedAt), timeCell(record.FinishedAt),
 			strconv.Itoa(tokens.Input), strconv.Itoa(tokens.CacheWrite), strconv.Itoa(tokens.LongCacheWrite), strconv.Itoa(tokens.CacheRead), strconv.Itoa(tokens.Output),
 			strconv.FormatFloat(record.Premium, 'f', -1, 64), spreadsheetText(record.Cost.Source))
-		var reported, estimated, table, version string
+		var reported, estimated, table, version, reportedMicros, estimatedMicros, tableMicros string
+		micros := func(value int64) string { return strconv.FormatInt(value, 10) }
 		switch record.Cost.Source {
 		case domain.CostReported:
-			reported = cents(record.Cost.Cents)
+			reported, reportedMicros = cents(record.Cost.Cents), micros(record.Cost.Micros)
 		case domain.CostEstimated:
-			estimated = cents(record.Cost.Cents)
+			estimated, estimatedMicros = cents(record.Cost.Cents), micros(record.Cost.Micros)
 		}
 		if record.Cost.PricingVersion != 0 {
-			table, version = cents(record.Cost.EstimatedCents), strconv.Itoa(record.Cost.PricingVersion)
+			table, version, tableMicros = cents(record.Cost.EstimatedCents), strconv.Itoa(record.Cost.PricingVersion), micros(record.Cost.EstimatedMicros)
 		}
-		_ = writer.Write(append(row, reported, estimated, table, version))
+		var reasoning string
+		if tokens.Reasoning != nil {
+			reasoning = strconv.Itoa(*tokens.Reasoning)
+		}
+		sources := make([]string, 0, len(record.Sources))
+		for _, source := range record.Sources {
+			sources = append(sources, micros(source))
+		}
+		row = append(row, reported, estimated, table, version)
+		_ = writer.Write(append(row, reasoning, micros(record.PremiumMilli), spreadsheetText(record.Confidence), strings.Join(sources, " "), spreadsheetText(record.Baseline),
+			reportedMicros, estimatedMicros, tableMicros))
 	}
 	writer.Flush()
 	return writer.Error()

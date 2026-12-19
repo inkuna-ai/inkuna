@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/inkuna-ai/inkuna/internal/app"
+	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/storage"
 	"github.com/inkuna-ai/inkuna/pkg/event"
 )
@@ -113,8 +114,26 @@ func TestAV021DataDirectoryUpgradesAndReads(t *testing.T) {
 	if threads := documentAs[[]app.ThreadView](t, DocumentThreads)(local.ThreadsView(ctx)); len(threads) == 0 {
 		t.Fatal("the inbox's threads did not survive the upgrade")
 	}
-	if usage := documentAs[app.RunUsageView](t, DocumentRunUsage)(local.RunUsageView(ctx, completed.ID)); len(usage.Calls) == 0 {
+	usage := documentAs[app.RunUsageView](t, DocumentRunUsage)(local.RunUsageView(ctx, completed.ID))
+	if len(usage.Calls) == 0 {
 		t.Fatalf("the completed run's usage = %+v, want the calls v0.2.1 recorded", usage)
+	}
+	// v0.2.1 stored each estimate as 0.027 cents: 270 millionths of a
+	// dollar, and nothing was recorded of how its figures were obtained.
+	estimated := int64(0)
+	for _, call := range usage.Calls {
+		if call.Cost.Source == domain.CostEstimated {
+			estimated++
+		}
+		if call.Confidence != domain.ConfidenceLegacy || call.Sources != nil {
+			t.Fatalf("call %s after the upgrade: confidence %q, sources %v", call.CallID, call.Confidence, call.Sources)
+		}
+		if call.Cost.Source == domain.CostEstimated && (call.Cost.Micros != 270 || call.Cost.EstimatedMicros != 270) {
+			t.Fatalf("call %s costs %+v, want 270 µUSD", call.CallID, call.Cost)
+		}
+	}
+	if estimated == 0 || usage.Cost.EstimatedMicros != 270*estimated {
+		t.Fatalf("the run's estimate is %d µUSD for %d estimated calls", usage.Cost.EstimatedMicros, estimated)
 	}
 
 	// A run from before plans were kept reruns from its workflow's plan.

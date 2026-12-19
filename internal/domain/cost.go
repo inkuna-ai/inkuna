@@ -7,29 +7,36 @@ import (
 
 // CallTotals is what a group of model calls consumed, cost, and took. Cost
 // keeps reported and estimated sums apart and counts the calls nothing
-// priced; BestCents is their best available total, reported where a call
+// priced; BestMicros is their best available total, reported where a call
 // has it and otherwise estimated, so with unknown calls it is a floor.
-// SubscriptionCents is the part of the reported sum that Claude Code reported
-// while signed in to a subscription: what those calls would cost through the
-// API, not what the subscription bills. DurationMs adds up how long each call
+// SubscriptionMicros is the part of the reported sum that Claude Code
+// reported while signed in to a subscription: what those calls would cost
+// through the API, not what the subscription bills. Both are millionths of
+// a US dollar; BestCents and SubscriptionCents are the same in cents, which
+// MarshalJSON writes and which are zero in Go. Confidence counts the calls
+// by how their figures were obtained. DurationMs adds up how long each call
 // ran, so two calls that ran side by side both count.
 type CallTotals struct {
-	Usage             Usage     `json:"usage"`
-	Cost              CostTotal `json:"cost"`
-	BestCents         float64   `json:"bestCents"`
-	SubscriptionCents float64   `json:"subscriptionCents"`
-	Calls             int       `json:"calls"`
-	DurationMs        int64     `json:"durationMs"`
+	Usage              Usage            `json:"usage"`
+	Cost               CostTotal        `json:"cost"`
+	BestMicros         int64            `json:"bestMicros"`
+	BestCents          float64          `json:"bestCents"`
+	SubscriptionMicros int64            `json:"subscriptionMicros"`
+	SubscriptionCents  float64          `json:"subscriptionCents"`
+	Confidence         ConfidenceCounts `json:"confidence"`
+	Calls              int              `json:"calls"`
+	DurationMs         int64            `json:"durationMs"`
 }
 
 // Add counts one more call.
 func (totals CallTotals) Add(call UsageRecord) CallTotals {
 	totals.Usage = totals.Usage.Add(call.Usage)
 	totals.Cost = totals.Cost.Add(call.Cost)
-	totals.BestCents = totals.Cost.BestCents()
+	totals.BestMicros = totals.Cost.BestMicros()
 	if call.Cost.Source == CostReported && call.AuthMode == AuthSubscription {
-		totals.SubscriptionCents += call.Cost.Cents
+		totals.SubscriptionMicros += call.Cost.Micros
 	}
+	totals.Confidence = totals.Confidence.Add(call.Confidence)
 	totals.Calls++
 	totals.DurationMs += call.Duration().Milliseconds()
 	return totals
@@ -197,8 +204,8 @@ func (groups costGroups) sorted() []CostGroup {
 		list = append(list, CostGroup{Key: key, Total: total})
 	}
 	sort.Slice(list, func(a, b int) bool {
-		if list[a].Total.BestCents != list[b].Total.BestCents {
-			return list[a].Total.BestCents > list[b].Total.BestCents
+		if list[a].Total.BestMicros != list[b].Total.BestMicros {
+			return list[a].Total.BestMicros > list[b].Total.BestMicros
 		}
 		return list[a].Key < list[b].Key
 	})

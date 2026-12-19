@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -149,12 +148,12 @@ func costOf(calls []domain.UsageRecord, run string) event.Usage {
 	}
 	used := domain.TotalUsage(mine)
 	total.InputTokens, total.CacheWriteTokens, total.CacheReadTokens = int64(used.InputTokens), int64(used.CacheWriteTokens), int64(used.CacheReadTokens)
-	total.OutputTokens, total.Turns, total.PremiumRequests = int64(used.OutputTokens), int64(used.Turns), used.PremiumRequests
+	total.OutputTokens, total.Turns, total.PremiumRequests = int64(used.OutputTokens), int64(used.Turns), domain.RequestsOf(used.PremiumMilli)
 	cost := domain.TotalCost(mine)
 	if len(mine) == 0 || cost.UnknownCalls > 0 {
 		return total
 	}
-	micros := int64(math.Round(cost.BestCents() * 10_000))
+	micros := cost.BestMicros()
 	total.CostMicros, total.CostSource = &micros, event.CostReported
 	if slices.ContainsFunc(mine, func(call domain.UsageRecord) bool { return call.Cost.Source == domain.CostEstimated }) {
 		total.CostSource = event.CostEstimated

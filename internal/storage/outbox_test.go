@@ -23,9 +23,9 @@ func outboxCall(run, call string) domain.UsageRecord {
 	}
 	return domain.UsageRecord{
 		TaskID: "alpha", ExecutionID: run, StepID: step, CallID: call, Turn: 1, Kind: kind, Agent: "implementer", Runtime: domain.RuntimeClaude, Model: "claude-opus-5-5",
-		Usage: domain.Usage{InputTokens: 10, CacheWriteTokens: 200, OutputTokens: 30, Turns: 1}, Cost: domain.Cost{Cents: 4, Source: domain.CostEstimated, EstimatedCents: 4, PricingVersion: 2},
+		Usage: domain.Usage{InputTokens: 10, CacheWriteTokens: 200, OutputTokens: 30, Turns: 1}, Cost: domain.Cost{Micros: 40000, Source: domain.CostEstimated, EstimatedMicros: 40000, PricingVersion: 2},
 		Sections: []domain.PromptSection{{Section: domain.SectionSkill, Name: "conventions", Bytes: 4000}}, PromptDigest: "abc123",
-		Outcome: domain.OutcomeCompleted, StartedAt: start, FinishedAt: start.Add(time.Minute),
+		Outcome: domain.OutcomeCompleted, Confidence: domain.ConfidenceExact, StartedAt: start, FinishedAt: start.Add(time.Minute),
 	}
 }
 
