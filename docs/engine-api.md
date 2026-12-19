@@ -29,7 +29,7 @@ Every method that changes state takes an `OperationID` that the caller picks. Se
 
 ## The CLI
 
-A command such as `inkunactl run` opens an engine on the data directory, drives one task to its end, and closes it.
+A command such as `inkunactl workflow run` opens an engine on the data directory, drives one task to its end or to a review gate, and closes it ([cli.md](cli.md#commands)).
 
 ```mermaid
 sequenceDiagram
@@ -59,7 +59,7 @@ sequenceDiagram
 3. **Approve and start.** `Approve` names the plan and the digest the person saw, and records their approval ([ADR-011](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/011-approvals.md)). `Start` names the approval. A plan that changed after they saw it, or whose rules changed, is not started.
 4. **Follow.** `RunEvents` streams the run's events until it ends. It reads them from the store, a page at a time as the CLI asks, and looks for new ones while the run is live, so a slow reader holds up nothing and never falls behind. With `--jsonl`, the CLI prints each event as it is; with `--json`, it writes one versioned result envelope to stdout ([cli.md](cli.md), [ADR-017](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/017-cli-output-exit-codes-noninteractive.md)). Otherwise it prints a line per event from its kind and facts. It never needs the content, which `(*Local).Timeline` serves when the person asks for it.
 5. **Answer.** On `run.waiting`, the CLI reads `Decisions` for the run, shows the question and its options, and sends the answer with `Decide`. A policy that refuses is shown with its reason.
-6. **Retry.** The CLI makes each operation ID from its invocation and the step, such as `cli:<pid>:<start time>:start`. If the CLI is interrupted and runs again with `--resume`, it sends the same requests and gets the same plan and run back.
+6. **Retry.** The CLI makes each operation ID from a key for its invocation and the step, such as `cli-<random>:start` or `cli-<random>:decide:<decision>`. Run again with `--operation-id KEY`, it sends the same requests and gets the same plan and run back.
    - A repeat returns the object the first request made, as it is now: a retried `Start` shows the run's current state. A refused request is answered with the same refusal for 7 days. A request that failed, such as one whose context was cancelled before its object was made, is not stored, and sending it again tries again.
    - Cancelling the context a request was sent with stops it only until its object is being written: `Plan`'s calls to the orchestrator end, and the plan is saved whole or not at all. A `Plan` that failed may leave behind what its calls spent, and the task they planned, but no plan.
 

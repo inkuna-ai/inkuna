@@ -50,7 +50,7 @@ func (cmd workflowCommand) runWorkflowStatus(args []string) error {
 	var project, after string
 	var states stringList
 	var limit int
-	streams, positional, err := cmd.parse(command, workflowStatusUsage, args, false, func(flags *flag.FlagSet) {
+	parsed, err := cmd.parse(command, workflowStatusUsage, args, false, func(flags *flag.FlagSet) {
 		flags.StringVar(&project, "project", "", "list only this project's runs")
 		flags.Var(&states, "state", "list only runs in this state (repeatable)")
 		flags.IntVar(&limit, "limit", 0, "the most runs a page holds")
@@ -59,6 +59,7 @@ func (cmd workflowCommand) runWorkflowStatus(args []string) error {
 	if err != nil {
 		return err
 	}
+	streams, positional := parsed.streams, parsed.args
 	if len(positional) > 1 {
 		return streams.fail(command, usageError{err: errors.New(workflowStatusUsage)})
 	}
@@ -103,13 +104,14 @@ func (cmd workflowCommand) runWorkflowEvents(args []string) error {
 	const command = "workflow events"
 	var after string
 	var follow bool
-	streams, positional, err := cmd.parse(command, workflowEventsUsage, args, true, func(flags *flag.FlagSet) {
+	parsed, err := cmd.parse(command, workflowEventsUsage, args, true, func(flags *flag.FlagSet) {
 		flags.StringVar(&after, "after", "", "print only events after this cursor")
 		flags.BoolVar(&follow, "follow", false, "wait for the run's events until it ends")
 	})
 	if err != nil {
 		return err
 	}
+	streams, positional := parsed.streams, parsed.args
 	if len(positional) != 1 {
 		return streams.fail(command, usageError{err: errors.New(workflowEventsUsage)})
 	}
@@ -175,7 +177,7 @@ func (cmd workflowCommand) runWorkflowDecisions(args []string) error {
 	const command = "workflow decisions"
 	var run, project string
 	var states stringList
-	streams, positional, err := cmd.parse(command, workflowDecisionsUsage, args, false, func(flags *flag.FlagSet) {
+	parsed, err := cmd.parse(command, workflowDecisionsUsage, args, false, func(flags *flag.FlagSet) {
 		flags.StringVar(&run, "run", "", "list only this run's decisions")
 		flags.StringVar(&project, "project", "", "list only this project's decisions")
 		flags.Var(&states, "state", "list only decisions in this state (repeatable)")
@@ -183,6 +185,7 @@ func (cmd workflowCommand) runWorkflowDecisions(args []string) error {
 	if err != nil {
 		return err
 	}
+	streams, positional := parsed.streams, parsed.args
 	if len(positional) != 0 {
 		return streams.fail(command, usageError{err: errors.New(workflowDecisionsUsage)})
 	}

@@ -153,18 +153,11 @@ func New(t testing.TB, options Options) *Fixture {
 // store, and marks the runs that were live interrupted.
 func (fixture *Fixture) open() {
 	fixture.t.Helper()
-	configuration, err := fixture.configuration()
+	options, err := fixture.AppOptions()
 	if err != nil {
 		fixture.t.Fatalf("fixture: configure: %v", err)
 	}
-	runtimes := map[domain.Runtime]agentruntime.AgentRuntime{domain.RuntimeCodex: fixture.Runtime, domain.RuntimeClaude: fixture.Runtime}
-	service, err := app.New(fixture.DataDir, extension.Product{}, nil,
-		app.WithClock(fixture.Clock), app.WithRuntimes(runtimes), app.WithConfiguration(configuration),
-		// No keychain and no environment: no key or setting the person has
-		// is read, so nothing they set changes the run, and no call
-		// leaves the machine.
-		app.WithSecrets(secrets.NewMemory()), app.WithEnvironment(noEnvironment),
-	)
+	service, err := app.New(fixture.DataDir, extension.Product{}, nil, options...)
 	if err != nil {
 		fixture.t.Fatalf("fixture: build the service: %v", err)
 	}
@@ -172,6 +165,26 @@ func (fixture *Fixture) open() {
 		fixture.t.Fatalf("fixture: start the service: %v", err)
 	}
 	fixture.Service = service
+}
+
+// AppOptions are what a service on the fixture's data directory is built
+// with: the fixture's clock and runtimes, the directory's configuration as
+// last saved, no keychain, and no environment. A test that opens engines of
+// its own on the directory, as inkunactl opens one per command, builds each
+// with these once Stop has freed the directory.
+func (fixture *Fixture) AppOptions() ([]app.Option, error) {
+	configuration, err := fixture.configuration()
+	if err != nil {
+		return nil, err
+	}
+	runtimes := map[domain.Runtime]agentruntime.AgentRuntime{domain.RuntimeCodex: fixture.Runtime, domain.RuntimeClaude: fixture.Runtime}
+	return []app.Option{
+		app.WithClock(fixture.Clock), app.WithRuntimes(runtimes), app.WithConfiguration(configuration),
+		// No keychain and no environment: no key or setting the person has
+		// is read, so nothing they set changes the run, and no call
+		// leaves the machine.
+		app.WithSecrets(secrets.NewMemory()), app.WithEnvironment(noEnvironment),
+	}, nil
 }
 
 // configuration is the data directory's inkuna.yaml, as the service last
@@ -198,9 +211,18 @@ func noEnvironment(string) string { return "" }
 // cancels its live runs, and starts it again on the same data directory.
 func (fixture *Fixture) Restart() {
 	fixture.t.Helper()
-	app.Shutdown(fixture.Service)
-	fixture.Service = nil
+	fixture.Stop()
 	fixture.open()
+}
+
+// Stop quits the service as a person quitting Inkuna would, and leaves the
+// data directory free for an engine the test opens itself. Restart starts
+// the fixture's own service again. Stopping a stopped fixture does nothing.
+func (fixture *Fixture) Stop() {
+	if fixture.Service != nil {
+		app.Shutdown(fixture.Service)
+		fixture.Service = nil
+	}
 }
 
 // Crash ends the service as a crash would, leaving its live runs as they
