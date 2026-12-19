@@ -24,6 +24,10 @@ type StepSession struct {
 	CacheUntil time.Time      `json:"cacheUntil"`
 	Usage      domain.Usage   `json:"usage"`
 	Round      int            `json:"round"`
+	// RunID is the step run that left the session, which LastSession reads;
+	// a call that resumes it names it so its usage can name the call the
+	// session's totals came from.
+	RunID string `json:"runId,omitempty"`
 }
 
 // SaveSession records the session a step run's worker last ran in, after
@@ -50,9 +54,9 @@ func (store *Store) LastSession(ctx context.Context, executionID, stepID string,
 	var session StepSession
 	var worktree sql.NullString
 	var cacheUntil, usage string
-	err := store.db.QueryRowContext(ctx, `SELECT session, session_runtime, worktree, cache_until, session_usage, round FROM runs
+	err := store.db.QueryRowContext(ctx, `SELECT session, session_runtime, worktree, cache_until, session_usage, round, id FROM runs
 WHERE execution_id=? AND step_id=? AND round<? AND `+ownStepRun+`
-ORDER BY round DESC LIMIT 1`, executionID, stepID, before).Scan(&session.Session, &session.Runtime, &worktree, &cacheUntil, &usage, &session.Round)
+ORDER BY round DESC LIMIT 1`, executionID, stepID, before).Scan(&session.Session, &session.Runtime, &worktree, &cacheUntil, &usage, &session.Round, &session.RunID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return StepSession{}, false, nil
 	}

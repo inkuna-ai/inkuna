@@ -18,6 +18,22 @@ import (
 
 // olderDatabase is a database at path as the build before this one's last
 // migration left it, with a project in it.
+// usageBeforeUnits is the usage table as migration 045 found it, with
+// fractional costs and premium requests.
+const usageBeforeUnits = `
+DROP TABLE usage;
+CREATE TABLE usage (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT NOT NULL, execution_id TEXT REFERENCES executions(id), step_id TEXT NOT NULL, call_id TEXT NOT NULL,
+  turn INTEGER NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('worker', 'peer', 'orchestrator')), agent TEXT NOT NULL, runtime TEXT NOT NULL, model TEXT NOT NULL,
+  model_used TEXT NOT NULL DEFAULT '', auth_mode TEXT NOT NULL DEFAULT '', input_tokens INTEGER NOT NULL, cache_write_tokens INTEGER NOT NULL,
+  long_cache_write_tokens INTEGER NOT NULL DEFAULT 0, cache_read_tokens INTEGER NOT NULL, output_tokens INTEGER NOT NULL,
+  reported_cents REAL NOT NULL DEFAULT 0, premium_requests REAL NOT NULL DEFAULT 0, cost_cents REAL NOT NULL DEFAULT 0,
+  cost_source TEXT NOT NULL DEFAULT 'unknown' CHECK (cost_source IN ('reported', 'estimated', 'unknown')), estimated_cents REAL NOT NULL DEFAULT 0,
+  pricing_version INTEGER NOT NULL DEFAULT 0, turns INTEGER NOT NULL, prompt_bytes INTEGER NOT NULL, prompt_sections_json TEXT NOT NULL DEFAULT '[]',
+  prompt_digest TEXT NOT NULL DEFAULT '', outcome TEXT NOT NULL, started_at TEXT NOT NULL, finished_at TEXT NOT NULL);
+CREATE INDEX usage_execution ON usage(execution_id, id);
+CREATE INDEX usage_task_time ON usage(task_id, finished_at);`
+
 func olderDatabase(t *testing.T, path string) {
 	t.Helper()
 	store, err := Open(path)
@@ -27,11 +43,11 @@ func olderDatabase(t *testing.T, path string) {
 	if err := store.UpsertProject(context.Background(), Project{ID: "project", Name: "Project", Repository: t.TempDir(), DefaultRuntime: domain.RuntimeClaude}); err != nil {
 		t.Fatal(err)
 	}
-	// What the latest migration added, taken away again.
+	// What the latest migration changed, put back as it was.
 	if _, err := store.db.Exec(`DELETE FROM schema_migrations WHERE version = ?`, LatestMigration()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.db.Exec(`ALTER TABLE workflows DROP COLUMN planning_json`); err != nil {
+	if _, err := store.db.Exec(usageBeforeUnits); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Close(); err != nil {

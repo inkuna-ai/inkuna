@@ -24,8 +24,11 @@
 [].events[].usage.inputTokens
 [].events[].usage.longCacheWriteTokens
 [].events[].usage.outputTokens
+[].events[].usage.premiumMilli
 [].events[].usage.premiumRequests
+[].events[].usage.reasoningTokens
 [].events[].usage.reportedCents
+[].events[].usage.reportedMicros
 [].events[].usage.turns
 [].events[].version
 [].feedback

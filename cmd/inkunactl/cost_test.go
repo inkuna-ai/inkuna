@@ -57,14 +57,14 @@ func costFixture(t *testing.T) time.Time {
 		}
 	}
 	reported := func(cents float64) domain.Cost {
-		return domain.Cost{Cents: cents, Source: domain.CostReported, EstimatedCents: cents, PricingVersion: 1}
+		return domain.Cost{Micros: domain.MicrosOfCents(cents), Source: domain.CostReported, EstimatedMicros: domain.MicrosOfCents(cents), PricingVersion: 1}
 	}
 	estimated := func(cents float64) domain.Cost {
-		return domain.Cost{Cents: cents, Source: domain.CostEstimated, EstimatedCents: cents, PricingVersion: 1}
+		return domain.Cost{Micros: domain.MicrosOfCents(cents), Source: domain.CostEstimated, EstimatedMicros: domain.MicrosOfCents(cents), PricingVersion: 1}
 	}
 	call := func(task, run, step, kind, agent string, runtime domain.Runtime, ended time.Time, seconds int, usage domain.Usage, cost domain.Cost) domain.UsageRecord {
 		return domain.UsageRecord{TaskID: task, ExecutionID: run, StepID: step, CallID: run + "-" + step + "-" + agent, Turn: 1, Kind: kind, Agent: agent, Runtime: runtime, Model: "haiku",
-			Usage: usage, Cost: cost, Outcome: domain.OutcomeCompleted, StartedAt: ended.Add(-time.Duration(seconds) * time.Second), FinishedAt: ended}
+			Usage: usage, Cost: cost, Outcome: domain.OutcomeCompleted, Confidence: domain.ConfidenceExact, StartedAt: ended.Add(-time.Duration(seconds) * time.Second), FinishedAt: ended}
 	}
 	staffing := call("task-1", "", "staffing", domain.CallOrchestrator, "orchestrator", domain.RuntimeClaude, start.Add(time.Minute), 4, domain.Usage{InputTokens: 6, CacheWriteTokens: 12000, OutputTokens: 400}, reported(2))
 	staffing.AuthMode = domain.AuthSubscription
@@ -207,7 +207,7 @@ func TestCostCSVKeepsFormulaLookingTextAsText(t *testing.T) {
 	var output bytes.Buffer
 	cost := domain.PeriodCost{Tasks: []domain.TaskCostSummary{{
 		TaskID: "task-1", ProjectID: "project", Objective: `=HYPERLINK("https://example.com")`, Kind: domain.TaskResearch, State: "completed",
-		LastCallAt: time.Date(2026, 10, 19, 9, 40, 0, 0, time.UTC), Total: domain.CallTotals{Calls: 1, BestCents: 1, Cost: domain.CostTotal{ReportedCents: 1}},
+		LastCallAt: time.Date(2026, 10, 19, 9, 40, 0, 0, time.UTC), Total: domain.CallTotals{Calls: 1, BestMicros: 10000, Cost: domain.CostTotal{ReportedMicros: 10000}},
 	}}}
 	if err := writeTaskListCSV(&output, cost, map[string]string{"project": "@team"}); err != nil {
 		t.Fatal(err)

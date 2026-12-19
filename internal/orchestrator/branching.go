@@ -88,7 +88,7 @@ func (remote RuntimeRemote) ProposeBranching(ctx context.Context, request Branch
 		Permission: domain.PermissionReadOnly, Budget: domain.Budget{WallTimeSeconds: options.WallTimeSeconds, MaxTurns: options.MaxTurns, MaxOutputBytes: 1 << 20},
 		Model: options.Model, ReasoningEffort: options.ReasoningEffort, NoTools: true,
 	}, sink)
-	call.Usage, call.ModelUsed, call.AuthMode, call.Outcome, call.FinishedAt = result.Usage, result.Model, result.AuthMode, agentruntime.Outcome(err), clock.Or(options.Clock).Now()
+	call.Usage, call.Confidence, call.ModelUsed, call.AuthMode, call.Outcome, call.FinishedAt = result.Usage, result.Confidence, result.Model, result.AuthMode, agentruntime.Outcome(err), clock.Or(options.Clock).Now()
 	if err != nil {
 		return branching.Proposal{}, call, err
 	}

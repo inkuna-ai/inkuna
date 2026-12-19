@@ -648,7 +648,7 @@ func jevReport(fixtures []jevFixture, runs map[jevShape]jevRuns, llm *jevLLMReco
 			}
 			tokens = append(tokens, float64(run.Usage.TotalInputTokens()))
 			output = append(output, float64(run.Usage.OutputTokens))
-			cents = append(cents, run.Usage.ReportedCents)
+			cents = append(cents, domain.CentsOf(run.Usage.ReportedMicros))
 			walls = append(walls, float64(run.WallMillis)/1000)
 		}
 		w("| LLM orchestrator | 1 | %.0f | %.0f | $%.4f (reported) | %.2f s | %.2f s | %d |", mean(tokens), mean(output), mean(cents)/100, mean(walls), percentile(walls, 0.9), failed)

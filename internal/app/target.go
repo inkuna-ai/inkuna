@@ -192,7 +192,7 @@ func (service *Service) resumeRound(ctx context.Context, run *liveExecution, ass
 		}
 	}
 	assignment.mu.Lock()
-	assignment.session, assignment.sessionUsage, assignment.cachedUntil, assignment.roundResume = last.Session, last.Usage, last.CacheUntil, resume
+	assignment.session, assignment.sessionRun, assignment.sessionUsage, assignment.cachedUntil, assignment.roundResume = last.Session, last.RunID, last.Usage, last.CacheUntil, resume
 	assignment.mu.Unlock()
 }
 

@@ -397,7 +397,8 @@ func (store *Store) UsageSince(ctx context.Context, from time.Time) ([]QueuedUsa
 		where, args = `WHERE u.finished_at>=?`, append(args, from.UTC().Truncate(time.Second).Format("2006-01-02T15:04:05"))
 	}
 	rows, err := store.db.QueryContext(ctx, `SELECT u.id,u.task_id,COALESCE(u.execution_id,''),u.step_id,u.call_id,u.turn,u.kind,u.agent,u.runtime,u.model,u.model_used,u.auth_mode,
-u.input_tokens,u.cache_write_tokens,u.long_cache_write_tokens,u.cache_read_tokens,u.output_tokens,u.reported_cents,u.premium_requests,u.cost_cents,u.cost_source,u.estimated_cents,u.pricing_version,u.turns,u.outcome,u.started_at,u.finished_at,
+u.input_tokens,u.cache_write_tokens,u.long_cache_write_tokens,u.cache_read_tokens,u.output_tokens,u.reasoning_tokens,u.reported_micros,u.premium_milli,u.cost_micros,u.cost_source,u.estimated_micros,u.pricing_version,
+u.confidence,u.sources_json,COALESCE(u.baseline_id,0),u.turns,u.outcome,u.started_at,u.finished_at,
 CASE WHEN u.execution_id IS NULL THEN COALESCE(t.project_id,'') ELSE COALESCE(e.project_id,'') END,
 CASE WHEN u.execution_id IS NULL THEN COALESCE(t.created_by,'') ELSE COALESCE(e.approved_by,'') END
 FROM usage u LEFT JOIN executions e ON e.id=u.execution_id LEFT JOIN tasks t ON t.id=u.task_id `+where+` ORDER BY u.id`, args...)
@@ -408,14 +409,23 @@ FROM usage u LEFT JOIN executions e ON e.id=u.execution_id LEFT JOIN tasks t ON 
 	calls := make([]QueuedUsage, 0)
 	for rows.Next() {
 		var call QueuedUsage
-		var runtime, started, finished string
+		var runtime, sources, started, finished string
+		var reasoning sql.NullInt64
 		record, usage, cost := &call.Record, &call.Record.Usage, &call.Record.Cost
 		if err := rows.Scan(&record.ID, &record.TaskID, &record.ExecutionID, &record.StepID, &record.CallID, &record.Turn, &record.Kind, &record.Agent, &runtime, &record.Model, &record.ModelUsed, &record.AuthMode,
-			&usage.InputTokens, &usage.CacheWriteTokens, &usage.LongCacheWriteTokens, &usage.CacheReadTokens, &usage.OutputTokens, &usage.ReportedCents, &usage.PremiumRequests,
-			&cost.Cents, &cost.Source, &cost.EstimatedCents, &cost.PricingVersion, &usage.Turns, &record.Outcome, &started, &finished, &call.Project, &call.Principal); err != nil {
+			&usage.InputTokens, &usage.CacheWriteTokens, &usage.LongCacheWriteTokens, &usage.CacheReadTokens, &usage.OutputTokens, &reasoning, &usage.ReportedMicros, &usage.PremiumMilli,
+			&cost.Micros, &cost.Source, &cost.EstimatedMicros, &cost.PricingVersion, &record.Confidence, &sources, &record.Baseline,
+			&usage.Turns, &record.Outcome, &started, &finished, &call.Project, &call.Principal); err != nil {
 			return nil, fmt.Errorf("read usage row: %w", err)
 		}
 		record.Runtime = domain.Runtime(runtime)
+		usage.ReasoningTokens = reasoningOf(reasoning)
+		if err := json.Unmarshal([]byte(sources), &record.Sources); err != nil {
+			return nil, fmt.Errorf("decode sources of usage %d: %w", record.ID, err)
+		}
+		if len(record.Sources) == 0 {
+			record.Sources = nil
+		}
 		record.StartedAt, _ = time.Parse(time.RFC3339Nano, started)
 		record.FinishedAt, _ = time.Parse(time.RFC3339Nano, finished)
 		if !from.IsZero() && record.FinishedAt.Before(from) {

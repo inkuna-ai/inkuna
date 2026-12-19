@@ -52,8 +52,11 @@ events[].usage.cacheWriteTokens
 events[].usage.inputTokens
 events[].usage.longCacheWriteTokens
 events[].usage.outputTokens
+events[].usage.premiumMilli
 events[].usage.premiumRequests
+events[].usage.reasoningTokens
 events[].usage.reportedCents
+events[].usage.reportedMicros
 events[].usage.turns
 events[].version
 mcpServers
@@ -98,10 +101,14 @@ task.version
 usage
 usage[].agent
 usage[].authMode
+usage[].baseline
 usage[].callId
+usage[].confidence
 usage[].cost
 usage[].cost.cents
 usage[].cost.estimatedCents
+usage[].cost.estimatedMicros
+usage[].cost.micros
 usage[].cost.pricingVersion
 usage[].cost.source
 usage[].executionId
@@ -120,6 +127,7 @@ usage[].sections[].bytes
 usage[].sections[].name
 usage[].sections[].section
 usage[].sections[].truncated
+usage[].sources
 usage[].startedAt
 usage[].stepId
 usage[].taskId
@@ -130,8 +138,11 @@ usage[].usage.cacheWriteTokens
 usage[].usage.inputTokens
 usage[].usage.longCacheWriteTokens
 usage[].usage.outputTokens
+usage[].usage.premiumMilli
 usage[].usage.premiumRequests
+usage[].usage.reasoningTokens
 usage[].usage.reportedCents
+usage[].usage.reportedMicros
 usage[].usage.turns
 workflow
 workflow.branching

@@ -138,7 +138,7 @@ func ExtractUsage(kind domain.Runtime, payload map[string]any) (domain.Usage, bo
 		// Claude Code prices the call at API list prices, even when it is
 		// signed in to a subscription that bills nothing per call.
 		if cost, ok := payload["total_cost_usd"].(float64); ok && cost > 0 {
-			usage.ReportedCents = cost * 100
+			usage.ReportedMicros = domain.MicrosOfUSD(cost)
 		}
 		usage.Turns = intValue(payload["num_turns"])
 		return usage, true
@@ -153,6 +153,12 @@ func ExtractUsage(kind domain.Runtime, payload map[string]any) (domain.Usage, bo
 			usage.CacheWriteTokens = intValue(raw["cache_write_input_tokens"])
 			usage.InputTokens = max(intValue(raw["input_tokens"])-usage.CacheReadTokens-usage.CacheWriteTokens, 0)
 			usage.OutputTokens = intValue(raw["output_tokens"])
+			// OpenAI counts reasoning inside output_tokens too: it breaks
+			// the output down, and is never added to it.
+			if _, ok := raw["reasoning_output_tokens"]; ok {
+				reasoning := intValue(raw["reasoning_output_tokens"])
+				usage.ReasoningTokens = &reasoning
+			}
 		}
 		return usage, true
 	}
@@ -186,30 +192,43 @@ func claudeTokens(raw map[string]any) domain.Usage {
 
 // CallUsage is what one call used, from the totals its runtime reported at
 // its end and the totals the session had reported before it, which are zero
-// for a new session. A resumed session's totals include its earlier calls:
-// Claude Code's cost, Codex's tokens, and Copilot's premium requests. Claude
-// Code's tokens and turns, and Copilot's output tokens, are the call's own.
-// Totals below what the session had reported mean the CLI started counting
-// again, so they are the call's own too.
-func CallUsage(kind domain.Runtime, totals, before domain.Usage) domain.Usage {
+// for a new session, and whether it took anything off them, which makes the
+// call's figures derived. A resumed session's totals include its earlier
+// calls: Claude Code's cost, Codex's tokens, and Copilot's premium requests.
+// Claude Code's tokens and turns, and Copilot's output tokens, are the call's
+// own. Totals below what the session had reported mean the CLI started
+// counting again, so they are the call's own too.
+func CallUsage(kind domain.Runtime, totals, before domain.Usage) (domain.Usage, bool) {
 	switch kind {
 	case domain.RuntimeClaude:
-		if totals.ReportedCents >= before.ReportedCents {
-			totals.ReportedCents -= before.ReportedCents
+		if before.ReportedMicros > 0 && totals.ReportedMicros >= before.ReportedMicros {
+			totals.ReportedMicros -= before.ReportedMicros
+			return totals, true
 		}
 	case domain.RuntimeCodex:
-		if totals.TotalInputTokens()+totals.OutputTokens >= before.TotalInputTokens()+before.OutputTokens {
+		if spent := before.TotalInputTokens() + before.OutputTokens; spent > 0 && totals.TotalInputTokens()+totals.OutputTokens >= spent {
 			totals.InputTokens = max(totals.InputTokens-before.InputTokens, 0)
 			totals.CacheWriteTokens = max(totals.CacheWriteTokens-before.CacheWriteTokens, 0)
 			totals.CacheReadTokens = max(totals.CacheReadTokens-before.CacheReadTokens, 0)
 			totals.OutputTokens = max(totals.OutputTokens-before.OutputTokens, 0)
+			// Reasoning is the session's too, so without what the session had
+			// reasoned before, as a session kept before reasoning was read has
+			// not, the call's own part is not known.
+			if totals.ReasoningTokens != nil && before.ReasoningTokens != nil {
+				reasoning := max(*totals.ReasoningTokens-*before.ReasoningTokens, 0)
+				totals.ReasoningTokens = &reasoning
+			} else {
+				totals.ReasoningTokens = nil
+			}
+			return totals, true
 		}
 	case domain.RuntimeCopilot:
-		if totals.PremiumRequests >= before.PremiumRequests {
-			totals.PremiumRequests -= before.PremiumRequests
+		if before.PremiumMilli > 0 && totals.PremiumMilli >= before.PremiumMilli {
+			totals.PremiumMilli -= before.PremiumMilli
+			return totals, true
 		}
 	}
-	return totals
+	return totals, false
 }
 
 // ExtractModel reads the model a call used: from Claude Code's init event

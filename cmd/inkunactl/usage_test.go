@@ -42,14 +42,19 @@ func TestUsagePrintsEveryCallOfARunAndItsTotal(t *testing.T) {
 	}
 	for _, call := range []domain.UsageRecord{
 		{TaskID: task.ID, StepID: "staffing", CallID: "orchestrator-task-1", Turn: 1, Kind: domain.CallOrchestrator, Agent: "orchestrator", Runtime: domain.RuntimeClaude, Model: "haiku", ModelUsed: "claude-haiku-5-5", AuthMode: domain.AuthSubscription,
-			Outcome: domain.OutcomeCompleted, Usage: domain.Usage{InputTokens: 6, CacheWriteTokens: 12000, OutputTokens: 400, ReportedCents: 2}, Cost: domain.Cost{Cents: 2, Source: domain.CostReported, EstimatedCents: 1.9, PricingVersion: 1},
+			Outcome: domain.OutcomeCompleted, Usage: domain.Usage{InputTokens: 6, CacheWriteTokens: 12000, OutputTokens: 400, ReportedMicros: 20000}, Cost: domain.Cost{Micros: 20000, Source: domain.CostReported, EstimatedMicros: 19000, PricingVersion: 1},
 			Sections: []domain.PromptSection{{Section: domain.SectionSchema, Bytes: 1400}, {Section: "request", Bytes: 600}}},
 		{TaskID: task.ID, ExecutionID: "run-1", StepID: "implement", CallID: "run-1-implement", Turn: 1, Kind: domain.CallWorker, Agent: "implementer", Runtime: domain.RuntimeCodex, Model: "gpt-5.6-terra", Outcome: domain.OutcomeTimedOut,
-			Usage: domain.Usage{InputTokens: 10, CacheWriteTokens: 0, CacheReadTokens: 36000, OutputTokens: 1600}, Cost: domain.Cost{Cents: 98.5, Source: domain.CostEstimated, EstimatedCents: 98.5, PricingVersion: 1},
+			Usage: domain.Usage{InputTokens: 10, CacheWriteTokens: 0, CacheReadTokens: 36000, OutputTokens: 1600}, Cost: domain.Cost{Micros: 985000, Source: domain.CostEstimated, EstimatedMicros: 985000, PricingVersion: 1},
 			Sections: []domain.PromptSection{{Section: domain.SectionSkill, Name: "conventions", Bytes: 4000}}},
 		{TaskID: task.ID, ExecutionID: "run-1", StepID: "implement", CallID: "run-1-review", Turn: 1, Kind: domain.CallPeer, Agent: "reviewer", Runtime: domain.RuntimeCopilot, Outcome: domain.OutcomeFailed,
 			Usage: domain.Usage{OutputTokens: 52}},
 	} {
+		// A call that ended before its totals has only its messages'.
+		call.Confidence = domain.ConfidenceExact
+		if call.Outcome != domain.OutcomeCompleted {
+			call.Confidence = domain.ConfidencePartial
+		}
 		if _, err := store.RecordUsage(ctx, call); err != nil {
 			t.Fatal(err)
 		}
@@ -97,13 +102,13 @@ func TestCostTotalsShowOnlyWhatIsKnown(t *testing.T) {
 		total          domain.CostTotal
 		label, summary string
 	}{
-		{domain.CostTotal{ReportedCents: 4}, "$0.0400", "$0.0400 reported"},
-		{domain.CostTotal{EstimatedCents: 1.32, UnknownCalls: 2}, "≈$0.0132 +2?", "≈$0.0132 estimated, 2 calls without a price"},
+		{domain.CostTotal{ReportedMicros: 40000}, "$0.0400", "$0.0400 reported"},
+		{domain.CostTotal{EstimatedMicros: 13200, UnknownCalls: 2}, "≈$0.0132 +2?", "≈$0.0132 estimated, 2 calls without a price"},
 		// Nothing priced is unknown, never zero.
 		{domain.CostTotal{UnknownCalls: 1}, "?", "1 call without a price"},
 		{domain.CostTotal{}, "$0.0000", "no cost"},
 		// A fraction of a hundredth of a cent is not free.
-		{domain.CostTotal{EstimatedCents: 0.004}, "≈<$0.0001", "≈<$0.0001 estimated"},
+		{domain.CostTotal{EstimatedMicros: 40}, "≈<$0.0001", "≈<$0.0001 estimated"},
 	} {
 		if label, summary := totalLabel(test.total), costSummary(test.total); label != test.label || summary != test.summary {
 			t.Errorf("%+v: %q, %q; want %q, %q", test.total, label, summary, test.label, test.summary)

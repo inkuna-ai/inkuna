@@ -76,8 +76,10 @@ type workerAssignment struct {
 	// when resuming costs the same at any time.
 	cachedUntil time.Time
 	// sessionUsage is what the runtime reported the session had used by the
-	// end of its last turn, which the next turn's totals will include.
+	// end of its last turn, which the next turn's totals will include, and
+	// sessionRun the step run that turn was made in.
 	sessionUsage domain.Usage
+	sessionRun   string
 	// roundResume is set for a round's target that resumes the session its
 	// last run of the step left: what the round's first turn sends in place
 	// of the whole envelope, its feedback and the new handoffs of the
@@ -564,7 +566,7 @@ func (service *Service) runWorker(ctx context.Context, assignment *workerAssignm
 	envelope := assignment.envelope
 	turn := assignment.turns
 	grants := append([]domain.PermissionGrant(nil), assignment.grants...)
-	session, delivered, previous, cachedUntil, sessionUsage := assignment.session, assignment.delivered, assignment.previous, assignment.cachedUntil, assignment.sessionUsage
+	session, delivered, previous, cachedUntil, sessionUsage, sessionRun := assignment.session, assignment.delivered, assignment.previous, assignment.cachedUntil, assignment.sessionUsage, assignment.sessionRun
 	roundResume := assignment.roundResume
 	assignment.mu.Unlock()
 	// A round's first turn resumes the session the step's last run left.
@@ -668,10 +670,20 @@ func (service *Service) runWorker(ctx context.Context, assignment *workerAssignm
 		request.Budget.WallTimeSeconds = 1800
 	}
 	tracer := service.docReadTracer(assignment)
+	// Where each event that carried usage was stored in the step run, for
+	// the call's usage to name the ones its figures were read from.
+	var sourcesMu sync.Mutex
+	storedAt := map[int]int64{}
 	sink := func(event domain.RunEvent) error {
 		event.RunID = assignment.stepRunID
-		if err := service.appendRunEvent(assignment.executionID, event); err != nil {
+		sequence, err := service.appendNumberedRunEvent(assignment.executionID, event)
+		if err != nil {
 			return err
+		}
+		if event.UsageSource > 0 {
+			sourcesMu.Lock()
+			storedAt[event.UsageSource] = sequence
+			sourcesMu.Unlock()
 		}
 		// Tracing is a record of the step, not part of it: a read that
 		// cannot be stored is reported and the step goes on.
@@ -702,6 +714,18 @@ func (service *Service) runWorker(ctx context.Context, assignment *workerAssignm
 	service.startCall(assignment.executionID, call)
 	result, err := current.Start(ctx, request, sink)
 	call.Usage, call.ModelUsed, call.AuthMode, call.Outcome = result.Usage, result.Model, result.AuthMode, agentruntime.Outcome(err)
+	call.Confidence = confidenceOf(result.Confidence, result.Usage)
+	call.Trace = &domain.UsageTrace{StepRun: assignment.stepRunID}
+	if session != "" {
+		call.Trace.Session = sessionRun
+	}
+	sourcesMu.Lock()
+	for _, source := range result.UsageSources {
+		if sequence, ok := storedAt[source]; ok {
+			call.Trace.Events = append(call.Trace.Events, sequence)
+		}
+	}
+	sourcesMu.Unlock()
 	if err != nil {
 		service.recordUsage(assignment.executionID, assignment.stepRunID, call)
 		var failed *agentruntime.UserServerError
@@ -731,7 +755,7 @@ func (service *Service) runWorker(ctx context.Context, assignment *workerAssignm
 	}
 	if resumable {
 		assignment.mu.Lock()
-		assignment.session, assignment.sessionUsage = result.Session, result.SessionUsage
+		assignment.session, assignment.sessionUsage, assignment.sessionRun = result.Session, result.SessionUsage, assignment.stepRunID
 		assignment.delivered.responses, assignment.delivered.messages = responses, messages
 		assignment.cachedUntil = result.CacheUntil
 		assignment.mu.Unlock()

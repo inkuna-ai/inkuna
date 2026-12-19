@@ -37,19 +37,19 @@ func TestUsageByRunStepAndPlanning(t *testing.T) {
 	call := func(execution, step, kind string, turn int, usage domain.Usage, sections ...domain.PromptSection) domain.UsageRecord {
 		return domain.UsageRecord{
 			TaskID: task.ID, ExecutionID: execution, StepID: step, CallID: step + "-call", Turn: turn, Kind: kind, Agent: "implementer", Runtime: domain.RuntimeClaude,
-			Model: "haiku", Usage: usage, Sections: sections, Outcome: domain.OutcomeCompleted, StartedAt: start, FinishedAt: start.Add(time.Minute),
+			Model: "haiku", Usage: usage, Sections: sections, Outcome: domain.OutcomeCompleted, Confidence: domain.ConfidenceExact, StartedAt: start, FinishedAt: start.Add(time.Minute),
 		}
 	}
-	planning := call("", "staffing", domain.CallOrchestrator, 1, domain.Usage{InputTokens: 9, CacheWriteTokens: 900, OutputTokens: 80, ReportedCents: 2, Turns: 1}, domain.PromptSection{Section: domain.SectionSchema, Bytes: 1200})
-	planning.Cost = domain.Cost{Cents: 2, Source: domain.CostReported}
-	first := call("run", "worker", domain.CallWorker, 1, domain.Usage{InputTokens: 10, CacheWriteTokens: 2000, LongCacheWriteTokens: 1500, CacheReadTokens: 100, OutputTokens: 300, ReportedCents: 7.0625, Turns: 3},
+	planning := call("", "staffing", domain.CallOrchestrator, 1, domain.Usage{InputTokens: 9, CacheWriteTokens: 900, OutputTokens: 80, ReportedMicros: 20000, Turns: 1}, domain.PromptSection{Section: domain.SectionSchema, Bytes: 1200})
+	planning.Cost = domain.Cost{Micros: 20000, Source: domain.CostReported}
+	first := call("run", "worker", domain.CallWorker, 1, domain.Usage{InputTokens: 10, CacheWriteTokens: 2000, LongCacheWriteTokens: 1500, CacheReadTokens: 100, OutputTokens: 300, ReportedMicros: 70625, Turns: 3},
 		domain.PromptSection{Section: domain.SectionSchema, Bytes: 1500}, domain.PromptSection{Section: domain.SectionSkill, Name: "conventions", Bytes: 4000})
 	first.PromptDigest = "5b06af3f927f348c9b694d7ec5613edc5b40098e0129f119e339654a53f060f8"
 	first.ModelUsed, first.AuthMode = "claude-haiku-5-5", domain.AuthSubscription
-	first.Cost = domain.Cost{Cents: 7.0625, Source: domain.CostReported, EstimatedCents: 6.5, PricingVersion: 1}
-	peer := call("run", "worker", domain.CallPeer, 1, domain.Usage{InputTokens: 4, OutputTokens: 40, PremiumRequests: 0.33, Turns: 1})
-	peer.Runtime, peer.Outcome = domain.RuntimeCopilot, domain.OutcomeFailed
-	peer.Cost = domain.Cost{Cents: 1.32, Source: domain.CostEstimated, EstimatedCents: 1.32, PricingVersion: 1}
+	first.Cost = domain.Cost{Micros: 70625, Source: domain.CostReported, EstimatedMicros: 65000, PricingVersion: 1}
+	peer := call("run", "worker", domain.CallPeer, 1, domain.Usage{InputTokens: 4, OutputTokens: 40, PremiumMilli: 330, Turns: 1})
+	peer.Runtime, peer.Outcome, peer.Confidence = domain.RuntimeCopilot, domain.OutcomeFailed, domain.ConfidencePartial
+	peer.Cost = domain.Cost{Micros: 13200, Source: domain.CostEstimated, EstimatedMicros: 13200, PricingVersion: 1}
 	other := call("run", "review", domain.CallWorker, 1, domain.Usage{OutputTokens: 1})
 	recorded := []domain.UsageRecord{planning, first, peer, other}
 	for index := range recorded {
@@ -110,7 +110,7 @@ func TestCostMigrationKeepsWhatEachRuntimeMeasured(t *testing.T) {
 	// planning call from each runtime as #38 recorded them.
 	legacy := `
 DROP TABLE usage;
-DELETE FROM schema_migrations WHERE version = '011_usage_cost.sql';
+DELETE FROM schema_migrations WHERE version IN ('011_usage_cost.sql', '045_usage_units.sql');
 CREATE TABLE usage (
   id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT NOT NULL, execution_id TEXT REFERENCES executions(id), step_id TEXT NOT NULL, call_id TEXT NOT NULL,
   turn INTEGER NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('worker', 'peer', 'orchestrator')), agent TEXT NOT NULL, runtime TEXT NOT NULL, model TEXT NOT NULL,
@@ -137,7 +137,7 @@ INSERT INTO usage(task_id, step_id, call_id, turn, kind, agent, runtime, model, 
 		cost  domain.Cost
 	}{
 		// Claude Code's cost stays reported.
-		{domain.Usage{InputTokens: 8, CacheWriteTokens: 28325, CacheReadTokens: 27913, OutputTokens: 192, ReportedCents: 5, Turns: 3}, domain.Cost{Cents: 5, Source: domain.CostReported}},
+		{domain.Usage{InputTokens: 8, CacheWriteTokens: 28325, CacheReadTokens: 27913, OutputTokens: 192, ReportedMicros: 50000, Turns: 3}, domain.Cost{Micros: 50000, Source: domain.CostReported}},
 		// Codex reported nothing, and SQL cannot price its tokens.
 		{domain.Usage{InputTokens: 315, CacheReadTokens: 24448, OutputTokens: 122}, domain.Cost{Source: domain.CostUnknown}},
 		// Copilot reports no cost, so a figure stored for it is not one.
@@ -148,7 +148,7 @@ INSERT INTO usage(task_id, step_id, call_id, turn, kind, agent, runtime, model, 
 	} {
 		call := calls[0]
 		calls = calls[1:]
-		if call.Usage != want.usage || call.Cost != want.cost {
+		if call.Usage != want.usage || call.Cost != want.cost || call.Confidence != domain.ConfidenceLegacy {
 			t.Errorf("%s after the migration: %+v %+v; want %+v %+v", call.CallID, call.Usage, call.Cost, want.usage, want.cost)
 		}
 	}

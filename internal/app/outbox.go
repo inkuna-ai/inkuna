@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/storage"
 	"github.com/inkuna-ai/inkuna/pkg/extension"
 )
@@ -291,18 +292,30 @@ func auditEvent(installation string, record storage.OutboxRecord) extension.Audi
 // as it was recorded, by the backfill, or read for an export.
 func UsageRecordOf(installation string, queued storage.QueuedUsage) extension.UsageRecord {
 	call := queued.Record
-	return extension.UsageRecord{
+	record := extension.UsageRecord{
 		ID: installation + "/" + strconv.FormatInt(call.ID, 10), Installation: installation, Principal: queued.Principal, Project: queued.Project,
 		Task: call.TaskID, Run: call.ExecutionID, Step: call.StepID, Call: call.CallID, Turn: call.Turn, Kind: call.Kind, Agent: call.Agent,
 		Runtime: string(call.Runtime), Model: call.Model, ModelUsed: call.ModelUsed, AuthMode: call.AuthMode, Outcome: call.Outcome,
 		StartedAt: call.StartedAt, FinishedAt: call.FinishedAt,
 		Tokens: extension.Tokens{
 			Input: call.Usage.InputTokens, CacheWrite: call.Usage.CacheWriteTokens, LongCacheWrite: call.Usage.LongCacheWriteTokens,
-			CacheRead: call.Usage.CacheReadTokens, Output: call.Usage.OutputTokens,
+			CacheRead: call.Usage.CacheReadTokens, Output: call.Usage.OutputTokens, Reasoning: call.Usage.ReasoningTokens,
 		},
-		Premium: call.Usage.PremiumRequests,
-		Cost:    extension.Cost{Source: call.Cost.Source, Cents: call.Cost.Cents, EstimatedCents: call.Cost.EstimatedCents, PricingVersion: call.Cost.PricingVersion},
+		Premium: domain.RequestsOf(call.Usage.PremiumMilli), PremiumMilli: call.Usage.PremiumMilli,
+		Cost: extension.Cost{
+			Source: call.Cost.Source, Micros: call.Cost.Micros, Cents: domain.CentsOf(call.Cost.Micros),
+			EstimatedMicros: call.Cost.EstimatedMicros, EstimatedCents: domain.CentsOf(call.Cost.EstimatedMicros), PricingVersion: call.Cost.PricingVersion,
+		},
+		Confidence: call.Confidence, Sources: call.Sources,
 	}
+	if record.Confidence == "" {
+		// Queued by a build from before confidence was recorded.
+		record.Confidence = domain.ConfidenceLegacy
+	}
+	if call.Baseline != 0 {
+		record.Baseline = installation + "/" + strconv.FormatInt(call.Baseline, 10)
+	}
+	return record
 }
 
 // audit queues an audit event for the audit sinks. It does nothing in a

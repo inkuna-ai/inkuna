@@ -221,7 +221,7 @@ func keepsFactsAndNoContent(t *testing.T, backend Backend) {
 	tool.Reads = []domain.FileRead{{Tool: "Read", Paths: []string{"internal/app.go", "/home/someone/.ssh/id_rsa", "../other/project.go", "./docs/../README.md"}}}
 	tool.Payload = map[string]any{"input": secret}
 	usage := at("run-implement", 4, domain.EventUsage, 3*time.Second)
-	usage.Usage = &domain.Usage{InputTokens: 100, CacheWriteTokens: 10, LongCacheWriteTokens: 5, CacheReadTokens: 50, OutputTokens: 20, Turns: 2, ReportedCents: 1.25}
+	usage.Usage = &domain.Usage{InputTokens: 100, CacheWriteTokens: 10, LongCacheWriteTokens: 5, CacheReadTokens: 50, OutputTokens: 20, Turns: 2, ReportedMicros: 12500}
 	warning := at("run-implement", 5, domain.EventWarning, 4*time.Second)
 	warning.Code = string(event.CodeWorkerStderr)
 	file := at("run-implement", 6, domain.EventFile, 5*time.Second)

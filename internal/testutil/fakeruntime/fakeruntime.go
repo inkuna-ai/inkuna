@@ -57,6 +57,11 @@ type Reply struct {
 	Usage domain.Usage
 	Model string
 	Acted bool
+	// Confidence is how the call says its usage was obtained. UsageEvent
+	// sends the usage as an event the call's figures name as their source,
+	// as a real runtime's totals event is.
+	Confidence string
+	UsageEvent bool
 	// Err fails the call.
 	Err error
 	// Delay is how long the call takes on Clock.
@@ -147,6 +152,13 @@ func (runtime *Runtime) Start(ctx context.Context, request agentruntime.RunReque
 			return agentruntime.RunResult{Usage: result.Usage, Acted: result.Acted}, err
 		}
 	case scripted:
+		if reply.UsageEvent {
+			usage := event(request.RunID, 0, domain.EventUsage, "fake usage")
+			usage.Payload, usage.UsageSource = map[string]any{"type": "usage", "outputTokens": reply.Usage.OutputTokens}, 1
+			if err := sink(usage); err != nil {
+				return agentruntime.RunResult{}, err
+			}
+		}
 		var err error
 		if result, err = runtime.answer(ctx, request, reply); err != nil {
 			return result, err
@@ -182,7 +194,10 @@ func (runtime *Runtime) record(request agentruntime.RunRequest) (Reply, bool) {
 
 // answer carries out a scripted reply.
 func (runtime *Runtime) answer(ctx context.Context, request agentruntime.RunRequest, reply Reply) (agentruntime.RunResult, error) {
-	result := agentruntime.RunResult{Usage: reply.Usage, Model: reply.Model, Acted: reply.Acted, Session: reply.Session, Denials: reply.Denials}
+	result := agentruntime.RunResult{Usage: reply.Usage, Confidence: reply.Confidence, Model: reply.Model, Acted: reply.Acted, Session: reply.Session, Denials: reply.Denials}
+	if reply.UsageEvent {
+		result.UsageSources = []int{1}
+	}
 	if reply.Block {
 		<-ctx.Done()
 		return result, ctx.Err()

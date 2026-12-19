@@ -166,7 +166,7 @@ func TestKeyChangesWithWhatDecidesTheAnswer(t *testing.T) {
 }
 
 func TestDecideReportsEveryCallsUsageAndPromptSections(t *testing.T) {
-	usage := domain.Usage{InputTokens: 12, CacheWriteTokens: 9000, OutputTokens: 400, ReportedCents: 3, Turns: 1}
+	usage := domain.Usage{InputTokens: 12, CacheWriteTokens: 9000, OutputTokens: 400, ReportedMicros: 30000, Turns: 1}
 	fake := &fakeRuntime{output: `{"assignments":[]}`, usage: usage}
 	remote := RuntimeRemote{Runtime: fake}
 	request := Request{Task: NewTaskBrief(sampleTask()), Stages: []StageBrief{{ID: "worker", Permission: domain.PermissionWorktree}}, Skills: []SkillBrief{{ID: "conventions", Description: "House rules"}}}

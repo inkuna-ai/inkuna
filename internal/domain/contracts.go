@@ -564,16 +564,26 @@ type Change struct {
 // three never overlap and TotalInputTokens is their sum.
 // LongCacheWriteTokens are the part of CacheWriteTokens written to a cache
 // that lasts an hour, which costs more to write than the five-minute one.
-// ReportedCents is the cost the runtime itself reported, in cents, and zero
-// when it reported none; PremiumRequests are the Copilot premium requests the
-// call used, which Copilot bills instead of tokens.
+// ReasoningTokens are the part of OutputTokens the model spent reasoning,
+// nil when the runtime does not say: providers bill reasoning as output, so
+// it is never added to a total or priced apart. ReportedMicros is the cost
+// the runtime itself reported, in millionths of a US dollar, and zero when
+// it reported none; PremiumMilli are the Copilot premium requests the call
+// used, in thousandths, which Copilot bills instead of tokens. Both are
+// integers so that sums are exact (ADR-018). ReportedCents and
+// PremiumRequests are the same two figures as fractions, for readers from
+// before: MarshalJSON writes them from the integers, and in Go they are
+// always zero, so nothing sums them.
 type Usage struct {
 	InputTokens          int     `json:"inputTokens,omitempty"`
 	CacheWriteTokens     int     `json:"cacheWriteTokens,omitempty"`
 	LongCacheWriteTokens int     `json:"longCacheWriteTokens,omitempty"`
 	CacheReadTokens      int     `json:"cacheReadTokens,omitempty"`
 	OutputTokens         int     `json:"outputTokens,omitempty"`
+	ReasoningTokens      *int    `json:"reasoningTokens,omitempty"`
+	ReportedMicros       int64   `json:"reportedMicros,omitempty"`
 	ReportedCents        float64 `json:"reportedCents,omitempty"`
+	PremiumMilli         int64   `json:"premiumMilli,omitempty"`
 	PremiumRequests      float64 `json:"premiumRequests,omitempty"`
 	Turns                int     `json:"turns,omitempty"`
 }
@@ -583,15 +593,31 @@ func (usage Usage) TotalInputTokens() int {
 	return usage.InputTokens + usage.CacheWriteTokens + usage.CacheReadTokens
 }
 
-// Add returns the field-by-field sum of two usages.
+// Add returns the field-by-field sum of two usages. Reasoning adds up over
+// the usages that report it, and stays nil when neither does.
 func (usage Usage) Add(other Usage) Usage {
 	return Usage{
 		InputTokens: usage.InputTokens + other.InputTokens, CacheWriteTokens: usage.CacheWriteTokens + other.CacheWriteTokens,
 		LongCacheWriteTokens: usage.LongCacheWriteTokens + other.LongCacheWriteTokens,
 		CacheReadTokens:      usage.CacheReadTokens + other.CacheReadTokens, OutputTokens: usage.OutputTokens + other.OutputTokens,
-		ReportedCents: usage.ReportedCents + other.ReportedCents, PremiumRequests: usage.PremiumRequests + other.PremiumRequests,
+		ReasoningTokens: addReasoning(usage.ReasoningTokens, other.ReasoningTokens),
+		ReportedMicros:  usage.ReportedMicros + other.ReportedMicros, PremiumMilli: usage.PremiumMilli + other.PremiumMilli,
 		Turns: usage.Turns + other.Turns,
 	}
+}
+
+func addReasoning(left, right *int) *int {
+	if left == nil && right == nil {
+		return nil
+	}
+	sum := 0
+	if left != nil {
+		sum += *left
+	}
+	if right != nil {
+		sum += *right
+	}
+	return &sum
 }
 
 // Where a call's cost figure came from. Figures from different sources are
@@ -615,19 +641,23 @@ const (
 	AuthAPIKey       = "api-key"
 )
 
-// Cost is what one model call cost, in cents, and where the figure came
-// from: Source is one of CostReported, CostEstimated, and CostUnknown, and
-// Cents is zero when it is unknown. EstimatedCents is the pricing table's
-// figure for the call, kept beside a reported cost so that a large gap
-// between the two shows the table is stale; it is zero when the model has no
-// price. PricingVersion is the version of the built-in pricing table in force
-// when the call was priced, zero when nothing priced it; prices from
-// inkuna.yaml are recorded under the same version.
+// Cost is what one model call cost, in millionths of a US dollar, and where
+// the figure came from: Source is one of CostReported, CostEstimated, and
+// CostUnknown, and Micros is zero when it is unknown. EstimatedMicros is the
+// pricing table's figure for the call, kept beside a reported cost so that a
+// large gap between the two shows the table is stale; it is zero when the
+// model has no price. PricingVersion is the version of the built-in pricing
+// table in force when the call was priced, zero when nothing priced it;
+// prices from inkuna.yaml are recorded under the same version. Cents and
+// EstimatedCents are the same figures in cents, which MarshalJSON writes
+// and which are zero in Go.
 type Cost struct {
-	Cents          float64 `json:"cents"`
-	Source         string  `json:"source"`
-	EstimatedCents float64 `json:"estimatedCents,omitempty"`
-	PricingVersion int     `json:"pricingVersion,omitempty"`
+	Micros          int64   `json:"micros"`
+	Cents           float64 `json:"cents"`
+	Source          string  `json:"source"`
+	EstimatedMicros int64   `json:"estimatedMicros,omitempty"`
+	EstimatedCents  float64 `json:"estimatedCents,omitempty"`
+	PricingVersion  int     `json:"pricingVersion,omitempty"`
 }
 
 // TotalUsage sums what a list of calls consumed.
@@ -639,28 +669,32 @@ func TotalUsage(calls []UsageRecord) Usage {
 	return total
 }
 
-// CostTotal sums calls' costs without mixing their sources: ReportedCents
-// adds up the calls whose cost was reported, EstimatedCents those whose cost
-// was estimated, and UnknownCalls counts the calls nothing priced.
+// CostTotal sums calls' costs without mixing their sources: ReportedMicros
+// adds up the calls whose cost was reported, EstimatedMicros those whose
+// cost was estimated, and UnknownCalls counts the calls nothing priced.
+// ReportedCents and EstimatedCents are the two sums in cents, which
+// MarshalJSON writes and which are zero in Go.
 type CostTotal struct {
-	ReportedCents  float64 `json:"reportedCents"`
-	EstimatedCents float64 `json:"estimatedCents"`
-	UnknownCalls   int     `json:"unknownCalls"`
+	ReportedMicros  int64   `json:"reportedMicros"`
+	ReportedCents   float64 `json:"reportedCents"`
+	EstimatedMicros int64   `json:"estimatedMicros"`
+	EstimatedCents  float64 `json:"estimatedCents"`
+	UnknownCalls    int     `json:"unknownCalls"`
 }
 
-// BestCents is the total of each call's best figure: reported where there
+// BestMicros is the total of each call's best figure: reported where there
 // is one, otherwise estimated. Unknown calls add nothing, so with any of
 // them it is a floor, not a total.
-func (total CostTotal) BestCents() float64 { return total.ReportedCents + total.EstimatedCents }
+func (total CostTotal) BestMicros() int64 { return total.ReportedMicros + total.EstimatedMicros }
 
 // Add counts one call's cost under its source. A call stored before costs
 // had sources counts as unknown.
 func (total CostTotal) Add(cost Cost) CostTotal {
 	switch cost.Source {
 	case CostReported:
-		total.ReportedCents += cost.Cents
+		total.ReportedMicros += cost.Micros
 	case CostEstimated:
-		total.EstimatedCents += cost.Cents
+		total.EstimatedMicros += cost.Micros
 	default:
 		total.UnknownCalls++
 	}
@@ -774,6 +808,29 @@ type UsageRecord struct {
 	Outcome      string          `json:"outcome"`
 	StartedAt    time.Time       `json:"startedAt"`
 	FinishedAt   time.Time       `json:"finishedAt"`
+	// Confidence says how the call's figures were obtained: one of the
+	// Confidence values (ADR-018).
+	Confidence string `json:"confidence,omitempty"`
+	// Sources are the sequence numbers, in the run event log of the call's
+	// run, of the events its figures were read from, in order. A planning
+	// call has no run event log, and a row stored before sources has none.
+	Sources []int64 `json:"sources,omitempty"`
+	// Baseline is the usage row whose session totals a derived call's
+	// figures were reduced by, zero for any other call.
+	Baseline int64 `json:"baseline,omitempty"`
+	// Trace is where a call's figures were read, which the store turns into
+	// Sources and Baseline. It is not stored or sent.
+	Trace *UsageTrace `json:"-"`
+}
+
+// UsageTrace is where a call's figures were read: StepRun is the step run
+// whose events carried them and Events those events' sequence numbers in
+// it, and Session, for a derived call, the step run whose session the call
+// resumed, whose latest call's totals were subtracted.
+type UsageTrace struct {
+	StepRun string
+	Events  []int64
+	Session string
 }
 
 // ModelName is the model the call's stream said it used, else the one
@@ -892,6 +949,11 @@ type RunEvent struct {
 	// Reads are the read-type tool calls this event reports, read from the
 	// runtime's own event so every runtime gives the same shape.
 	Reads []FileRead `json:"reads,omitempty"`
+	// UsageSource numbers, within one call, an event whose payload carried
+	// usage, so the call's caller can tell which stored events its figures
+	// were read from (runtime.RunResult.UsageSources). Zero for any other
+	// event. It is not stored or sent.
+	UsageSource int `json:"-"`
 }
 
 // FileRead is one read-type tool call: the tool, and the paths it named as

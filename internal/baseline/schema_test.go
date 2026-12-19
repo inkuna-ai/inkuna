@@ -50,6 +50,10 @@ func TestTheSchemaDescribesEveryFieldOfARunEvent(t *testing.T) {
 	event := reflect.TypeFor[domain.RunEvent]()
 	for index := range event.NumField() {
 		name, _, _ := strings.Cut(event.Field(index).Tag.Get("json"), ",")
+		if name == "-" {
+			// Not written, so not in the schema.
+			continue
+		}
 		if _, ok := schema.Properties[name]; !ok {
 			t.Errorf("the schema lacks %s", name)
 		}

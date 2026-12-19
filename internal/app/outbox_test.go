@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -290,13 +291,18 @@ func TestASlowAndAFailingSinkNeverHoldUpARun(t *testing.T) {
 			Step: call.StepID, Call: call.CallID, Turn: call.Turn, Kind: call.Kind, Agent: call.Agent, Runtime: string(call.Runtime), Model: call.Model, ModelUsed: call.ModelUsed,
 			AuthMode: call.AuthMode, Outcome: call.Outcome, StartedAt: call.StartedAt, FinishedAt: call.FinishedAt,
 			Tokens:  extension.Tokens{Input: call.Usage.InputTokens, CacheWrite: call.Usage.CacheWriteTokens, LongCacheWrite: call.Usage.LongCacheWriteTokens, CacheRead: call.Usage.CacheReadTokens, Output: call.Usage.OutputTokens},
-			Premium: call.Usage.PremiumRequests, Cost: extension.Cost{Source: call.Cost.Source, Cents: call.Cost.Cents, EstimatedCents: call.Cost.EstimatedCents, PricingVersion: call.Cost.PricingVersion},
+			Premium: domain.RequestsOf(call.Usage.PremiumMilli), PremiumMilli: call.Usage.PremiumMilli,
+			Cost: extension.Cost{
+				Source: call.Cost.Source, Micros: call.Cost.Micros, Cents: domain.CentsOf(call.Cost.Micros),
+				EstimatedMicros: call.Cost.EstimatedMicros, EstimatedCents: domain.CentsOf(call.Cost.EstimatedMicros), PricingVersion: call.Cost.PricingVersion,
+			},
+			Confidence: call.Confidence, Sources: call.Sources,
 		}
 		if !record.StartedAt.Equal(want.StartedAt) || !record.FinishedAt.Equal(want.FinishedAt) {
 			t.Fatalf("usage record %d times = %v..%v, want %v..%v", index, record.StartedAt, record.FinishedAt, want.StartedAt, want.FinishedAt)
 		}
 		record.StartedAt, record.FinishedAt = want.StartedAt, want.FinishedAt
-		if record != want {
+		if !reflect.DeepEqual(record, want) {
 			t.Fatalf("usage record %d = %+v\nwant %+v", index, record, want)
 		}
 	}
@@ -317,7 +323,7 @@ func TestARecordQueuedBeforeACrashIsDeliveredAfterIt(t *testing.T) {
 	before := &Service{store: store}
 	withSinks(t, before, &fakeExtension{name: "records", auditSinks: []extension.AuditSink{auditSinkOf{first}}, usageSinks: []extension.UsageSink{usageSinkOf{first}}})
 	before.audit(storage.AuditRecord{Kind: auditApproval, Summary: "Approved the plan"})
-	call := domain.UsageRecord{TaskID: "task", StepID: "staffing", CallID: "plan-1", Turn: 1, Kind: domain.CallOrchestrator, Agent: "orchestrator", Runtime: domain.RuntimeClaude, Outcome: domain.OutcomeCompleted}
+	call := domain.UsageRecord{TaskID: "task", StepID: "staffing", CallID: "plan-1", Turn: 1, Kind: domain.CallOrchestrator, Agent: "orchestrator", Runtime: domain.RuntimeClaude, Outcome: domain.OutcomeCompleted, Confidence: domain.ConfidenceNone}
 	if _, err := store.RecordUsage(context.Background(), call); err != nil {
 		t.Fatal(err)
 	}

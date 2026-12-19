@@ -109,7 +109,7 @@ func (service *Service) recordJevCall(ctx context.Context, origin storage.UsageO
 	record := domain.UsageRecord{
 		TaskID: taskID, StepID: "jev", CallID: runID + "-jev", Turn: 1, Kind: domain.CallOrchestrator, Agent: agent.Orchestrator,
 		Runtime: jevRuntime, Model: call.Model, ModelUsed: call.Model, Usage: call.Usage, Sections: call.Sections, Outcome: call.Outcome,
-		StartedAt: call.StartedAt, FinishedAt: call.FinishedAt,
+		Confidence: confidenceOf(call.Confidence, call.Usage), StartedAt: call.StartedAt, FinishedAt: call.FinishedAt,
 	}
 	record.Cost = service.pricing().Cost("", record.ModelName(), record.Usage)
 	if _, err := service.store.RecordUsageFor(context.WithoutCancel(ctx), record, origin); err != nil {

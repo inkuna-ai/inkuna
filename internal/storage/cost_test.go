@@ -99,7 +99,7 @@ func (fixture *costFixture) record(calls ...call) []domain.UsageRecord {
 		record := domain.UsageRecord{
 			TaskID: current.task, ExecutionID: current.run, StepID: current.step, CallID: fmt.Sprintf("%s-%s-%d", current.step, current.agent, index), Turn: current.turn, Kind: current.kind,
 			Agent: current.agent, Runtime: current.runtime, Model: current.model, AuthMode: current.auth, Usage: current.usage, Cost: current.cost, Outcome: current.outcome,
-			StartedAt: current.finished.Add(-time.Duration(current.seconds) * time.Second), FinishedAt: current.finished,
+			StartedAt: current.finished.Add(-time.Duration(current.seconds) * time.Second), FinishedAt: current.finished, Confidence: domain.ConfidenceExact,
 		}
 		id, err := fixture.store.RecordUsage(fixture.ctx, record)
 		if err != nil {
@@ -112,11 +112,11 @@ func (fixture *costFixture) record(calls ...call) []domain.UsageRecord {
 }
 
 func reported(cents float64) domain.Cost {
-	return domain.Cost{Cents: cents, Source: domain.CostReported, EstimatedCents: cents, PricingVersion: 1}
+	return domain.Cost{Micros: domain.MicrosOfCents(cents), Source: domain.CostReported, EstimatedMicros: domain.MicrosOfCents(cents), PricingVersion: 1}
 }
 
 func estimated(cents float64) domain.Cost {
-	return domain.Cost{Cents: cents, Source: domain.CostEstimated, EstimatedCents: cents, PricingVersion: 1}
+	return domain.Cost{Micros: domain.MicrosOfCents(cents), Source: domain.CostEstimated, EstimatedMicros: domain.MicrosOfCents(cents), PricingVersion: 1}
 }
 
 var unknown = domain.Cost{Source: domain.CostUnknown}
@@ -136,9 +136,10 @@ func checkTotals(t *testing.T, level string, got domain.CallTotals, want wantTot
 	t.Helper()
 	expected := domain.CallTotals{
 		Usage: domain.Usage{InputTokens: want.input, CacheWriteTokens: want.cacheWrite, CacheReadTokens: want.cacheRead, OutputTokens: want.output},
-		Cost:  domain.CostTotal{ReportedCents: want.reported, EstimatedCents: want.estimated, UnknownCalls: want.unknown},
+		Cost:  domain.CostTotal{ReportedMicros: domain.MicrosOfCents(want.reported), EstimatedMicros: domain.MicrosOfCents(want.estimated), UnknownCalls: want.unknown},
 		// Best available: each call's reported figure, else its estimate.
-		BestCents: want.reported + want.estimated, SubscriptionCents: want.subscription, Calls: want.calls, DurationMs: int64(want.secs) * 1000,
+		BestMicros: domain.MicrosOfCents(want.reported + want.estimated), SubscriptionMicros: domain.MicrosOfCents(want.subscription), Calls: want.calls, DurationMs: int64(want.secs) * 1000,
+		Confidence: domain.ConfidenceCounts{Exact: want.calls},
 	}
 	if got != expected {
 		t.Fatalf("%s totals = %+v, want %+v", level, got, expected)
@@ -242,7 +243,7 @@ func TestTaskCostAddsUpAtEveryLevel(t *testing.T) {
 	groups := func(list []domain.CostGroup) map[string]float64 {
 		best := make(map[string]float64, len(list))
 		for _, group := range list {
-			best[group.Key] = group.Total.BestCents
+			best[group.Key] = domain.CentsOf(group.Total.BestMicros)
 		}
 		return best
 	}
@@ -278,10 +279,12 @@ func TestTaskCostAddsUpAtEveryLevel(t *testing.T) {
 		var total domain.CallTotals
 		for _, group := range list {
 			total.Usage, total.Cost = total.Usage.Add(group.Total.Usage), domain.CostTotal{
-				ReportedCents: total.Cost.ReportedCents + group.Total.Cost.ReportedCents, EstimatedCents: total.Cost.EstimatedCents + group.Total.Cost.EstimatedCents,
+				ReportedMicros: total.Cost.ReportedMicros + group.Total.Cost.ReportedMicros, EstimatedMicros: total.Cost.EstimatedMicros + group.Total.Cost.EstimatedMicros,
 				UnknownCalls: total.Cost.UnknownCalls + group.Total.Cost.UnknownCalls,
 			}
-			total.BestCents += group.Total.BestCents
+			total.BestMicros += group.Total.BestMicros
+			total.SubscriptionMicros += group.Total.SubscriptionMicros
+			total.Confidence.Exact += group.Total.Confidence.Exact
 			total.Calls += group.Total.Calls
 			total.DurationMs += group.Total.DurationMs
 		}
@@ -304,7 +307,7 @@ func TestTaskCostOfAPlanThatWasNeverSaved(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(cost.Planning.Calls, calls) || len(cost.Runs) != 0 || cost.Total.BestCents != 1 {
+	if !reflect.DeepEqual(cost.Planning.Calls, calls) || len(cost.Runs) != 0 || cost.Total.BestMicros != 10_000 {
 		t.Fatalf("cost = %+v", cost)
 	}
 	// A task with nothing recorded costs nothing; an id that is neither is
@@ -401,7 +404,7 @@ func TestPeriodCostSumsEachTasksCallsInThePeriod(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(totals) != 4 || totals["early"] != all.Tasks[1].Total || totals["late"] != all.Tasks[0].Total || totals["foreign"] != everywhere.Tasks[1].Total || totals["unsaved"].BestCents != 600 {
+	if len(totals) != 4 || totals["early"] != all.Tasks[1].Total || totals["late"] != all.Tasks[0].Total || totals["foreign"] != everywhere.Tasks[1].Total || totals["unsaved"].BestMicros != 6_000_000 {
 		t.Fatalf("task totals = %+v", totals)
 	}
 	if empty, err := fixture.store.TaskTotals(fixture.ctx, nil); err != nil || len(empty) != 0 {

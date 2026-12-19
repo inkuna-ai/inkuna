@@ -13,7 +13,13 @@ import (
 
 // RecordUsage stores one model call and returns its id. Prompt bytes are
 // always the sum of the sections, so the two cannot disagree, and a call
-// nothing priced is stored as unknown. With a usage sink registered, the
+// nothing priced is stored as unknown. A call's confidence is required. Its
+// trace, when it has one, becomes its sources, the sequence numbers of its
+// events in its run's event log, and its baseline, the latest call of the
+// step run whose session it resumed. A call's confidence is required. Its
+// trace, when it has one, becomes its sources, the sequence numbers of its
+// events in its run's event log, and its baseline, the latest call of the
+// step run whose session it resumed. With a usage sink registered, the
 // call is queued for it in the same transaction, so a call is never stored
 // without being queued.
 func (store *Store) RecordUsage(ctx context.Context, record domain.UsageRecord) (int64, error) {
@@ -26,6 +32,9 @@ func (store *Store) RecordUsage(ctx context.Context, record domain.UsageRecord) 
 func (store *Store) RecordUsageFor(ctx context.Context, record domain.UsageRecord, origin UsageOrigin) (int64, error) {
 	if record.TaskID == "" || record.StepID == "" || record.CallID == "" || record.Kind == "" || record.Outcome == "" {
 		return 0, errors.New("usage task, step, call, kind, and outcome are required")
+	}
+	if !domain.ValidConfidence(record.Confidence) {
+		return 0, fmt.Errorf("usage confidence %q of call %s must be exact, derived, partial, none, or legacy", record.Confidence, record.CallID)
 	}
 	if record.Outcome == domain.OutcomeRunning {
 		return 0, fmt.Errorf("call %s is still running: only a call that ended is stored", record.CallID)
@@ -64,10 +73,24 @@ func (store *Store) RecordUsageFor(ctx context.Context, record domain.UsageRecor
 		defer func() { _ = transaction.Rollback() }()
 		q = transaction
 	}
-	result, err := q.ExecContext(ctx, `INSERT INTO usage(task_id,execution_id,step_id,call_id,turn,kind,agent,runtime,model,model_used,auth_mode,input_tokens,cache_write_tokens,long_cache_write_tokens,cache_read_tokens,output_tokens,reported_cents,premium_requests,cost_cents,cost_source,estimated_cents,pricing_version,turns,prompt_bytes,prompt_sections_json,prompt_digest,outcome,started_at,finished_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+	if record.Trace != nil {
+		if record.Sources, record.Baseline, err = traceOf(ctx, q, record); err != nil {
+			return 0, fmt.Errorf("trace usage of call %s: %w", record.CallID, err)
+		}
+	}
+	sources, err := json.Marshal(nonNil(record.Sources))
+	if err != nil {
+		return 0, fmt.Errorf("encode sources of call %s: %w", record.CallID, err)
+	}
+	var reasoning sql.NullInt64
+	if usage.ReasoningTokens != nil {
+		reasoning = sql.NullInt64{Int64: int64(*usage.ReasoningTokens), Valid: true}
+	}
+	result, err := q.ExecContext(ctx, `INSERT INTO usage(task_id,execution_id,step_id,call_id,turn,kind,agent,runtime,model,model_used,auth_mode,input_tokens,cache_write_tokens,long_cache_write_tokens,cache_read_tokens,output_tokens,reasoning_tokens,reported_micros,premium_milli,cost_micros,cost_source,estimated_micros,pricing_version,confidence,sources_json,baseline_id,turns,prompt_bytes,prompt_sections_json,prompt_digest,outcome,started_at,finished_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		record.TaskID, sql.NullString{String: record.ExecutionID, Valid: record.ExecutionID != ""}, record.StepID, record.CallID, record.Turn, record.Kind, record.Agent, string(record.Runtime), record.Model, record.ModelUsed, record.AuthMode,
-		usage.InputTokens, usage.CacheWriteTokens, usage.LongCacheWriteTokens, usage.CacheReadTokens, usage.OutputTokens, usage.ReportedCents, usage.PremiumRequests,
-		cost.Cents, cost.Source, cost.EstimatedCents, cost.PricingVersion, usage.Turns, record.PromptBytes, sections, record.PromptDigest, record.Outcome,
+		usage.InputTokens, usage.CacheWriteTokens, usage.LongCacheWriteTokens, usage.CacheReadTokens, usage.OutputTokens, reasoning, usage.ReportedMicros, usage.PremiumMilli,
+		cost.Micros, cost.Source, cost.EstimatedMicros, cost.PricingVersion, record.Confidence, string(sources), sql.NullInt64{Int64: record.Baseline, Valid: record.Baseline != 0},
+		usage.Turns, record.PromptBytes, sections, record.PromptDigest, record.Outcome,
 		timestamp(record.StartedAt), timestamp(record.FinishedAt))
 	if err != nil {
 		return 0, fmt.Errorf("record usage of call %s: %w", record.CallID, err)
@@ -79,7 +102,7 @@ func (store *Store) RecordUsageFor(ctx context.Context, record domain.UsageRecor
 	if !queue {
 		return id, nil
 	}
-	record.ID = id
+	record.ID, record.Trace = id, nil
 	if err := store.queueUsage(ctx, transaction, record, origin); err != nil {
 		return 0, fmt.Errorf("queue usage of call %s: %w", record.CallID, err)
 	}
@@ -115,12 +138,57 @@ func (store *Store) StepUsage(ctx context.Context, executionID, stepID string) (
 // turn's after it with -turn<N> added.
 const callOfRun = `(usage.call_id = runs.id OR substr(usage.call_id, 1, length(runs.id) + 5) = runs.id || '-turn')`
 
+// traceOf turns where a call's figures were read into its sources and
+// baseline. An event the run event log does not hold, as a step run outside
+// any run's does not, is left out rather than named by a number that means
+// nothing.
+func traceOf(ctx context.Context, q querier, record domain.UsageRecord) ([]int64, int64, error) {
+	trace := record.Trace
+	var sources []int64
+	if trace.StepRun != "" && len(trace.Events) > 0 {
+		events, err := json.Marshal(trace.Events)
+		if err != nil {
+			return nil, 0, err
+		}
+		rows, err := q.QueryContext(ctx, `SELECT sequence FROM run_events WHERE attempt=? AND attempt_sequence IN (SELECT value FROM json_each(?)) ORDER BY sequence`, trace.StepRun, string(events))
+		if err != nil {
+			return nil, 0, fmt.Errorf("read the call's events: %w", err)
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var sequence int64
+			if err := rows.Scan(&sequence); err != nil {
+				return nil, 0, fmt.Errorf("read the call's events: %w", err)
+			}
+			sources = append(sources, sequence)
+		}
+		if err := rows.Err(); err != nil {
+			return nil, 0, fmt.Errorf("read the call's events: %w", err)
+		}
+	}
+	var baseline int64
+	if trace.Session != "" && record.Confidence == domain.ConfidenceDerived {
+		err := q.QueryRowContext(ctx, `SELECT id FROM usage WHERE kind IN ('worker', 'peer') AND (call_id = ?1 OR substr(call_id, 1, length(?1) + 5) = ?1 || '-turn') ORDER BY id DESC LIMIT 1`, trace.Session).Scan(&baseline)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, 0, fmt.Errorf("read the call the session ended with: %w", err)
+		}
+	}
+	return sources, baseline, nil
+}
+
+func nonNil(values []int64) []int64 {
+	if values == nil {
+		return []int64{}
+	}
+	return values
+}
+
 func (store *Store) usage(ctx context.Context, where string, args ...any) ([]domain.UsageRecord, error) {
 	return queryUsage(ctx, store.db, where, args...)
 }
 
 func queryUsage(ctx context.Context, q querier, where string, args ...any) ([]domain.UsageRecord, error) {
-	rows, err := q.QueryContext(ctx, `SELECT id,task_id,COALESCE(execution_id,''),step_id,call_id,turn,COALESCE((SELECT MAX(runs.round) FROM runs WHERE runs.execution_id = usage.execution_id AND `+callOfRun+`), 0),kind,agent,runtime,model,model_used,auth_mode,input_tokens,cache_write_tokens,long_cache_write_tokens,cache_read_tokens,output_tokens,reported_cents,premium_requests,cost_cents,cost_source,estimated_cents,pricing_version,turns,prompt_bytes,prompt_sections_json,prompt_digest,outcome,started_at,finished_at FROM usage `+where, args...)
+	rows, err := q.QueryContext(ctx, `SELECT id,task_id,COALESCE(execution_id,''),step_id,call_id,turn,COALESCE((SELECT MAX(runs.round) FROM runs WHERE runs.execution_id = usage.execution_id AND `+callOfRun+`), 0),kind,agent,runtime,model,model_used,auth_mode,input_tokens,cache_write_tokens,long_cache_write_tokens,cache_read_tokens,output_tokens,reasoning_tokens,reported_micros,premium_milli,cost_micros,cost_source,estimated_micros,pricing_version,confidence,sources_json,COALESCE(baseline_id,0),turns,prompt_bytes,prompt_sections_json,prompt_digest,outcome,started_at,finished_at FROM usage `+where, args...)
 	if err != nil {
 		return nil, fmt.Errorf("query usage: %w", err)
 	}
@@ -128,14 +196,23 @@ func queryUsage(ctx context.Context, q querier, where string, args ...any) ([]do
 	records := make([]domain.UsageRecord, 0)
 	for rows.Next() {
 		var record domain.UsageRecord
-		var runtime, sections, started, finished string
+		var runtime, sources, sections, started, finished string
+		var reasoning sql.NullInt64
 		usage, cost := &record.Usage, &record.Cost
 		if err := rows.Scan(&record.ID, &record.TaskID, &record.ExecutionID, &record.StepID, &record.CallID, &record.Turn, &record.Round, &record.Kind, &record.Agent, &runtime, &record.Model, &record.ModelUsed, &record.AuthMode,
-			&usage.InputTokens, &usage.CacheWriteTokens, &usage.LongCacheWriteTokens, &usage.CacheReadTokens, &usage.OutputTokens, &usage.ReportedCents, &usage.PremiumRequests,
-			&cost.Cents, &cost.Source, &cost.EstimatedCents, &cost.PricingVersion, &usage.Turns, &record.PromptBytes, &sections, &record.PromptDigest, &record.Outcome, &started, &finished); err != nil {
+			&usage.InputTokens, &usage.CacheWriteTokens, &usage.LongCacheWriteTokens, &usage.CacheReadTokens, &usage.OutputTokens, &reasoning, &usage.ReportedMicros, &usage.PremiumMilli,
+			&cost.Micros, &cost.Source, &cost.EstimatedMicros, &cost.PricingVersion, &record.Confidence, &sources, &record.Baseline,
+			&usage.Turns, &record.PromptBytes, &sections, &record.PromptDigest, &record.Outcome, &started, &finished); err != nil {
 			return nil, fmt.Errorf("read usage row: %w", err)
 		}
 		record.Runtime = domain.Runtime(runtime)
+		usage.ReasoningTokens = reasoningOf(reasoning)
+		if err := json.Unmarshal([]byte(sources), &record.Sources); err != nil {
+			return nil, fmt.Errorf("decode sources of usage %d: %w", record.ID, err)
+		}
+		if len(record.Sources) == 0 {
+			record.Sources = nil
+		}
 		if err := json.Unmarshal([]byte(sections), &record.Sections); err != nil {
 			return nil, fmt.Errorf("decode prompt sections of usage %d: %w", record.ID, err)
 		}
@@ -147,4 +224,12 @@ func queryUsage(ctx context.Context, q querier, where string, args ...any) ([]do
 		return nil, fmt.Errorf("read usage rows: %w", err)
 	}
 	return records, nil
+}
+
+func reasoningOf(value sql.NullInt64) *int {
+	if !value.Valid {
+		return nil
+	}
+	tokens := int(value.Int64)
+	return &tokens
 }

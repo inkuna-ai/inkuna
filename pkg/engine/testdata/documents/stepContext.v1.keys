@@ -222,8 +222,11 @@ handoff.usage.cacheWriteTokens
 handoff.usage.inputTokens
 handoff.usage.longCacheWriteTokens
 handoff.usage.outputTokens
+handoff.usage.premiumMilli
 handoff.usage.premiumRequests
+handoff.usage.reasoningTokens
 handoff.usage.reportedCents
+handoff.usage.reportedMicros
 handoff.usage.turns
 handoff.verification
 handoff.version
@@ -232,10 +235,14 @@ stepId
 usage
 usage[].agent
 usage[].authMode
+usage[].baseline
 usage[].callId
+usage[].confidence
 usage[].cost
 usage[].cost.cents
 usage[].cost.estimatedCents
+usage[].cost.estimatedMicros
+usage[].cost.micros
 usage[].cost.pricingVersion
 usage[].cost.source
 usage[].executionId
@@ -254,6 +261,7 @@ usage[].sections[].bytes
 usage[].sections[].name
 usage[].sections[].section
 usage[].sections[].truncated
+usage[].sources
 usage[].startedAt
 usage[].stepId
 usage[].taskId
@@ -264,6 +272,9 @@ usage[].usage.cacheWriteTokens
 usage[].usage.inputTokens
 usage[].usage.longCacheWriteTokens
 usage[].usage.outputTokens
+usage[].usage.premiumMilli
 usage[].usage.premiumRequests
+usage[].usage.reasoningTokens
 usage[].usage.reportedCents
+usage[].usage.reportedMicros
 usage[].usage.turns

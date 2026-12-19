@@ -76,7 +76,7 @@ func TestStepTurnsAndPeerAnswersAddUpToTheRunTotal(t *testing.T) {
 	if total := first.Add(peer).Add(second); usage.Total != total || domain.TotalUsage(usage.Calls) != total {
 		t.Fatalf("run total = %+v, want %+v", usage.Total, total)
 	}
-	if usage.Cost != domain.TotalCost(usage.Calls) || usage.Cost.EstimatedCents <= 0 || usage.Cost.ReportedCents != 0 || usage.Cost.UnknownCalls != 0 {
+	if usage.Cost != domain.TotalCost(usage.Calls) || usage.Cost.EstimatedMicros <= 0 || usage.Cost.ReportedMicros != 0 || usage.Cost.UnknownCalls != 0 {
 		t.Fatalf("run cost = %+v", usage.Cost)
 	}
 	// The second turn carries the peer's reply, and its prompt shows it.
@@ -129,7 +129,7 @@ func TestPlanningRecordsTheOrchestratorsUsage(t *testing.T) {
 	if err := runGit(repositoryPath, "commit", "--allow-empty", "-m", "initial"); err != nil {
 		t.Fatal(err)
 	}
-	staffing := domain.Usage{InputTokens: 6, CacheWriteTokens: 12000, OutputTokens: 400, ReportedCents: 2.25, Turns: 1}
+	staffing := domain.Usage{InputTokens: 6, CacheWriteTokens: 12000, OutputTokens: 400, ReportedMicros: 22500, Turns: 1}
 	// The proposal timed out before Claude Code reported its cost.
 	proposing := domain.Usage{InputTokens: 3, CacheReadTokens: 12000, OutputTokens: 50, Turns: 1}
 	runtime := &fakeruntime.Runtime{}
@@ -158,7 +158,7 @@ func TestPlanningRecordsTheOrchestratorsUsage(t *testing.T) {
 	}{
 		// Claude Code reported the staffing call's cost and named its model.
 		{"staffing", "orchestrator-" + plan.Task.ID, domain.OutcomeCompleted, "claude-haiku-5-5", domain.AuthSubscription, staffing,
-			domain.Cost{Cents: 2.25, Source: domain.CostReported, EstimatedCents: pricing.Default().Models["claude-haiku-5-5"].Cents(staffing), PricingVersion: 1}},
+			domain.Cost{Micros: 22500, Source: domain.CostReported, EstimatedMicros: pricing.Default().Models["claude-haiku-5-5"].Micros(staffing), PricingVersion: 1}},
 		// The proposal said neither, and haiku, the model asked for, is an
 		// alias the table does not price.
 		{"branching", "branching-" + plan.Task.ID, domain.OutcomeTimedOut, "", "", proposing, domain.Cost{Source: domain.CostUnknown}},
@@ -321,7 +321,7 @@ func TestTaskCostCoversEachRunOfTheTask(t *testing.T) {
 			t.Fatalf("run %s cost = %+v, but its usage is %+v", run.ExecutionID, run, usage)
 		}
 	}
-	if cost.Total.Calls != 2 || cost.Total.Usage != spent.Add(spent) || cost.Total.Cost.EstimatedCents <= 0 || cost.Total.BestCents != cost.Total.Cost.EstimatedCents {
+	if cost.Total.Calls != 2 || cost.Total.Usage != spent.Add(spent) || cost.Total.Cost.EstimatedMicros <= 0 || cost.Total.BestMicros != cost.Total.Cost.EstimatedMicros {
 		t.Fatalf("task total = %+v", cost.Total)
 	}
 
@@ -402,5 +402,54 @@ func TestTaskCostShowsARunFinishedBeforeItsRecordIsStored(t *testing.T) {
 	}
 	if len(cost.Runs) != 1 || cost.Runs[0].State != "completed" || !cost.Runs[0].FinishedAt.Equal(finished) {
 		t.Fatalf("runs = %+v, want the view's state and end %s", cost.Runs, run.FinishedAt)
+	}
+}
+
+func TestAWorkerCallIsStoredWithItsConfidenceAndSources(t *testing.T) {
+	t.Parallel()
+	reasoning := 40
+	used := domain.Usage{InputTokens: 10, OutputTokens: 300, ReasoningTokens: &reasoning, Turns: 1}
+	runtime := (&fakeruntime.Runtime{}).On("worker", fakeruntime.Reply{
+		Handoff: &domain.HandoffResult{Status: domain.HandoffCompleted, Summary: "Looked"}, Usage: used, Confidence: domain.ConfidenceExact, UsageEvent: true,
+	})
+	service := workflowTestService(t, t.TempDir(), runtime)
+	run := startSpec(t, service, workflowTestSpec(t, service))
+	waitForWorkflowRun(t, service, run.ID, "completed")
+	usage, err := service.RunUsage(run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var call domain.UsageRecord
+	for _, candidate := range usage.Calls {
+		if candidate.Kind == domain.CallWorker {
+			call = candidate
+		}
+	}
+	if call.Confidence != domain.ConfidenceExact || call.Usage.ReasoningTokens == nil || *call.Usage.ReasoningTokens != 40 || len(call.Sources) != 1 {
+		t.Fatalf("worker call = confidence %q, reasoning %v, sources %v", call.Confidence, call.Usage.ReasoningTokens, call.Sources)
+	}
+	// The source is the usage event, by its number in the run event log.
+	events, err := service.store.RunEvents(context.Background(), run.ID, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, logged := range events {
+		if logged.Sequence == call.Sources[0] {
+			found = logged.Kind == "stage.usage"
+		}
+	}
+	if !found {
+		t.Fatalf("source %d is not the run's usage event: %+v", call.Sources[0], events)
+	}
+	// A call that resumed no session has no baseline, and every call is
+	// stored with a confidence.
+	if call.Baseline != 0 {
+		t.Fatalf("baseline %d", call.Baseline)
+	}
+	for _, stored := range usage.Calls {
+		if !domain.ValidConfidence(stored.Confidence) {
+			t.Fatalf("call %s has confidence %q", stored.CallID, stored.Confidence)
+		}
 	}
 }

@@ -250,25 +250,25 @@ func TestValidateRoutedWorkflowRequiresScoreAndModel(t *testing.T) {
 }
 
 func TestUsageAddsAndTotalsInput(t *testing.T) {
-	first := Usage{InputTokens: 1, CacheWriteTokens: 2, LongCacheWriteTokens: 1, CacheReadTokens: 3, OutputTokens: 4, ReportedCents: 5, PremiumRequests: 0.5, Turns: 6}
-	sum := first.Add(Usage{InputTokens: 10, CacheWriteTokens: 20, LongCacheWriteTokens: 10, CacheReadTokens: 30, OutputTokens: 40, ReportedCents: 50, PremiumRequests: 2, Turns: 60})
-	if sum != (Usage{InputTokens: 11, CacheWriteTokens: 22, LongCacheWriteTokens: 11, CacheReadTokens: 33, OutputTokens: 44, ReportedCents: 55, PremiumRequests: 2.5, Turns: 66}) || sum.TotalInputTokens() != 66 {
+	first := Usage{InputTokens: 1, CacheWriteTokens: 2, LongCacheWriteTokens: 1, CacheReadTokens: 3, OutputTokens: 4, ReportedMicros: 50000, PremiumMilli: 500, Turns: 6}
+	sum := first.Add(Usage{InputTokens: 10, CacheWriteTokens: 20, LongCacheWriteTokens: 10, CacheReadTokens: 30, OutputTokens: 40, ReportedMicros: 500000, PremiumMilli: 2000, Turns: 60})
+	if sum != (Usage{InputTokens: 11, CacheWriteTokens: 22, LongCacheWriteTokens: 11, CacheReadTokens: 33, OutputTokens: 44, ReportedMicros: 550000, PremiumMilli: 2500, Turns: 66}) || sum.TotalInputTokens() != 66 {
 		t.Fatalf("sum = %+v, total input %d", sum, sum.TotalInputTokens())
 	}
 }
 
 func TestCostTotalsKeepSourcesApart(t *testing.T) {
 	calls := []UsageRecord{
-		{Cost: Cost{Cents: 40, Source: CostReported, EstimatedCents: 38}},
-		{Cost: Cost{Cents: 2.5, Source: CostEstimated, EstimatedCents: 2.5}},
-		{Cost: Cost{Cents: 0.5, Source: CostEstimated, EstimatedCents: 0.5}},
+		{Cost: Cost{Micros: 400000, Source: CostReported, EstimatedMicros: 380000}},
+		{Cost: Cost{Micros: 25000, Source: CostEstimated, EstimatedMicros: 25000}},
+		{Cost: Cost{Micros: 5000, Source: CostEstimated, EstimatedMicros: 5000}},
 		{Cost: Cost{Source: CostUnknown}},
 		// A call stored before costs had sources is unknown too.
 		{},
 	}
 	total := TotalCost(calls)
-	if total != (CostTotal{ReportedCents: 40, EstimatedCents: 3, UnknownCalls: 2}) || total.BestCents() != 43 {
-		t.Fatalf("total = %+v, best %v", total, total.BestCents())
+	if total != (CostTotal{ReportedMicros: 400000, EstimatedMicros: 30000, UnknownCalls: 2}) || total.BestMicros() != 430000 {
+		t.Fatalf("total = %+v, best %v", total, total.BestMicros())
 	}
 }
 

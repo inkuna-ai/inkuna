@@ -133,7 +133,7 @@ func TestUsageAndCostAddUpOverTheRun(t *testing.T) {
 	if report.Total != total {
 		t.Fatalf("the run's total is %+v, want %+v", report.Total, total)
 	}
-	if report.Cost != domain.TotalCost(report.Calls) || report.Cost.EstimatedCents <= 0 || report.Cost.UnknownCalls != 0 {
+	if report.Cost != domain.TotalCost(report.Calls) || report.Cost.EstimatedMicros <= 0 || report.Cost.UnknownCalls != 0 {
 		t.Fatalf("the run's cost is %+v", report.Cost)
 	}
 	cost, err := app.TaskCostOf(context.Background(), offline.Service, run.TaskID)

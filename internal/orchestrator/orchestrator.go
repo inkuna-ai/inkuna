@@ -225,11 +225,12 @@ type Remote interface {
 // Call is one orchestrator model call: the run id its runtime was given, the
 // usage it reported, the model and sign-in its stream named, how it ended,
 // and the size of each part of its prompt. A call that failed still reports
-// the usage streamed before it stopped. The zero Call means no model was
-// called.
+// the usage streamed before it stopped. Confidence says how its usage was
+// obtained. The zero Call means no model was called.
 type Call struct {
 	RunID      string
 	Usage      domain.Usage
+	Confidence string
 	ModelUsed  string
 	AuthMode   string
 	Sections   []domain.PromptSection
@@ -308,7 +309,7 @@ func (remote RuntimeRemote) Decide(ctx context.Context, request Request, options
 		Permission: domain.PermissionReadOnly, Budget: domain.Budget{WallTimeSeconds: options.WallTimeSeconds, MaxTurns: options.MaxTurns, MaxOutputBytes: 4 << 20},
 		Model: options.Model, ReasoningEffort: options.ReasoningEffort, NoTools: !options.ReadTools,
 	}, sink)
-	call.Usage, call.ModelUsed, call.AuthMode, call.Outcome, call.FinishedAt = result.Usage, result.Model, result.AuthMode, agentruntime.Outcome(err), clock.Or(options.Clock).Now()
+	call.Usage, call.Confidence, call.ModelUsed, call.AuthMode, call.Outcome, call.FinishedAt = result.Usage, result.Confidence, result.Model, result.AuthMode, agentruntime.Outcome(err), clock.Or(options.Clock).Now()
 	if err != nil {
 		return Decision{}, call, err
 	}

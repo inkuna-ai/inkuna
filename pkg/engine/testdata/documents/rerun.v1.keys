@@ -53,8 +53,11 @@ plan.events[].usage.cacheWriteTokens
 plan.events[].usage.inputTokens
 plan.events[].usage.longCacheWriteTokens
 plan.events[].usage.outputTokens
+plan.events[].usage.premiumMilli
 plan.events[].usage.premiumRequests
+plan.events[].usage.reasoningTokens
 plan.events[].usage.reportedCents
+plan.events[].usage.reportedMicros
 plan.events[].usage.turns
 plan.events[].version
 plan.mcpServers
@@ -99,10 +102,14 @@ plan.task.version
 plan.usage
 plan.usage[].agent
 plan.usage[].authMode
+plan.usage[].baseline
 plan.usage[].callId
+plan.usage[].confidence
 plan.usage[].cost
 plan.usage[].cost.cents
 plan.usage[].cost.estimatedCents
+plan.usage[].cost.estimatedMicros
+plan.usage[].cost.micros
 plan.usage[].cost.pricingVersion
 plan.usage[].cost.source
 plan.usage[].executionId
@@ -121,6 +128,7 @@ plan.usage[].sections[].bytes
 plan.usage[].sections[].name
 plan.usage[].sections[].section
 plan.usage[].sections[].truncated
+plan.usage[].sources
 plan.usage[].startedAt
 plan.usage[].stepId
 plan.usage[].taskId
@@ -131,8 +139,11 @@ plan.usage[].usage.cacheWriteTokens
 plan.usage[].usage.inputTokens
 plan.usage[].usage.longCacheWriteTokens
 plan.usage[].usage.outputTokens
+plan.usage[].usage.premiumMilli
 plan.usage[].usage.premiumRequests
+plan.usage[].usage.reasoningTokens
 plan.usage[].usage.reportedCents
+plan.usage[].usage.reportedMicros
 plan.usage[].usage.turns
 plan.workflow
 plan.workflow.branching
