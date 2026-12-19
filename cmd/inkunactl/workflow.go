@@ -168,7 +168,9 @@ func (cmd workflowCommand) parse(command, usage string, args []string, streamsEv
 		return parsedArgs{}, newWorkflowStreams(outputHuman, cmd.stdout, cmd.stderr, nil).fail(command, err)
 	}
 	streams := newWorkflowStreams(mode, cmd.stdout, cmd.stderr, resolveRedactor(cmd.loadRedactor))
-	return parsedArgs{streams: streams, args: positional, nonInteractive: *nonInteractive}, nil
+	set := map[string]bool{}
+	flags.Visit(func(given *flag.Flag) { set[given.Name] = true })
+	return parsedArgs{streams: streams, args: positional, nonInteractive: *nonInteractive, set: set}, nil
 }
 
 // parsedArgs is a parsed subcommand: the streams to report on, its
@@ -177,6 +179,8 @@ type parsedArgs struct {
 	streams        *workflowStreams
 	args           []string
 	nonInteractive bool
+	// set are the flags given, by name, whatever their value.
+	set map[string]bool
 }
 
 // runWorkflowValidate validates a workflow JSON specification. Plain

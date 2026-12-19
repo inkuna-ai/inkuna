@@ -152,7 +152,7 @@ func (d *driver) follow(ctx context.Context, run pkgengine.Run, after pkgengine.
 		return err
 	}
 	if paused != nil {
-		return d.report(*paused)
+		return d.pause(ctx, stream, *paused)
 	}
 	for {
 		next, err := stream.Next(ctx)
@@ -173,10 +173,33 @@ func (d *driver) follow(ctx context.Context, run pkgengine.Run, after pkgengine.
 			return err
 		}
 		if paused != nil {
-			return d.report(*paused)
+			return d.pause(ctx, stream, *paused)
 		}
 	}
 	return d.ended(ctx, run.ID)
+}
+
+// pause reports a run paused at its review gate once every event up to the
+// paused run's last is shown: a gate found before its waiting event was
+// read leaves events on the stream, which --jsonl would otherwise never
+// write. The stream is at or before that event, which is stored, so the
+// drain ends.
+func (d *driver) pause(ctx context.Context, stream pkgengine.EventStream, paused workflowResult) error {
+	if run, ok := paused.Result.(pkgengine.Run); ok {
+		for stream.Cursor() != run.LastEvent {
+			next, err := stream.Next(ctx)
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			if err != nil {
+				return d.streams.fail(d.command, err)
+			}
+			if err := d.progress(next); err != nil {
+				return err
+			}
+		}
+	}
+	return d.report(paused)
 }
 
 // progress shows one event: a line on stdout under --jsonl, a line on
@@ -534,7 +557,11 @@ func (d *driver) askMidStep(decision pkgengine.Decision, operation pkgengine.Ope
 	}
 	switch decision.Kind {
 	case event.GateInput:
-		text, err := d.prompt.ask(fmt.Sprintf("%s asks: %s", asker, decision.Question), d.stopping)
+		question := fmt.Sprintf("%s asks: %s", asker, decision.Question)
+		if len(decision.Options) > 0 {
+			question += " (" + strings.Join(decision.Options, ", ") + ")"
+		}
+		text, err := d.prompt.ask(question, d.stopping)
 		if err != nil || text == "" {
 			return request, false
 		}

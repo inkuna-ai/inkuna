@@ -408,6 +408,10 @@ func TestTheCommandsThatChangeStateRefuseBadFlags(t *testing.T) {
 	cases := map[string][]string{
 		"plan with no objective":            {"plan", "--json", "--project", offline.ProjectID},
 		"plan from a run and an objective":  {"plan", "--json", "--from", "run-1", "Add a flag"},
+		"run from a run without its round":  {"run", "--json", "--from", "run-1"},
+		"run an approval with a constraint": {"run", "--json", "--approval", "a", "--constraint", "Keep it small"},
+		"run a plan with a title":           {"run", "--json", "--plan", "p", "--digest", "d", "--title", "Other"},
+		"run an approval with a project":    {"run", "--json", "--approval", "a", "--project", "project-1"},
 		"plan with --jsonl":                 {"plan", "--jsonl", "Add a flag"},
 		"approve a plan without a digest":   {"approve", "--json", "--plan", "plan-1"},
 		"approve a plan and a gate":         {"approve", "--json", "--plan", "plan-1", "--digest", "d", "--run", "run-1"},
@@ -654,5 +658,80 @@ func TestFollowingFromPastAGateStillPausesAtIt(t *testing.T) {
 	outcome := outcomeOf(followed, &stdout, &stderr)
 	if envelope := outcome.envelope(t); outcome.code != exitPaused || len(envelope.Pending) != 1 || envelope.Pending[0].ID != review.ID {
 		t.Fatalf("follow = %d %+v", outcome.code, envelope)
+	}
+}
+
+// Following from the run's first event, though the gate is found before its
+// waiting event is read, writes every event up to the pause under --jsonl.
+func TestAPauseFoundFirstStillWritesTheEventsBeforeIt(t *testing.T) {
+	t.Parallel()
+	offline := stopped(t, fixture.Options{})
+	_, run := pausedByScript(t, cli{offline: offline}, offline)
+	ctx := context.Background()
+	local, err := fixtureEngines(offline)(ctx, offline.DataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = local.Close(ctx) }()
+	now, err := local.Run(ctx, run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	streams := newWorkflowStreams(outputJSONL, &stdout, &stderr, nil)
+	cmd := workflowCommand{stdin: strings.NewReader(""), signals: func() (<-chan os.Signal, func()) { return nil, func() {} }}
+	d := cmd.newDriver("workflow run", streams, local, driveOptions{key: "test"})
+	outcome := outcomeOf(d.follow(ctx, now, ""), &stdout, &stderr)
+	events := decodeEventLines(t, outcome.stdout)
+	if outcome.code != exitPaused || len(events) == 0 || events[0].Kind != event.KindRunCreated || cursorOf(events[len(events)-1].Sequence) != now.LastEvent {
+		t.Fatalf("follow = %d, %d events, the last %+v, want through %s", outcome.code, len(events), events[len(events)-1:], now.LastEvent)
+	}
+}
+
+// A rerun is planned and started with the round its run stopped in, which
+// every continuation command names, and a retry under the same operation ID
+// sends the same requests and follows the same run.
+func TestARerunsContinuationCommandsNameItsRound(t *testing.T) {
+	t.Parallel()
+	offline := stopped(t, fixture.Options{})
+	script := cli{offline: offline}
+	_, run := pausedByScript(t, script, offline)
+	script.run("cancel", "--json", string(run.ID))
+
+	// Without a terminal, run --from plans the rerun and stops at its plan.
+	unapproved := script.run("run", "--json", "--from", string(run.ID), "--round", "1")
+	var rerun pkgengine.Plan
+	unapproved.envelope(t).result(t, &rerun)
+	if unapproved.code != exitPaused || !strings.Contains(unapproved.stderr, "inkunactl workflow run --plan "+string(rerun.ID)+" --digest "+rerun.Digest+" --round 1") {
+		t.Fatalf("run --from = %d %q", unapproved.code, unapproved.stderr)
+	}
+	approved := script.run("approve", "--plan", string(rerun.ID), "--digest", rerun.Digest)
+	if approved.code != exitOK || !strings.Contains(approved.stderr, " --round 1\n") || !strings.Contains(approved.stderr, "--start-over to start a new run rather than resume run "+string(run.ID)) {
+		t.Fatalf("approve --plan of a rerun = %d %q", approved.code, approved.stderr)
+	}
+
+	// The same command twice under one key: the second gets what the first
+	// started, though the run has moved on, rather than a conflict.
+	for attempt := 1; attempt <= 2; attempt++ {
+		outcome := cli{offline: offline, interactive: true, stdin: "y\n"}.run("run", "--json", "--no-wait", "--operation-id", "retry", "--from", string(run.ID), "--round", "1")
+		var resumed pkgengine.Run
+		outcome.envelope(t).result(t, &resumed)
+		if outcome.code != exitPaused || resumed.ID != run.ID || resumed.State != pkgengine.RunReviewing {
+			t.Fatalf("attempt %d = %d %q: %+v", attempt, outcome.code, outcome.stderr, resumed)
+		}
+	}
+}
+
+// An input question's options are shown with it.
+func TestAnInputQuestionShowsItsOptions(t *testing.T) {
+	t.Parallel()
+	offline := stopped(t, fixture.Options{})
+	offline.Runtime.On("implement",
+		fakeruntime.Reply{Handoff: &domain.HandoffResult{Status: domain.HandoffInputRequired, Summary: "Needs a choice", HumanInput: &domain.HumanInputRequest{Question: "Which database?", Options: []string{"sqlite", "postgres"}}}},
+		fakeruntime.Reply{Acted: true},
+	)
+	outcome := cli{offline: offline, interactive: true, stdin: "y\nsqlite\na\n"}.run("run", "--project", offline.ProjectID, "Add a flag")
+	if outcome.code != exitOK || !strings.Contains(outcome.stderr, "asks: Which database? (sqlite, postgres)") {
+		t.Fatalf("run = %d\n%s", outcome.code, outcome.stderr)
 	}
 }

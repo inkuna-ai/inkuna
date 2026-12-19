@@ -66,6 +66,9 @@ func operationKey(given string) string {
 	return newOperationKey()
 }
 
+// taskFlagNames are the flags taskFlags defines.
+var taskFlagNames = []string{"project", "title", "kind", "criterion", "constraint", "label", "rule", "restaff", "from"}
+
 // taskFlags are the flags that describe a task to plan.
 type taskFlags struct {
 	project, title, kind, rule, from string
@@ -276,7 +279,19 @@ func (cmd workflowCommand) runWorkflowApprove(args []string) error {
 			return streams.fail(command, err)
 		}
 		if streams.mode == outputHuman {
-			_ = streams.diagnostic("start it with:\n  inkunactl workflow run --approval %s", approval.ID)
+			// A rerun plan's approval starts only with the round its run
+			// stopped in, which the hint names.
+			round := 0
+			stopped, err := cmd.stoppedRunOf(ctx, string(approval.ID))
+			if err == nil && stopped != "" {
+				if run, err := local.Run(ctx, stopped); err == nil {
+					round = run.Round
+				}
+			}
+			_ = streams.diagnostic("start it with:\n  inkunactl workflow run --approval %s%s", approval.ID, rerunFlags(round, false))
+			if round > 0 {
+				_ = streams.diagnostic("or add --start-over to start a new run rather than resume run %s", stopped)
+			}
 		}
 		return reportResult(streams, workflowOK(command, approval))
 	}
@@ -348,6 +363,18 @@ func (cmd workflowCommand) runWorkflowRun(args []string) error {
 		return streams.fail(command, usageError{err: errors.New("--plan and --digest name the plan version you approve: give both")})
 	case startOver && round < 1:
 		return streams.fail(command, usageError{err: errors.New("--start-over goes with --round, the round the run stopped in")})
+	case task.from != "" && round < 1:
+		// The round is the one the caller saw the run stop in, never read
+		// now: a retry under the same --operation-id must send the same
+		// Start, though the resumed run has moved to its next round.
+		return streams.fail(command, usageError{err: errors.New("--from goes with --round, the round you saw the run stop in")})
+	}
+	if !describesTask {
+		for _, name := range taskFlagNames {
+			if parsed.set[name] {
+				return streams.fail(command, usageError{err: fmt.Errorf("--%s describes a task to plan: --approval and --plan start a plan already made, which it would not change", name)})
+			}
+		}
 	}
 	if describesTask {
 		if err := task.check(parsed.args); err != nil {
@@ -383,15 +410,10 @@ func (cmd workflowCommand) runWorkflowRun(args []string) error {
 			}
 		}
 		if !approved {
-			_ = streams.diagnostic("inkunactl: plan %s is not approved; run it with:\n  inkunactl workflow run --plan %s --digest %s", planned.ID, planned.ID, planned.Digest)
+			_ = streams.diagnostic("inkunactl: plan %s is not approved; run it with:\n  inkunactl workflow run --plan %s --digest %s%s", planned.ID, planned.ID, planned.Digest, rerunFlags(round, startOver))
 			return reportResult(streams, workflowPausedPlan(command, planned))
 		}
 		plan, digest = string(planned.ID), planned.Digest
-		if planned.From != "" && round < 1 {
-			if stopped, err := local.Run(ctx, planned.From); err == nil {
-				round = stopped.Round
-			}
-		}
 	}
 	if approvalID == "" {
 		approval, err := local.Approve(ctx, pkgengine.ApproveRequest{SchemaVersion: pkgengine.SchemaVersion, OperationID: d.operation("approve"), Plan: pkgengine.PlanID(plan), Digest: digest})
@@ -541,6 +563,19 @@ func (cmd workflowCommand) runWorkflowCancel(args []string) error {
 		return streams.fail(command, err)
 	}
 	return reportResult(streams, workflowOK(command, run))
+}
+
+// rerunFlags are the flags a continuation command needs to start a rerun
+// plan from round, or none for any other plan (round 0).
+func rerunFlags(round int, startOver bool) string {
+	if round < 1 {
+		return ""
+	}
+	flags := fmt.Sprintf(" --round %d", round)
+	if startOver {
+		flags += " --start-over"
+	}
+	return flags
 }
 
 func btoi(value bool) int {
