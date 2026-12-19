@@ -1,0 +1,44 @@
+{
+  "awaiting": "decision",
+  "command": "workflow run",
+  "exitCode": 4,
+  "pending": [
+    {
+      "askedBy": "rule:feature",
+      "id": "dec-1",
+      "kind": "review",
+      "question": "Review changes before finishing",
+      "round": 1,
+      "run": "run-1",
+      "schemaVersion": 1,
+      "stage": "review",
+      "state": "pending",
+      "target": "implement"
+    }
+  ],
+  "result": {
+    "branch": "feature/health-check",
+    "cost": {
+      "cacheReadTokens": 4200,
+      "cacheWriteTokens": 0,
+      "inputTokens": 12400,
+      "outputTokens": 1850,
+      "turns": 4
+    },
+    "digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "id": "run-1",
+    "plan": "plan-1",
+    "project": "proj-1",
+    "round": 1,
+    "schemaVersion": 1,
+    "startedAt": "2026-12-18T21:00:00Z",
+    "state": "reviewing",
+    "task": "task-1",
+    "title": "Add health check endpoint",
+    "waiting": [
+      "dec-1"
+    ]
+  },
+  "schemaVersion": 1,
+  "status": "paused"
+}
