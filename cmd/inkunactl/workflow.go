@@ -58,6 +58,11 @@ func resolveRedactor(load redactorProvider) *outputRedactor {
 // workflowUsage lists the workflow subcommands.
 var workflowUsage = strings.Join([]string{
 	workflowValidateUsage,
+	workflowPlanUsage,
+	workflowApproveUsage,
+	workflowRunUsage,
+	workflowResumeUsage,
+	workflowCancelUsage,
 	workflowStatusUsage,
 	workflowEventsUsage,
 	workflowDecisionsUsage,
@@ -73,6 +78,15 @@ type workflowCommand struct {
 	loadRedactor redactorProvider
 	// dataDir is the data directory; "" discovers it as the desktop does.
 	dataDir string
+	// engineOpener opens the engine of a command that changes state; nil
+	// is engine.Open.
+	engineOpener openEngineFunc
+	// interactive, when set, says whether a person is at stdin instead of
+	// asking the terminal; --non-interactive still turns it off.
+	interactive *bool
+	// signals relays the signals that stop a foreground run; nil is the
+	// process's own.
+	signals func() (<-chan os.Signal, func())
 }
 
 // runWorkflow dispatches inkunactl workflow subcommands under ADR-017's output,
@@ -91,6 +105,16 @@ func (cmd workflowCommand) run(args []string) error {
 	switch args[0] {
 	case "validate":
 		return runWorkflowValidate(args[1:], cmd.stdin, cmd.stdout, cmd.stderr, cmd.loadRedactor)
+	case "plan":
+		return cmd.runWorkflowPlan(args[1:])
+	case "approve":
+		return cmd.runWorkflowApprove(args[1:])
+	case "run":
+		return cmd.runWorkflowRun(args[1:])
+	case "resume":
+		return cmd.runWorkflowResume(args[1:])
+	case "cancel":
+		return cmd.runWorkflowCancel(args[1:])
 	case "status":
 		return cmd.runWorkflowStatus(args[1:])
 	case "events":
@@ -105,15 +129,15 @@ func (cmd workflowCommand) run(args []string) error {
 
 // parse parses a subcommand's flags, which may come before or after its
 // arguments, with the output flags every subcommand shares; define adds the
-// subcommand's own. It returns the streams to report on and the arguments.
-// A usage error is already reported, under the output mode the flags chose
-// when they chose one, and is returned as the command's exit.
-func (cmd workflowCommand) parse(command, usage string, args []string, streamsEvents bool, define func(*flag.FlagSet)) (*workflowStreams, []string, error) {
+// subcommand's own. A usage error is already reported, under the output
+// mode the flags chose when they chose one, and is returned as the
+// command's exit.
+func (cmd workflowCommand) parse(command, usage string, args []string, streamsEvents bool, define func(*flag.FlagSet)) (parsedArgs, error) {
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	asJSON := flags.Bool("json", false, "emit one versioned JSON result envelope on stdout")
 	asJSONL := flags.Bool("jsonl", false, "stream run events as JSON lines on stdout")
-	_ = flags.Bool("non-interactive", false, "do not prompt on stdin")
+	nonInteractive := flags.Bool("non-interactive", false, "do not prompt on stdin")
 	if define != nil {
 		define(flags)
 	}
@@ -125,7 +149,7 @@ func (cmd workflowCommand) parse(command, usage string, args []string, streamsEv
 				mode = outputJSON
 			}
 			streams := newWorkflowStreams(mode, cmd.stdout, cmd.stderr, resolveRedactor(cmd.loadRedactor))
-			return nil, nil, streams.fail(command, usageError{err: fmt.Errorf("%w\n%s", err, usage)})
+			return parsedArgs{}, streams.fail(command, usageError{err: fmt.Errorf("%w\n%s", err, usage)})
 		}
 		if flags.NArg() == 0 {
 			break
@@ -137,9 +161,18 @@ func (cmd workflowCommand) parse(command, usage string, args []string, streamsEv
 	if err != nil {
 		// Conflicting or unsupported output flags cannot select a single
 		// format safely, so the usage error goes to stderr.
-		return nil, nil, newWorkflowStreams(outputHuman, cmd.stdout, cmd.stderr, nil).fail(command, err)
+		return parsedArgs{}, newWorkflowStreams(outputHuman, cmd.stdout, cmd.stderr, nil).fail(command, err)
 	}
-	return newWorkflowStreams(mode, cmd.stdout, cmd.stderr, resolveRedactor(cmd.loadRedactor)), positional, nil
+	streams := newWorkflowStreams(mode, cmd.stdout, cmd.stderr, resolveRedactor(cmd.loadRedactor))
+	return parsedArgs{streams: streams, args: positional, nonInteractive: *nonInteractive}, nil
+}
+
+// parsedArgs is a parsed subcommand: the streams to report on, its
+// arguments, and whether --non-interactive was given.
+type parsedArgs struct {
+	streams        *workflowStreams
+	args           []string
+	nonInteractive bool
 }
 
 // runWorkflowValidate validates a workflow JSON specification. Plain

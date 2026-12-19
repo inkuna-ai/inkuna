@@ -40,8 +40,12 @@ type testEnvelope struct {
 func runWorkflowIn(dataDir string, args ...string) workflowOutcome {
 	var stdout, stderr bytes.Buffer
 	cmd := workflowCommand{stdout: &stdout, stderr: &stderr, loadRedactor: staticRedactor(), dataDir: dataDir}
-	err := cmd.run(args)
-	outcome := workflowOutcome{err: err}
+	return outcomeOf(cmd.run(args), &stdout, &stderr)
+}
+
+// outcomeOf is a command's exit and what it wrote.
+func outcomeOf(err error, stdout, stderr *bytes.Buffer) workflowOutcome {
+	outcome := workflowOutcome{err: err, stdout: stdout.String(), stderr: stderr.String()}
 	var failure exitError
 	switch {
 	case err == nil:
@@ -50,7 +54,6 @@ func runWorkflowIn(dataDir string, args ...string) workflowOutcome {
 	default:
 		outcome.code = exitFailed
 	}
-	outcome.stdout, outcome.stderr = stdout.String(), stderr.String()
 	return outcome
 }
 

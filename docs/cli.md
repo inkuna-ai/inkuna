@@ -12,17 +12,40 @@ status: draft
 
 ## Commands
 
-Each command takes its flags before or after its arguments. The commands that only read open the database read-only through `engine.OpenReader` and take no lock, so they work beside the desktop app or a run another `inkunactl` owns ([ADR-002](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/002-foreground-cli-runs.md)). `INKUNA_DATA_DIR` chooses the data directory, as it does for the app.
+Each command takes its flags before or after its arguments. `INKUNA_DATA_DIR` chooses the data directory, as it does for the app.
+
+- **The commands that change state** (`plan`, `approve`, `run`, `resume`, and `cancel`) open an engine on the data directory, own what they start or reopen in the foreground, and close the engine before they exit ([ADR-002](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/002-foreground-cli-runs.md)). While the desktop app or another `inkunactl` holds the directory they fail at once with exit code `1` (`data_dir_in_use`). The message says to quit the app or set `INKUNA_DATA_DIR`.
+- **The commands that only read** (`status`, `events`, and `decisions`) open the database read-only through `engine.OpenReader` and take no lock, so they work beside the desktop app or a run another `inkunactl` owns.
 
 | Command | What it does | `--json` `result` |
 | --- | --- | --- |
 | `workflow validate FILE` | Validates a workflow specification. Without `--json` it prints `{"valid":true,"steps":N}`. | `{"valid", "steps"}` |
+| `workflow plan [--project ID\|PATH] [--title TEXT] [--kind KIND] [--criterion TEXT]... [--constraint TEXT]... [--label NAME]... [--rule NAME] [--restaff] OBJECTIVE` | Plans a task without starting it, and exits `0`. `--project` takes a project's ID or a path in its repository, and defaults to the repository holding the current directory. `--kind` defaults to `implementation`. | `Plan` |
+| `workflow plan --from RUN_ID` | Plans a rerun of a stopped (failed, cancelled, or interrupted) run, from the plan it ran ([ADR-013](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/013-rerun-plans.md)). | `Plan` |
+| `workflow approve --plan PLAN_ID --digest SHA256` | Approves that version of the plan, and exits `0`. It starts nothing. | `Approval` |
+| `workflow approve --run RUN_ID --decision ID --stage STAGE --round N (--approve \| --request-changes TEXT [--to STAGE])` | Answers the run's review gate as the caller saw it, then follows the run in the foreground to its end or its next gate. `--to` defaults to the stage the review sends changes to. | `Run` |
+| `workflow run --approval APPROVAL_ID` | Starts a run from a pending approval and follows it. | `Run` |
+| `workflow run --plan PLAN_ID --digest SHA256` | Approves that version of the plan, starts it, and follows it. | `Run` |
+| `workflow run [plan flags] OBJECTIVE` | Plans the task. With a terminal, it shows the plan and asks whether to approve it and start it. Without one, it exits `4` with the plan ([Plan approvals](#plan-approvals)). | `Run`, or `Plan` when paused |
+| `workflow run --approval ID --round N [--start-over]` | Starts an approved rerun plan: by default it resumes the stopped run in place; with `--start-over` it starts a new run. `N` is the round the run stopped in. | `Run` |
+| `workflow resume --round N [--discard [--change PATH]...] RUN_ID` | Resumes a stopped run where it stopped, under its own plan, and follows it. `N` is the round you saw it stop in, so a second resume of the same stop is refused. | `Run` |
+| `workflow cancel RUN_ID` | Cancels a run no process is driving, such as one paused at its review gate. It exits `0` with the cancelled run. | `Run` |
 | `workflow status RUN_ID` | Reads one run. It exits `0` whatever the run's state, since it only reports where the run is. | `Run` |
 | `workflow status [--project ID] [--state STATE]... [--limit N] [--after CURSOR]` | Lists runs, newest first, a page at a time. `--after` takes the page's `next`. | `RunPage` |
 | `workflow events [--after CURSOR] [--follow] RUN_ID` | Prints the run's events after the cursor. Without `--follow` it stops at the last event stored when it was asked, even while the run is live. With `--follow` it waits for each event the run's owner stores, and ends when the run does. With `--jsonl` each event is a line on stdout; without it, a line per event gives its number, time, kind, stage, and outcome. | `{"events": [...], "cursor"}` |
 | `workflow decisions [--state pending\|answered\|cancelled]... [--run RUN_ID] [--project ID]` | Lists what runs wait on a person for, and what was decided, oldest first. | `[]Decision` |
 
 A run, state, or cursor the engine does not know is refused with exit code `2` (`not_found` or `invalid`), and so is an `--after` cursor past the run's last event, which no event of the run gave. A data directory with no database fails with exit code `1`, and nothing is created there.
+
+### Following a run
+
+`run`, `approve` of a gate, and `resume` follow the run they start or reopen, reading `RunEvents` until it ends or pauses:
+
+- **Progress.** Under `--jsonl` each event is a line on stdout. In human mode each event is a line on stderr, and stdout gets the run's summary when it stops. Under `--json` nothing is written until the one envelope at the end.
+- **Review gates.** With a terminal, the CLI shows the review and asks: approve, request changes (when the review names a stage to send them to), or leave it paused. Without a terminal, or with `--no-wait`, the run stays paused at its gate, the engine closes, and the CLI exits `4`. stderr shows the `workflow approve` command that reopens it.
+- **Mid-step questions** (`input`, `permission`, `sign-in`, `check`). With a terminal, the CLI asks them. Without one, it answers them from `--answers` ([below](#mid-step-decision-answers---answers-file)). One that no answer names, or that the engine refuses, cancels the run, which exits `5` (`needs_input`) or with the refusal's code.
+- **Signals.** The first `SIGINT`, `SIGTERM`, or `SIGHUP` cancels the run. The run ends cancelled, with its finished stages kept, the CLI exits `3`, and stderr shows the `workflow resume` command that resumes it in place. A run that ends failed or interrupted gets the same hint.
+- **Operation IDs.** Every request the command sends has an operation ID under one key per invocation, such as `cli-<random>:start`. `--operation-id KEY` names the key, so a retried command sends the same requests and gets back what the first sent got ([engine-api.md](engine-api.md#the-cli)).
 
 ## Output streams and modes
 
@@ -353,8 +376,9 @@ sequenceDiagram
 
 - `workflow plan` produces a `Plan` with its `id` and canonical `digest`, without starting a run, and exits `0`.
 - `workflow approve --plan PLAN_ID --digest SHA256` calls `Engine.Approve` for that exact plan and digest ([ADR-011](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/011-approvals.md)).
-- `workflow run` starts a run only when given `--approval APPROVAL_ID` or an explicit `--plan PLAN_ID --digest SHA256`.
-- Calling `workflow run` noninteractively with a new task and no explicit approval plans the task and exits `4` (`paused`, `awaiting: "plan_approval"`) with the `Plan` in `result`.
+- Without a terminal, `workflow run` starts a run only when given `--approval APPROVAL_ID` or an explicit `--plan PLAN_ID --digest SHA256`.
+- Calling `workflow run` noninteractively with a new task and no explicit approval plans the task and exits `4` (`paused`, `awaiting: "plan_approval"`) with the `Plan` in `result`. stderr shows the `workflow run --plan ... --digest ...` command that starts it.
+- With a terminal, `workflow run` given a new task shows the plan's stages and asks the person to approve that version. Anything but yes leaves it unapproved, and the command exits `4` as above.
 
 ### Review gates
 
