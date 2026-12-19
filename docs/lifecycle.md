@@ -1,6 +1,6 @@
 ---
 title: App lifecycle
-lastUpdated: 2026-12-18
+lastUpdated: 2026-12-19
 author: Brandon Manning
 tags: [architecture, engine, lifecycle]
 status: current
@@ -55,7 +55,7 @@ sequenceDiagram
 
 - **`app.New` touches no state.** It registers the extensions, loads and checks the configuration (`config.LoadDataDir(dataDir)`, which reads `<dataDir>/inkuna.yaml` when present and `INKUNA_CONFIG` is unset, and falls back to `config.Load` otherwise), and builds what the configuration derives (`applyConfig`): one adapter per declared runtime, the secret store (the keychain unless an extension or `WithSecrets` gives one), the notifier, and the task-slot semaphore. It opens nothing on disk except `inkuna.yaml`.
 - **The desktop starts the engine in `OnStartup`.** Wails needs the service to bind before `wails.Run`, and its single-instance check runs inside `wails.Run`. Starting earlier would take the data directory first, so a second launch would fail with `ErrDataDirInUse` instead of bringing the first window forward. `engine.Open`, for a caller with no window, builds and starts in one call.
-- **`Startup` owns the data directory.** `initialize` takes the lock before anything else, because opening the store marks every live run interrupted (`MarkInterruptedExecutions`) and ends workers a crashed Inkuna left running (`proc.EndLeftOver`). Doing either beside another live Inkuna would break that Inkuna's runs. Calling `Startup` more than once returns the first call's result, and calling it after shutdown returns `ErrClosed`.
+- **`Startup` owns the data directory.** `initialize` takes the lock before anything else, because opening the store marks every live run interrupted (`MarkInterruptedExecutions`), stores the usage of each model call a crash stopped, rebuilt from its events ([architecture.md](architecture.md#usage-accounting)), and ends workers a crashed Inkuna left running (`proc.EndLeftOver`). Doing either beside another live Inkuna would break that Inkuna's runs. Calling `Startup` more than once returns the first call's result, and calling it after shutdown returns `ErrClosed`.
 - **A failed startup is returned, and kept, not retried.** `Startup` returns the error and stores it in `initErr`. `engine.Open` returns it, and no engine. The desktop does not: every binding returns it through `ready()`, so the view can show it, and nothing clears it: the app has to be started again. `ready()` calls `initialize` itself only when `Startup` never ran.
 - **`adoptProjects` and `refreshSources` run after `initialize`.** Adopting may save `inkuna.yaml`, which takes `configMu`. `refreshSources` starts the one background refresh of definition-source snapshots, which `sourcesCancel` stops.
 

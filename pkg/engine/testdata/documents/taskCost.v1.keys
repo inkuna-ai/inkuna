@@ -136,6 +136,7 @@ planning.calls[].agent
 planning.calls[].authMode
 planning.calls[].baseline
 planning.calls[].callId
+planning.calls[].callKey
 planning.calls[].confidence
 planning.calls[].cost
 planning.calls[].cost.cents
@@ -220,6 +221,7 @@ runs[].steps[].calls[].agent
 runs[].steps[].calls[].authMode
 runs[].steps[].calls[].baseline
 runs[].steps[].calls[].callId
+runs[].steps[].calls[].callKey
 runs[].steps[].calls[].confidence
 runs[].steps[].calls[].cost
 runs[].steps[].calls[].cost.cents

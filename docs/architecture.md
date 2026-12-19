@@ -327,13 +327,28 @@ flowchart LR
 
 - **Tokens.** `domain.Usage` splits input three ways that never overlap: `inputTokens` read fresh, `cacheWriteTokens` written to the prompt cache, and `cacheReadTokens` served from it; `TotalInputTokens` is their sum. `longCacheWriteTokens` are the part of the cache writes that last an hour, which cost more. Claude reports the three directly, and the one-hour writes under `usage.cache_creation`. Codex counts both cache reads and cache writes inside `input_tokens`, so they are taken out of it. Copilot reports on stdout only each message's output tokens (`assistant.message`), never its input; its final `result` carries no tokens, so it no longer replaces the messages' count with zeros as it did before costs were recorded. `reasoningTokens` are the part of the output the model spent reasoning: Codex reports them (`reasoning_output_tokens`) inside `output_tokens`, so they break the output down and are never added to it, and they are absent, not zero, for a runtime that does not say. `reportedMicros` is the cost the runtime itself reported, in whole millionths of a US dollar, and `premiumMilli` the Copilot premium requests the call used, in thousandths; both are integers so that every sum is exact ([ADR-018](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/018-normalized-usage.md)). JSON also carries them as `reportedCents` and `premiumRequests` for readers from before, written from the integers; in Go those are always zero. What each call cost is decided from these ([cost accounting](#cost-accounting)).
 - **Resumed sessions.** The totals a CLI reports at the end of a resumed call cover the whole session, not only that call: Claude Code's `total_cost_usd` (its tokens are the call's own), Codex's tokens on `turn.completed`, and Copilot's `usage.premiumRequests` on its result (its messages' output is the call's own). Each call returns the totals as it read them (`RunResult.SessionUsage`); the worker keeps them with the session, and the call that resumes it passes them back (`RunRequest.SessionUsage`) so the runtime records only the difference (`runtime.CallUsage`). Such a row is `derived`, and names as its `baseline` the latest row of the step run whose session it resumed, the one whose totals it subtracted. A call whose totals never arrive, such as one whose output outran its budget, offers no session to resume, so the next turn starts over with the digest rather than count the session again. Checked on 2026-10-19: against stored Claude Code results; with Copilot 1.0.79, whose resumed call reported 0.66 premium requests after 0.33; and with Codex 0.162.1 resumed against a local stub server, where the second call reported 3,000 input tokens after 1,000 and 2,000.
-- **Failed calls.** When a CLI fails, times out, or is cancelled after it started, `Start` still returns the last usage the stream reported, and the row's `outcome` says how the call ended (`completed`, `failed`, `timed-out`, `cancelled`). A worker that returns a `failed` handoff is a `failed` call. The runtime's totals (Claude's `result`, Codex's `turn.completed`) replace everything; until they arrive, the usage is the sum of the messages the model finished (Claude's `assistant` events, counted once per message id, and Copilot's `assistant.message` output), so a call cut off before its totals still reports them. Copilot's are the only tokens it reports; its `result` adds the premium requests.
+- **Failed calls.** When a CLI fails, times out, or is cancelled after it started, `Start` still returns the last usage the stream reported, and the row's `outcome` says how the call ended (`completed`, `failed`, `timed-out`, `cancelled`, or `interrupted` for a call a crash stopped, below). A worker that returns a `failed` handoff is a `failed` call. The runtime's totals (Claude's `result`, Codex's `turn.completed`) replace everything; until they arrive, the usage is the sum of the messages the model finished (Claude's `assistant` events, counted once per message id, and Copilot's `assistant.message` output), so a call cut off before its totals still reports them. Copilot's are the only tokens it reports; its `result` adds the premium requests.
 - **Prompt sections.** When a prompt is built, the byte size of each part is recorded with the row: the output schema (sent beside the prompt), the agent's instructions, Inkuna's protocol, and each context section with its heading: the objective, the stage, the resume note, the feedback, the previous round, the constraints, dependency summaries, dependency outputs, decisions, risks, the previous turn, human responses, peer messages, each skill, the skill index, and the doc index, with acceptance criteria, allowed paths, and commands as `envelope`. Rows from before the prompt was markdown measured the envelope's JSON instead, and carry the instructions it repeated as `instructions` named `agentInstructions`. An orchestrator prompt has the schema, its instructions, its directive, and one section per field of its request. Bytes are exact and the sections add up to the row's `promptBytes`; the app shows roughly four bytes to a token.
 - **Prompts.** A worker or peer call stores its prompt, exactly as its runtime received it, as a `prompt` artifact before the call starts, and its row names it by `prompt_digest`. Orchestrator calls, and calls made before prompts were kept, have none. Like the row, the prompt is a record: one that cannot be stored becomes a warning and the call goes on.
 - **Where a row belongs.** A worker or peer row names its run (`execution_id`), step, and turn; a peer's answer counts against the step and turn of the worker that asked. A planning call happens before its run exists, so it has no run and belongs to its task: a run's usage is its own rows plus the planning rows of its task, planning first. Each planning call is stored as soon as it returns, past the planning deadline if need be, so a plan that then fails and is never saved still leaves its calls recorded under its task id.
 - **Where it shows.** The run detail shows totals (input, the share of input read from cache, output) and a row per call. Storing a row emits `inkuna:usage` with the run id, and the run detail and Context tab read usage again on it: a cancelled run ends without waiting for its CLI to stop, so the call's row can arrive after the run's last update. The Context tab shows the section breakdown and the stored prompt of the step call it is set to, the latest by default. While a call runs, the Context tab lists it with the outcome `running`, its sections, and its prompt: the service holds a started call until its row is stored, and the outcome is never stored. The plan screen shows each orchestrator call. `inkunactl usage [--sections] RUN_ID` prints the same rows with exact counts, so a change to prompts can be measured before and after.
 
 Recording is a record of the run, not part of it: a row that cannot be stored becomes a warning on the step's timeline, or a note on the plan, and the run goes on.
+
+Each call is stored once ([ADR-018](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/018-normalized-usage.md)):
+
+```mermaid
+stateDiagram-v2
+    [*] --> started: worker or peer call starts (StartCall)
+    started --> stored: its row is stored, which ends the started record
+    started --> rebuilt: Inkuna stops with it running
+    rebuilt --> stored: next start (recoverCalls) reads its events
+    stored --> stored: stored again under its key: nothing changes
+```
+
+- **Call key.** A call's key is its call id and when it started (`call_key`, unique): a turn retried after a session failed to resume, or asked again after a sign-in, keeps its turn's call id but is a call of its own. A planning call's key is its run id, its stage, and when it was recorded, since planning has no run to recover in and planning again makes new calls. Storing a key already stored stores nothing and returns the stored row; when the figures differ, the step's timeline says so, and the first row stands. A call stored once is queued for the usage sinks once.
+- **Started calls.** A worker or peer call is recorded in `started_calls` as it starts: its record, its step run, that step run's last event before it, and the totals of the session it resumes. The transaction that stores its row removes the record, and deleting history deletes it with its run.
+- **Crash recovery.** At startup, once the sinks have started, each call still recorded as started is one Inkuna stopped with. It is read again from the events its step run stored after it began, as its runtime reads its stream (`runtime.UsageOfEvents`), and stored as `partial`, or `none` when no event carried usage, with outcome `interrupted`, under the key it started with, so another start stores nothing more. Its runtime never said it was done, so even totals it streamed are a floor. A call that cannot be rebuilt is logged and left for the next start.
 
 Each row also says how its figures were obtained, and where they came from ([ADR-018](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/018-normalized-usage.md)):
 
@@ -870,6 +885,14 @@ erDiagram
         text decision
         text decided_at
     }
+    started_calls {
+        text call_key PK
+        text execution_id
+        text step_run_id
+        int after_sequence
+        text session_usage_json
+        text record_json
+    }
     usage {
         int id PK
         text task_id
@@ -898,6 +921,7 @@ erDiagram
         text confidence
         text sources_json
         int baseline_id
+        text call_key UK
         int turns
         int prompt_bytes
         text prompt_sections_json

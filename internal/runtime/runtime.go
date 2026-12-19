@@ -261,6 +261,47 @@ func (state *runState) callUsage(kind domain.Runtime) (domain.Usage, string) {
 	return usage, domain.ConfidenceExact
 }
 
+// StoredUsage is what a call's stored events say it used, read the way the
+// call's runtime read them as they streamed: Sources are the indexes, into
+// the payloads given, of those its figures came from.
+type StoredUsage struct {
+	Usage      domain.Usage
+	Confidence string
+	Sources    []int
+	Model      string
+	AuthMode   string
+}
+
+// UsageOfEvents reads a call's usage again from the payloads of the events
+// its step run stored for it, in order, for a call whose runtime stopped
+// before it could say: kind is the stream the runtime writes, and before the
+// totals of the session the call resumed. A payload the runtime cut to its
+// usage reads the same as the whole one.
+func UsageOfEvents(kind domain.Runtime, before domain.Usage, payloads []map[string]any) StoredUsage {
+	state := &runState{before: before}
+	numbered := map[int]int{}
+	for index, payload := range payloads {
+		if payload == nil {
+			continue
+		}
+		if source := state.observeUsage(kind, payload); source > 0 {
+			numbered[source] = index
+		}
+		if model, ok := ExtractModel(kind, payload); ok {
+			state.model = model
+		}
+		if mode, ok := ExtractAuthMode(kind, payload); ok {
+			state.authMode = mode
+		}
+	}
+	usage, confidence := state.callUsage(kind)
+	read := StoredUsage{Usage: usage, Confidence: confidence, Model: state.model, AuthMode: state.authMode}
+	for _, source := range state.usageSources() {
+		read.Sources = append(read.Sources, numbered[source])
+	}
+	return read
+}
+
 // usageSources numbers the events the call's figures were read from, in
 // order: the event with the runtime's totals, which replace its messages,
 // or else each message's latest report and Copilot's result.

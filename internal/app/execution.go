@@ -711,7 +711,14 @@ func (service *Service) runWorker(ctx context.Context, assignment *workerAssignm
 	} else {
 		_ = service.appendRunEvent(assignment.executionID, syntheticEvent(assignment.stepRunID, 0, domain.EventWarning, "The prompt of "+stepRunID+" was not stored: "+err.Error()))
 	}
-	service.startCall(assignment.executionID, call)
+	// Each start of the runtime is a call of its own, a retried turn's too,
+	// so its key is the call's id and when it started.
+	call.CallKey = call.CallID + "@" + service.newID("start")
+	resumed := domain.Usage{}
+	if session != "" {
+		resumed = sessionUsage
+	}
+	service.startCall(assignment.executionID, assignment.stepRunID, call, resumed)
 	result, err := current.Start(ctx, request, sink)
 	call.Usage, call.ModelUsed, call.AuthMode, call.Outcome = result.Usage, result.Model, result.AuthMode, agentruntime.Outcome(err)
 	call.Confidence = confidenceOf(result.Confidence, result.Usage)

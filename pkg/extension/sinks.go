@@ -90,7 +90,9 @@ type UsageRecord struct {
 	ModelUsed string `json:"modelUsed,omitempty"`
 	// AuthMode is "api-key", "subscription", or empty when not known.
 	AuthMode string `json:"authMode,omitempty"`
-	// Outcome is "completed", "failed", "timed-out", or "cancelled".
+	// Outcome is "completed", "failed", "timed-out", "cancelled", or
+	// "interrupted", for a call Inkuna stopped with, as a crash stops it,
+	// and stored from its events when it next started.
 	Outcome    string    `json:"outcome"`
 	StartedAt  time.Time `json:"startedAt"`
 	FinishedAt time.Time `json:"finishedAt"`

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"sort"
 
 	"github.com/inkuna-ai/inkuna/internal/agent"
@@ -49,7 +50,9 @@ func RunUsageOf(ctx context.Context, service *Service, runID string) (RunUsageVi
 // recordUsage stores one worker or peer call and announces it. Accounting is
 // a record of the run, not part of it: a call that cannot be stored is
 // reported on the step's timeline and the step goes on. It is stored even
-// when the run was cancelled, since the call was paid for either way.
+// when the run was cancelled, since the call was paid for either way. A
+// call already stored under its key is not stored again, and when its
+// figures differ the step's timeline says so.
 func (service *Service) recordUsage(executionID, stepRunID string, call domain.UsageRecord) {
 	call.FinishedAt = service.now()
 	call.Cost = service.costOf(call)
@@ -62,6 +65,10 @@ func (service *Service) recordUsage(executionID, stepRunID string, call domain.U
 		delete(run.calls, call.CallID)
 	}
 	service.runsMu.Unlock()
+	if errors.Is(err, storage.ErrCallDiffers) {
+		_ = service.appendRunEvent(executionID, syntheticEvent(stepRunID, 0, domain.EventWarning, "Usage of "+call.CallID+" was stored already, and its figures stand: "+err.Error()))
+		return
+	}
 	if err != nil {
 		_ = service.appendRunEvent(executionID, syntheticEvent(stepRunID, 0, domain.EventWarning, "Usage of "+call.CallID+" was not recorded: "+err.Error()))
 		return
@@ -70,8 +77,12 @@ func (service *Service) recordUsage(executionID, stepRunID string, call domain.U
 }
 
 // startCall remembers a worker or peer call until recordUsage stores it, so
-// the run view can show a call's prompt while the call is still running.
-func (service *Service) startCall(executionID string, call domain.UsageRecord) {
+// the run view can show a call's prompt while the call is still running,
+// and records that it started, with the step run whose events it writes and
+// the totals of the session it resumes, so a call a crash stops is rebuilt
+// from its events at the next start (recoverCalls). A start that cannot be
+// recorded is reported on the step's timeline and the call goes on.
+func (service *Service) startCall(executionID, stepRunID string, call domain.UsageRecord, session domain.Usage) {
 	call.Outcome = domain.OutcomeRunning
 	for _, section := range call.Sections {
 		call.PromptBytes += section.Bytes
@@ -81,6 +92,14 @@ func (service *Service) startCall(executionID string, call domain.UsageRecord) {
 		run.calls[call.CallID] = call
 	}
 	service.runsMu.Unlock()
+	ctx := context.Background()
+	after, err := service.store.LastEventSequence(ctx, stepRunID)
+	if err == nil {
+		err = service.store.StartCall(ctx, storage.StartedCall{Record: call, StepRun: stepRunID, After: after, SessionUsage: session, StartedAt: call.StartedAt})
+	}
+	if err != nil {
+		_ = service.appendRunEvent(executionID, syntheticEvent(stepRunID, 0, domain.EventWarning, "The start of "+call.CallID+" was not recorded, so a crash during it would lose its usage: "+err.Error()))
+	}
 }
 
 // runningCalls lists a step's calls that have started and are not stored
@@ -118,11 +137,19 @@ func (service *Service) recordPlanningCall(ctx context.Context, origin storage.U
 		Runtime: options.Runtime, Model: options.Model, ModelUsed: call.ModelUsed, AuthMode: call.AuthMode, Usage: call.Usage, Sections: call.Sections, Outcome: call.Outcome,
 		Confidence: confidenceOf(call.Confidence, call.Usage), StartedAt: call.StartedAt, FinishedAt: call.FinishedAt,
 	}
-	record.Cost = service.costOf(record)
+	record.Cost, record.CallKey = service.costOf(record), planningKey(service, record)
 	if _, err := service.store.RecordUsageFor(context.WithoutCancel(ctx), record, origin); err != nil {
 		return []string{"The orchestrator's " + stepID + " usage was not recorded: " + err.Error()}
 	}
 	return nil
+}
+
+// planningKey is a planning call's key: its run id, which every plan of a
+// task shares, its stage, and when it was recorded. A planning call has no
+// run to be recovered in, and planning again makes new calls, so each one
+// planning records is its own.
+func planningKey(service *Service, record domain.UsageRecord) string {
+	return record.CallID + "/" + record.StepID + "@" + service.newID("planned")
 }
 
 // confidenceOf is a call's confidence, for a runtime that did not say how
@@ -164,4 +191,54 @@ func (service *Service) streamFormat(name domain.Runtime) domain.Runtime {
 		}
 	}
 	return agentruntime.Spec{Name: name}.Format()
+}
+
+// recoverCalls stores each call a crash stopped: one recorded as started
+// with no row stored. Its figures are read from the events its step run
+// stored after it began, as its runtime would have read them, and it is
+// stored as partial, or none when no event carried usage, with outcome
+// interrupted, under the key it started with, so recovering again stores
+// nothing. Accounting is a record, not part of starting: a call that
+// cannot be rebuilt is logged and left for the next start.
+func (service *Service) recoverCalls(ctx context.Context) {
+	started, err := service.store.StartedCalls(ctx)
+	if err != nil {
+		log.Printf("inkuna: recover the calls a crash stopped: %v", err)
+		return
+	}
+	for _, call := range started {
+		events, err := service.store.StepRunEventsAfter(ctx, call.StepRun, call.After)
+		if err != nil {
+			log.Printf("inkuna: recover call %s: %v", call.Record.CallID, err)
+			continue
+		}
+		payloads := make([]map[string]any, len(events))
+		for index, stored := range events {
+			payloads[index] = stored.Payload
+		}
+		read := agentruntime.UsageOfEvents(service.streamFormat(call.Record.Runtime), call.SessionUsage, payloads)
+		record := call.Record
+		record.Usage, record.Outcome = read.Usage, domain.OutcomeInterrupted
+		// Its runtime never said it was done, so even totals it streamed are
+		// not known to be the call's last.
+		record.Confidence = domain.WeakerConfidence(read.Confidence, domain.ConfidencePartial)
+		if read.Model != "" {
+			record.ModelUsed = read.Model
+		}
+		if read.AuthMode != "" {
+			record.AuthMode = read.AuthMode
+		}
+		record.FinishedAt = call.StartedAt
+		if len(events) > 0 && events[len(events)-1].Timestamp.After(record.FinishedAt) {
+			record.FinishedAt = events[len(events)-1].Timestamp
+		}
+		record.Cost = service.costOf(record)
+		record.Trace = &domain.UsageTrace{StepRun: call.StepRun}
+		for _, index := range read.Sources {
+			record.Trace.Events = append(record.Trace.Events, events[index].Sequence)
+		}
+		if _, err := service.store.RecordUsage(ctx, record); err != nil && !errors.Is(err, storage.ErrCallDiffers) {
+			log.Printf("inkuna: recover call %s: %v", call.Record.CallID, err)
+		}
+	}
 }

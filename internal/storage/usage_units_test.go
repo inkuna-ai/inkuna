@@ -17,7 +17,8 @@ func TestTheUnitsMigrationRoundsHalfToEvenAndMarksRowsLegacy(t *testing.T) {
 	// exactly on a half: 1/32 of a cent is 312.5 µUSD, 3/32 is 937.5, and
 	// 1/16 of a premium request 62.5 thousandths.
 	legacy := usageBeforeUnits + `
-DELETE FROM schema_migrations WHERE version = '045_usage_units.sql';
+DROP TABLE started_calls;
+DELETE FROM schema_migrations WHERE version IN ('045_usage_units.sql', '046_usage_call_key.sql');
 INSERT INTO usage(task_id, step_id, call_id, turn, kind, agent, runtime, model, input_tokens, cache_write_tokens, cache_read_tokens, output_tokens,
   reported_cents, premium_requests, cost_cents, cost_source, estimated_cents, pricing_version, turns, prompt_bytes, outcome, started_at, finished_at) VALUES
   ('task', 'staffing', 'halves', 1, 'orchestrator', 'orchestrator', 'claude', 'haiku', 1, 0, 0, 2, 0.03125, 0.0625, 0.03125, 'reported', 0.09375, 1, 1, 10, 'completed', '2026-10-18T09:00:00Z', '2026-10-18T09:01:00Z'),

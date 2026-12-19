@@ -1106,6 +1106,8 @@ func (service *Service) initialize() error {
 		unlock()
 		return fmt.Errorf("start the sinks: %w", err)
 	}
+	// After the sinks, so a call rebuilt here is queued for them.
+	service.recoverCalls(context.Background())
 	service.unlockData = unlock
 	service.ensureBus()
 	return nil

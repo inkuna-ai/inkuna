@@ -62,6 +62,10 @@ type Reply struct {
 	// as a real runtime's totals event is.
 	Confidence string
 	UsageEvent bool
+	// Stream are events the call streams before it answers or blocks, each
+	// a runtime's JSON event, sent with it as its payload, the way a real
+	// runtime stores what its CLI wrote.
+	Stream []string
 	// Err fails the call.
 	Err error
 	// Delay is how long the call takes on Clock.
@@ -152,6 +156,15 @@ func (runtime *Runtime) Start(ctx context.Context, request agentruntime.RunReque
 			return agentruntime.RunResult{Usage: result.Usage, Acted: result.Acted}, err
 		}
 	case scripted:
+		for _, line := range reply.Stream {
+			streamed := event(request.RunID, 0, domain.EventMessage, "fake stream")
+			if err := json.Unmarshal([]byte(line), &streamed.Payload); err != nil {
+				return agentruntime.RunResult{}, fmt.Errorf("fake runtime: stream %s: %w", line, err)
+			}
+			if err := sink(streamed); err != nil {
+				return agentruntime.RunResult{}, err
+			}
+		}
 		if reply.UsageEvent {
 			usage := event(request.RunID, 0, domain.EventUsage, "fake usage")
 			usage.Payload, usage.UsageSource = map[string]any{"type": "usage", "outputTokens": reply.Usage.OutputTokens}, 1
