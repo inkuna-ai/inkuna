@@ -78,6 +78,10 @@ type workflowCommand struct {
 	loadRedactor redactorProvider
 	// dataDir is the data directory; "" discovers it as the desktop does.
 	dataDir string
+	// eventsOpened, when set, runs once workflow events has opened its
+	// stream and before it reads the run, so a test can store events
+	// between the two reads.
+	eventsOpened func()
 	// engineOpener opens the engine of a command that changes state; nil
 	// is engine.Open.
 	engineOpener openEngineFunc

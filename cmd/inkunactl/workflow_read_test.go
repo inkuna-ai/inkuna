@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/inkuna-ai/inkuna/internal/app"
 	"github.com/inkuna-ai/inkuna/internal/testutil/fixture"
 	pkgengine "github.com/inkuna-ai/inkuna/pkg/engine"
 	"github.com/inkuna-ai/inkuna/pkg/event"
@@ -341,4 +342,64 @@ func mustSequence(t *testing.T, cursor pkgengine.Cursor) int64 {
 		t.Fatalf("cursor %q: %v", cursor, err)
 	}
 	return sequence
+}
+
+// Events stored after the stream opens and before the run is read are
+// printed too, and the command still stops at the run's last event though
+// the run is live: the next round pauses at its review again.
+func TestWorkflowEventsStopsAtTheLastEventStoredAfterItsStreamOpened(t *testing.T) {
+	t.Parallel()
+	offline := fixture.New(t, fixture.Options{})
+	paused := pausedForReview(t, offline)
+	reader, err := pkgengine.OpenReader(context.Background(), pkgengine.ReaderOptions{DataDir: offline.DataDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = reader.Close() }()
+	review, err := reader.Decisions(context.Background(), pkgengine.DecisionQuery{Run: paused.ID})
+	if err != nil || len(review) != 1 || review[0].Target == "" {
+		t.Fatalf("the review = %+v %v", review, err)
+	}
+
+	// sentBack sends the run back and waits until its second round is
+	// paused at the review, all stored, between the command's two reads.
+	sentBack := func() error {
+		if err := offline.RequestChanges(string(paused.ID), app.FeedbackRequest{Round: 1, Items: []app.FeedbackRequestItem{{Target: review[0].Target, Text: "Name it --debug"}}}); err != nil {
+			return err
+		}
+		deadline := time.Now().Add(fixture.Wait)
+		for time.Now().Before(deadline) {
+			if run, err := reader.Run(context.Background(), paused.ID); err == nil && run.Round == 2 && run.State == pkgengine.RunReviewing {
+				return nil
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		return errors.New("the run did not pause for review in round 2")
+	}
+	var stdout, stderr bytes.Buffer
+	hookErr := make(chan error, 1)
+	cmd := workflowCommand{stdout: &stdout, stderr: &stderr, loadRedactor: staticRedactor(), dataDir: offline.DataDir, eventsOpened: func() { hookErr <- sentBack() }}
+	done := make(chan error, 1)
+	go func() {
+		done <- cmd.run([]string{"events", "--jsonl", "--after", string(paused.LastEvent), string(paused.ID)})
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("events = %v %q", err, stderr.String())
+		}
+	case <-time.After(fixture.Wait):
+		t.Fatal("events waited on the live run past its last event")
+	}
+	if err := <-hookErr; err != nil {
+		t.Fatal(err)
+	}
+	now, err := reader.Run(context.Background(), paused.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	events := decodeEventLines(t, stdout.String())
+	if len(events) == 0 || events[0].Sequence <= mustSequence(t, paused.LastEvent) || cursorOf(events[len(events)-1].Sequence) != now.LastEvent || events[len(events)-1].Round != 2 {
+		t.Fatalf("events from %s to %s: %+v", paused.LastEvent, now.LastEvent, events)
+	}
 }
