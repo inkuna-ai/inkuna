@@ -1,6 +1,6 @@
 ---
 title: Architecture decision records
-lastUpdated: 2026-12-18
+lastUpdated: 2026-12-19
 author: Brandon Manning
 tags: [docs, architecture]
 status: current
@@ -65,6 +65,7 @@ Records are not published on docs.inkuna.ai, which builds only the top level of 
 | [ADR-014](014-desktop-engine-migration.md) | The desktop binds `internal/desktop` over `pkg/engine`, opens `*Local` in `OnStartup`, and drops `internal/app.Service` | current |
 | [ADR-015](015-view-documents.md) | The screens the desktop reads and edits are versioned view documents on `*Local` | current |
 | [ADR-017](017-cli-output-exit-codes-noninteractive.md) | CLI JSON output envelope, JSONL event stream, exit codes, and noninteractive approval inputs | current |
+| [ADR-018](018-normalized-usage.md) | Usage is normalized into exact integer units (µUSD), with a confidence, its sources, and one row per call | current |
 
 Numbers already set aside for decisions that upcoming work needs, so they keep their order whichever is written first:
 
@@ -77,4 +78,4 @@ Numbers already set aside for decisions that upcoming work needs, so they keep t
 | 008 | Benchmark protocol freeze, safety requirements, and decision thresholds |
 | 016 | Serving an engine: transport, host authentication, and which runs each caller may read (set aside by ADR-002) |
 
-When a set-aside record is written, it moves to the index. The next new number is 018.
+When a set-aside record is written, it moves to the index. The next new number is 019.
