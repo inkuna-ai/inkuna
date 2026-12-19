@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "command": "workflow approve",
+  "status": "invalid",
+  "exitCode": 2,
+  "error": {
+    "code": "policy",
+    "message": "plan must include a verification stage",
+    "policy": "require-tests"
+  }
+}

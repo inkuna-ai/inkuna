@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "command": "workflow run",
+  "status": "paused",
+  "exitCode": 4,
+  "awaiting": "plan_approval",
+  "result": {
+    "schemaVersion": 1,
+    "id": "plan-1",
+    "digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "project": "proj-1",
+    "task": "task-1",
+    "title": "Add health check endpoint",
+    "stages": [
+      {
+        "id": "implement",
+        "title": "Implement",
+        "kind": "agent",
+        "agent": "implementer",
+        "runtime": "claude",
+        "permission": "worktree"
+      }
+    ],
+    "cost": {
+      "inputTokens": 3100,
+      "cacheWriteTokens": 0,
+      "cacheReadTokens": 0,
+      "outputTokens": 420,
+      "turns": 1
+    },
+    "document": {
+      "documentVersion": 1
+    }
+  }
+}

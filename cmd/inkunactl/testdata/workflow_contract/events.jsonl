@@ -1,0 +1,2 @@
+{"schemaVersion":1,"installation":"inst-1","run":"run-1","sequence":1,"time":"2026-12-18T21:00:00Z","kind":"run.created","project":"proj-1","task":"task-1","round":1}
+{"schemaVersion":1,"installation":"inst-1","run":"run-1","sequence":2,"time":"2026-12-18T21:02:15Z","kind":"run.waiting","project":"proj-1","task":"task-1","round":1,"gate":{"kind":"review","stage":"review","id":"dec-1"}}

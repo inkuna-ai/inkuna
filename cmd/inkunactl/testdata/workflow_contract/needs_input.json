@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "command": "workflow run",
+  "status": "needs_input",
+  "exitCode": 5,
+  "awaiting": "decision",
+  "result": {
+    "schemaVersion": 1,
+    "id": "run-1",
+    "plan": "plan-1",
+    "digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "project": "proj-1",
+    "task": "task-1",
+    "title": "Add health check endpoint",
+    "state": "cancelled",
+    "round": 1,
+    "branch": "feature/health-check",
+    "startedAt": "2026-12-18T21:00:00Z",
+    "finishedAt": "2026-12-18T21:01:30Z",
+    "cost": {
+      "inputTokens": 12400,
+      "cacheWriteTokens": 0,
+      "cacheReadTokens": 4200,
+      "outputTokens": 1850,
+      "turns": 4
+    }
+  },
+  "pending": [
+    {
+      "schemaVersion": 1,
+      "id": "dec-2",
+      "run": "run-1",
+      "stage": "implement",
+      "round": 1,
+      "kind": "input",
+      "state": "cancelled",
+      "askedBy": "agent:implementer",
+      "question": "Which port should the health endpoint listen on?"
+    }
+  ],
+  "error": {
+    "code": "needs_input",
+    "message": "run stopped because a mid-step decision requires an explicit answer"
+  }
+}

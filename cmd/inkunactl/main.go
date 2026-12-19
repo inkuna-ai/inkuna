@@ -14,7 +14,6 @@ import (
 
 	"github.com/inkuna-ai/inkuna/internal/app"
 	"github.com/inkuna-ai/inkuna/internal/artifact"
-	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/engine"
 	"github.com/inkuna-ai/inkuna/internal/proc"
 	"github.com/inkuna-ai/inkuna/internal/secrets"
@@ -23,7 +22,7 @@ import (
 
 func main() {
 	runNatively()
-	if err := run(os.Args[1:], os.Stdin, os.Stdout); err != nil {
+	if err := runIO(os.Args[1:], os.Stdin, os.Stdout, os.Stderr); err != nil {
 		code := 1
 		var failure exitError
 		if errors.As(err, &failure) {
@@ -37,6 +36,10 @@ func main() {
 }
 
 func run(args []string, stdin io.Reader, stdout io.Writer) error {
+	return runIO(args, stdin, stdout, io.Discard)
+}
+
+func runIO(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if len(args) == 0 || args[0] == "help" {
 		_, err := fmt.Fprintln(stdout, strings.Join([]string{
 			"inkunactl install [--check] [--yes]  check what Inkuna needs, then build Inkuna and put the app and CLI in place",
@@ -68,7 +71,7 @@ func run(args []string, stdin io.Reader, stdout io.Writer) error {
 			"inkunactl version [--json]           print the version and commit this build was made from",
 			"inkunactl skill validate DIR | skill run DIR ACTION | skills export ROOT TARGET REPOSITORY",
 			"inkunactl artifact put STORE NAME MEDIA_TYPE | artifact read STORE DIGEST",
-			"inkunactl workflow validate FILE",
+			"inkunactl workflow validate [--json] [--non-interactive] FILE",
 			"inkunactl usage [--sections] RUN_ID  print each model call of a run: tokens, cost, and prompt bytes",
 			"inkunactl run events [--after N] RUN_ID",
 			"                                     print a run's events as JSON lines: facts only, never what a worker wrote",
@@ -184,21 +187,7 @@ func run(args []string, stdin io.Reader, stdout io.Writer) error {
 		}
 		return errors.New("usage: artifact put STORE NAME MEDIA_TYPE | artifact read STORE DIGEST")
 	case "workflow":
-		if len(args) != 3 || args[1] != "validate" {
-			return errors.New("usage: workflow validate FILE")
-		}
-		data, err := os.ReadFile(args[2])
-		if err != nil {
-			return err
-		}
-		var workflow domain.WorkflowSpec
-		if err := json.Unmarshal(data, &workflow); err != nil {
-			return err
-		}
-		if err := domain.ValidateWorkflow(workflow); err != nil {
-			return err
-		}
-		return writeJSON(stdout, map[string]any{"valid": true, "steps": len(workflow.Steps)})
+		return runWorkflow(args[1:], stdin, stdout, stderr, lazyWorkflowRedactor(keychain))
 	default:
 		return fmt.Errorf("unknown command %q", args[0])
 	}
