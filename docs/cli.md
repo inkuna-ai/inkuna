@@ -210,7 +210,7 @@ A noninteractive `workflow run` stopped because a mid-step question had no match
       "round": 1,
       "kind": "input",
       "state": "cancelled",
-      "askedBy": "agent:implementer",
+      "askedBy": "implementer",
       "question": "Which port should the health endpoint listen on?"
     }
   ],
@@ -244,7 +244,7 @@ A noninteractive `workflow run` that planned a task without an explicit plan app
         "kind": "agent",
         "agent": "implementer",
         "runtime": "claude",
-        "permission": "worktree"
+        "permission": "worktree-write"
       }
     ],
     "cost": {
@@ -404,7 +404,8 @@ answers:
 No raw secret may appear in stdout or stderr under any output mode (`--json`, `--jsonl`, or default):
 
 - **Which secrets are scrubbed.** The CLI resolves the values of the secrets declared in `inkuna.yaml` (including MCP server secrets), environment first, through `secrets.Resolver`. `inkuna.yaml` never holds secret values. A keychain read failure makes that secret unavailable and does not fail a read-only command, matching `secrets.Resolver.Environment`.
-- **Structured output (`--json` and `--jsonl`).** String values in the typed envelope or `pkg/event.Event` are redacted before encoding (literal declared secret values and `internal/runtime.Redact`), never by running regexes over encoded bytes, so the output stays valid JSON and JSON-escaped secrets (`"`, `\`, `<`, `>`, `&`) are still caught. A final byte check over the encoded output verifies that neither the raw nor the JSON-escaped form of any declared secret appears before bytes are written to stdout.
+- **Structured output (`--json` and `--jsonl`).** String values in the typed envelope or `pkg/event.Event` are redacted before encoding (literal declared secret values and `internal/runtime.Redact`), never by running regexes over encoded bytes, so the output stays valid JSON and JSON-escaped secrets (`"`, `\`, `<`, `>`, `&`) are still caught. Raw JSON fields in a payload, such as `Plan.Document`, are decoded and their string values redacted the same way before the payload is encoded again. A final byte check over the encoded output verifies that neither the raw nor the JSON-escaped form of any declared secret appears before bytes are written to stdout.
+- **The final check fails closed.** If it finds a declared secret, nothing containing it is written. Under `--json`, stdout gets an envelope with `status: "failed"`, `exitCode: 1`, and `error.code: "internal"` in its place. Under `--jsonl`, the event line is withheld, the stream stops there, and the CLI reports the failure on stderr and exits `1`, closing the engine as on any other internal failure.
 - **Human output and stderr.** Both write through a line-buffered redacting writer modelled on `internal/app/checklog.go`: it holds back a partial match across `Write` calls, skips literal values shorter than `shortestHiddenSecret` (`6` bytes) so short values do not garble ordinary text, and applies `internal/runtime.Redact` to each completed line.
 
 ## Invariants
