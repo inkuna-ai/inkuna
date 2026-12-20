@@ -1,6 +1,6 @@
 ---
 title: CLI workflow output, exit codes, and noninteractive mode
-lastUpdated: 2026-12-18
+lastUpdated: 2026-12-20
 author: Brandon Manning
 tags: [inkunactl, engine, cli, security]
 status: draft
@@ -43,7 +43,7 @@ A run, state, or cursor the engine does not know is refused with exit code `2` (
 `run`, `approve` of a gate, and `resume` follow the run they start or reopen, reading `RunEvents` until it ends or pauses:
 
 - **Progress.** Under `--jsonl` each event is a line on stdout. In human mode each event is a line on stderr, and stdout gets the run's summary when it stops. Under `--json` nothing is written until the one envelope at the end.
-- **Review gates.** With a terminal, the CLI shows the review and asks, one at a time, reading what is pending again after each answer (approving one review resolves all of the run's reviews): approve, request changes (when the review names a stage to send them to), or leave it paused. Without a terminal, or with `--no-wait`, the run stays paused at its gate, the engine closes, and the CLI exits `4`. stderr shows the `workflow approve` command that reopens it.
+- **Review gates.** With a terminal, the CLI shows the review and asks, one at a time, reading what is pending again after each answer (approving one review resolves all of the run's reviews): approve, request changes (when the review names a stage to send them to), or leave it paused. Without a terminal, or with `--no-wait`, the run stays paused at its gate, the engine closes, and the CLI exits `4`. stderr shows the `workflow approve` command that reopens it. A review counts once the run is at it: the engine records a review's question a moment before it moves the run to `reviewing` and logs its `run.waiting`, and the CLI follows the run to that event, so a paused run is always reported `reviewing`, with `run.waiting` its last event.
 - **Mid-step questions** (`input`, `permission`, `sign-in`, `check`). With a terminal, the CLI asks them. Without one, it answers them from `--answers` ([below](#mid-step-decision-answers---answers-file)). One that no answer names, or that the engine refuses, cancels the run, which exits `5` (`needs_input`) or with the refusal's code.
 - **Signals.** The first `SIGINT`, `SIGTERM`, or `SIGHUP` cancels the run, even while the CLI is asking the person something. The run ends cancelled, with its finished stages kept, the CLI exits `3`, and stderr shows the `workflow resume` command that resumes it in place. A run that ends failed or interrupted gets the same hint.
 - **Operation IDs.** Every request the command sends has an operation ID under one key per invocation, such as `cli-<random>:start`. `--operation-id KEY` names the key, so a retried command sends the same requests and gets back what the first sent got ([engine-api.md](engine-api.md#the-cli)).

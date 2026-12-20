@@ -14,6 +14,7 @@ import (
 
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	internalengine "github.com/inkuna-ai/inkuna/internal/engine"
+	"github.com/inkuna-ai/inkuna/internal/storage"
 	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 	"github.com/inkuna-ai/inkuna/internal/testutil/fixture"
 	pkgengine "github.com/inkuna-ai/inkuna/pkg/engine"
@@ -658,6 +659,84 @@ func TestFollowingFromPastAGateStillPausesAtIt(t *testing.T) {
 	outcome := outcomeOf(followed, &stdout, &stderr)
 	if envelope := outcome.envelope(t); outcome.code != exitPaused || len(envelope.Pending) != 1 || envelope.Pending[0].ID != review.ID {
 		t.Fatalf("follow = %d %+v", outcome.code, envelope)
+	}
+}
+
+// The engine records a review's question before it moves the run to
+// reviewing and logs its waiting event. Followed in between, the run has not
+// paused yet: the CLI follows it to the gate and reports it reviewing, at
+// that event, rather than running, short of it.
+func TestARunNotYetAtItsReviewIsFollowedToIt(t *testing.T) {
+	t.Parallel()
+	offline := stopped(t, fixture.Options{})
+	review, run := pausedByScript(t, cli{offline: offline}, offline)
+	ctx := context.Background()
+	local, err := fixtureEngines(offline)(ctx, offline.DataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = local.Close(ctx) }()
+	store, err := storage.Open(filepath.Join(offline.DataDir, "inkuna.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+	// Between the two: the question is pending, the run still running, and
+	// its gate not yet announced. The pause logged the announcement last, so
+	// taking it back leaves the run as it was just before.
+	var last int64
+	var kind, gate string
+	if err := store.DB().QueryRowContext(ctx, `SELECT sequence, kind, gate_id FROM run_events WHERE run_id=? ORDER BY sequence DESC LIMIT 1`, string(run.ID)).Scan(&last, &kind, &gate); err != nil {
+		t.Fatal(err)
+	}
+	if kind != string(event.KindRunWaiting) || gate != string(review.ID) {
+		t.Fatalf("the paused run's last event is %s for %q, not its review's waiting", kind, gate)
+	}
+	if _, err := store.DB().ExecContext(ctx, `DELETE FROM run_events WHERE run_id=? AND sequence=?`, string(run.ID), last); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.DB().ExecContext(ctx, `UPDATE executions SET state='running', event_sequence=? WHERE id=?`, last-1, string(run.ID)); err != nil {
+		t.Fatal(err)
+	}
+	now, err := local.Run(ctx, run.ID)
+	if err != nil || now.State != pkgengine.RunRunning {
+		t.Fatalf("the run between its question and its gate = %+v (%v)", now, err)
+	}
+	var stdout, stderr bytes.Buffer
+	streams := newWorkflowStreams(outputJSON, &stdout, &stderr, nil)
+	cmd := workflowCommand{stdin: strings.NewReader(""), signals: func() (<-chan os.Signal, func()) { return nil, func() {} }}
+	d := cmd.newDriver("workflow run", streams, local, driveOptions{key: "test"})
+	done := make(chan error, 1)
+	go func() { done <- d.follow(ctx, now, now.LastEvent) }()
+	select {
+	case followed := <-done:
+		outcome := outcomeOf(followed, &stdout, &stderr)
+		t.Fatalf("paused at a review the run had not reached: %d %s", outcome.code, outcome.stdout)
+	case <-time.After(500 * time.Millisecond):
+	}
+
+	// The run reaches its gate, logging its waiting event.
+	execution, err := store.Execution(ctx, string(run.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	execution.State = "reviewing"
+	if err := store.SaveExecution(ctx, execution); err != nil {
+		t.Fatal(err)
+	}
+	var followed error
+	select {
+	case followed = <-done:
+	case <-time.After(fixture.Wait):
+		t.Fatal("the run reached its review and the CLI did not pause")
+	}
+	outcome := outcomeOf(followed, &stdout, &stderr)
+	envelope := outcome.envelope(t)
+	var paused pkgengine.Run
+	envelope.result(t, &paused)
+	if outcome.code != exitPaused || len(envelope.Pending) != 1 || envelope.Pending[0].ID != review.ID || paused.State != pkgengine.RunReviewing ||
+		mustSequence(t, paused.LastEvent) <= mustSequence(t, now.LastEvent) {
+		t.Fatalf("follow = %d, the run %+v, pending %+v; want it reviewing, at its new waiting event", outcome.code, paused, envelope.Pending)
 	}
 }
 
