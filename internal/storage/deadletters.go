@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -62,8 +63,18 @@ type OutboxTrimmed struct {
 // it never holds the write lock for long.
 const pruneBatch = 1000
 
+// clearFailures is the SET clause that ends a sink's run of refusals. Only
+// what settles the record being refused (failing_record) uses it, so a
+// queued redelivery's day is never restarted by another record moving on.
+const clearFailures = `last_error='', failed_at='', first_failed_at='', failures=0, failing_record=0`
+
+// passedFailing is the condition that a sink moving on in order, through the
+// record given as its argument, passes the record it was refusing. A refusal
+// stored before failing_record was (0) is passed by any move.
+const passedFailing = `(failing_record=0 OR (failing_record>delivered_through AND failing_record<=?))`
+
 // SetAside makes a record a dead letter of a sink and clears the sink's
-// failure state, so it is given the next record. A record offered in order
+// refusals of it, so it is given the next record. A record offered in order
 // also moves the sink past it; one offered again from its dead letters is
 // already behind it. A record already set aside for the sink is updated: one
 // that was offered again goes back to waiting.
@@ -82,7 +93,10 @@ ON CONFLICT(sink,outbox_id) DO UPDATE SET reason=excluded.reason, error=excluded
 	if inOrder {
 		moveTo = record
 	}
-	if _, err := transaction.ExecContext(ctx, `UPDATE outbox_sinks SET delivered_through=max(delivered_through,?), last_error='', failed_at='', first_failed_at='', failures=0 WHERE name=?`, moveTo, sink); err != nil {
+	if _, err := transaction.ExecContext(ctx, `UPDATE outbox_sinks SET delivered_through=max(delivered_through,?) WHERE name=?`, moveTo, sink); err != nil {
+		return fmt.Errorf("set record %d aside for sink %s: %w", record, sink, err)
+	}
+	if _, err := transaction.ExecContext(ctx, `UPDATE outbox_sinks SET `+clearFailures+` WHERE name=? AND failing_record IN (0,?)`, sink, record); err != nil {
 		return fmt.Errorf("set record %d aside for sink %s: %w", record, sink, err)
 	}
 	if err := transaction.Commit(); err != nil {
@@ -92,7 +106,7 @@ ON CONFLICT(sink,outbox_id) DO UPDATE SET reason=excluded.reason, error=excluded
 }
 
 // Redelivered records that a sink took a dead letter offered again: the dead
-// letter goes, and so does the sink's failure state.
+// letter goes, and so do the sink's refusals of it.
 func (store *Store) Redelivered(ctx context.Context, sink string, record int64) error {
 	transaction, err := store.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -102,7 +116,7 @@ func (store *Store) Redelivered(ctx context.Context, sink string, record int64) 
 	if _, err := transaction.ExecContext(ctx, `DELETE FROM outbox_dead_letters WHERE sink=? AND outbox_id=?`, sink, record); err != nil {
 		return fmt.Errorf("record the redelivery of record %d to sink %s: %w", record, sink, err)
 	}
-	if _, err := transaction.ExecContext(ctx, `UPDATE outbox_sinks SET last_error='', failed_at='', first_failed_at='', failures=0 WHERE name=?`, sink); err != nil {
+	if _, err := transaction.ExecContext(ctx, `UPDATE outbox_sinks SET `+clearFailures+` WHERE name=? AND failing_record IN (0,?)`, sink, record); err != nil {
 		return fmt.Errorf("record the redelivery of record %d to sink %s: %w", record, sink, err)
 	}
 	if err := transaction.Commit(); err != nil {
@@ -112,13 +126,43 @@ func (store *Store) Redelivered(ctx context.Context, sink string, record int64) 
 }
 
 // Redeliveries lists up to limit of a sink's dead letters queued to be
-// offered again, as their records, oldest first.
+// offered again, as their records, oldest first. A sink narrowed since one
+// was queued is never offered a kind it no longer receives: that dead letter
+// goes back to waiting, so it is discarded by age and the cap like the rest
+// instead of being kept for an offer that will not come.
 func (store *Store) Redeliveries(ctx context.Context, sink string, limit int) ([]OutboxRecord, error) {
-	records, err := readOutbox(ctx, store.db, `JOIN outbox_dead_letters d ON d.outbox_id = o.id WHERE d.sink=? AND d.redeliver=1 ORDER BY o.id LIMIT ?`, sink, limit)
+	transaction, err := store.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("read the dead letters sink %s is to be offered again: %w", sink, err)
 	}
+	defer func() { _ = transaction.Rollback() }()
+	kinds, err := sinkKinds(ctx, transaction, sink)
+	if err != nil {
+		return nil, fmt.Errorf("read the dead letters sink %s is to be offered again: %w", sink, err)
+	}
+	if _, err := transaction.ExecContext(ctx, `UPDATE outbox_dead_letters SET redeliver=0 WHERE sink=? AND redeliver=1
+AND outbox_id IN (SELECT o.id FROM outbox o WHERE NOT `+narrowedTo+`)`, sink, kinds, kinds); err != nil {
+		return nil, fmt.Errorf("read the dead letters sink %s is to be offered again: %w", sink, err)
+	}
+	records, err := readOutbox(ctx, transaction, `JOIN outbox_dead_letters d ON d.outbox_id = o.id WHERE d.sink=? AND d.redeliver=1 AND `+narrowedTo+` ORDER BY o.id LIMIT ?`, sink, kinds, kinds, limit)
+	if err != nil {
+		return nil, fmt.Errorf("read the dead letters sink %s is to be offered again: %w", sink, err)
+	}
+	if err := transaction.Commit(); err != nil {
+		return nil, fmt.Errorf("read the dead letters sink %s is to be offered again: %w", sink, err)
+	}
 	return records, nil
+}
+
+// sinkKinds is the kinds_json a sink is narrowed by, as narrowedTo takes it:
+// '[]', every kind, for a sink the data directory does not have.
+func sinkKinds(ctx context.Context, q querier, sink string) (string, error) {
+	var kinds string
+	err := q.QueryRowContext(ctx, `SELECT kinds_json FROM outbox_sinks WHERE name=?`, sink).Scan(&kinds)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "[]", nil
+	}
+	return kinds, err
 }
 
 // DeadLetters lists up to limit of a sink's dead letters, the newest first.
@@ -157,30 +201,48 @@ FROM outbox_dead_letters d JOIN outbox o ON o.id = d.outbox_id WHERE d.sink=? OR
 // not one of the sink's dead letters.
 var ErrNotADeadLetter = errors.New("not a dead letter of the sink")
 
+// ErrKindNotReceived is returned when a dead letter named to be offered again
+// is of a kind the sink is now narrowed not to receive.
+var ErrKindNotReceived = errors.New("of a kind the sink is narrowed not to receive")
+
 // QueueRedelivery marks a sink's dead letters, the records given or every one
-// when none are, to be offered again by the next start with the sink. It
-// changes nothing when a record given is not one of the sink's dead letters,
-// and returns how many it marked.
+// of a kind it receives when none are, to be offered again by the next start
+// with the sink. It changes nothing when a record given is not one of the
+// sink's dead letters, or is of a kind it no longer receives, and returns how
+// many distinct dead letters it marked.
 func (store *Store) QueueRedelivery(ctx context.Context, sink string, records []int64) (int, error) {
 	transaction, err := store.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, fmt.Errorf("queue dead letters of sink %s: %w", sink, err)
 	}
 	defer func() { _ = transaction.Rollback() }()
+	kinds, err := sinkKinds(ctx, transaction, sink)
+	if err != nil {
+		return 0, fmt.Errorf("queue dead letters of sink %s: %w", sink, err)
+	}
+	const received = ` AND outbox_id IN (SELECT o.id FROM outbox o WHERE ` + narrowedTo + `)`
 	var marked int64
 	if len(records) == 0 {
-		result, err := transaction.ExecContext(ctx, `UPDATE outbox_dead_letters SET redeliver=1 WHERE sink=?`, sink)
+		result, err := transaction.ExecContext(ctx, `UPDATE outbox_dead_letters SET redeliver=1 WHERE sink=?`+received, sink, kinds, kinds)
 		if err != nil {
 			return 0, fmt.Errorf("queue dead letters of sink %s: %w", sink, err)
 		}
 		marked, _ = result.RowsAffected()
 	}
-	for _, record := range records {
-		result, err := transaction.ExecContext(ctx, `UPDATE outbox_dead_letters SET redeliver=1 WHERE sink=? AND outbox_id=?`, sink, record)
+	// A record named twice is one dead letter, queued and counted once.
+	for _, record := range slices.Compact(slices.Sorted(slices.Values(records))) {
+		result, err := transaction.ExecContext(ctx, `UPDATE outbox_dead_letters SET redeliver=1 WHERE sink=? AND outbox_id=?`+received, sink, record, kinds, kinds)
 		if err != nil {
 			return 0, fmt.Errorf("queue dead letter %d of sink %s: %w", record, sink, err)
 		}
 		if changed, _ := result.RowsAffected(); changed == 0 {
+			var dead bool
+			if err := transaction.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM outbox_dead_letters WHERE sink=? AND outbox_id=?)`, sink, record).Scan(&dead); err != nil {
+				return 0, fmt.Errorf("queue dead letter %d of sink %s: %w", record, sink, err)
+			}
+			if dead {
+				return 0, fmt.Errorf("record %d: %w %s", record, ErrKindNotReceived, sink)
+			}
 			return 0, fmt.Errorf("record %d: %w %s", record, ErrNotADeadLetter, sink)
 		}
 		marked++
@@ -285,9 +347,13 @@ SELECT ?, o.id, ?, ? FROM outbox o WHERE o.kind=? AND o.id>? AND o.id<=? AND `+n
 		return 0, fmt.Errorf("cap the backlog of sink %s: %w", name, err)
 	}
 	setAside, _ := result.RowsAffected()
-	// Whatever the sink was stuck on is behind it now.
-	if _, err := transaction.ExecContext(ctx, `UPDATE outbox_sinks SET delivered_through=max(delivered_through,?), last_error='', failed_at='', first_failed_at='', failures=0 WHERE name=?`,
-		cutoff, name); err != nil {
+	// A record in order the sink was refusing is behind it now. One offered
+	// again from its dead letters is not, and keeps its day of refusals.
+	if _, err := transaction.ExecContext(ctx, `UPDATE outbox_sinks SET `+clearFailures+` WHERE name=? AND `+passedFailing,
+		name, cutoff); err != nil {
+		return 0, fmt.Errorf("cap the backlog of sink %s: %w", name, err)
+	}
+	if _, err := transaction.ExecContext(ctx, `UPDATE outbox_sinks SET delivered_through=max(delivered_through,?) WHERE name=?`, cutoff, name); err != nil {
 		return 0, fmt.Errorf("cap the backlog of sink %s: %w", name, err)
 	}
 	if err := transaction.Commit(); err != nil {
@@ -364,12 +430,13 @@ ORDER BY o.id LIMIT ?)`, cutoff, pruneBatch)
 	return pruned, ctx.Err()
 }
 
-// HasOutboxSinks reports whether the data directory has ever had a sink, so
-// a build with none still holds what an earlier build queued to the bounds.
-func (store *Store) HasOutboxSinks(ctx context.Context) (bool, error) {
-	var count int
-	if err := store.db.QueryRowContext(ctx, `SELECT count(*) FROM outbox_sinks`).Scan(&count); err != nil {
-		return false, fmt.Errorf("read the outbox sinks: %w", err)
+// HasOutbox reports whether the data directory has a sink or a record queued
+// for one, so a build with no sink still holds what an earlier build queued
+// to the bounds, including records left after the last sink was forgotten.
+func (store *Store) HasOutbox(ctx context.Context) (bool, error) {
+	var has bool
+	if err := store.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM outbox_sinks) OR EXISTS(SELECT 1 FROM outbox)`).Scan(&has); err != nil {
+		return false, fmt.Errorf("read the outbox: %w", err)
 	}
-	return count > 0, nil
+	return has, nil
 }

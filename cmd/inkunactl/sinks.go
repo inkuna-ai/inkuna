@@ -124,10 +124,17 @@ func (cmd workflowCommand) listSinks(args []string) error {
 	writer := tabwriter.NewWriter(&table, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintln(writer, "SINK\tKIND\tSTATE\tWAITING\tDEAD\tDISCARDED\tLAST REFUSAL")
 	for _, sink := range sinks {
-		_, _ = fmt.Fprintf(writer, "%s\t%s\t%s\t%d\t%d\t%d\t%s\n", sink.Name, sinkKind(sink), sinkState(sink), sink.Backlog, sink.DeadLetters, sink.Discarded, oneLine(sink.LastError, 60))
+		_, _ = fmt.Fprintf(writer, "%s\t%s\t%s\t%d\t%d\t%d\t%s\n", sink.Name, sinkKind(sink), sinkState(sink), sink.Backlog, sink.DeadLetters, sink.Discarded, briefError(streams, sink.LastError))
 	}
 	_ = writer.Flush()
 	return streams.writeHuman("%s", table.String())
+}
+
+// briefError is a sink's error shortened for a table column, redacted whole
+// first: the output's redaction matches only a complete secret, which
+// shortening could cut.
+func briefError(streams *workflowStreams, text string) string {
+	return oneLine(streams.redactor.redactStructuredText(text), 60)
 }
 
 func viewOfSink(installation string, sink storage.OutboxSink) sinkView {
@@ -205,7 +212,7 @@ func (cmd workflowCommand) listDeadLetters(args []string) error {
 		if letter.Redeliver {
 			queued = "yes"
 		}
-		_, _ = fmt.Fprintf(writer, "%s\t%s\t%d\t%s\t%s\t%s\n", letter.ID, letter.Reason, letter.Failures, letter.DeadAt.Local().Format(time.DateTime), queued, oneLine(letter.Error, 60))
+		_, _ = fmt.Fprintf(writer, "%s\t%s\t%d\t%s\t%s\t%s\n", letter.ID, letter.Reason, letter.Failures, letter.DeadAt.Local().Format(time.DateTime), queued, briefError(streams, letter.Error))
 	}
 	_ = writer.Flush()
 	if sink.Discarded > 0 {
@@ -256,7 +263,7 @@ func (cmd workflowCommand) redeliverDeadLetters(args []string) error {
 		}
 	}
 	queued, err := store.QueueRedelivery(ctx, sink.Name, records)
-	if errors.Is(err, storage.ErrNotADeadLetter) {
+	if errors.Is(err, storage.ErrNotADeadLetter) || errors.Is(err, storage.ErrKindNotReceived) {
 		err = fmt.Errorf("%w: %w", domain.ErrInvalid, err)
 	}
 	if err != nil {

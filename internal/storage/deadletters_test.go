@@ -274,11 +274,62 @@ func TestRetentionKeepsWhatASinkStillNeeds(t *testing.T) {
 	if forgot, err := store.ForgetOutboxSink(ctx, "example/audit"); err != nil || !forgot {
 		t.Fatalf("forgot %v (%v)", forgot, err)
 	}
-	if has, err := store.HasOutboxSinks(ctx); err != nil || has {
-		t.Fatalf("has sinks %v (%v) after forgetting them all", has, err)
+	// A record is left, so a start with no sink still holds it to the bounds.
+	if has, err := store.HasOutbox(ctx); err != nil || !has {
+		t.Fatalf("has an outbox %v (%v) with a record left after forgetting every sink", has, err)
 	}
 	clock.Advance(31 * 24 * time.Hour)
 	if pruned, err := store.PruneOutbox(ctx, bounds); err != nil || pruned != 1 {
 		t.Fatalf("with no sink left pruned %d (%v), want the last record", pruned, err)
+	}
+	if has, err := store.HasOutbox(ctx); err != nil || has {
+		t.Fatalf("has an outbox %v (%v) with no sink and no record", has, err)
+	}
+}
+
+// A dead letter is offered again only while its sink still receives its
+// kind, a record named twice is queued once, and the backlog cap moving the
+// sink on in order leaves the day a queued redelivery has been refused for.
+func TestARedeliveryKeepsToItsSinksKindsAndItsOwnDay(t *testing.T) {
+	t.Parallel()
+	store, clock, records := deadLetterStore(t, "approval", "config.save", "approval", "approval", "approval")
+	ctx := context.Background()
+	registerSink(t, store, "example/audit", OutboxAudit)
+	for _, record := range records[:2] {
+		if err := store.SetAside(ctx, "example/audit", record.ID, DeadRefused, "offline", 3, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if queued, err := store.QueueRedelivery(ctx, "example/audit", []int64{records[0].ID, records[0].ID, records[1].ID}); err != nil || queued != 2 {
+		t.Fatalf("queued %d (%v), want each dead letter named counted once", queued, err)
+	}
+
+	// Narrowed to approvals since: the config.save is not offered, and goes
+	// back to waiting, so age and the cap discard it like the rest.
+	registerSink(t, store, "example/audit", OutboxAudit, "approval")
+	offered, err := store.Redeliveries(ctx, "example/audit", 10)
+	if err != nil || !reflect.DeepEqual(recordIDs(offered), []int64{records[0].ID}) {
+		t.Fatalf("offered again %v (%v), want only the approval", recordIDs(offered), err)
+	}
+	letters, err := store.DeadLetters(ctx, "example/audit", 0)
+	if err != nil || len(letters) != 2 || letters[0].Record != records[1].ID || letters[0].Redeliver {
+		t.Fatalf("dead letters = %+v (%v), want the config.save waiting", letters, err)
+	}
+	if _, err := store.QueueRedelivery(ctx, "example/audit", []int64{records[1].ID}); !errors.Is(err, ErrKindNotReceived) {
+		t.Fatalf("queueing a kind the sink no longer receives: %v", err)
+	}
+	if queued, err := store.QueueRedelivery(ctx, "example/audit", nil); err != nil || queued != 1 {
+		t.Fatalf("queued all %d (%v), want only the approval", queued, err)
+	}
+
+	if _, _, err := store.MarkOutboxFailed(ctx, "example/audit", records[0].ID, "offline"); err != nil {
+		t.Fatal(err)
+	}
+	clock.Advance(time.Hour)
+	if trimmed, err := store.CapOutbox(ctx, OutboxBounds{MaxBacklog: 1}); err != nil || trimmed.SetAside != 2 {
+		t.Fatalf("capped %+v (%v), want the two oldest approvals set aside", trimmed, err)
+	}
+	if failures, refusing, err := store.MarkOutboxFailed(ctx, "example/audit", records[0].ID, "offline"); err != nil || failures != 2 || refusing < time.Hour {
+		t.Fatalf("after the cap the redelivery has %d refusals over %v (%v), want its day kept", failures, refusing, err)
 	}
 }

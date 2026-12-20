@@ -16,7 +16,8 @@ import (
 // sinksFixture is a data directory whose last start registered
 // example/audit, after an earlier one also had example/old, with three audit
 // events queued. The first was set aside for example/audit, refused with an
-// error that quotes a declared secret, and the second for example/old.
+// error that quotes a declared secret where a table column cuts it, and the
+// second for example/old.
 func sinksFixture(t *testing.T) (dataDir, installation string) {
 	t.Helper()
 	dataDir = t.TempDir()
@@ -41,7 +42,7 @@ func sinksFixture(t *testing.T) (dataDir, installation string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.SetAside(ctx, "example/audit", records[0].ID, storage.DeadPermanent, "rejected with key supersecret999", 1, true); err != nil {
+	if err := store.SetAside(ctx, "example/audit", records[0].ID, storage.DeadPermanent, "rejected by the archive after a long wait, with the key supersecret999", 1, true); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.SetAside(ctx, "example/old", records[1].ID, storage.DeadRefused, "offline", 40, false); err != nil {
@@ -116,7 +117,9 @@ func TestSinksListWhereEachStandsWithItsSecretsRedacted(t *testing.T) {
 		t.Fatalf("sinks =\n%s", human)
 	}
 	dead, _, code := sinks(t, "dead", "example/audit")
-	if code != exitOK || !strings.Contains(dead, installation+"/audit/1  permanent") || strings.Contains(dead, "supersecret999") {
+	// The column cuts the error at 60 runes, inside the secret: the part
+	// before the cut must not show.
+	if code != exitOK || !strings.Contains(dead, installation+"/audit/1  permanent") || strings.Contains(dead, "key sup") {
 		t.Fatalf("sinks dead =\n%s", dead)
 	}
 	if output, _, code := sinks(t, "dead", "--json", "example/nothing"); code != exitInvalid || envelope(t, output, nil).Error.Code != "not_found" {
@@ -133,7 +136,8 @@ func TestSinksRedeliverQueuesOnlyDeadLettersByTheirIDs(t *testing.T) {
 	if _, stderr, code := sinks(t, "redeliver", "example/audit"); code != exitInvalid || !strings.Contains(stderr, "--all or the IDs") {
 		t.Fatalf("redeliver without --all or IDs: %s (exit %d)", stderr, code)
 	}
-	output, _, code := sinks(t, "redeliver", "--json", "example/audit", installation+"/audit/1")
+	// Named twice, it is one dead letter, queued and counted once.
+	output, _, code := sinks(t, "redeliver", "--json", "example/audit", installation+"/audit/1", installation+"/audit/1")
 	var change sinkChange
 	if envelope(t, output, &change); code != exitOK || change.Queued != 1 {
 		t.Fatalf("redeliver = %s (exit %d)", output, code)

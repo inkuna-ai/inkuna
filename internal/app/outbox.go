@@ -110,7 +110,7 @@ func (service *Service) startSinks() error {
 		}
 	}
 	if len(sinks) == 0 {
-		had, err := store.HasOutboxSinks(ctx)
+		had, err := store.HasOutbox(ctx)
 		if err != nil || !had {
 			return err
 		}

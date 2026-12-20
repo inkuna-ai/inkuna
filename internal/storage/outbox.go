@@ -491,10 +491,22 @@ FROM outbox_sinks s `+where, args...)
 }
 
 // MarkOutboxDelivered records that a sink accepted every record of its kind
-// through the one with ID through, and clears its last error.
+// through the one with ID through, and clears its refusals of one of them.
 func (store *Store) MarkOutboxDelivered(ctx context.Context, name string, through int64) error {
-	if _, err := store.db.ExecContext(ctx, `UPDATE outbox_sinks SET delivered_through=max(delivered_through,?), delivered_at=?, last_error='', failed_at='', first_failed_at='', failures=0 WHERE name=?`,
+	transaction, err := store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("record delivery to sink %s: %w", name, err)
+	}
+	defer func() { _ = transaction.Rollback() }()
+	// Before the sink moves on, so the range is read from where it stood.
+	if _, err := transaction.ExecContext(ctx, `UPDATE outbox_sinks SET `+clearFailures+` WHERE name=? AND `+passedFailing, name, through); err != nil {
+		return fmt.Errorf("record delivery to sink %s: %w", name, err)
+	}
+	if _, err := transaction.ExecContext(ctx, `UPDATE outbox_sinks SET delivered_through=max(delivered_through,?), delivered_at=? WHERE name=?`,
 		through, timestamp(store.now()), name); err != nil {
+		return fmt.Errorf("record delivery to sink %s: %w", name, err)
+	}
+	if err := transaction.Commit(); err != nil {
 		return fmt.Errorf("record delivery to sink %s: %w", name, err)
 	}
 	return nil
