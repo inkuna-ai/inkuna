@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -347,8 +348,25 @@ func TestABuildWithoutSinksStillPrunesTheOutbox(t *testing.T) {
 // every record is offered again.
 func TestRepeatedDeliveryCountsOnce(t *testing.T) {
 	fastDelivery(t)
+	// Long enough that the record after the late call, which waits for it,
+	// never runs out of time on a slow machine.
+	sinkTimeout = 500 * time.Millisecond
 	service := workflowTestService(t, gitRepository(t), &fakeruntime.Runtime{})
 	outboxConfig(service, func(settings *config.OutboxSettings) { settings.DeadLetterAfter = time.Millisecond })
+	installation, err := service.store.Installation(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// setAside reports whether the usage record with id is a dead letter.
+	setAside := func(id string) bool {
+		letters, err := service.store.DeadLetters(context.Background(), "records/usage", 0)
+		if err != nil {
+			return false
+		}
+		return slices.ContainsFunc(letters, func(letter storage.DeadLetter) bool {
+			return RecordID(installation, storage.OutboxUsage, letter.Record, letter.UsageID) == id
+		})
+	}
 	book := newLedger()
 	var mu sync.Mutex
 	lostAck, lateAck := "", ""
@@ -357,15 +375,22 @@ func TestRepeatedDeliveryCountsOnce(t *testing.T) {
 			return true, 0, nil
 		}
 		mu.Lock()
-		defer mu.Unlock()
 		switch {
 		case lostAck == "":
 			lostAck = id
+			mu.Unlock()
 			return true, 0, extension.Permanent(errors.New("acknowledgement lost"))
 		case lateAck == "":
 			lateAck = id
-			return true, 3 * sinkTimeout, nil
+			mu.Unlock()
+			// The call runs on, past its timeout and the refusals that set
+			// the record aside, however slowly they come, and then succeeds.
+			for deadline := time.Now().Add(settleTimeout); !setAside(id) && time.Now().Before(deadline); {
+				time.Sleep(5 * time.Millisecond)
+			}
+			return true, 0, nil
 		}
+		mu.Unlock()
 		return true, 0, nil
 	})
 	ext := &fakeExtension{name: "records", auditSinks: []extension.AuditSink{ledgerAudit{book}}, usageSinks: []extension.UsageSink{ledgerUsage{book}}}
@@ -404,10 +429,6 @@ func TestRepeatedDeliveryCountsOnce(t *testing.T) {
 	}
 	if queued := outboxRecordsOf(t, service.store); audits != len(queued) {
 		t.Fatalf("the sink keeps %d audit events of %d queued", audits, len(queued))
-	}
-	installation, err := service.store.Installation(ctx)
-	if err != nil {
-		t.Fatal(err)
 	}
 	var want, got domain.Usage
 	var wantMicros, gotMicros int64
