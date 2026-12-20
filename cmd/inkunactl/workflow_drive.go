@@ -237,6 +237,20 @@ func (d *driver) waiting(ctx context.Context, id pkgengine.RunID) (*workflowResu
 		if !found {
 			return nil, nil
 		}
+		if isCheckpointGate(next.Kind) {
+			// The engine records a review's question before it moves the run
+			// to reviewing and logs its waiting event. Until it has, the run
+			// has not paused: reported now, it would read as running, short
+			// of that event. The stream goes on to the event, which asks
+			// again.
+			run, err := d.local.Run(ctx, id)
+			if err != nil {
+				return nil, d.streams.fail(d.command, err)
+			}
+			if run.State != pkgengine.RunReviewing {
+				return nil, nil
+			}
+		}
 		d.asked[next.ID] = true
 		if !isCheckpointGate(next.Kind) {
 			if d.answer(ctx, next) {
