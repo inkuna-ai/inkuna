@@ -66,6 +66,7 @@ Records are not published on docs.inkuna.ai, which builds only the top level of 
 | [ADR-015](015-view-documents.md) | The screens the desktop reads and edits are versioned view documents on `*Local` | current |
 | [ADR-017](017-cli-output-exit-codes-noninteractive.md) | CLI JSON output envelope, JSONL event stream, exit codes, and noninteractive approval inputs | current |
 | [ADR-018](018-normalized-usage.md) | Usage is normalized into exact integer units (µUSD), with a confidence, its sources, and one row per call | current |
+| [ADR-019](019-sink-delivery.md) | Sinks get records at least once, in order, with dead letters, from a bounded outbox kept for a set time, and an event sink receives the envelope | current |
 
 Numbers already set aside for decisions that upcoming work needs, so they keep their order whichever is written first:
 

@@ -1,6 +1,6 @@
 ---
 title: "ADR-009: The store sits behind an interface, and the run event log is its first part"
-lastUpdated: 2026-12-15
+lastUpdated: 2026-12-19
 author: Brandon Manning
 tags: [architecture, engine, storage, events]
 status: current
@@ -241,7 +241,7 @@ The envelope follows ADR-001's stream rules: stored first and then sent live wit
 | Moving an existing SQLite store into another database | its own issue |
 | Who may read which runs in a shared database | ADR-002, or a record it names |
 | A public storage extension point | a later record, once the interface has settled |
-| Whether sinks receive the envelope. The audit `run.event` is unchanged until then. | the issue that defines how sinks receive events |
+| Whether sinks receive the envelope. The audit `run.event` is unchanged until then. | [ADR-019](019-sink-delivery.md): an event sink receives it |
 | Events of planning, which belong to a task before there is a run | a later kind under a `plan` scope, when a reader needs them |
 | The call that serves a run's content to a local caller | the issue that defines the engine's public types |
 | The error codes' closed set | the issue that builds the log (#81) |
