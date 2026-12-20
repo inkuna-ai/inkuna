@@ -250,6 +250,8 @@ Saves and deletions do not otherwise ask who is acting, so their events name a p
 
 With no sink registered, nothing is written to the outbox and no loop runs.
 
+[ADR-019](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/019-sink-delivery.md) records these guarantees, and decides what is not built yet: dead letters, a cap on each sink's backlog, how long the outbox keeps records, narrowing a sink's kinds in `inkuna.yaml`, and an event sink that receives the run event envelope.
+
 **Invariant.** An audit event carries only what Inkuna has already persisted, in the redacted form it persisted it. It never carries a secret value, a worker transcript, or file content.
 
 ### Policy
@@ -615,7 +617,6 @@ export function renderInkuna(root: HTMLElement, views: ExtensionView[]): Root;
 ## Open questions
 
 - **An embedding binary's `inkunactl`.** Should `pkg/inkuna` also export the CLI (`RunCLI(args, Options)`), so its writes (`tasks delete`, `branch new`, catalog adds) pass through registered policies, and its catalog asks the sources rather than reading what the app kept? Until then, policies govern the app only.
-- **Outbox retention.** How long are delivered records kept, and is there a cap on undelivered ones? Nothing is pruned: every record stays in the outbox, which is also what lets a sink added later be given what is still there.
 - **How stale an enforced snapshot may be.** Should a cached snapshot holding `enforced` definitions expire, refusing plans until the source is reached again, and after how long?
 - **Enforced rules and gates.** Matching an enforced rule first replaces a repository's flow. What may be wanted instead is a required stage, such as a security review, inserted into whichever flow matched. That needs its own design before enforcement is applied, and may be a fourth kind rather than a rule.
 
@@ -628,5 +629,6 @@ Everything above is built except:
 - **A CLI entry for an embedding binary.** `inkunactl` registers no extensions ([Open questions](#open-questions)).
 - **Narrowing policies.** A policy can only refuse ([Policy](#policy)).
 - **An API diff check.** Nothing compares `pkg/` with the last tag ([Stability](#stability)).
+- **Dead letters, a bounded outbox, retention, export controls, and the event sink.** [ADR-019](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/019-sink-delivery.md) decides them. Until they are built, a record a sink keeps refusing holds up every record after it, and nothing is pruned from the outbox.
 
 Each is added when an extension needs it, and a new point comes with a no-op default and tests ([Embedding Inkuna](#embedding-inkuna)).
