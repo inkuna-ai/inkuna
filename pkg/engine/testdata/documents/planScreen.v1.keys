@@ -103,6 +103,7 @@ usage[].agent
 usage[].authMode
 usage[].baseline
 usage[].callId
+usage[].callKey
 usage[].confidence
 usage[].cost
 usage[].cost.cents

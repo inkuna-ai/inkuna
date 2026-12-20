@@ -198,3 +198,30 @@ func TestRecordedStreamsReportTheirConfidence(t *testing.T) {
 		t.Fatalf("cut-off confidence = %s", confidence)
 	}
 }
+
+func TestUsageIsReadAgainFromStoredPayloads(t *testing.T) {
+	t.Parallel()
+	payload := func(line string) map[string]any { return decode(t, line) }
+	// A crash stopped the call after two messages, between which the step
+	// stored a payload that carried nothing, and one cut to nothing.
+	stored := []map[string]any{
+		payload(`{"type":"system","subtype":"init","model":"claude-opus-5-5","apiKeySource":"none"}`),
+		payload(claudeText), payload(claudeTool), nil, payload(claudeNext),
+	}
+	read := UsageOfEvents(domain.RuntimeClaude, domain.Usage{}, stored)
+	if want := (domain.Usage{InputTokens: 5, CacheWriteTokens: 900, CacheReadTokens: 900, OutputTokens: 47, Turns: 2}); read.Usage != want || read.Confidence != domain.ConfidencePartial {
+		t.Fatalf("read = %+v, want %+v partial", read, want)
+	}
+	if !slices.Equal(read.Sources, []int{2, 4}) || read.Model != "claude-opus-5-5" || read.AuthMode != domain.AuthSubscription {
+		t.Fatalf("sources %v, model %q, sign-in %q", read.Sources, read.Model, read.AuthMode)
+	}
+	// Its totals, had they been stored, replace the messages; a resumed
+	// session's cost before is taken off them.
+	read = UsageOfEvents(domain.RuntimeClaude, domain.Usage{ReportedMicros: 4_000}, append(stored, payload(claudeResult)))
+	if read.Usage.ReportedMicros != 6_000 || read.Usage.OutputTokens != 50 || read.Confidence != domain.ConfidenceDerived || !slices.Equal(read.Sources, []int{5}) {
+		t.Fatalf("read with totals = %+v", read)
+	}
+	if read := UsageOfEvents(domain.RuntimeCodex, domain.Usage{}, nil); read.Confidence != domain.ConfidenceNone || read.Sources != nil {
+		t.Fatalf("nothing stored = %+v", read)
+	}
+}

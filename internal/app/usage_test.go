@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -12,6 +14,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/pricing"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
+	"github.com/inkuna-ai/inkuna/internal/storage"
 	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
@@ -451,5 +454,70 @@ func TestAWorkerCallIsStoredWithItsConfidenceAndSources(t *testing.T) {
 		if !domain.ValidConfidence(stored.Confidence) {
 			t.Fatalf("call %s has confidence %q", stored.CallID, stored.Confidence)
 		}
+	}
+}
+
+// A call whose row could not be stored, though its step went on to its next
+// turn, is rebuilt at the next start from its own events alone: the next
+// turn's messages and totals, stored with their own row, are not its.
+func TestARecoveredCallReadsOnlyItsOwnEvents(t *testing.T) {
+	t.Parallel()
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
+	spec := workflowTestSpec(t, service)
+	ctx := context.Background()
+	store := service.store
+	if err := store.SaveExecution(ctx, storage.Execution{ID: "run", WorkflowID: spec.ID, TaskID: spec.TaskID, ProjectID: "project", State: "running", Title: "Run"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.StartRun(ctx, "run-worker", "run", spec.ID, "worker", 1, domain.RuntimeClaude, ""); err != nil {
+		t.Fatal(err)
+	}
+	at := service.now()
+	turn := func(number int, key string) domain.UsageRecord {
+		callID := "run-worker"
+		if number > 1 {
+			callID = fmt.Sprintf("run-worker-turn%d", number)
+		}
+		return domain.UsageRecord{TaskID: spec.TaskID, ExecutionID: "run", StepID: "worker", CallID: callID, Turn: number, Kind: domain.CallWorker, Agent: "researcher",
+			Runtime: domain.RuntimeClaude, Model: "claude-haiku-5-5", Outcome: domain.OutcomeRunning, StartedAt: at, CallKey: key}
+	}
+	event := func(sequence int64, line string) {
+		t.Helper()
+		stored := domain.RunEvent{Version: domain.ContractVersion, RunID: "run-worker", Sequence: sequence, Timestamp: at, Kind: domain.EventMessage, Summary: "claude"}
+		if err := json.Unmarshal([]byte(line), &stored.Payload); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.AppendEvent(ctx, stored); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The first turn streamed one message; its row was never stored.
+	if err := store.StartCall(ctx, storage.StartedCall{Record: turn(1, "first"), StepRun: "run-worker", After: 0, StartedAt: at}); err != nil {
+		t.Fatal(err)
+	}
+	event(1, `{"type":"assistant","message":{"id":"msg_1","content":[],"usage":{"input_tokens":3,"output_tokens":40}}}`)
+	// The second turn streamed its own message and totals and was stored.
+	if err := store.StartCall(ctx, storage.StartedCall{Record: turn(2, "second"), StepRun: "run-worker", After: 1, StartedAt: at}); err != nil {
+		t.Fatal(err)
+	}
+	event(2, `{"type":"assistant","message":{"id":"msg_2","content":[],"usage":{"input_tokens":5,"output_tokens":7}}}`)
+	event(3, `{"type":"result","num_turns":1,"total_cost_usd":0.01,"usage":{"input_tokens":5,"output_tokens":700}}`)
+	second := turn(2, "second")
+	second.Outcome, second.Confidence, second.Usage = domain.OutcomeCompleted, domain.ConfidenceExact, domain.Usage{InputTokens: 5, OutputTokens: 700, ReportedMicros: 10_000, Turns: 1}
+	if _, err := store.RecordUsage(ctx, second); err != nil {
+		t.Fatal(err)
+	}
+
+	service.recoverCalls(ctx)
+	calls, err := store.StepUsage(ctx, "run", "worker")
+	if err != nil || len(calls) != 2 {
+		t.Fatalf("the step's calls = %+v, %v", calls, err)
+	}
+	first := calls[1]
+	if first.CallKey != "first" || first.Usage != (domain.Usage{InputTokens: 3, OutputTokens: 40, Turns: 1}) || first.Confidence != domain.ConfidencePartial || first.Outcome != domain.OutcomeInterrupted || len(first.Sources) != 1 {
+		t.Fatalf("the recovered first turn = %+v, want its one message alone", first)
+	}
+	if started, err := store.StartedCalls(ctx); err != nil || len(started) != 0 {
+		t.Fatalf("started calls after recovering = %+v, %v", started, err)
 	}
 }

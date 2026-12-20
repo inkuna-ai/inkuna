@@ -246,6 +246,7 @@ var taskDeletions = []deletion{
 	{"inputs", `execution_id IN (` + taskExecutions + `)`},
 	{"doc_reads", `task_id=?1 OR run_id IN (` + taskExecutions + `)`},
 	{"usage", `task_id=?1 OR execution_id IN (` + taskExecutions + `)`},
+	{"started_calls", `execution_id IN (` + taskExecutions + `)`},
 	{"executions", `task_id=?1`},
 	{"steps", `workflow_id IN (` + taskWorkflows + `)`},
 	{"workflows", `task_id=?1`},
@@ -287,6 +288,7 @@ var runDeletions = []deletion{
 	{"inputs", `execution_id=?1`},
 	{"doc_reads", `run_id=?1`},
 	{"usage", `execution_id=?1`},
+	{"started_calls", `execution_id=?1`},
 }
 
 // runIndexDeletions remove a run's artifact index, once the rows another

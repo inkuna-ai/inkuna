@@ -321,3 +321,81 @@ func TestAnOrchestratedFixtureScriptsPlanningsCalls(t *testing.T) {
 		}
 	}
 }
+
+// A call a crash stopped is stored at the next start, once, from the events
+// its step stored before the crash, as partial and interrupted.
+func TestACallACrashStoppedIsStoredOnceAtTheNextStart(t *testing.T) {
+	t.Parallel()
+	offline := fixture.New(t, fixture.Options{})
+	// The fake answers Claude Code's and Codex's calls alike, so the call
+	// streams what either would before the crash; each reads only its own.
+	claude := `{"type":"assistant","message":{"id":"msg_1","model":"claude-opus-5-5","content":[{"type":"text","text":"working"}],"usage":{"input_tokens":3,"cache_creation_input_tokens":900,"output_tokens":40}}}`
+	codex := `{"type":"turn.completed","usage":{"input_tokens":1200,"cached_input_tokens":200,"output_tokens":75,"reasoning_output_tokens":30}}`
+	offline.Runtime.On("implement",
+		fakeruntime.Reply{Stream: []string{claude, codex}, Block: true},
+		fakeruntime.Reply{Files: map[string]string{"feature.go": "package feature\n"}})
+	run := offline.Start(offline.Plan("Add the feature"))
+	deadline := time.Now().Add(fixture.Wait)
+	for {
+		view, err := app.WorkflowRunOf(offline.Service, run.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		streamed := 0
+		for _, event := range view.Events {
+			if event.Summary == "fake stream" {
+				streamed++
+			}
+		}
+		if streamed == 2 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the stage never streamed its events")
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	offline.Crash()
+	interrupted := func() []domain.UsageRecord {
+		t.Helper()
+		usage, err := app.RunUsageOf(context.Background(), offline.Service, run.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var calls []domain.UsageRecord
+		for _, call := range usage.Calls {
+			if call.StepID == "implement" {
+				calls = append(calls, call)
+			}
+		}
+		return calls
+	}
+	calls := interrupted()
+	if len(calls) != 1 {
+		t.Fatalf("implement's calls after the crash = %+v, want the one it stopped", calls)
+	}
+	call := calls[0]
+	want := domain.Usage{InputTokens: 3, CacheWriteTokens: 900, OutputTokens: 40, Turns: 1}
+	if call.Runtime == domain.RuntimeCodex {
+		reasoning := 30
+		want = domain.Usage{InputTokens: 1000, CacheReadTokens: 200, OutputTokens: 75, ReasoningTokens: &reasoning}
+	}
+	if call.Outcome != domain.OutcomeInterrupted || call.Confidence != domain.ConfidencePartial || call.CallKey == "" || len(call.Sources) != 1 {
+		t.Fatalf("the rebuilt call = %+v", call)
+	}
+	if got := call.Usage; got.InputTokens != want.InputTokens || got.CacheWriteTokens != want.CacheWriteTokens || got.CacheReadTokens != want.CacheReadTokens ||
+		got.OutputTokens != want.OutputTokens || (got.ReasoningTokens == nil) != (want.ReasoningTokens == nil) {
+		t.Fatalf("the %s call used %+v, want %+v", call.Runtime, got, want)
+	}
+	// Priced like any call of its runtime and model.
+	if call.Cost.Source == "" || call.FinishedAt.Before(call.StartedAt) {
+		t.Fatalf("the rebuilt call's cost %+v, times %v..%v", call.Cost, call.StartedAt, call.FinishedAt)
+	}
+
+	// Another start finds nothing left to rebuild.
+	offline.Crash()
+	if calls := interrupted(); len(calls) != 1 || calls[0].ID != call.ID {
+		t.Fatalf("implement's calls after a second start = %+v", calls)
+	}
+}

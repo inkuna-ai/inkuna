@@ -110,7 +110,8 @@ func TestCostMigrationKeepsWhatEachRuntimeMeasured(t *testing.T) {
 	// planning call from each runtime as #38 recorded them.
 	legacy := `
 DROP TABLE usage;
-DELETE FROM schema_migrations WHERE version IN ('011_usage_cost.sql', '045_usage_units.sql');
+DROP TABLE started_calls;
+DELETE FROM schema_migrations WHERE version IN ('011_usage_cost.sql', '045_usage_units.sql', '046_usage_call_key.sql');
 CREATE TABLE usage (
   id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT NOT NULL, execution_id TEXT REFERENCES executions(id), step_id TEXT NOT NULL, call_id TEXT NOT NULL,
   turn INTEGER NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('worker', 'peer', 'orchestrator')), agent TEXT NOT NULL, runtime TEXT NOT NULL, model TEXT NOT NULL,

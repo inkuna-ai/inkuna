@@ -724,6 +724,9 @@ const (
 	OutcomeFailed    = "failed"
 	OutcomeTimedOut  = "timed-out"
 	OutcomeCancelled = "cancelled"
+	// OutcomeInterrupted is a call Inkuna stopped running with, as a crash
+	// stops it, and rebuilt from the events it stored when it next started.
+	OutcomeInterrupted = "interrupted"
 	// OutcomeRunning marks a call the run view shows before it ends. No
 	// stored call has it.
 	OutcomeRunning = "running"
@@ -821,6 +824,10 @@ type UsageRecord struct {
 	// Trace is where a call's figures were read, which the store turns into
 	// Sources and Baseline. It is not stored or sent.
 	Trace *UsageTrace `json:"-"`
+	// CallKey names the call itself, made when it started from what started
+	// it: a call stored under a key already stored is the same call, and is
+	// stored once (ADR-018). Rows stored before keys have none.
+	CallKey string `json:"callKey,omitempty"`
 }
 
 // UsageTrace is where a call's figures were read: StepRun is the step run

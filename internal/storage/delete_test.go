@@ -105,6 +105,7 @@ VALUES(?,NULL,'plan',?,1,'orchestrator','orchestrator','claude','claude-opus-5-5
 		exec(`INSERT INTO doc_reads(task_id,step_id,run_id,project_id,agent,runtime,docs_dir,doc_path,tool,opened_at) VALUES(?,'implement',?,'project','implementer','claude','docs','docs/a.md','Read',?)`, task, run, now)
 		exec(`INSERT INTO usage(task_id,execution_id,step_id,call_id,turn,kind,agent,runtime,model,input_tokens,cache_write_tokens,cache_read_tokens,output_tokens,turns,prompt_bytes,outcome,started_at,finished_at)
 VALUES(?,?,'implement',?,1,'worker','implementer','claude','claude-opus-5-5',1,0,0,1,1,1,'completed',?,?)`, task, run, run+"-call", now, now)
+		exec(`INSERT INTO started_calls(call_key,execution_id,step_run_id,after_sequence,record_json,started_at) VALUES(?,?,?,0,'{}',?)`, run+"-call@start", run, stepRun, now)
 		exec(`INSERT INTO viewed_files(execution_id,path,blob,viewed_at) VALUES(?,'main.go',?,?)`, run, run+"-blob", now)
 		exec(`INSERT INTO checks(id,execution_id,step_id,step_run_id,position,argv,status) VALUES(?,?,'verify',?,0,'["go","test"]','passed')`, run+"-check", run, run+"-verify")
 		exec(`INSERT INTO feedback(execution_id,round,id,target,author,text,created_at) VALUES(?,2,?,'implement','person','Fix it',?)`, run, run+"-feedback", now)

@@ -111,7 +111,7 @@ func (service *Service) recordJevCall(ctx context.Context, origin storage.UsageO
 		Runtime: jevRuntime, Model: call.Model, ModelUsed: call.Model, Usage: call.Usage, Sections: call.Sections, Outcome: call.Outcome,
 		Confidence: confidenceOf(call.Confidence, call.Usage), StartedAt: call.StartedAt, FinishedAt: call.FinishedAt,
 	}
-	record.Cost = service.pricing().Cost("", record.ModelName(), record.Usage)
+	record.Cost, record.CallKey = service.pricing().Cost("", record.ModelName(), record.Usage), planningKey(service, record)
 	if _, err := service.store.RecordUsageFor(context.WithoutCancel(ctx), record, origin); err != nil {
 		return []string{"The Jev call's usage was not recorded: " + err.Error()}
 	}
