@@ -100,9 +100,22 @@ func TestStoringACallEndsItsStartedRecord(t *testing.T) {
 		t.Fatalf("started call = %+v", got)
 	}
 	// The step run's events after the call began: fillTask stored 1 and 99.
-	events, err := store.StepRunEventsAfter(ctx, "alpha-1-implement", got.After)
-	if err != nil || len(events) != 1 || events[0].Sequence != 99 {
-		t.Fatalf("events after 1 = %+v, %v", events, err)
+	events, err := store.StepRunEvents(ctx, "alpha-1-implement", got.After, got.Until)
+	if err != nil || len(events) != 1 || events[0].Sequence != 99 || got.Until != 0 {
+		t.Fatalf("events after 1 = %+v, %v (until %d)", events, err, got.Until)
+	}
+	if events, err := store.StepRunEvents(ctx, "alpha-1-implement", 0, 1); err != nil || len(events) != 1 || events[0].Sequence != 1 {
+		t.Fatalf("events up to 1 = %+v, %v", events, err)
+	}
+	// The step run's next call ends the range of this one where it begins,
+	// so a row this one could not store never takes the next one's events.
+	next := running
+	next.CallKey, next.Turn = "alpha-1-implement@2", 2
+	if err := store.StartCall(ctx, StartedCall{Record: next, StepRun: "alpha-1-implement", After: 99}); err != nil {
+		t.Fatal(err)
+	}
+	if started := mine(); len(started) != 1 || started[0].Until != 99 {
+		t.Fatalf("the first call after the next started = %+v", started)
 	}
 	if _, err := store.RecordUsage(ctx, keyedCall("alpha-1-implement@1", 50)); err != nil {
 		t.Fatal(err)

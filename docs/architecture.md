@@ -347,8 +347,8 @@ stateDiagram-v2
 ```
 
 - **Call key.** A call's key is its call id and when it started (`call_key`, unique): a turn retried after a session failed to resume, or asked again after a sign-in, keeps its turn's call id but is a call of its own. A planning call's key is its run id, its stage, and when it was recorded, since planning has no run to recover in and planning again makes new calls. Storing a key already stored stores nothing and returns the stored row; when the figures differ, the step's timeline says so, and the first row stands. A call stored once is queued for the usage sinks once.
-- **Started calls.** A worker or peer call is recorded in `started_calls` as it starts: its record, its step run, that step run's last event before it, and the totals of the session it resumes. The transaction that stores its row removes the record, and deleting history deletes it with its run.
-- **Crash recovery.** At startup, once the sinks have started, each call still recorded as started is one Inkuna stopped with. It is read again from the events its step run stored after it began, as its runtime reads its stream (`runtime.UsageOfEvents`), and stored as `partial`, or `none` when no event carried usage, with outcome `interrupted`, under the key it started with, so another start stores nothing more. Its runtime never said it was done, so even totals it streamed are a floor. A call that cannot be rebuilt is logged and left for the next start.
+- **Started calls.** A worker or peer call is recorded in `started_calls` as it starts: its record, its step run, that step run's last event before it, and the totals of the session it resumes. The transaction that stores its row removes the record, and deleting history deletes it with its run. A step run's calls run one after another, so when one starts, any earlier call of the step run still recorded, whose row could not be stored, ends there (`until_sequence`), and its events are never the next call's.
+- **Crash recovery.** At startup, once the sinks have started, each call still recorded as started is one Inkuna stopped with, or one whose row could not be stored. It is read again from the events its step run stored while it ran, from its start to the next call's, as its runtime reads its stream (`runtime.UsageOfEvents`), and stored as `partial`, or `none` when no event carried usage, with outcome `interrupted`, under the key it started with, so another start stores nothing more. Its runtime never said it was done, so even totals it streamed are a floor. A call that cannot be rebuilt is logged and left for the next start.
 
 Each row also says how its figures were obtained, and where they came from ([ADR-018](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/018-normalized-usage.md)):
 
@@ -890,6 +890,7 @@ erDiagram
         text execution_id
         text step_run_id
         int after_sequence
+        int until_sequence
         text session_usage_json
         text record_json
     }

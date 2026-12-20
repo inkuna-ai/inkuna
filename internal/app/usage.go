@@ -193,9 +193,10 @@ func (service *Service) streamFormat(name domain.Runtime) domain.Runtime {
 	return agentruntime.Spec{Name: name}.Format()
 }
 
-// recoverCalls stores each call a crash stopped: one recorded as started
-// with no row stored. Its figures are read from the events its step run
-// stored after it began, as its runtime would have read them, and it is
+// recoverCalls stores each call a crash stopped, or whose row could not be
+// stored: one recorded as started with no row. Its figures are read from
+// the events its step run stored while it ran, from its start to the next
+// call's, as its runtime would have read them, and it is
 // stored as partial, or none when no event carried usage, with outcome
 // interrupted, under the key it started with, so recovering again stores
 // nothing. Accounting is a record, not part of starting: a call that
@@ -207,7 +208,7 @@ func (service *Service) recoverCalls(ctx context.Context) {
 		return
 	}
 	for _, call := range started {
-		events, err := service.store.StepRunEventsAfter(ctx, call.StepRun, call.After)
+		events, err := service.store.StepRunEvents(ctx, call.StepRun, call.After, call.Until)
 		if err != nil {
 			log.Printf("inkuna: recover call %s: %v", call.Record.CallID, err)
 			continue

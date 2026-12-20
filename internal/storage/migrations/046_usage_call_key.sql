@@ -4,9 +4,11 @@
 --
 -- started_calls holds a worker or peer call while it runs: its record, the
 -- step run whose events it writes, the last of that step run's events before
--- it, and the totals of the session it resumes. Storing the call's row
--- removes it, so a row left here at startup is a call a crash stopped,
--- which is rebuilt from the events its step run stored after it began.
+-- it, the last before the step run's next call when one started, and the
+-- totals of the session it resumes. Storing the call's row removes it, so a
+-- row left here at startup is a call a crash stopped, or one whose row could
+-- not be stored, which is rebuilt from the events its step run stored while
+-- it ran.
 ALTER TABLE usage ADD COLUMN call_key TEXT;
 CREATE UNIQUE INDEX usage_call_key ON usage(call_key);
 
@@ -15,6 +17,7 @@ CREATE TABLE started_calls (
   execution_id TEXT NOT NULL,
   step_run_id TEXT NOT NULL,
   after_sequence INTEGER NOT NULL,
+  until_sequence INTEGER,
   session_usage_json TEXT NOT NULL DEFAULT '{}',
   record_json TEXT NOT NULL,
   started_at TEXT NOT NULL
