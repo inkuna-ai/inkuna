@@ -128,7 +128,7 @@ func (store *Store) SaveExecutionFromApproval(ctx context.Context, execution Exe
 	if err := store.recordOperation(ctx, transaction, operation.KindStart, execution.ID, execution.TaskID); err != nil {
 		return err
 	}
-	return transaction.Commit()
+	return store.commitLogged(transaction)
 }
 
 // resolveApproval moves a pending approval to state, or returns

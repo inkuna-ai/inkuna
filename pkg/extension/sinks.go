@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/inkuna-ai/inkuna/pkg/event"
 )
 
 // AuditSink receives Inkuna's audit events. Inkuna stores each event before
@@ -58,8 +60,9 @@ type AuditEvent struct {
 }
 
 // AuditKinds lists every audit event kind this version records, in the
-// order AuditEvent names them. An `outbox.sinks.<name>.kinds` entry in
-// inkuna.yaml must name one of them.
+// order AuditEvent names them. An audit sink's `outbox.sinks.<name>.kinds`
+// entry in inkuna.yaml must name one of them, as an event sink's must name
+// one of pkg/event's Kinds.
 func AuditKinds() []string {
 	return []string{"run.event", "tracker.write", "a2a.task", "approval", "config.save", "rules.save", "library.save", "agent.save", "agent.delete", "history.delete"}
 }
@@ -97,6 +100,23 @@ func (permanent permanentError) Unwrap() error { return permanent.err }
 // queued.
 type UsageSink interface {
 	Record(context.Context, UsageRecord) error
+}
+
+// EventSink receives every run event Inkuna records, as the envelope
+// pkg/event defines and `inkunactl run events` prints, delivered as audit
+// events are: stored first, in the transaction that logs the event, then
+// given in order and retried until Record returns nil or the event becomes a
+// dead letter. Record must be idempotent on the event's Installation, Run,
+// and Sequence, which name it uniquely across machines.
+//
+// A sink receives every kind, stage.message and stage.usage included, since
+// the envelope holds no text from a run; outbox.sinks.<name>.kinds in
+// inkuna.yaml narrows it to some. It gets the events recorded from its first
+// start on, and any its kind still has in the outbox, never a backfill: a
+// run's earlier events are read with pkg/engine's RunEvents. The audit run.event is unchanged, so a build with
+// both kinds of sink is given a run event once by each.
+type EventSink interface {
+	Record(context.Context, event.Event) error
 }
 
 // UsageRecord is one model call and what it cost, as Inkuna stored it. It

@@ -504,6 +504,8 @@ func TestTheOutboxSectionIsCheckedAndApplied(t *testing.T) {
 		Sinks: map[string]OutboxSinkConfig{
 			"example/audit":   {Kinds: []string{"approval", "approval", "plan.made"}},
 			"example/audit-2": {},
+			// Run event kinds are known too, for an event sink.
+			"example/events": {Kinds: []string{"run.finished", "stage.usage"}},
 		},
 	}
 	fields := make([]string, 0)

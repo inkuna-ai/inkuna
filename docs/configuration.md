@@ -1,6 +1,6 @@
 ---
 title: Configuration
-lastUpdated: 2026-12-19
+lastUpdated: 2026-12-20
 author: Brandon Manning
 tags: [config]
 status: current
@@ -165,6 +165,8 @@ outbox:                          # optional; bounds what is kept for an embeddin
   sinks:
     example/audit:
       kinds: [approval, config.save]  # the only kinds this audit sink receives
+    example/events:
+      kinds: [run.finished, stage.usage]  # the only run event kinds this event sink receives
 ```
 
 | Field | Default | Notes |
@@ -210,7 +212,7 @@ outbox:                          # optional; bounds what is kept for an embeddin
 | `outbox.maxBacklog`, `outbox.maxDeadLetters` | `100000` each | Per sink: undelivered records it holds before the oldest become dead letters, and dead letters it keeps before the oldest are discarded and counted ([extensions.md](extensions.md#delivery)). A value set must be positive. Only a binary that embeds Inkuna with sinks queues anything. |
 | `outbox.deadLetterAfter` | `24h` | How long a sink may refuse one record, counted from its first refusal of that record in a row, before the record is set aside and the sink is given the next. A refusal the sink marks as permanent is set aside at once. |
 | `outbox.keepDelivered`, `outbox.keepDeadLetters` | `720h`, `2160h` | Positive Go durations: how long a record every sink that would receive it has taken stays in the outbox, and how long a dead letter does. A sink added later is given only what is still kept. |
-| `outbox.sinks.<name>.kinds` | every kind | Narrows an audit sink, named as Doctor and `inkunactl sinks` name it, to the kinds listed ([extensions.md](extensions.md#audit-sink)); the rest are passed over and count as taken. It can never widen what a sink receives. A kind this version does not record, a kind listed twice, or an empty list is refused, and so, when the app starts, is narrowing a usage sink, whose sums must add up, or naming a sink the build does not have, since a misspelt name would leave the sink it meant receiving every kind. The Settings view does not edit the section, and keeps it on a save. The whole section takes effect at the next start. |
+| `outbox.sinks.<name>.kinds` | every kind | Narrows an audit sink, by audit kinds, or an event sink, by run event kinds, named as Doctor and `inkunactl sinks` name it, to the kinds listed ([extensions.md](extensions.md#audit-sink)); the rest are passed over and count as taken. It can never widen what a sink receives. A kind this version does not record, a kind listed twice, or an empty list is refused, and so, when the app starts, is narrowing a usage sink, whose sums must add up, narrowing a sink by the other sort's kinds, or naming a sink the build does not have, since a misspelt name would leave the sink it meant receiving every kind. The Settings view does not edit the section, and keeps it on a save. The whole section takes effect at the next start. |
 | `remoteAgents[]` | empty | External A2A agents connected as read-only advisors; see [remote-a2a.md](remote-a2a.md). `name` cannot be a built-in agent's. `cardUrl` and the pinned endpoint must be `https` on the same origin. `secret` must be declared under `secrets` and is never exported to a worker. `auto` lets the orchestrator pick the agent for read-only `auto` stages; without it only a rule naming the agent uses it. `sendArtifacts` inlines upstream text artifacts up to `maxArtifactBytes` (default 262144, at most 1048576). `pinned`, `description`, and `skills` are written when the card is reviewed; an entry without `pinned` cannot be enabled. `allowInsecure: true` permits plain HTTP and private addresses for an agent under development and can only be set by hand. |
 
 Validation rejects: unsupported versions, a budget between 1 and 1023 bytes or below zero, runtimes that are not declared, runtime declarations that break the rules under [Declaring runtimes](#declaring-runtimes), `userConfig` or `userMcp` on a template, a `userMcp` that names a server twice or names one `mcpServers` declares, negative limits, an `outbox` bound of zero or less or a sink narrowed to no kind, an unknown kind, or one twice, lower-case or duplicate secret names, runtime secrets not declared in `secrets`, repositories without a name or path, duplicate repository names, a `docs` directory that is absolute or escapes the repository, a repository `tracker.writes` that names an unknown kind or one twice, invalid GitHub protocols, malformed durations, routing bands that name an unknown runtime or do not cover 1 to 10 exactly once, a model price without `input` or `output`, with a negative or non-finite rate, or under an id that is not lower case, a negative premium request price, a runtime named `remote` (reserved for remote agents), and remote agents with a reserved, built-in, or duplicate name, a card URL or pinned endpoint that is not `https` (without `allowInsecure`) or carries credentials, a pinned endpoint on another origin than the card, an undeclared secret, or `enabled` without a pinned card, and MCP servers that break the rules under [MCP servers](#mcp-servers).

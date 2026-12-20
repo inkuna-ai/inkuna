@@ -4,9 +4,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"flag"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"os/exec"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -187,5 +191,50 @@ func TestTheClosedSetsHaveNoRepeats(t *testing.T) {
 			t.Errorf("%s is listed twice", outcome)
 		}
 		outcomes[outcome] = true
+	}
+}
+
+// Kinds is every Kind constant the package declares, once each, so a kind
+// added later cannot be left out of what config and sinks accept.
+func TestKindsListsEveryKindDeclared(t *testing.T) {
+	t.Parallel()
+	file, err := parser.ParseFile(token.NewFileSet(), "event.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	declared := map[Kind]bool{}
+	for _, decl := range file.Decls {
+		gen, ok := decl.(*ast.GenDecl)
+		if !ok || gen.Tok != token.CONST {
+			continue
+		}
+		for _, spec := range gen.Specs {
+			value := spec.(*ast.ValueSpec)
+			if ident, ok := value.Type.(*ast.Ident); !ok || ident.Name != "Kind" {
+				continue
+			}
+			for _, literal := range value.Values {
+				unquoted, err := strconv.Unquote(literal.(*ast.BasicLit).Value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				declared[Kind(unquoted)] = true
+			}
+		}
+	}
+	listed := map[Kind]bool{}
+	for _, kind := range Kinds() {
+		if listed[kind] {
+			t.Errorf("%s is listed twice", kind)
+		}
+		listed[kind] = true
+		if !declared[kind] {
+			t.Errorf("%s is listed but not declared", kind)
+		}
+	}
+	for kind := range declared {
+		if !listed[kind] {
+			t.Errorf("%s is declared but Kinds does not list it", kind)
+		}
 	}
 }

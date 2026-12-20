@@ -1,6 +1,6 @@
 ---
 title: Inkuna architecture
-lastUpdated: 2026-12-19
+lastUpdated: 2026-12-20
 author: Brandon Manning
 tags: [architecture]
 status: current
@@ -282,6 +282,7 @@ flowchart LR
     Append -- "eventlog.Facts" --> Log[("run_events, run_event_refs")]
     Append -- "audited kinds" --> Outbox[("outbox")]
     Finish["Store.FinishRun"] -- "stage.finished" --> Log
+    Log -- "every event, with an event sink" --> Outbox
     Log --> CLI["inkunactl run events RUN_ID"]
 ```
 
@@ -292,6 +293,7 @@ flowchart LR
 - **Codes.** The runtime gives every error and warning it records a code from the closed set in `pkg/event` (`coded` and `classify` in `internal/runtime/runtime.go`), and a tool event the tool's name. A code outside the set is logged as `unknown`.
 - **References.** An artifact's digest, and the paths a read-type tool named relative to the step's working directory. An absolute path, or one that leaves the directory, is dropped (`eventlog.RelativePath`).
 - **Backfill.** Migration 036 adds the log, and its Go step (`backfillRunEvents`) writes every event stored before it into the log, run by run in stored order, in the migration's transaction. After each step run's last event it logs the step run's end, when it had ended, at the time it finished. A finished step run that stored no event, such as a review gate's, gets its end after its run's backfilled events. Stored events are not changed, and an error stored without a code is `unknown`. A data directory from before the log can hold hundreds of thousands of events, and the engine opens only once the backfill ends, so the backfill reads each run's events through its step runs rather than sorting every stored event, and first creates the index on `run_events(attempt, kind, sequence)` its lookups need (`run_events_attempt_kind_idx`; migration 044 adds it to a database that applied 036 without it). The partial index on attempts does not serve those lookups, since a bound attempt does not tell SQLite it is not empty. `TestTheRunEventLogIsReadThroughIndexes` checks both query plans. Before v0.3.1 a database with 408,645 events had not finished upgrading after 14 minutes; it now takes under a minute, with the backup.
+- **Event sinks.** With an event sink registered, every event the log writes, from `AppendEvent`, `FinishRun`, or a run's state, is also queued in the outbox in the same transaction, read back as `RunEvents` reads it, so the sink is given what `inkunactl run events` returns ([extensions.md](extensions.md#event-sink)). The backfill queues none.
 - **The run's own events.** Every write of a run's state (`SaveExecution`, the round moves in `rounds.go`, `ResumeReview`, `CancelReview`, and marking runs interrupted at startup) reads the state it replaces and calls `recordMove` in the same transaction. That logs, in order:
   - `run.created` on a run's first save;
   - `run.resumed` when an ended run is started again;
@@ -1013,7 +1015,7 @@ erDiagram
     }
 ```
 
-`staffing_decisions` keeps each validated staffing decision under the hash of the call that made it, for a plan with the same inputs to reuse ([agents.md](agents.md#how-the-orchestrator-chooses)). `usage` has one row per model call ([usage accounting](#usage-accounting)), with its cost and where that came from ([cost accounting](#cost-accounting)), indexed by task and end time for what a task or a period cost ([cost per task](#cost-per-task)); it keeps a prompt as the byte size of its sections and, for a worker or peer call, the digest of the prompt in the artifact store. Large content (context envelopes, prompts, the full text of envelope parts a budget cut, handoffs, diffs, declared outputs, the orchestrator decision) lives in the content-addressed artifact store and is indexed in `task_artifacts` by kind: `context`, `prompt`, `full-text`, `handoff`, `diff`, `output`, `document` (a stage's plan, [agents.md](agents.md#plan-documents)), `archive` (what a completed run left in `.inkuna/out`), `decision`, `check` (an evaluation command's log), and `remote-request` and `remote-reply` (what a remote advisor was sent and returned). A2A artifacts reference blobs with `inkuna://artifact/<digest>` URIs. `installation`, `outbox`, `outbox_sinks`, `outbox_dead_letters`, and `outbox_backfills` hold what is delivered to the audit and usage sinks a binary that embeds Inkuna registers, and what a sink could not take ([extensions.md](extensions.md#storage)): the outbox is empty without one, it is held to the bounds `inkuna.yaml`'s `outbox` section sets, and no foreign key reaches it.
+`staffing_decisions` keeps each validated staffing decision under the hash of the call that made it, for a plan with the same inputs to reuse ([agents.md](agents.md#how-the-orchestrator-chooses)). `usage` has one row per model call ([usage accounting](#usage-accounting)), with its cost and where that came from ([cost accounting](#cost-accounting)), indexed by task and end time for what a task or a period cost ([cost per task](#cost-per-task)); it keeps a prompt as the byte size of its sections and, for a worker or peer call, the digest of the prompt in the artifact store. Large content (context envelopes, prompts, the full text of envelope parts a budget cut, handoffs, diffs, declared outputs, the orchestrator decision) lives in the content-addressed artifact store and is indexed in `task_artifacts` by kind: `context`, `prompt`, `full-text`, `handoff`, `diff`, `output`, `document` (a stage's plan, [agents.md](agents.md#plan-documents)), `archive` (what a completed run left in `.inkuna/out`), `decision`, `check` (an evaluation command's log), and `remote-request` and `remote-reply` (what a remote advisor was sent and returned). A2A artifacts reference blobs with `inkuna://artifact/<digest>` URIs. `installation`, `outbox`, `outbox_sinks`, `outbox_dead_letters`, and `outbox_backfills` hold what is delivered to the audit, usage, and event sinks a binary that embeds Inkuna registers, and what a sink could not take ([extensions.md](extensions.md#storage)): the outbox is empty without one, it is held to the bounds `inkuna.yaml`'s `outbox` section sets, and no foreign key reaches it.
 
 ## Data lifecycle
 

@@ -62,7 +62,7 @@ type deadLetterView struct {
 }
 
 func deadLetterOf(installation string, letter storage.DeadLetter) deadLetterView {
-	return deadLetterView{ID: inkuna.RecordID(installation, letter.Kind, letter.Record, letter.UsageID), DeadLetter: letter}
+	return deadLetterView{ID: inkuna.DeadLetterID(installation, letter), DeadLetter: letter}
 }
 
 // sinksResult is what sinks lists.

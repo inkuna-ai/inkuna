@@ -24,6 +24,7 @@ type fakeExtension struct {
 	identities   []extension.IdentityProvider
 	auditSinks   []extension.AuditSink
 	usageSinks   []extension.UsageSink
+	eventSinks   []extension.EventSink
 	policies     []extension.Policy
 	sources      []extension.DefinitionSource
 	secretStores []extension.SecretStore
@@ -49,6 +50,9 @@ func (f *fakeExtension) Register(registrar extension.Registrar) error {
 	}
 	for _, sink := range f.usageSinks {
 		registrar.UsageSink(sink)
+	}
+	for _, sink := range f.eventSinks {
+		registrar.EventSink(sink)
 	}
 	for _, policy := range f.policies {
 		registrar.Policy(policy)

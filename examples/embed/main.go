@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"log"
 
+	"github.com/inkuna-ai/inkuna/pkg/event"
 	"github.com/inkuna-ai/inkuna/pkg/extension"
 	"github.com/inkuna-ai/inkuna/pkg/inkuna"
 	"gopkg.in/yaml.v3"
@@ -21,8 +22,9 @@ import (
 var assets embed.FS
 
 // greeter is a sample extension. It reports a capability, so the view can
-// tell the build has it, logs Inkuna's audit events, logs each decision its
-// policy is asked about, and takes its greeting from inkuna.yaml:
+// tell the build has it, logs Inkuna's audit events and run events, logs
+// each decision its policy is asked about, and takes its greeting from
+// inkuna.yaml:
 //
 //	extensions:
 //	  example:
@@ -38,6 +40,7 @@ func (*greeter) Name() string { return "example" }
 func (*greeter) Register(registrar extension.Registrar) error {
 	registrar.Capability(extension.Capability{ID: "example.greeting", Label: "Greeting"})
 	registrar.AuditSink(logSink{})
+	registrar.EventSink(logEvents{})
 	registrar.Policy(logPolicy{})
 	return nil
 }
@@ -69,6 +72,16 @@ type logSink struct{}
 
 func (logSink) Record(_ context.Context, event extension.AuditEvent) error {
 	log.Printf("audit %s %s: %s", event.ID, event.Kind, event.Summary)
+	return nil
+}
+
+// logEvents writes each run event to the log, as `inkunactl run events`
+// prints it. A sink that stored events would drop one whose installation,
+// run, and sequence it already has.
+type logEvents struct{}
+
+func (logEvents) Record(_ context.Context, ran event.Event) error {
+	log.Printf("event %s/%s/%d %s %s", ran.Installation, ran.Run, ran.Sequence, ran.Kind, ran.Stage)
 	return nil
 }
 

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/inkuna-ai/inkuna/pkg/event"
 	"github.com/inkuna-ai/inkuna/pkg/extension"
 )
 
@@ -130,7 +131,13 @@ func (outbox OutboxConfig) problems() []FieldError {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	known := extension.AuditKinds()
+	// A kind of either sort is accepted here: which sort a sink takes is
+	// known only once the build registers it, and the app checks it then.
+	audit := extension.AuditKinds()
+	var events []string
+	for _, kind := range event.Kinds() {
+		events = append(events, string(kind))
+	}
 	for _, name := range names {
 		field := "outbox.sinks." + name + ".kinds"
 		kinds := outbox.Sinks[name].Kinds
@@ -140,8 +147,8 @@ func (outbox OutboxConfig) problems() []FieldError {
 		seen := map[string]bool{}
 		for _, kind := range kinds {
 			switch {
-			case !slices.Contains(known, kind):
-				report(field, "%s names %q, which is not a kind this version records (%s)", field, kind, strings.Join(known, ", "))
+			case !slices.Contains(audit, kind) && !slices.Contains(events, kind):
+				report(field, "%s names %q, which is not a kind this version records (audit sinks: %s; event sinks: %s)", field, kind, strings.Join(audit, ", "), strings.Join(events, ", "))
 			case seen[kind]:
 				report(field, "%s names %q twice", field, kind)
 			}

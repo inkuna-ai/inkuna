@@ -18,14 +18,37 @@ import (
 
 // olderDatabase is a database at path as the build before this one's last
 // migration left it, with a project in it.
-// beforeDeadLetters takes away what migration 047 added.
-const beforeDeadLetters = `
-DROP TABLE outbox_dead_letters;
-ALTER TABLE outbox_sinks DROP COLUMN first_failed_at;
-ALTER TABLE outbox_sinks DROP COLUMN failing_record;
-ALTER TABLE outbox_sinks DROP COLUMN discarded;
-ALTER TABLE outbox_sinks DROP COLUMN kinds_json;
-ALTER TABLE outbox_sinks DROP COLUMN registered;`
+// beforeEvents puts back the outbox tables as migration 048 found them,
+// without the event kind.
+const beforeEvents = `
+CREATE TABLE outbox_before (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL CHECK (kind IN ('audit', 'usage')),
+  usage_id INTEGER UNIQUE,
+  record_json TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+INSERT INTO outbox_before SELECT * FROM outbox;
+DROP TABLE outbox;
+ALTER TABLE outbox_before RENAME TO outbox;
+CREATE INDEX outbox_kind_idx ON outbox(kind, id);
+CREATE TABLE outbox_sinks_before (
+  name TEXT PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('audit', 'usage')),
+  delivered_through INTEGER NOT NULL DEFAULT 0,
+  delivered_at TEXT NOT NULL DEFAULT '',
+  last_error TEXT NOT NULL DEFAULT '',
+  failed_at TEXT NOT NULL DEFAULT '',
+  failures INTEGER NOT NULL DEFAULT 0,
+  first_failed_at TEXT NOT NULL DEFAULT '',
+  failing_record INTEGER NOT NULL DEFAULT 0,
+  discarded INTEGER NOT NULL DEFAULT 0,
+  kinds_json TEXT NOT NULL DEFAULT '[]',
+  registered INTEGER NOT NULL DEFAULT 1
+);
+INSERT INTO outbox_sinks_before SELECT * FROM outbox_sinks;
+DROP TABLE outbox_sinks;
+ALTER TABLE outbox_sinks_before RENAME TO outbox_sinks;`
 
 // usageBeforeUnits is the usage table as migration 045 found it, with
 // fractional costs and premium requests.
@@ -56,7 +79,7 @@ func olderDatabase(t *testing.T, path string) {
 	if _, err := store.db.Exec(`DELETE FROM schema_migrations WHERE version = ?`, LatestMigration()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.db.Exec(beforeDeadLetters); err != nil {
+	if _, err := store.db.Exec(beforeEvents); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Close(); err != nil {

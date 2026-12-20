@@ -96,13 +96,13 @@ func (store *Store) StartRound(ctx context.Context, executionID string, round in
 	if err := store.recordFeedback(ctx, transaction, executionID, round+1, items); err != nil {
 		return false, err
 	}
-	if err := recordMove(ctx, transaction, executionID, before, store.now()); err != nil {
+	if err := store.recordMove(ctx, transaction, executionID, before, store.now()); err != nil {
 		return false, fmt.Errorf("log the move of run %s: %w", executionID, err)
 	}
 	if err := store.recordRunOperation(ctx, transaction, executionID); err != nil {
 		return false, err
 	}
-	return true, transaction.Commit()
+	return true, store.commitLogged(transaction)
 }
 
 // ResumableStates are the ended states a person can resume a run from: the
@@ -187,7 +187,7 @@ SELECT execution_id,?,id,target,author,text,?,'',?,check_id,tail,comment_id,path
 			return false, fmt.Errorf("carry the feedback: %w", err)
 		}
 	}
-	if err := recordMove(ctx, transaction, executionID, previous, store.now()); err != nil {
+	if err := store.recordMove(ctx, transaction, executionID, previous, store.now()); err != nil {
 		return false, fmt.Errorf("log the move of run %s: %w", executionID, err)
 	}
 	if err := store.recordRunOperation(ctx, transaction, executionID); err != nil {
@@ -199,7 +199,7 @@ SELECT execution_id,?,id,target,author,text,?,'',?,check_id,tail,comment_id,path
 			return false, err
 		}
 	}
-	return true, transaction.Commit()
+	return true, store.commitLogged(transaction)
 }
 
 // PlanEdit is a resume under a plan the person edited: the plan the round
@@ -370,10 +370,10 @@ WHERE feedback.execution_id=? AND feedback.author=? AND feedback.round>? AND che
 	if err := store.recordFeedback(ctx, transaction, executionID, round+1, items); err != nil {
 		return CheckRound{}, err
 	}
-	if err := recordMove(ctx, transaction, executionID, previous, store.now()); err != nil {
+	if err := store.recordMove(ctx, transaction, executionID, previous, store.now()); err != nil {
 		return CheckRound{}, fmt.Errorf("log the move of run %s: %w", executionID, err)
 	}
-	if err := transaction.Commit(); err != nil {
+	if err := store.commitLogged(transaction); err != nil {
 		return CheckRound{}, err
 	}
 	for _, stage := range caps {
@@ -597,11 +597,11 @@ func (store *Store) moveRun(ctx context.Context, executionID, update string, arg
 	if err != nil || !moved {
 		return false, err
 	}
-	if err := recordMove(ctx, transaction, executionID, previous, store.now()); err != nil {
+	if err := store.recordMove(ctx, transaction, executionID, previous, store.now()); err != nil {
 		return false, fmt.Errorf("log the move of run %s: %w", executionID, err)
 	}
 	if err := store.recordRunOperation(ctx, transaction, executionID); err != nil {
 		return false, err
 	}
-	return true, transaction.Commit()
+	return true, store.commitLogged(transaction)
 }

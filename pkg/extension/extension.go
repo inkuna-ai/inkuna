@@ -45,6 +45,9 @@ type Registrar interface {
 	// UsageSink receives every model call Inkuna records, starting with
 	// those already stored the first time a data directory has one.
 	UsageSink(UsageSink)
+	// EventSink receives every run event Inkuna records from the first
+	// start with it, as pkg/event's envelope.
+	EventSink(EventSink)
 	// Policy is asked at each decision point once Go has allowed the
 	// decision, and can refuse it. A build may have any number, asked in
 	// the order they were registered.

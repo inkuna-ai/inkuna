@@ -549,7 +549,8 @@ func TestEachSinkIsNamedByItsExtensionAndPlace(t *testing.T) {
 	t.Parallel()
 	sink := auditSinkOf{&fakeSink{}}
 	registry, err := registerExtensions(extension.Product{}, []extension.Extension{
-		&fakeExtension{name: "records", auditSinks: []extension.AuditSink{sink, sink}, usageSinks: []extension.UsageSink{usageSinkOf{&fakeSink{}}}},
+		&fakeExtension{name: "records", auditSinks: []extension.AuditSink{sink, sink}, usageSinks: []extension.UsageSink{usageSinkOf{&fakeSink{}}},
+			eventSinks: []extension.EventSink{ledgerEvent{newLedger()}, ledgerEvent{newLedger()}}},
 		&fakeExtension{name: "costs", usageSinks: []extension.UsageSink{usageSinkOf{&fakeSink{}}}},
 	})
 	if err != nil {
@@ -559,12 +560,13 @@ func TestEachSinkIsNamedByItsExtensionAndPlace(t *testing.T) {
 	for _, registered := range registry.sinks {
 		names = append(names, registered.name)
 	}
-	if want := "records/audit records/audit-2 records/usage costs/usage"; strings.Join(names, " ") != want {
+	if want := "records/audit records/audit-2 records/usage records/events records/events-2 costs/usage"; strings.Join(names, " ") != want {
 		t.Fatalf("sinks are named %v, want %s", names, want)
 	}
 	for _, ext := range []*fakeExtension{
 		{name: "records", auditSinks: []extension.AuditSink{nil}},
 		{name: "records", usageSinks: []extension.UsageSink{nil}},
+		{name: "records", eventSinks: []extension.EventSink{nil}},
 	} {
 		if _, err := registerExtensions(extension.Product{}, []extension.Extension{ext}); err == nil || !strings.Contains(err.Error(), `register extension "records": its`) || !strings.Contains(err.Error(), "sink is nil") {
 			t.Fatalf("a nil sink was registered: %v", err)
