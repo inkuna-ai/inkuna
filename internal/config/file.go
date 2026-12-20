@@ -62,6 +62,10 @@ type File struct {
 	Pricing pricing.Overrides `yaml:"pricing,omitempty" json:"pricing"`
 	// Checks shapes how evaluation commands' output is kept.
 	Checks ChecksConfig `yaml:"checks,omitempty" json:"checks"`
+	// Outbox bounds what is kept for the sinks an embedding binary
+	// registers, and narrows them. It is edited by hand, like Extensions, so
+	// the view neither sees it nor drops it on a Settings save.
+	Outbox OutboxConfig `yaml:"outbox,omitempty" json:"-"`
 	// Extensions holds each extension's section, keyed by extension name,
 	// as written: the extension decodes it strictly itself when the app
 	// starts. A section for an extension the build does not have is kept
@@ -535,6 +539,7 @@ func (file File) Problems() []FieldError {
 	for _, problem := range file.Pricing.Problems() {
 		report(problem.Field, "%s", problem.Message)
 	}
+	problems = append(problems, file.Outbox.problems()...)
 	problems = append(problems, file.remoteAgentProblems(seen)...)
 	problems = append(problems, file.mcpServerProblems(seen)...)
 	unknown := make([]string, 0)

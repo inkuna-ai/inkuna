@@ -159,7 +159,8 @@ One service owns a data directory at a time, and the data directory lock is what
 **Every writer takes the lock.** Opening the store with `storage.Open` migrates its schema, so only the lock holder does it. `inkunactl` follows the same rule:
 
 - **`tasks delete`** deletes history, so it takes the lock (`app.LockDataDir`) before it opens the store. While the app runs it fails with `ErrDataDirInUse`, names the directory, and opens nothing.
-- **`tasks list`, `usage`, `usage export`, `cost`, and `diff`** only read, so they take no lock and run beside the app. They open the database with `storage.OpenReadOnly`, which uses SQLite's `mode=ro`: the driver refuses every write, and nothing is migrated. WAL lets them read while the app writes. A database whose migrations are not exactly this build's is refused (`NewerDatabaseError` or `OlderDatabaseError`) instead of being migrated under the app.
+- **`sinks redeliver` and `sinks forget`** change what the outbox's sinks will be offered, so they take the lock too: the app's delivery loops never work from a state changed under them. A dead letter queued again is offered at the next start with its sink.
+- **`tasks list`, `usage`, `usage export`, `sinks`, `sinks dead`, `cost`, and `diff`** only read, so they take no lock and run beside the app. They open the database with `storage.OpenReadOnly`, which uses SQLite's `mode=ro`: the driver refuses every write, and nothing is migrated. WAL lets them read while the app writes. A database whose migrations are not exactly this build's is refused (`NewerDatabaseError` or `OlderDatabaseError`) instead of being migrated under the app.
 
 The `inkunactl workflow` commands that run workflows follow the same split ([ADR-002](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/002-foreground-cli-runs.md)): `run`, `approve`, `resume`, and `cancel` open an engine and own the run in the foreground, so beside the app they fail with `ErrDataDirInUse`, and `status`, `events`, and `decisions` read the database read-only beside it.
 
@@ -186,7 +187,7 @@ Inkuna starts provider CLIs (workers, planning, `mcp list`, version probes), che
 
 ## Background work
 
-There are no tickers or pollers. `CheckPullRequests` runs only when the view asks, and skips a project read in the last few minutes unless forced.
+There are no tickers or pollers, except the outbox's bounds and idle delivery loops, which run only in a data directory that has had a sink. `CheckPullRequests` runs only when the view asks, and skips a project read in the last few minutes unless forced.
 
 | Goroutine | Started by | Stopped by |
 | --- | --- | --- |
@@ -194,7 +195,7 @@ There are no tickers or pollers. `CheckPullRequests` runs only when the view ask
 | a story's tracker result, a batch of tracker changes | the run's end, an approval | `runsWG` |
 | an audit event being queued | `auditChange` | `auditWG` |
 | the definition-source refresh | `refreshSources`, from `Startup` | `sourcesCancel`, `sourcesWG` |
-| one delivery loop per sink | `startSinks`, from `initialize` | `stopSinks` |
+| one delivery loop per sink, and one that applies the outbox's caps every minute and its retention every hour | `startSinks`, from `initialize`. A build with no sinks starts only the second, and only when the data directory has had sinks. | `stopSinks` |
 | an extension notifier's delivery | its first notification | `closeNotifiers`, from `Shutdown` and `Abandon`, within `notifierDrain` (see [Shutdown](#shutdown)) |
 | a call to a policy, an identity provider, a secret store, or a sink | each call | its deadline. One that overruns is abandoned. |
 

@@ -106,6 +106,9 @@ type Config struct {
 	// Pricing is the built-in pricing table with inkuna.yaml's prices
 	// applied.
 	Pricing pricing.Table
+	// Outbox is the outbox's bounds and each sink's kinds, with
+	// inkuna.yaml's outbox section applied.
+	Outbox OutboxSettings
 }
 
 // Load resolves configuration. Environment variables always win over
@@ -216,6 +219,7 @@ func FromFileIn(getenv func(string) string, dataDir, path string, exists bool, f
 		AgentDirectories: append([]string(nil), file.Agents.Directories...),
 		RoutingPolicy:    routing.DefaultPolicy().WithBands(file.Routing.Bands),
 		Pricing:          pricing.Default().With(file.Pricing),
+		Outbox:           file.Outbox.Settings(),
 	}
 	builtInBinaries := map[domain.Runtime]string{
 		domain.RuntimeCodex: configuration.Binaries.Codex, domain.RuntimeClaude: configuration.Binaries.Claude, domain.RuntimeCopilot: configuration.Binaries.Copilot,

@@ -89,6 +89,10 @@ func runIO(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 			"                                     print a run's events as JSON lines: facts only, never what a worker wrote",
 			"inkunactl usage export [--since DATE] [--format csv|jsonl]",
 			"                                     write every model call with its cost, as the usage sinks receive it",
+			"inkunactl sinks [--json] | sinks dead [--json] [--limit N] NAME",
+			"                                     where each sink stands and what it set aside; read-only, beside the app",
+			"inkunactl sinks redeliver [--json] NAME (--all | ID...) | sinks forget [--json] NAME",
+			"                                     offer dead letters again at the next start, or forget a sink the build dropped",
 			"inkunactl diff [--commit SHA | --step ID] [--out FILE] [--open] [--split] [--include-large] RUN_ID",
 			"                                     write a run's changes, commits, and checks as one HTML page",
 			"inkunactl cost [--since DATE] [--csv] | cost TASK [--by step|agent|runtime|model] [--csv]",
@@ -139,6 +143,8 @@ func runIO(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		return runRun(args[1:], stdout)
 	case "usage":
 		return runUsage(args[1:], stdout)
+	case "sinks":
+		return runSinks(args[1:], stdin, stdout, stderr, lazyWorkflowRedactor(keychain))
 	case "diff":
 		return runDiff(args[1:], stdout)
 	case "cost":

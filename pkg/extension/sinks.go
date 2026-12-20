@@ -2,6 +2,7 @@ package extension
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -12,6 +13,12 @@ import (
 // lost to a crash, so Record must be idempotent on the event's ID: it may
 // see an event again after it accepted it. A call that takes longer than a
 // minute is abandoned and retried.
+//
+// A record a sink cannot take is set aside as a dead letter, and the sink is
+// given the next one: at once when Record returns an error from Permanent,
+// and otherwise once it has refused the record for a day (outbox.deadLetterAfter
+// in inkuna.yaml). A dead letter can be offered again, under the same ID,
+// with `inkunactl sinks redeliver`.
 type AuditSink interface {
 	Record(context.Context, AuditEvent) error
 }
@@ -50,9 +57,41 @@ type AuditEvent struct {
 	Fields map[string]string `json:"fields,omitempty"`
 }
 
+// AuditKinds lists every audit event kind this version records, in the
+// order AuditEvent names them. An `outbox.sinks.<name>.kinds` entry in
+// inkuna.yaml must name one of them.
+func AuditKinds() []string {
+	return []string{"run.event", "tracker.write", "a2a.task", "approval", "config.save", "rules.save", "library.save", "agent.save", "agent.delete", "history.delete"}
+}
+
+// Permanent marks a refusal that offering the same record again cannot fix,
+// such as a record the receiver rejects as malformed. Returned from Record,
+// it makes the record a dead letter at once, and the sink is given the next
+// one. Any other error is retried. Permanent(nil) is nil.
+func Permanent(err error) error {
+	if err == nil {
+		return nil
+	}
+	return permanentError{err}
+}
+
+// IsPermanent reports whether err, or an error it wraps, came from
+// Permanent.
+func IsPermanent(err error) bool {
+	var permanent permanentError
+	return errors.As(err, &permanent)
+}
+
+type permanentError struct{ err error }
+
+func (permanent permanentError) Error() string { return permanent.err.Error() }
+func (permanent permanentError) Unwrap() error { return permanent.err }
+
 // UsageSink receives every model call Inkuna records, delivered as audit
-// events are: stored first, in order, retried until Record returns nil, so
-// Record must be idempotent on the record's ID. The first time a data
+// events are: stored first, in order, retried until Record returns nil or
+// the record becomes a dead letter, so Record must be idempotent on the
+// record's ID. A usage sink cannot be narrowed to some calls, since its sums
+// would no longer add up. The first time a data
 // directory starts with a usage sink, every call already stored is queued
 // once, oldest first. Deleting history never takes back a record that is
 // queued.

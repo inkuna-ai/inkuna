@@ -121,9 +121,12 @@ func (sink usageSinkOf) Record(_ context.Context, record extension.UsageRecord) 
 // before the service is built, it is undone after the service shuts down.
 func fastDelivery(t *testing.T) {
 	t.Helper()
-	timeout, retryMin, retryMax, poll := sinkTimeout, sinkRetryMin, sinkRetryMax, outboxPoll
+	timeout, retryMin, retryMax, poll, capEvery, pruneEvery := sinkTimeout, sinkRetryMin, sinkRetryMax, outboxPoll, outboxCapEvery, outboxPruneEvery
 	sinkTimeout, sinkRetryMin, sinkRetryMax, outboxPoll = 100*time.Millisecond, 5*time.Millisecond, 20*time.Millisecond, 10*time.Millisecond
-	t.Cleanup(func() { sinkTimeout, sinkRetryMin, sinkRetryMax, outboxPoll = timeout, retryMin, retryMax, poll })
+	outboxCapEvery, outboxPruneEvery = 10*time.Millisecond, 10*time.Millisecond
+	t.Cleanup(func() {
+		sinkTimeout, sinkRetryMin, sinkRetryMax, outboxPoll, outboxCapEvery, outboxPruneEvery = timeout, retryMin, retryMax, poll, capEvery, pruneEvery
+	})
 }
 
 // withSinks registers ext on a service built without New and starts its
@@ -577,14 +580,14 @@ func TestDoctorReportsASinkThisBuildDoesNotHave(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = store.Close() })
 	store.EnableOutbox(nil, storage.OutboxAudit)
-	if _, err := store.RegisterOutboxSink(context.Background(), "records/audit", storage.OutboxAudit); err != nil {
+	if _, err := store.RegisterOutboxSinks(context.Background(), []storage.SinkRegistration{{Name: "records/audit", Kind: storage.OutboxAudit}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.QueueAudit(context.Background(), storage.AuditRecord{Kind: auditApproval}); err != nil {
 		t.Fatal(err)
 	}
 	// Refused by the build that had it: still missing here, with why.
-	if err := store.MarkOutboxFailed(context.Background(), "records/audit", "connection refused"); err != nil {
+	if _, _, err := store.MarkOutboxFailed(context.Background(), "records/audit", 1, "connection refused"); err != nil {
 		t.Fatal(err)
 	}
 	service := &Service{store: store}

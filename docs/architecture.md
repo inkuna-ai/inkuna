@@ -995,13 +995,25 @@ erDiagram
         text kind
         int delivered_through
         text last_error
+        text first_failed_at
+        int failing_record
+        text kinds_json
+        int registered
+        int discarded
+    }
+    outbox_dead_letters {
+        text sink PK
+        int outbox_id PK
+        text reason
+        text error
+        int redeliver
     }
     outbox_backfills {
         text kind PK
     }
 ```
 
-`staffing_decisions` keeps each validated staffing decision under the hash of the call that made it, for a plan with the same inputs to reuse ([agents.md](agents.md#how-the-orchestrator-chooses)). `usage` has one row per model call ([usage accounting](#usage-accounting)), with its cost and where that came from ([cost accounting](#cost-accounting)), indexed by task and end time for what a task or a period cost ([cost per task](#cost-per-task)); it keeps a prompt as the byte size of its sections and, for a worker or peer call, the digest of the prompt in the artifact store. Large content (context envelopes, prompts, the full text of envelope parts a budget cut, handoffs, diffs, declared outputs, the orchestrator decision) lives in the content-addressed artifact store and is indexed in `task_artifacts` by kind: `context`, `prompt`, `full-text`, `handoff`, `diff`, `output`, `document` (a stage's plan, [agents.md](agents.md#plan-documents)), `archive` (what a completed run left in `.inkuna/out`), `decision`, `check` (an evaluation command's log), and `remote-request` and `remote-reply` (what a remote advisor was sent and returned). A2A artifacts reference blobs with `inkuna://artifact/<digest>` URIs. `installation`, `outbox`, `outbox_sinks`, and `outbox_backfills` hold what is delivered to the audit and usage sinks a binary that embeds Inkuna registers ([extensions.md](extensions.md#storage)): the outbox is empty without one, and no foreign key reaches it.
+`staffing_decisions` keeps each validated staffing decision under the hash of the call that made it, for a plan with the same inputs to reuse ([agents.md](agents.md#how-the-orchestrator-chooses)). `usage` has one row per model call ([usage accounting](#usage-accounting)), with its cost and where that came from ([cost accounting](#cost-accounting)), indexed by task and end time for what a task or a period cost ([cost per task](#cost-per-task)); it keeps a prompt as the byte size of its sections and, for a worker or peer call, the digest of the prompt in the artifact store. Large content (context envelopes, prompts, the full text of envelope parts a budget cut, handoffs, diffs, declared outputs, the orchestrator decision) lives in the content-addressed artifact store and is indexed in `task_artifacts` by kind: `context`, `prompt`, `full-text`, `handoff`, `diff`, `output`, `document` (a stage's plan, [agents.md](agents.md#plan-documents)), `archive` (what a completed run left in `.inkuna/out`), `decision`, `check` (an evaluation command's log), and `remote-request` and `remote-reply` (what a remote advisor was sent and returned). A2A artifacts reference blobs with `inkuna://artifact/<digest>` URIs. `installation`, `outbox`, `outbox_sinks`, `outbox_dead_letters`, and `outbox_backfills` hold what is delivered to the audit and usage sinks a binary that embeds Inkuna registers, and what a sink could not take ([extensions.md](extensions.md#storage)): the outbox is empty without one, it is held to the bounds `inkuna.yaml`'s `outbox` section sets, and no foreign key reaches it.
 
 ## Data lifecycle
 

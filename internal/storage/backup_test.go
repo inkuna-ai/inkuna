@@ -18,11 +18,14 @@ import (
 
 // olderDatabase is a database at path as the build before this one's last
 // migration left it, with a project in it.
-// beforeCallKeys takes away what migration 046 added.
-const beforeCallKeys = `
-DROP TABLE started_calls;
-DROP INDEX usage_call_key;
-ALTER TABLE usage DROP COLUMN call_key;`
+// beforeDeadLetters takes away what migration 047 added.
+const beforeDeadLetters = `
+DROP TABLE outbox_dead_letters;
+ALTER TABLE outbox_sinks DROP COLUMN first_failed_at;
+ALTER TABLE outbox_sinks DROP COLUMN failing_record;
+ALTER TABLE outbox_sinks DROP COLUMN discarded;
+ALTER TABLE outbox_sinks DROP COLUMN kinds_json;
+ALTER TABLE outbox_sinks DROP COLUMN registered;`
 
 // usageBeforeUnits is the usage table as migration 045 found it, with
 // fractional costs and premium requests.
@@ -53,7 +56,7 @@ func olderDatabase(t *testing.T, path string) {
 	if _, err := store.db.Exec(`DELETE FROM schema_migrations WHERE version = ?`, LatestMigration()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.db.Exec(beforeCallKeys); err != nil {
+	if _, err := store.db.Exec(beforeDeadLetters); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Close(); err != nil {
