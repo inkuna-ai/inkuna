@@ -77,16 +77,19 @@ const passedFailing = `(failing_record=0 OR (failing_record>delivered_through AN
 // refusals of it, so it is given the next record. A record offered in order
 // also moves the sink past it; one offered again from its dead letters is
 // already behind it. A record already set aside for the sink is updated: one
-// that was offered again goes back to waiting.
+// that was offered again goes back to waiting. A record pruned while its
+// sink was still answering, once the cap had set it aside and the dead
+// letter was discarded, is settled: no dead letter names a missing record.
 func (store *Store) SetAside(ctx context.Context, sink string, record int64, reason DeadLetterReason, message string, failures int, inOrder bool) error {
 	transaction, err := store.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("set record %d aside for sink %s: %w", record, sink, err)
 	}
 	defer func() { _ = transaction.Rollback() }()
-	if _, err := transaction.ExecContext(ctx, `INSERT INTO outbox_dead_letters(sink,outbox_id,reason,error,failures,dead_at) VALUES(?,?,?,?,?,?)
+	if _, err := transaction.ExecContext(ctx, `INSERT INTO outbox_dead_letters(sink,outbox_id,reason,error,failures,dead_at)
+SELECT ?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM outbox WHERE id=?)
 ON CONFLICT(sink,outbox_id) DO UPDATE SET reason=excluded.reason, error=excluded.error, failures=excluded.failures, dead_at=excluded.dead_at, redeliver=0`,
-		sink, record, reason, message, failures, timestamp(store.now())); err != nil {
+		sink, record, reason, message, failures, timestamp(store.now()), record); err != nil {
 		return fmt.Errorf("set record %d aside for sink %s: %w", record, sink, err)
 	}
 	moveTo := int64(0)
@@ -403,9 +406,11 @@ SELECT outbox_id FROM outbox_dead_letters WHERE sink=? AND redeliver=0 ORDER BY 
 }
 
 // PruneOutbox deletes records queued more than KeepDelivered ago that every
-// sink of their kind the data directory has is past, and that no dead letter
-// names. A kind no sink is left for is past for all. It deletes in small
-// transactions and returns how many it deleted.
+// sink the data directory has that would receive them is past, and that no
+// dead letter names. A sink narrowed away from a record's kind never holds
+// it, even one stuck or dropped from the build, and a kind no sink is left
+// for is past for all. It deletes in small transactions and returns how many
+// it deleted.
 func (store *Store) PruneOutbox(ctx context.Context, bounds OutboxBounds) (int, error) {
 	if bounds.KeepDelivered <= 0 {
 		return 0, nil
@@ -415,7 +420,8 @@ func (store *Store) PruneOutbox(ctx context.Context, bounds OutboxBounds) (int, 
 	for ctx.Err() == nil {
 		result, err := store.db.ExecContext(ctx, `DELETE FROM outbox WHERE id IN (
 SELECT o.id FROM outbox o WHERE o.created_at<?
-AND o.id <= COALESCE((SELECT min(s.delivered_through) FROM outbox_sinks s WHERE s.kind = o.kind), 9223372036854775807)
+AND NOT EXISTS (SELECT 1 FROM outbox_sinks s WHERE s.kind = o.kind AND s.delivered_through < o.id
+  AND (s.kinds_json = '[]' OR json_extract(o.record_json,'$.kind') IN (SELECT value FROM json_each(s.kinds_json))))
 AND NOT EXISTS (SELECT 1 FROM outbox_dead_letters d WHERE d.outbox_id = o.id)
 ORDER BY o.id LIMIT ?)`, cutoff, pruneBatch)
 		if err != nil {

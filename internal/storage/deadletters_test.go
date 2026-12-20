@@ -333,3 +333,36 @@ func TestARedeliveryKeepsToItsSinksKindsAndItsOwnDay(t *testing.T) {
 		t.Fatalf("after the cap the redelivery has %d refusals over %v (%v), want its day kept", failures, refusing, err)
 	}
 }
+
+// A sink narrowed away from a kind never holds its records back, even when it
+// is stuck or dropped from the build, and a record pruned while its sink was
+// still answering is settled rather than left as a dead letter of nothing.
+func TestOnlyASinkThatWouldReceiveARecordHoldsItBack(t *testing.T) {
+	t.Parallel()
+	store, clock, records := deadLetterStore(t, "config.save", "approval", "config.save")
+	ctx := context.Background()
+	if _, err := store.RegisterOutboxSinks(ctx, []SinkRegistration{{Name: "example/audit", Kind: OutboxAudit}, {Name: "example/approvals", Kind: OutboxAudit, Kinds: []string{"approval"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.MarkOutboxDelivered(ctx, "example/audit", records[2].ID); err != nil {
+		t.Fatal(err)
+	}
+	// example/approvals never moved: it holds only the approval.
+	clock.Advance(31 * 24 * time.Hour)
+	if pruned, err := store.PruneOutbox(ctx, OutboxBounds{KeepDelivered: 30 * 24 * time.Hour}); err != nil || pruned != 2 {
+		t.Fatalf("pruned %d (%v), want both config.saves", pruned, err)
+	}
+	if left := recordIDs(outboxRecords(t, store, OutboxAudit)); !reflect.DeepEqual(left, []int64{records[1].ID}) {
+		t.Fatalf("records left %v, want the approval the narrowed sink has not taken", left)
+	}
+
+	if err := store.SetAside(ctx, "example/audit", records[0].ID, DeadPermanent, "malformed", 1, false); err != nil {
+		t.Fatal(err)
+	}
+	if letters, err := store.DeadLetters(ctx, "example/audit", 0); err != nil || len(letters) != 0 {
+		t.Fatalf("dead letters %+v (%v), want none for a pruned record", letters, err)
+	}
+	if sink := sinkNamed(t, store, "example/audit"); sink.DeadLetters != 0 {
+		t.Fatalf("the sink counts %d dead letters of a pruned record", sink.DeadLetters)
+	}
+}
