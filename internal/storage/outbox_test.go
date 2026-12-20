@@ -38,6 +38,17 @@ func outboxRecords(t *testing.T, store *Store, kind OutboxKind) []OutboxRecord {
 	return records
 }
 
+// registerSink registers one sink, as a start with it alone would, and
+// returns where it stands.
+func registerSink(t *testing.T, store *Store, name string, kind OutboxKind, kinds ...string) OutboxSink {
+	t.Helper()
+	sinks, err := store.RegisterOutboxSinks(context.Background(), []SinkRegistration{{Name: name, Kind: kind, Kinds: kinds}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sinks[0]
+}
+
 func TestWithoutASinkNothingIsQueued(t *testing.T) {
 	t.Parallel()
 	store := historyStore(t)
@@ -255,20 +266,34 @@ func TestSinksRecordWhereTheyStand(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	sink, err := store.RegisterOutboxSink(ctx, "example/audit", OutboxAudit)
-	if err != nil || sink.Backlog != 3 || sink.DeliveredThrough != 0 {
-		t.Fatalf("a new sink = %+v, %v; want all 3 records waiting", sink, err)
+	sink := registerSink(t, store, "example/audit", OutboxAudit)
+	if sink.Backlog != 3 || sink.DeliveredThrough != 0 || !sink.Registered {
+		t.Fatalf("a new sink = %+v; want all 3 records waiting", sink)
 	}
 	records := outboxRecords(t, store, OutboxAudit)
 	if err := store.MarkOutboxDelivered(ctx, "example/audit", records[0].ID); err != nil {
 		t.Fatal(err)
 	}
+	var refused time.Duration
+	for attempt := range 2 {
+		failures, refusing, err := store.MarkOutboxFailed(ctx, "example/audit", records[1].ID, "connection refused")
+		if err != nil || failures != attempt+1 || refusing < refused || (attempt == 0 && refusing != 0) {
+			t.Fatalf("refusal %d: %d refusals for %v (%v), after %v", attempt+1, failures, refusing, err, refused)
+		}
+		refused = refusing
+	}
+	// Another record's refusals count from its own first: a dead letter
+	// offered again never inherits the day the stuck record was refused for.
+	if failures, refusing, err := store.MarkOutboxFailed(ctx, "example/audit", records[0].ID, "connection refused"); err != nil || failures != 1 || refusing != 0 {
+		t.Fatalf("a refusal of another record = %d refusals for %v (%v), want a new count", failures, refusing, err)
+	}
 	for range 2 {
-		if err := store.MarkOutboxFailed(ctx, "example/audit", "connection refused"); err != nil {
+		if _, _, err := store.MarkOutboxFailed(ctx, "example/audit", records[1].ID, "connection refused"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := store.RegisterOutboxSink(ctx, "example/audit", OutboxUsage); err == nil {
+	since := sinkNamed(t, store, "example/audit").FirstFailedAt
+	if _, err := store.RegisterOutboxSinks(ctx, []SinkRegistration{{Name: "example/audit", Kind: OutboxUsage}}); err == nil {
 		t.Fatal("a sink registered again as another kind was accepted")
 	}
 	if err := store.Close(); err != nil {
@@ -283,15 +308,15 @@ func TestSinksRecordWhereTheyStand(t *testing.T) {
 	if again, err := store.Installation(ctx); err != nil || again != installation {
 		t.Fatalf("the installation changed across a restart: %q, %v", again, err)
 	}
-	sink, err = store.RegisterOutboxSink(ctx, "example/audit", OutboxAudit)
-	if err != nil || sink.Backlog != 2 || sink.DeliveredThrough != records[0].ID || sink.LastError != "connection refused" || sink.Failures != 2 || sink.FailedAt.IsZero() {
-		t.Fatalf("the sink after a restart = %+v, %v", sink, err)
+	sink = registerSink(t, store, "example/audit", OutboxAudit)
+	if sink.Backlog != 2 || sink.DeliveredThrough != records[0].ID || sink.LastError != "connection refused" || sink.Failures != 2 || sink.FailedAt.IsZero() || !sink.FirstFailedAt.Equal(since) {
+		t.Fatalf("the sink after a restart = %+v", sink)
 	}
 	if err := store.MarkOutboxDelivered(ctx, "example/audit", records[2].ID); err != nil {
 		t.Fatal(err)
 	}
 	sinks, err := store.OutboxSinks(ctx)
-	if err != nil || len(sinks) != 1 || sinks[0].Backlog != 0 || sinks[0].LastError != "" || sinks[0].Failures != 0 {
+	if err != nil || len(sinks) != 1 || sinks[0].Backlog != 0 || sinks[0].LastError != "" || sinks[0].Failures != 0 || !sinks[0].FirstFailedAt.IsZero() {
 		t.Fatalf("a sink that caught up = %+v, %v", sinks, err)
 	}
 	if next := outboxRecords(t, store, OutboxUsage); len(next) != 0 {

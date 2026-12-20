@@ -1,6 +1,6 @@
 ---
 title: Configuration
-lastUpdated: 2026-12-17
+lastUpdated: 2026-12-19
 author: Brandon Manning
 tags: [config]
 status: current
@@ -156,6 +156,15 @@ pricing:                         # optional; adds to or replaces the built-in mo
 extensions:                      # optional; one section per extension an embedding binary builds in
   example:                       # the extension's name; the extension decodes the rest
     endpoint: https://records.example.com/inkuna
+outbox:                          # optional; bounds what is kept for an embedding binary's sinks
+  maxBacklog: 100000             # undelivered records per sink before the oldest become dead letters
+  maxDeadLetters: 100000         # dead letters per sink before the oldest are discarded
+  deadLetterAfter: 24h           # how long a sink may refuse one record before it is set aside
+  keepDelivered: 720h            # how long a record every sink has taken stays (30 days)
+  keepDeadLetters: 2160h         # how long a dead letter stays (90 days)
+  sinks:
+    example/audit:
+      kinds: [approval, config.save]  # the only kinds this audit sink receives
 ```
 
 | Field | Default | Notes |
@@ -198,9 +207,13 @@ extensions:                      # optional; one section per extension an embedd
 | `mcpServers[]` | empty | MCP servers a rule stage or an agent grants its steps by name; see [MCP servers](#mcp-servers). |
 | `approvals.starters` | empty | The principal IDs that may start a run from a plan someone else approved, such as a CI job's or a service's. An approval's own approver may always start it; anyone else's start is refused unless they are listed here, and the policies may still refuse it at `run.start` ([ADR-011](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/011-approvals.md)). |
 | `extensions.<name>` | empty | Settings for an extension a binary that embeds Inkuna builds in ([extensions.md](extensions.md#configuration)). Inkuna keeps each section as written, except that aliases in it are expanded when the file is read, so a save never writes a reference to an anchor elsewhere in the file, and hands it to the extension of that name when the app starts; the extension decodes it strictly and its errors stop startup, naming `extensions.<name>`. A section for an extension that takes no configuration also stops startup. A section for an extension the build does not have, such as in Inkuna's own app or `inkunactl` reading an embedding product's file, is kept and ignored, and Doctor reports it as missing. A changed section takes effect at the next start. |
+| `outbox.maxBacklog`, `outbox.maxDeadLetters` | `100000` each | Per sink: undelivered records it holds before the oldest become dead letters, and dead letters it keeps before the oldest are discarded and counted ([extensions.md](extensions.md#delivery)). A value set must be positive. Only a binary that embeds Inkuna with sinks queues anything. |
+| `outbox.deadLetterAfter` | `24h` | How long a sink may refuse one record, counted from its first refusal of that record in a row, before the record is set aside and the sink is given the next. A refusal the sink marks as permanent is set aside at once. |
+| `outbox.keepDelivered`, `outbox.keepDeadLetters` | `720h`, `2160h` | Positive Go durations: how long a record every sink of its kind has taken stays in the outbox, and how long a dead letter does. A sink added later is given only what is still kept. |
+| `outbox.sinks.<name>.kinds` | every kind | Narrows an audit sink, named as Doctor and `inkunactl sinks` name it, to the kinds listed ([extensions.md](extensions.md#audit-sink)); the rest are passed over and count as taken. It can never widen what a sink receives. A kind this version does not record, a kind listed twice, or an empty list is refused, and so, when the app starts, is narrowing a usage sink, whose sums must add up, or naming a sink the build does not have, since a misspelt name would leave the sink it meant receiving every kind. The Settings view does not edit the section, and keeps it on a save. The whole section takes effect at the next start. |
 | `remoteAgents[]` | empty | External A2A agents connected as read-only advisors; see [remote-a2a.md](remote-a2a.md). `name` cannot be a built-in agent's. `cardUrl` and the pinned endpoint must be `https` on the same origin. `secret` must be declared under `secrets` and is never exported to a worker. `auto` lets the orchestrator pick the agent for read-only `auto` stages; without it only a rule naming the agent uses it. `sendArtifacts` inlines upstream text artifacts up to `maxArtifactBytes` (default 262144, at most 1048576). `pinned`, `description`, and `skills` are written when the card is reviewed; an entry without `pinned` cannot be enabled. `allowInsecure: true` permits plain HTTP and private addresses for an agent under development and can only be set by hand. |
 
-Validation rejects: unsupported versions, a budget between 1 and 1023 bytes or below zero, runtimes that are not declared, runtime declarations that break the rules under [Declaring runtimes](#declaring-runtimes), `userConfig` or `userMcp` on a template, a `userMcp` that names a server twice or names one `mcpServers` declares, negative limits, lower-case or duplicate secret names, runtime secrets not declared in `secrets`, repositories without a name or path, duplicate repository names, a `docs` directory that is absolute or escapes the repository, a repository `tracker.writes` that names an unknown kind or one twice, invalid GitHub protocols, malformed durations, routing bands that name an unknown runtime or do not cover 1 to 10 exactly once, a model price without `input` or `output`, with a negative or non-finite rate, or under an id that is not lower case, a negative premium request price, a runtime named `remote` (reserved for remote agents), and remote agents with a reserved, built-in, or duplicate name, a card URL or pinned endpoint that is not `https` (without `allowInsecure`) or carries credentials, a pinned endpoint on another origin than the card, an undeclared secret, or `enabled` without a pinned card, and MCP servers that break the rules under [MCP servers](#mcp-servers).
+Validation rejects: unsupported versions, a budget between 1 and 1023 bytes or below zero, runtimes that are not declared, runtime declarations that break the rules under [Declaring runtimes](#declaring-runtimes), `userConfig` or `userMcp` on a template, a `userMcp` that names a server twice or names one `mcpServers` declares, negative limits, an `outbox` bound of zero or less or a sink narrowed to no kind, an unknown kind, or one twice, lower-case or duplicate secret names, runtime secrets not declared in `secrets`, repositories without a name or path, duplicate repository names, a `docs` directory that is absolute or escapes the repository, a repository `tracker.writes` that names an unknown kind or one twice, invalid GitHub protocols, malformed durations, routing bands that name an unknown runtime or do not cover 1 to 10 exactly once, a model price without `input` or `output`, with a negative or non-finite rate, or under an id that is not lower case, a negative premium request price, a runtime named `remote` (reserved for remote agents), and remote agents with a reserved, built-in, or duplicate name, a card URL or pinned endpoint that is not `https` (without `allowInsecure`) or carries credentials, a pinned endpoint on another origin than the card, an undeclared secret, or `enabled` without a pinned card, and MCP servers that break the rules under [MCP servers](#mcp-servers).
 
 ## MCP servers
 

@@ -226,6 +226,11 @@ type AuditEvent struct {
 type AuditSink interface {
 	Record(context.Context, AuditEvent) error
 }
+
+// Permanent marks a refusal that offering the record again cannot fix: the
+// record becomes a dead letter at once. A usage sink returns it too.
+func Permanent(err error) error
+func IsPermanent(err error) bool
 ```
 
 The records, decisions, and definitions in `pkg/extension` carry JSON tags, so a sink that forwards them as JSON sends the same names everywhere. Every source of audit events has one choke point:
@@ -241,16 +246,7 @@ The records, decisions, and definitions in `pkg/extension` carry JSON tags, so a
 
 Saves and deletions do not otherwise ask who is acting, so their events name a principal when the identity provider answers and leave it empty when it does not, rather than undoing the change.
 
-**Delivery.** With an audit sink or a usage sink registered, Inkuna stores each record in an outbox table before handing it on (`internal/storage/outbox.go`). A delivery loop per sink (`internal/app/outbox.go`) then gives it the records of its kind in order, so a slow or failing sink never blocks a run and a crash never loses a record:
-
-- **Names.** A sink is named by its extension, its kind, and its place among that extension's sinks of the kind: `example/audit`, then `example/audit-2`. The outbox keeps how far each name has got, so a restart carries on where it stopped. A sink added to a data directory later is given every record of its kind still in the outbox.
-- **Retries.** One `Record` call may take a minute. A record the sink refuses, panics on, or does not answer in time is offered again after a wait that doubles from a second to five minutes, and nothing after it is offered until it is accepted. A call that ignores its context runs apart, so it cannot stop the loop, and a sink has one call running at most: a retry after a timeout waits for the call still running, which is for the same record, rather than starting another.
-- **At least once.** How far a sink got is saved after each batch, before each wait, and, when a save failed, again once the sink has nothing left to do, so a record accepted just before a crash may be offered again. A sink must be idempotent on the record's ID, which is the same at every offer.
-- **Doctor.** Doctor shows a row per sink the data directory has had, `Sink example/audit`: how many records wait, and, while it is stuck, how many times in a row it refused and what it last returned. A sink the data directory has but this build does not register shows as missing, with its backlog and any refusal it last recorded.
-
-With no sink registered, nothing is written to the outbox and no loop runs.
-
-[ADR-019](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/019-sink-delivery.md) records these guarantees, and decides what is not built yet: dead letters, a cap on each sink's backlog, how long the outbox keeps records, narrowing a sink's kinds in `inkuna.yaml`, and an event sink that receives the run event envelope.
+Every sink, audit or usage, is delivered to the same way ([Delivery](#delivery)). `outbox.sinks.<name>.kinds` in `inkuna.yaml` narrows an audit sink to the kinds it lists (`extension.AuditKinds()` lists every one), so an operator who must keep, say, run events on the machine can: the other kinds are passed over and count as taken. It can never widen what a sink receives.
 
 **Invariant.** An audit event carries only what Inkuna has already persisted, in the redacted form it persisted it. It never carries a secret value, a worker transcript, or file content.
 
@@ -376,6 +372,20 @@ type UsageSink interface {
 - **Exact sums.** Costs are whole millionths of a US dollar (`cost.micros`, `cost.estimatedMicros`) and premium requests whole thousandths (`premiumMilli`), so a sink's totals add up exactly; the fractions beside them are the same figures for readers from before ([ADR-018](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/018-normalized-usage.md)). `confidence` says how the figures were obtained, so a sink can tell a total that is a floor (`partial`, `none`, `legacy`) from one that is not. `sources` can be followed on the machine that made the call (`inkunactl run events`); the record never carries the events themselves. Each call is stored once, under the key it started with, so a call stored again, as a recovery might, is never queued again; a call a crash stopped is stored at the next start, `partial` and `interrupted`, and queued then. With `sources`, the record holds a slice, so Go cannot compare two records with `==`.
 
 **Without a sink.** `inkunactl usage export [--since DATE] [--format csv|jsonl]` writes the same records from the local `usage` table, so anyone can audit their own costs: `Store.UsageSince` reads each row with the origin `queueUsage` would give it, and `UsageRecordOf` builds the record a sink receives, with the same ID. `jsonl` writes one `UsageRecord` per line as a sink's JSON; `csv` flattens it, with a reported cost and an estimated one in separate columns and an unknown cost left blank rather than zero ([architecture.md](architecture.md#cost-per-task)). `--since` keeps calls that ended at or after a local date or an RFC 3339 time. Unlike a sink, it sees only what history deletion left.
+
+### Delivery
+
+With an audit sink or a usage sink registered, Inkuna stores each record in an outbox table before handing it on (`internal/storage/outbox.go`). A delivery loop per sink (`internal/app/outbox.go`) then gives it the records of its kind in order, so a slow or failing sink never blocks a run and a crash never loses a record. [ADR-019](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/019-sink-delivery.md) records these guarantees:
+
+- **Names.** A sink is named by its extension, its kind, and its place among that extension's sinks of the kind: `example/audit`, then `example/audit-2`. The outbox keeps how far each name has got, so a restart carries on where it stopped. A sink added to a data directory later is given every record of its kind still in the outbox.
+- **Retries.** One `Record` call may take a minute. A record the sink refuses, panics on, or does not answer in time is offered again after a wait that doubles from a second to five minutes, and nothing after it is offered meanwhile. A call that ignores its context runs apart, so it cannot stop the loop, and a sink has one call running at most: a retry after a timeout waits for the call still running, which is for the same record, rather than starting another, and the next record waits for it too.
+- **At least once.** How far a sink got is saved after each batch, before each wait, and, when a save failed, again once the sink has nothing left to do, so a record accepted just before a crash may be offered again. A sink must be idempotent on the record's ID, which is the same at every offer, a dead letter's included (`app.RecordID`).
+- **Dead letters.** A record a sink cannot take is set aside, and the sink is given the next one: at once when `Record` returns an error wrapped in `extension.Permanent`, and otherwise once the sink has refused it for `outbox.deadLetterAfter` (24 hours) from its first refusal of that record in a row, a timeout or a panic counting as a refusal. The count is the record's own: a dead letter offered again starts a new one, and the record it was offered ahead of starts its day again after it, so nothing is set aside sooner than the bound. A dead letter keeps the record in the outbox, with its reason (`permanent`, `refused`, or `backlog`), the sink's last error, and its refusals (`outbox_dead_letters`). `inkunactl sinks redeliver NAME (--all | ID...)` queues dead letters, by the IDs `inkunactl sinks dead NAME` lists, to be offered again, ahead of records not yet offered, at the next start with the sink; one refused again is set aside again by the same rules. It takes the data directory lock, so it refuses while the app runs.
+- **Bounds.** A sink holds at most `outbox.maxBacklog` undelivered records (100,000). Past it, the oldest become dead letters with the reason `backlog`, and the sink is moved past them. It keeps at most `outbox.maxDeadLetters` dead letters (100,000), each for at most `outbox.keepDeadLetters` (90 days); past either, the oldest are discarded and counted. One queued to be offered again is kept, and not counted toward the cap, until it is. A loop apart from the delivery loops applies the caps at start and every minute, so a hung sink cannot keep them from being applied. A record every sink of its kind has taken, skipped, or set aside, and that no dead letter names, is pruned `outbox.keepDelivered` (30 days) after it was queued, hourly, in transactions of a thousand rows. Queueing stays one insert in the writer's transaction.
+- **A sink the build dropped.** It keeps its place and is held to the same bounds, so what it has not been given stays, within the cap, until a build with it starts again. `inkunactl sinks forget NAME` removes it and its dead letters; it refuses a sink the last start registered, and a build without sinks registers none. A build with no sinks of its own still applies the bounds in a data directory that has had some.
+- **Doctor.** Doctor shows a row per sink the data directory has had, `Sink example/audit`: how many records wait, and, while it is stuck, how many times in a row it refused and what it last returned. It adds how many dead letters the sink has, the newest one's time, reason, and error, and how many were discarded, without changing the row's status: the sink moved on. A sink the data directory has but this build does not register shows as missing, with its backlog and any refusal it last recorded. `inkunactl sinks` lists the same, with `--json` for ADR-017's envelope; a sink's errors are redacted of declared secrets.
+
+With no sink registered, and none ever in the data directory, nothing is written to the outbox and no loop runs.
 
 ### Identity
 
@@ -541,7 +551,7 @@ flowchart LR
     Sinks -- "UsageRecord, AuditEvent" --> Out["wherever the extension sends them"]
 ```
 
-- **The tables.** Migration 035 adds `installation` (a random ID made once per data directory, which every record carries), `outbox` (each record, as JSON, with the usage row it came from), `outbox_sinks` (how far each sink got, its last error, and its refusals in a row), and `outbox_backfills`. No foreign key reaches them, so deleting history leaves them alone.
+- **The tables.** Migration 035 adds `installation` (a random ID made once per data directory, which every record carries), `outbox` (each record, as JSON, with the usage row it came from), `outbox_sinks` (how far each sink got, its last error, and its refusals in a row), and `outbox_backfills`. Migration 047 adds `outbox_dead_letters`, and to `outbox_sinks` the record the sink is refusing and when it began, the kinds it is narrowed to, whether the last start registered it, and how many dead letters were discarded. No foreign key reaches them, so deleting history leaves them alone.
 - **The public types are the wire contract.** `UsageRecord` and `AuditEvent` are versioned with `pkg/extension`, so whatever receives them can tell which Inkuna versions it serves.
 - **Credentials stay out of the data.** An extension's tokens live in the OS keychain or the environment, never in `inkuna.yaml` or SQLite, and never reach a worker.
 
@@ -599,7 +609,9 @@ export function renderInkuna(root: HTMLElement, views: ExtensionView[]): Root;
 | No secret reaches a model or a sink. | Records are built from persisted, redacted rows; extension secrets resolve like any other. |
 | A slow or failing notifier never holds up a run. | Each notifier is fed from its own bounded queue by its own goroutine, and each call is abandoned at its deadline whether or not the notifier watches its context; `internal/app/extension_services_test.go` notifies past the queue with a notifier that never answers, and past a call that ignores its context, and shuts a service down three times with a notifier that never answers, leaving no goroutine. |
 | The environment wins over any secret store. | `secrets.Resolver` asks the store only for a name the environment leaves empty; `internal/app/extension_services_test.go` checks a registered store is not asked. |
-| A slow or failing sink never holds up a run. | Records are queued in SQLite and delivered by a loop per sink; a `Record` call is bounded and runs apart from the loop. `internal/app/outbox_test.go` runs a workflow to the end with one sink hung and another refusing. |
+| A slow or failing sink never holds up a run. | Records are queued in SQLite and delivered by a loop per sink; a `Record` call is bounded and runs apart from the loop. `internal/app/outbox_test.go` runs a workflow to the end with one sink hung and another refusing, and `outbox_deadletters_test.go` with a hung sink past its backlog cap. |
+| No sink grows the outbox without bound or stops its own delivery for good. | A record a sink cannot take becomes a dead letter; the caps and retention are applied apart from the loops (`Store.CapOutbox`, `Store.PruneOutbox`). `internal/storage/deadletters_test.go` checks that neither deletes a record a sink still needs. |
+| Delivering again never counts twice. | A record has one ID at every offer. `TestRepeatedDeliveryCountsOnce` offers every record again after a lost acknowledgement, a late one, and a crash, and a sink that keeps records by ID ends with the store's totals exactly. |
 | A usage sink never misses a call. | `RecordUsage` writes the outbox row in the usage row's transaction; history deletion does not touch the outbox. |
 | A usage record carries no prompt or content. | `UsageRecord` has no field for one; it is built from the usage row's counts and figures. |
 | A principal never reaches a model. | Prompts are built without it; it goes only to records and policies. It is stored in its own columns, never in a task's spec, and `internal/app/identity_test.go` checks every prompt of a task planned and approved under a provider. |
@@ -629,6 +641,6 @@ Everything above is built except:
 - **A CLI entry for an embedding binary.** `inkunactl` registers no extensions ([Open questions](#open-questions)).
 - **Narrowing policies.** A policy can only refuse ([Policy](#policy)).
 - **An API diff check.** Nothing compares `pkg/` with the last tag ([Stability](#stability)).
-- **Dead letters, a bounded outbox, retention, export controls, and the event sink.** [ADR-019](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/019-sink-delivery.md) decides them. Until they are built, a record a sink keeps refusing holds up every record after it, and nothing is pruned from the outbox.
+- **The event sink.** [ADR-019](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/019-sink-delivery.md) adds a sink that receives the run event envelope (`pkg/event`). Until it is built, a run's events reach a sink only as the audit `run.event`.
 
 Each is added when an extension needs it, and a new point comes with a no-op default and tests ([Embedding Inkuna](#embedding-inkuna)).

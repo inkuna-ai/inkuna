@@ -178,6 +178,7 @@ func ValidateConfigurationOf(_ context.Context, service *Service, fileJSON strin
 		return nil, err
 	}
 	file.RemoteAgents = service.config.File.RemoteAgents
+	file.Outbox = service.config.File.Outbox
 	return file.Problems(), nil
 }
 
@@ -202,10 +203,12 @@ func SaveConfigurationOf(_ context.Context, service *Service, fileJSON string) (
 	// Remote agents carry a pinned card that only a fetch-and-review can
 	// produce, and allowInsecure, which only a hand edit may set. The settings
 	// form edits neither; they change through the remote agent bindings.
-	// Extension sections never reach the view, so the form cannot carry them.
+	// Extension sections and the outbox section never reach the view, so the
+	// form cannot carry them.
 	return service.editConfiguration(func(current *config.File) error {
 		file.RemoteAgents = current.RemoteAgents
 		file.Extensions = current.Extensions
+		file.Outbox = current.Outbox
 		*current = file
 		return nil
 	})

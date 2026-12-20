@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"log"
 	"maps"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
 
+	"github.com/inkuna-ai/inkuna/internal/config"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/storage"
 	"github.com/inkuna-ai/inkuna/pkg/extension"
@@ -26,82 +28,130 @@ var (
 	// outboxPoll is how often an idle loop looks for records it was not
 	// woken for, such as ones a backfill queued.
 	outboxPoll = 30 * time.Second
+	// outboxCapEvery is how often the caps are applied, apart from the
+	// loops, so a hung sink cannot keep them from being applied, and
+	// outboxPruneEvery how often retention runs.
+	outboxCapEvery   = time.Minute
+	outboxPruneEvery = time.Hour
 )
 
 // outboxBatch is how many records a loop reads at a time.
 const outboxBatch = 100
 
-// outboxDelivery runs one delivery loop per registered sink.
+// outboxDelivery runs one delivery loop per registered sink, and one loop
+// that holds the outbox to its bounds.
 type outboxDelivery struct {
 	installation string
+	settings     config.OutboxSettings
 	sinks        []*sinkDelivery
 	cancel       context.CancelFunc
 	done         sync.WaitGroup
 }
 
 // sinkDelivery is one sink's loop: the records of its kind, in order, each
-// offered until the sink accepts it.
+// offered until the sink accepts it or it is set aside.
 type sinkDelivery struct {
 	registeredSink
 	kind storage.OutboxKind
+	// kinds narrows the sink, as inkuna.yaml says; empty, it gets every
+	// record of its kind.
+	kinds []string
 	// wake is signalled, without blocking, whenever a record of the sink's
 	// kind is queued.
 	wake chan struct{}
 	// pending is the result of a Record call that outlived sinkTimeout and
-	// is still running. Only the sink's loop touches it.
-	pending chan error
+	// is still running, and pendingRecord the record it was for. Only the
+	// sink's loop touches them.
+	pending       chan error
+	pendingRecord int64
+}
+
+// outboxSettings are the outbox's bounds from the configuration, or the
+// defaults for a service built without one.
+func (service *Service) outboxSettings() config.OutboxSettings {
+	if settings := service.config.Outbox; settings.MaxBacklog > 0 {
+		return settings
+	}
+	return config.DefaultOutbox()
 }
 
 // startSinks turns the outbox on for the kinds this build has sinks for,
 // queues the usage already stored the first time a data directory has a
-// usage sink, and starts a delivery loop per sink. A build with no sink
-// writes nothing to the outbox and starts nothing.
+// usage sink, and starts a delivery loop per sink and the loop that holds
+// the outbox to its bounds. A build with no sink writes nothing to the
+// outbox and starts no delivery loop; it holds what an earlier build's
+// sinks left to the bounds, and starts nothing when there is none.
 func (service *Service) startSinks() error {
-	registry := service.extensions
-	if service.outbox != nil || service.store == nil || registry == nil || len(registry.sinks) == 0 {
+	if service.outbox != nil || service.store == nil {
 		return nil
 	}
 	ctx := context.Background()
 	store := service.store
+	settings := service.outboxSettings()
+	var sinks []*sinkDelivery
+	if registry := service.extensions; registry != nil {
+		for _, registered := range registry.sinks {
+			sink := &sinkDelivery{registeredSink: registered, kind: storage.OutboxAudit, kinds: settings.Kinds[registered.name], wake: make(chan struct{}, 1)}
+			if registered.usage != nil {
+				sink.kind = storage.OutboxUsage
+				// A usage sink's sums must add up, so it gets every call.
+				if len(sink.kinds) > 0 {
+					return fmt.Errorf("outbox.sinks.%s.kinds: %s is a usage sink, which receives every call and cannot be narrowed", registered.name, registered.name)
+				}
+			}
+			sinks = append(sinks, sink)
+		}
+	}
+	// A name misspelt under outbox.sinks would leave the sink it meant
+	// receiving every kind, so one no sink of this build has is refused.
+	for _, name := range slices.Sorted(maps.Keys(settings.Kinds)) {
+		if !slices.ContainsFunc(sinks, func(sink *sinkDelivery) bool { return sink.name == name }) {
+			return fmt.Errorf("outbox.sinks.%s: this build has no sink named %s", name, name)
+		}
+	}
+	if len(sinks) == 0 {
+		had, err := store.HasOutboxSinks(ctx)
+		if err != nil || !had {
+			return err
+		}
+	}
 	installation, err := store.Installation(ctx)
 	if err != nil {
 		return err
 	}
-	delivery := &outboxDelivery{installation: installation}
+	registrations := make([]storage.SinkRegistration, 0, len(sinks))
 	var kinds []storage.OutboxKind
-	cursors := map[string]int64{}
-	for _, registered := range registry.sinks {
-		sink := &sinkDelivery{registeredSink: registered, kind: storage.OutboxAudit, wake: make(chan struct{}, 1)}
-		if registered.usage != nil {
-			sink.kind = storage.OutboxUsage
-		}
-		state, err := store.RegisterOutboxSink(ctx, sink.name, sink.kind)
-		if err != nil {
-			return err
-		}
-		cursors[sink.name] = state.DeliveredThrough
+	for _, sink := range sinks {
+		registrations = append(registrations, storage.SinkRegistration{Name: sink.name, Kind: sink.kind, Kinds: sink.kinds})
 		kinds = append(kinds, sink.kind)
-		delivery.sinks = append(delivery.sinks, sink)
 	}
-	store.EnableOutbox(delivery.wake, kinds...)
-	for _, kind := range kinds {
-		if kind != storage.OutboxUsage {
-			continue
-		}
+	states, err := store.RegisterOutboxSinks(ctx, registrations)
+	if err != nil {
+		return err
+	}
+	delivery := &outboxDelivery{installation: installation, settings: settings, sinks: sinks}
+	if len(sinks) > 0 {
+		store.EnableOutbox(delivery.wake, kinds...)
+	}
+	if slices.Contains(kinds, storage.OutboxUsage) {
 		// After the outbox is on, so a call recorded meanwhile is queued by
 		// RecordUsage and skipped here.
 		if _, err := store.BackfillUsage(ctx); err != nil {
 			return err
 		}
-		break
 	}
 	loopContext, cancel := context.WithCancel(ctx)
 	delivery.cancel = cancel
-	for _, sink := range delivery.sinks {
+	delivery.done.Add(1)
+	go func() {
+		defer delivery.done.Done()
+		delivery.maintain(loopContext, store)
+	}()
+	for index, sink := range delivery.sinks {
 		delivery.done.Add(1)
 		go func() {
 			defer delivery.done.Done()
-			delivery.run(loopContext, store, sink, cursors[sink.name])
+			delivery.run(loopContext, store, sink, states[index].DeliveredThrough)
 		}()
 	}
 	service.outbox = delivery
@@ -130,39 +180,99 @@ func (delivery *outboxDelivery) wake(kind storage.OutboxKind) {
 	}
 }
 
-// run gives a sink every record of its kind after through, in order. A
-// record the sink refuses is offered again, after a wait that doubles up to
-// sinkRetryMax, and nothing after it is offered until it is accepted.
+// bounds are the settings as the store applies them.
+func (delivery *outboxDelivery) bounds() storage.OutboxBounds {
+	return storage.OutboxBounds{
+		MaxBacklog: delivery.settings.MaxBacklog, MaxDeadLetters: delivery.settings.MaxDeadLetters,
+		KeepDelivered: delivery.settings.KeepDelivered, KeepDeadLetters: delivery.settings.KeepDeadLetters,
+	}
+}
+
+// maintain applies the caps now and every outboxCapEvery, and retention now
+// and every outboxPruneEvery, until the service stops. It runs apart from
+// the delivery loops, so a sink that hangs cannot keep its backlog from
+// being capped.
+func (delivery *outboxDelivery) maintain(ctx context.Context, store *storage.Store) {
+	bounds := delivery.bounds()
+	var pruned time.Time
+	for {
+		if _, err := store.CapOutbox(ctx, bounds); err != nil && ctx.Err() == nil {
+			log.Printf("inkuna: %v", err)
+		}
+		if time.Since(pruned) >= outboxPruneEvery {
+			if _, err := store.PruneOutbox(ctx, bounds); err != nil && ctx.Err() == nil {
+				log.Printf("inkuna: %v", err)
+			}
+			pruned = time.Now()
+		}
+		if !sleep(ctx, outboxCapEvery, nil) {
+			return
+		}
+	}
+}
+
+// run gives a sink its dead letters queued to be offered again, then every
+// record it receives after through, in order. A record the sink refuses is
+// offered again, after a wait that doubles up to sinkRetryMax, and nothing
+// after it is offered until it is accepted or set aside.
 func (delivery *outboxDelivery) run(ctx context.Context, store *storage.Store, sink *sinkDelivery, through int64) {
 	progress := sinkProgress{store: store, sink: sink.name, through: through, saved: through}
 	defer progress.save()
+	state := storage.OutboxSink{Name: sink.name, Kind: sink.kind, Kinds: sink.kinds}
 	for ctx.Err() == nil {
-		records, err := store.Outbox(ctx, sink.kind, progress.through, outboxBatch)
+		redeliveries, err := store.Redeliveries(ctx, sink.name, outboxBatch)
 		if err != nil {
-			if ctx.Err() == nil {
-				log.Printf("inkuna: sink %s: %v", sink.name, err)
-			}
-			if !sleep(ctx, sinkRetryMax, nil) {
+			if !delivery.pause(ctx, sink, err) {
 				return
 			}
 			continue
 		}
-		if len(records) == 0 {
-			// A batch whose progress could not be saved is saved now, or
-			// Doctor would show it waiting until another record came.
-			progress.save()
-			if !sleep(ctx, outboxPoll, sink.wake) {
+		for _, record := range redeliveries {
+			if !delivery.offer(ctx, sink, record, &progress, false) {
+				return
+			}
+		}
+		if len(redeliveries) > 0 {
+			continue
+		}
+		// The backlog cap may have moved the sink past records it had yet
+		// to be offered.
+		if stored, err := store.DeliveredThrough(ctx, sink.name); err == nil {
+			progress.passed(stored)
+		}
+		records, last, err := store.SinkOutbox(ctx, state, progress.through, outboxBatch)
+		if err != nil {
+			if !delivery.pause(ctx, sink, err) {
 				return
 			}
 			continue
 		}
 		for _, record := range records {
-			if !delivery.offer(ctx, sink, record, &progress) {
+			if record.ID <= progress.through {
+				continue
+			}
+			if !delivery.offer(ctx, sink, record, &progress, true) {
 				return
 			}
 		}
+		// Past the records of kinds the sink is narrowed away from.
+		progress.through = max(progress.through, last)
+		// A batch whose progress could not be saved is saved now, or Doctor
+		// would show it waiting until another record came.
 		progress.save()
+		if len(records) == 0 && !sleep(ctx, outboxPoll, sink.wake) {
+			return
+		}
 	}
+}
+
+// pause logs an error reading the outbox and waits before trying again. It
+// returns false once the loop is stopping.
+func (delivery *outboxDelivery) pause(ctx context.Context, sink *sinkDelivery, err error) bool {
+	if ctx.Err() == nil {
+		log.Printf("inkuna: sink %s: %v", sink.name, err)
+	}
+	return sleep(ctx, sinkRetryMax, nil)
 }
 
 // sinkProgress is how far a sink has got: through in memory, saved in the
@@ -175,7 +285,7 @@ type sinkProgress struct {
 }
 
 func (progress *sinkProgress) save() {
-	if progress.through == progress.saved {
+	if progress.through <= progress.saved {
 		return
 	}
 	// Saved even as the loop stops: the sink accepted those records.
@@ -186,28 +296,68 @@ func (progress *sinkProgress) save() {
 	progress.saved = progress.through
 }
 
-// offer gives one record to a sink until it accepts it. Each refusal is
-// recorded, after what the sink accepted before it, so Doctor shows a stuck
-// sink as it stands. It returns false once the loop is stopping.
-func (delivery *outboxDelivery) offer(ctx context.Context, sink *sinkDelivery, record storage.OutboxRecord, progress *sinkProgress) bool {
+// passed takes where the store says the sink stands, when the backlog cap
+// or a record set aside moved it on, so the records behind it are not
+// offered.
+func (progress *sinkProgress) passed(stored int64) {
+	if stored > progress.through {
+		progress.through = stored
+	}
+	progress.saved = max(progress.saved, stored)
+}
+
+// offer gives one record to a sink until it accepts it or it is set aside:
+// at once when the sink refuses it as permanent, and once the sink has
+// refused it for outbox.deadLetterAfter. A record offered in order moves the
+// sink on; a dead letter offered again leaves the sink where it is. Each
+// refusal is recorded, after what the sink accepted before it, so Doctor
+// shows a stuck sink as it stands. It returns false once the loop is
+// stopping.
+func (delivery *outboxDelivery) offer(ctx context.Context, sink *sinkDelivery, record storage.OutboxRecord, progress *sinkProgress, inOrder bool) bool {
 	wait := sinkRetryMin
 	for {
 		err := delivery.record(ctx, sink, record)
 		if err == nil {
-			progress.through = record.ID
+			if inOrder {
+				progress.through = record.ID
+			} else if doneErr := progress.store.Redelivered(context.Background(), sink.name, record.ID); doneErr != nil {
+				log.Printf("inkuna: %v", doneErr)
+			}
 			return true
 		}
 		if ctx.Err() != nil {
 			return false
 		}
 		progress.save()
-		if markErr := progress.store.MarkOutboxFailed(context.Background(), sink.name, err.Error()); markErr != nil {
+		failures, refusing, markErr := progress.store.MarkOutboxFailed(context.Background(), sink.name, record.ID, err.Error())
+		if markErr != nil {
 			log.Printf("inkuna: %v", markErr)
+		}
+		reason := storage.DeadRefused
+		if extension.IsPermanent(err) {
+			reason = storage.DeadPermanent
+		}
+		if markErr == nil && (reason == storage.DeadPermanent || refusing >= delivery.settings.DeadLetterAfter) {
+			setErr := progress.store.SetAside(context.Background(), sink.name, record.ID, reason, err.Error(), failures, inOrder)
+			if setErr == nil {
+				if inOrder {
+					progress.passed(record.ID)
+				}
+				return true
+			}
+			log.Printf("inkuna: %v", setErr)
 		}
 		if !sleep(ctx, wait, nil) {
 			return false
 		}
 		wait = min(wait*2, sinkRetryMax)
+		if inOrder {
+			// The backlog cap may have set it aside meanwhile.
+			if stored, err := progress.store.DeliveredThrough(ctx, sink.name); err == nil && stored >= record.ID {
+				progress.passed(stored)
+				return true
+			}
+		}
 	}
 }
 
@@ -216,23 +366,40 @@ func (delivery *outboxDelivery) offer(ctx context.Context, sink *sinkDelivery, r
 // loop: either counts as a refusal. A sink has at most one call running: a
 // call still running after its timeout is waited for again on the next
 // attempt, which is for the same record, rather than joined by another, so
-// a hung sink holds one goroutine, not one per retry.
+// a hung sink holds one goroutine, not one per retry. A call still running
+// for a record that was set aside meanwhile is waited for before the next
+// record is offered, and counts as that record's refusal while it runs on.
 func (delivery *outboxDelivery) record(ctx context.Context, sink *sinkDelivery, record storage.OutboxRecord) error {
+	timer := time.NewTimer(sinkTimeout)
+	defer timer.Stop()
+	if sink.pending != nil && sink.pendingRecord != record.ID {
+		select {
+		case late := <-sink.pending:
+			// The answer is for a record already set aside. One the sink took
+			// after all stays a dead letter: offered again, it keeps its ID.
+			_ = late
+			sink.pending = nil
+			// This record's call gets all of its own time.
+			timer.Reset(sinkTimeout)
+		case <-timer.C:
+			return fmt.Errorf("sink %s is still handling record %d, set aside after it did not answer", sink.name, sink.pendingRecord)
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
 	result := sink.pending
 	if result == nil {
 		result = delivery.call(ctx, sink, record)
 	}
-	timer := time.NewTimer(sinkTimeout)
-	defer timer.Stop()
 	select {
 	case err := <-result:
 		sink.pending = nil
 		return err
 	case <-timer.C:
-		sink.pending = result
+		sink.pending, sink.pendingRecord = result, record.ID
 		return fmt.Errorf("sink %s did not accept record %d within %s", sink.name, record.ID, sinkTimeout)
 	case <-ctx.Done():
-		sink.pending = result
+		sink.pending, sink.pendingRecord = result, record.ID
 		return ctx.Err()
 	}
 }
@@ -275,12 +442,24 @@ func sleep(ctx context.Context, d time.Duration, wake <-chan struct{}) bool {
 	return true
 }
 
+// RecordID is the ID a sink is given for an outbox record, the same at every
+// offer: "<installation>/audit/<outbox id>" for an audit event, and
+// "<installation>/<usage row id>" for a usage record, so a usage record has
+// the same ID whether it was queued as it was recorded, by the backfill, or
+// read for an export.
+func RecordID(installation string, kind storage.OutboxKind, record, usage int64) string {
+	if kind == storage.OutboxUsage {
+		return installation + "/" + strconv.FormatInt(usage, 10)
+	}
+	return installation + "/audit/" + strconv.FormatInt(record, 10)
+}
+
 // auditEvent is a queued audit record as a sink receives it. Its ID comes
 // from the outbox row, so it is the same at every redelivery.
 func auditEvent(installation string, record storage.OutboxRecord) extension.AuditEvent {
 	audit := record.Audit
 	return extension.AuditEvent{
-		ID: installation + "/audit/" + strconv.FormatInt(record.ID, 10), Time: audit.Time, Kind: audit.Kind, Installation: installation,
+		ID: RecordID(installation, storage.OutboxAudit, record.ID, 0), Time: audit.Time, Kind: audit.Kind, Installation: installation,
 		Project: audit.Project, Task: audit.Task, Run: audit.Run, Actor: audit.Actor, Principal: audit.Principal, Summary: audit.Summary,
 		Fields: maps.Clone(audit.Fields),
 	}
@@ -293,7 +472,7 @@ func auditEvent(installation string, record storage.OutboxRecord) extension.Audi
 func UsageRecordOf(installation string, queued storage.QueuedUsage) extension.UsageRecord {
 	call := queued.Record
 	record := extension.UsageRecord{
-		ID: installation + "/" + strconv.FormatInt(call.ID, 10), Installation: installation, Principal: queued.Principal, Project: queued.Project,
+		ID: RecordID(installation, storage.OutboxUsage, 0, call.ID), Installation: installation, Principal: queued.Principal, Project: queued.Project,
 		Task: call.TaskID, Run: call.ExecutionID, Step: call.StepID, Call: call.CallID, Turn: call.Turn, Kind: call.Kind, Agent: call.Agent,
 		Runtime: string(call.Runtime), Model: call.Model, ModelUsed: call.ModelUsed, AuthMode: call.AuthMode, Outcome: call.Outcome,
 		StartedAt: call.StartedAt, FinishedAt: call.FinishedAt,
@@ -313,7 +492,7 @@ func UsageRecordOf(installation string, queued storage.QueuedUsage) extension.Us
 		record.Confidence = domain.ConfidenceLegacy
 	}
 	if call.Baseline != 0 {
-		record.Baseline = installation + "/" + strconv.FormatInt(call.Baseline, 10)
+		record.Baseline = RecordID(installation, storage.OutboxUsage, 0, call.Baseline)
 	}
 	return record
 }
@@ -374,7 +553,27 @@ func (service *Service) sinkHealth() []HealthCheck {
 			}
 			check.Detail += fmt.Sprintf("; refused %d times in a row, last at %s: %s", sink.Failures, sink.FailedAt.Local().Format(time.DateTime), sink.LastError)
 		}
+		// Dead letters say what the sink could not take without calling it
+		// broken: it moved on, and `inkunactl sinks dead` lists them.
+		if newest := sink.Newest; newest != nil {
+			check.Detail += fmt.Sprintf("; %s set aside, the newest at %s (%s", plural(sink.DeadLetters, "dead letter"), newest.DeadAt.Local().Format(time.DateTime), newest.Reason)
+			if newest.Error != "" {
+				check.Detail += ": " + newest.Error
+			}
+			check.Detail += ")"
+		}
+		if sink.Discarded > 0 {
+			check.Detail += fmt.Sprintf("; %s discarded past the cap or their age", plural(sink.Discarded, "dead letter"))
+		}
 		checks = append(checks, check)
 	}
 	return checks
+}
+
+// plural is n and noun, with an s when n is not one.
+func plural(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
 }

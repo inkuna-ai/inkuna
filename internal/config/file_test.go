@@ -414,6 +414,10 @@ func TestEveryFileFieldRoundTrips(t *testing.T) {
 			Models:         map[string]pricing.Rates{"house-model": {Input: amount(0.5), CacheWrite: amount(0.625), LongCacheWrite: amount(1), CacheRead: amount(0.05), Output: amount(2)}},
 			PremiumRequest: amount(0.04),
 		},
+		Outbox: OutboxConfig{
+			MaxBacklog: count(5000), MaxDeadLetters: count(2000), DeadLetterAfter: "6h", KeepDelivered: "168h", KeepDeadLetters: "720h",
+			Sinks: map[string]OutboxSinkConfig{"example/audit": {Kinds: []string{"approval", "config.save"}}},
+		},
 		Extensions: map[string]yaml.Node{"example": extensionSection(t, "endpoint: https://records.example.com\nretries: 3\n")},
 	}
 	// A new File field must be added above, or this test would pass without
@@ -456,6 +460,64 @@ func TestEveryFileFieldRoundTrips(t *testing.T) {
 }
 
 func amount(value float64) *float64 { return &value }
+
+func count(value int) *int { return &value }
+
+// The outbox section keeps ADR-019's defaults for what it leaves out, and
+// refuses a bound that would switch a limit off or a kind no sink is sent.
+func TestTheOutboxSectionIsCheckedAndApplied(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "inkuna.yaml")
+	if err := os.WriteFile(path, []byte("version: 1\noutbox:\n  maxBacklog: 500\n  keepDelivered: 48h\n  sinks:\n    example/audit:\n      kinds: [approval]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file, _, err := ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	configuration, err := FromFileIn(func(string) string { return "" }, t.TempDir(), path, true, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := DefaultOutbox()
+	want.MaxBacklog, want.KeepDelivered = 500, 48*time.Hour
+	want.Kinds = map[string][]string{"example/audit": {"approval"}}
+	if !reflect.DeepEqual(configuration.Outbox, want) {
+		t.Fatalf("outbox settings = %+v, want %+v", configuration.Outbox, want)
+	}
+	if defaults, empty := DefaultOutbox(), (OutboxConfig{}).Settings(); !reflect.DeepEqual(defaults, empty) ||
+		defaults.MaxBacklog != 100_000 || defaults.MaxDeadLetters != 100_000 || defaults.DeadLetterAfter != 24*time.Hour ||
+		defaults.KeepDelivered != 30*24*time.Hour || defaults.KeepDeadLetters != 90*24*time.Hour {
+		t.Fatalf("defaults = %+v, an empty section gives %+v", defaults, empty)
+	}
+
+	if err := os.WriteFile(path, []byte("version: 1\noutbox:\n  maxBacklogs: 500\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := ReadFile(path); err == nil || !strings.Contains(err.Error(), "maxBacklogs") {
+		t.Fatalf("an unknown outbox key must be refused, got %v", err)
+	}
+
+	file = DefaultFile()
+	file.Outbox = OutboxConfig{
+		MaxBacklog: count(0), MaxDeadLetters: count(-1), DeadLetterAfter: "0s", KeepDelivered: "a month", KeepDeadLetters: "-1h",
+		Sinks: map[string]OutboxSinkConfig{
+			"example/audit":   {Kinds: []string{"approval", "approval", "plan.made"}},
+			"example/audit-2": {},
+		},
+	}
+	fields := make([]string, 0)
+	for _, problem := range file.Problems() {
+		fields = append(fields, problem.Field)
+	}
+	wantFields := []string{
+		"outbox.maxBacklog", "outbox.maxDeadLetters", "outbox.deadLetterAfter", "outbox.keepDelivered", "outbox.keepDeadLetters",
+		"outbox.sinks.example/audit.kinds", "outbox.sinks.example/audit.kinds", "outbox.sinks.example/audit-2.kinds",
+	}
+	if !reflect.DeepEqual(fields, wantFields) {
+		t.Fatalf("outbox problems = %v, want %v", fields, wantFields)
+	}
+}
 
 func TestPricingIsCheckedAndOverridesTheBuiltInTable(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "inkuna.yaml")

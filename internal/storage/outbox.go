@@ -69,19 +69,45 @@ type OutboxRecord struct {
 }
 
 // OutboxSink is where one registered sink stands: the last record it
-// accepted, the error it last returned, and how many records wait for it.
+// accepted, the error it last returned, how many records wait for it, and
+// what it set aside.
 type OutboxSink struct {
 	Name             string     `json:"name"`
 	Kind             OutboxKind `json:"kind"`
 	DeliveredThrough int64      `json:"deliveredThrough"`
 	DeliveredAt      time.Time  `json:"deliveredAt,omitzero"`
 	// LastError is what the sink returned the last time it refused a
-	// record, cleared once it accepts one.
+	// record, cleared once it accepts one or the record is set aside.
 	LastError string    `json:"lastError,omitempty"`
 	FailedAt  time.Time `json:"failedAt,omitzero"`
+	// FirstFailedAt is when the sink first refused the record it is stuck
+	// on, from which a day of refusals is counted.
+	FirstFailedAt time.Time `json:"firstFailedAt,omitzero"`
 	// Failures counts refusals in a row of the record it is stuck on.
 	Failures int `json:"failures"`
-	Backlog  int `json:"backlog"`
+	// Backlog counts the records of its kinds queued after DeliveredThrough.
+	Backlog int `json:"backlog"`
+	// Kinds narrows the sink to these kinds, as inkuna.yaml said at the last
+	// start with it; empty, it receives every record of its kind.
+	Kinds []string `json:"kinds,omitempty"`
+	// Registered says whether the last start registered it. A start of a
+	// build without sinks, in a data directory that has had some, registers
+	// none.
+	Registered bool `json:"registered"`
+	// DeadLetters counts what the sink set aside and still keeps, and
+	// Discarded the dead letters removed past their cap or age.
+	DeadLetters int `json:"deadLetters"`
+	Discarded   int `json:"discarded"`
+	// Newest is the dead letter set aside last, if any.
+	Newest *DeadLetter `json:"newest,omitempty"`
+}
+
+// SinkRegistration is a sink a build registers: its name, kind, and the
+// kinds inkuna.yaml narrows it to, if any.
+type SinkRegistration struct {
+	Name  string
+	Kind  OutboxKind
+	Kinds []string
 }
 
 // outbox says which kinds the store queues, and whom to tell when it does.
@@ -283,9 +309,48 @@ WHERE r.id=?`, event.RunID).Scan(&project, &task, &execution, &approver, &step, 
 // Outbox lists up to limit records of a kind queued after the one with ID
 // after, in the order they were queued.
 func (store *Store) Outbox(ctx context.Context, kind OutboxKind, after int64, limit int) ([]OutboxRecord, error) {
-	rows, err := store.db.QueryContext(ctx, `SELECT id,kind,record_json,created_at FROM outbox WHERE kind=? AND id>? ORDER BY id LIMIT ?`, kind, after, limit)
+	return readOutbox(ctx, store.db, `WHERE o.kind=? AND o.id>? ORDER BY o.id LIMIT ?`, kind, after, limit)
+}
+
+// SinkOutbox lists up to limit records a sink receives after the one with ID
+// after, in the order they were queued, and how far the sink may count as
+// having got once it takes them: the last of them, or, when there are fewer
+// than limit, the last record of its kind, so records of kinds it is
+// narrowed away from count as taken.
+func (store *Store) SinkOutbox(ctx context.Context, sink OutboxSink, after int64, limit int) ([]OutboxRecord, int64, error) {
+	kinds, err := json.Marshal(append([]string{}, sink.Kinds...))
 	if err != nil {
-		return nil, fmt.Errorf("read the %s outbox: %w", kind, err)
+		return nil, 0, err
+	}
+	// One snapshot, so no record of the kind is queued between the batch and
+	// the last ID.
+	transaction, err := store.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, 0, fmt.Errorf("read the outbox of sink %s: %w", sink.Name, err)
+	}
+	defer func() { _ = transaction.Rollback() }()
+	records, err := readOutbox(ctx, transaction, `WHERE o.kind=? AND o.id>? AND `+narrowedTo+` ORDER BY o.id LIMIT ?`, sink.Kind, after, string(kinds), string(kinds), limit)
+	if err != nil {
+		return nil, 0, err
+	}
+	through := after
+	if len(records) > 0 {
+		through = records[len(records)-1].ID
+	}
+	if len(records) < limit {
+		var last sql.NullInt64
+		if err := transaction.QueryRowContext(ctx, `SELECT max(id) FROM outbox WHERE kind=?`, sink.Kind).Scan(&last); err != nil {
+			return nil, 0, fmt.Errorf("read the outbox of sink %s: %w", sink.Name, err)
+		}
+		through = max(through, last.Int64)
+	}
+	return records, through, nil
+}
+
+func readOutbox(ctx context.Context, q querier, where string, args ...any) ([]OutboxRecord, error) {
+	rows, err := q.QueryContext(ctx, `SELECT o.id,o.kind,o.record_json,o.created_at FROM outbox o `+where, args...)
+	if err != nil {
+		return nil, fmt.Errorf("read the outbox: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	records := make([]OutboxRecord, 0)
@@ -294,7 +359,7 @@ func (store *Store) Outbox(ctx context.Context, kind OutboxKind, after int64, li
 		var data []byte
 		var created string
 		if err := rows.Scan(&record.ID, &record.Kind, &data, &created); err != nil {
-			return nil, fmt.Errorf("read the %s outbox: %w", kind, err)
+			return nil, fmt.Errorf("read the outbox: %w", err)
 		}
 		record.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
 		switch record.Kind {
@@ -311,38 +376,78 @@ func (store *Store) Outbox(ctx context.Context, kind OutboxKind, after int64, li
 		records = append(records, record)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read the %s outbox: %w", kind, err)
+		return nil, fmt.Errorf("read the outbox: %w", err)
 	}
 	return records, nil
 }
 
-// RegisterOutboxSink records a sink a build registered, the first time with
-// nothing delivered, so it is given every record of its kind still queued,
-// and returns where it stands.
-func (store *Store) RegisterOutboxSink(ctx context.Context, name string, kind OutboxKind) (OutboxSink, error) {
-	if _, err := store.db.ExecContext(ctx, `INSERT INTO outbox_sinks(name,kind) VALUES(?,?) ON CONFLICT(name) DO NOTHING`, name, kind); err != nil {
-		return OutboxSink{}, fmt.Errorf("register sink %s: %w", name, err)
-	}
-	sinks, err := store.outboxSinks(ctx, `WHERE name=?`, name)
+// RegisterOutboxSinks records the sinks a build registered, each the first
+// time with nothing delivered, so it is given every record of its kind still
+// queued, and returns where each stands, in the order given. It keeps each
+// sink's kinds, and marks every other sink the data directory has as not
+// registered, so it can be forgotten. A build with no sinks calls it with
+// none when the data directory has had some.
+func (store *Store) RegisterOutboxSinks(ctx context.Context, sinks []SinkRegistration) ([]OutboxSink, error) {
+	transaction, err := store.db.BeginTx(ctx, nil)
 	if err != nil {
-		return OutboxSink{}, err
+		return nil, fmt.Errorf("register sinks: %w", err)
 	}
-	if len(sinks) == 0 || sinks[0].Kind != kind {
-		return OutboxSink{}, fmt.Errorf("sink %s is recorded as another kind than %s", name, kind)
+	defer func() { _ = transaction.Rollback() }()
+	if _, err := transaction.ExecContext(ctx, `UPDATE outbox_sinks SET registered=0`); err != nil {
+		return nil, fmt.Errorf("register sinks: %w", err)
 	}
-	return sinks[0], nil
+	for _, sink := range sinks {
+		kinds, err := json.Marshal(append([]string{}, sink.Kinds...))
+		if err != nil {
+			return nil, err
+		}
+		if _, err := transaction.ExecContext(ctx, `INSERT INTO outbox_sinks(name,kind,kinds_json,registered) VALUES(?,?,?,1)
+ON CONFLICT(name) DO UPDATE SET kinds_json=excluded.kinds_json, registered=1`, sink.Name, sink.Kind, string(kinds)); err != nil {
+			return nil, fmt.Errorf("register sink %s: %w", sink.Name, err)
+		}
+	}
+	states := make([]OutboxSink, 0, len(sinks))
+	for _, sink := range sinks {
+		found, err := outboxSinks(ctx, transaction, `WHERE name=?`, sink.Name)
+		if err != nil {
+			return nil, err
+		}
+		if len(found) == 0 || found[0].Kind != sink.Kind {
+			return nil, fmt.Errorf("sink %s is recorded as another kind than %s", sink.Name, sink.Kind)
+		}
+		states = append(states, found[0])
+	}
+	if err := transaction.Commit(); err != nil {
+		return nil, fmt.Errorf("register sinks: %w", err)
+	}
+	return states, nil
 }
 
 // OutboxSinks lists every sink a build has registered in this data
-// directory, by name, with its backlog.
+// directory, by name, with its backlog and dead letters.
 func (store *Store) OutboxSinks(ctx context.Context) ([]OutboxSink, error) {
-	return store.outboxSinks(ctx, `ORDER BY name`)
+	return outboxSinks(ctx, store.db, `ORDER BY name`)
 }
 
-func (store *Store) outboxSinks(ctx context.Context, where string, args ...any) ([]OutboxSink, error) {
-	rows, err := store.db.QueryContext(ctx, `SELECT name,kind,delivered_through,delivered_at,last_error,failed_at,failures,
-(SELECT count(*) FROM outbox WHERE outbox.kind = outbox_sinks.kind AND outbox.id > outbox_sinks.delivered_through)
-FROM outbox_sinks `+where, args...)
+// OutboxSinkNamed is where one sink stands, or ok false when the data
+// directory has never had it.
+func (store *Store) OutboxSinkNamed(ctx context.Context, name string) (sink OutboxSink, ok bool, err error) {
+	sinks, err := outboxSinks(ctx, store.db, `WHERE name=?`, name)
+	if err != nil || len(sinks) == 0 {
+		return OutboxSink{}, false, err
+	}
+	return sinks[0], true, nil
+}
+
+// narrowedTo is the SQL condition that an outbox row, named o, is of a kind
+// a sink whose kinds_json is given as an argument receives.
+const narrowedTo = `(? = '[]' OR json_extract(o.record_json,'$.kind') IN (SELECT value FROM json_each(?)))`
+
+func outboxSinks(ctx context.Context, q querier, where string, args ...any) ([]OutboxSink, error) {
+	rows, err := q.QueryContext(ctx, `SELECT s.name,s.kind,s.delivered_through,s.delivered_at,s.last_error,s.failed_at,s.first_failed_at,s.failures,s.kinds_json,s.registered,s.discarded,
+(SELECT count(*) FROM outbox o WHERE o.kind = s.kind AND o.id > s.delivered_through AND (s.kinds_json = '[]' OR json_extract(o.record_json,'$.kind') IN (SELECT value FROM json_each(s.kinds_json)))),
+(SELECT count(*) FROM outbox_dead_letters d WHERE d.sink = s.name)
+FROM outbox_sinks s `+where, args...)
 	if err != nil {
 		return nil, fmt.Errorf("read the outbox sinks: %w", err)
 	}
@@ -350,16 +455,37 @@ FROM outbox_sinks `+where, args...)
 	sinks := make([]OutboxSink, 0)
 	for rows.Next() {
 		var sink OutboxSink
-		var delivered, failed string
-		if err := rows.Scan(&sink.Name, &sink.Kind, &sink.DeliveredThrough, &delivered, &sink.LastError, &failed, &sink.Failures, &sink.Backlog); err != nil {
+		var delivered, failed, firstFailed, kinds string
+		if err := rows.Scan(&sink.Name, &sink.Kind, &sink.DeliveredThrough, &delivered, &sink.LastError, &failed, &firstFailed, &sink.Failures, &kinds,
+			&sink.Registered, &sink.Discarded, &sink.Backlog, &sink.DeadLetters); err != nil {
 			return nil, fmt.Errorf("read the outbox sinks: %w", err)
 		}
 		sink.DeliveredAt, _ = time.Parse(time.RFC3339Nano, delivered)
 		sink.FailedAt, _ = time.Parse(time.RFC3339Nano, failed)
+		sink.FirstFailedAt, _ = time.Parse(time.RFC3339Nano, firstFailed)
+		if err := json.Unmarshal([]byte(kinds), &sink.Kinds); err != nil {
+			return nil, fmt.Errorf("decode the kinds of sink %s: %w", sink.Name, err)
+		}
+		if len(sink.Kinds) == 0 {
+			sink.Kinds = nil
+		}
 		sinks = append(sinks, sink)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read the outbox sinks: %w", err)
+	}
+	_ = rows.Close()
+	for index := range sinks {
+		if sinks[index].DeadLetters == 0 {
+			continue
+		}
+		newest, err := deadLetters(ctx, q, sinks[index].Name, 1)
+		if err != nil {
+			return nil, err
+		}
+		if len(newest) > 0 {
+			sinks[index].Newest = &newest[0]
+		}
 	}
 	return sinks, nil
 }
@@ -367,20 +493,49 @@ FROM outbox_sinks `+where, args...)
 // MarkOutboxDelivered records that a sink accepted every record of its kind
 // through the one with ID through, and clears its last error.
 func (store *Store) MarkOutboxDelivered(ctx context.Context, name string, through int64) error {
-	if _, err := store.db.ExecContext(ctx, `UPDATE outbox_sinks SET delivered_through=max(delivered_through,?), delivered_at=?, last_error='', failed_at='', failures=0 WHERE name=?`,
+	if _, err := store.db.ExecContext(ctx, `UPDATE outbox_sinks SET delivered_through=max(delivered_through,?), delivered_at=?, last_error='', failed_at='', first_failed_at='', failures=0 WHERE name=?`,
 		through, timestamp(store.now()), name); err != nil {
 		return fmt.Errorf("record delivery to sink %s: %w", name, err)
 	}
 	return nil
 }
 
-// MarkOutboxFailed records that a sink refused the record it is stuck on.
-func (store *Store) MarkOutboxFailed(ctx context.Context, name, message string) error {
-	if _, err := store.db.ExecContext(ctx, `UPDATE outbox_sinks SET last_error=?, failed_at=?, failures=failures+1 WHERE name=?`,
-		message, timestamp(store.now()), name); err != nil {
-		return fmt.Errorf("record a failed delivery to sink %s: %w", name, err)
+// MarkOutboxFailed records that a sink refused the record it is stuck on,
+// and returns how many times in a row it has, and for how long, by the
+// store's clock: from its first refusal of the record to this one. A
+// refusal of another record than the one counted starts the count again, so
+// a dead letter offered again after a restart is not set aside on the day
+// another record was refused for. The record it interrupted then starts its
+// day again: later, never sooner.
+func (store *Store) MarkOutboxFailed(ctx context.Context, name string, record int64, message string) (failures int, refusing time.Duration, err error) {
+	now := store.now()
+	var first string
+	// The SET expressions read the row as it was, so the count continues only
+	// when it was already counting this record.
+	err = store.db.QueryRowContext(ctx, `UPDATE outbox_sinks SET last_error=?, failed_at=?,
+failures=CASE WHEN failing_record=? AND failures>0 THEN failures+1 ELSE 1 END,
+first_failed_at=CASE WHEN failing_record=? AND failures>0 AND first_failed_at<>'' THEN first_failed_at ELSE ? END,
+failing_record=? WHERE name=? RETURNING failures, first_failed_at`,
+		message, timestamp(now), record, record, timestamp(now), record, name).Scan(&failures, &first)
+	if err != nil {
+		return 0, 0, fmt.Errorf("record a failed delivery to sink %s: %w", name, err)
 	}
-	return nil
+	since, err := time.Parse(time.RFC3339Nano, first)
+	if err != nil {
+		return failures, 0, nil
+	}
+	return failures, now.Sub(since), nil
+}
+
+// DeliveredThrough is the last record a sink accepted or that was set aside
+// for it, as stored. The backlog cap moves it on apart from the sink's
+// loop, which reads it again so it does not offer what was set aside.
+func (store *Store) DeliveredThrough(ctx context.Context, name string) (int64, error) {
+	var through int64
+	if err := store.db.QueryRowContext(ctx, `SELECT delivered_through FROM outbox_sinks WHERE name=?`, name).Scan(&through); err != nil {
+		return 0, fmt.Errorf("read how far sink %s got: %w", name, err)
+	}
+	return through, nil
 }
 
 // UsageSince lists every stored call that ended at or after from, oldest
