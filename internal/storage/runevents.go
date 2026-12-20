@@ -34,7 +34,7 @@ func (store *Store) AppendEvent(ctx context.Context, stored domain.RunEvent) err
 		stored.RunID, stored.Sequence, data, timestamp(stored.Timestamp)); err != nil {
 		return err
 	}
-	if err := logRunEvent(ctx, transaction, stored); err != nil {
+	if err := store.logRunEvent(ctx, transaction, stored); err != nil {
 		return fmt.Errorf("log the event of step run %s: %w", stored.RunID, err)
 	}
 	audited := store.outbox.audit.Load() && auditedEvent(stored.Kind)
@@ -47,7 +47,7 @@ func (store *Store) AppendEvent(ctx context.Context, stored domain.RunEvent) err
 			return fmt.Errorf("queue the audit event of step run %s: %w", stored.RunID, err)
 		}
 	}
-	if err := transaction.Commit(); err != nil {
+	if err := store.commitLogged(transaction); err != nil {
 		return err
 	}
 	if audited {
@@ -59,7 +59,7 @@ func (store *Store) AppendEvent(ctx context.Context, stored domain.RunEvent) err
 // logRunEvent writes the facts of an event already stored in events to the
 // run event log, under the next number of the step run's run. A step run
 // outside any run, such as a planning call's, is not logged.
-func logRunEvent(ctx context.Context, q querier, stored domain.RunEvent) error {
+func (store *Store) logRunEvent(ctx context.Context, q querier, stored domain.RunEvent) error {
 	attempt, ok, err := attemptOf(ctx, q, stored.RunID)
 	if err != nil || !ok {
 		return err
@@ -78,7 +78,7 @@ func logRunEvent(ctx context.Context, q querier, stored domain.RunEvent) error {
 			return fmt.Errorf("read the start of round %d: %w", attempt.Round, err)
 		}
 	}
-	return appendFacts(ctx, q, facts)
+	return store.appendFacts(ctx, q, facts)
 }
 
 // FinishRun records how a step run ended, with its handoff, and logs its
@@ -97,16 +97,16 @@ func (store *Store) FinishRun(ctx context.Context, runID, state string, handoff 
 	if _, err := transaction.ExecContext(ctx, `UPDATE runs SET state=?, finished_at=?, handoff_json=? WHERE id=?`, state, timestamp(finishedAt), data, runID); err != nil {
 		return err
 	}
-	if err := logFinish(ctx, transaction, runID, state, finishedAt); err != nil {
+	if err := store.logFinish(ctx, transaction, runID, state, finishedAt); err != nil {
 		return fmt.Errorf("log the end of step run %s: %w", runID, err)
 	}
-	return transaction.Commit()
+	return store.commitLogged(transaction)
 }
 
 // logFinish logs the stage.finished of a step run that ended in state, at
 // most once per step run, and nothing for one outside any run or a state
 // that is not an end.
-func logFinish(ctx context.Context, q querier, stepRun, state string, at time.Time) error {
+func (store *Store) logFinish(ctx context.Context, q querier, stepRun, state string, at time.Time) error {
 	attempt, ok, err := attemptOf(ctx, q, stepRun)
 	if err != nil || !ok {
 		return err
@@ -131,7 +131,7 @@ func logFinish(ctx context.Context, q querier, stepRun, state string, at time.Ti
 	if !ok {
 		return nil
 	}
-	return appendFacts(ctx, q, facts)
+	return store.appendFacts(ctx, q, facts)
 }
 
 // priorOf is what the log holds of the attempt's start.
@@ -149,15 +149,49 @@ func priorOf(ctx context.Context, q querier, attempt string) (eventlog.Prior, er
 	return prior, nil
 }
 
-// appendFacts numbers facts next in their run and writes them.
-func appendFacts(ctx context.Context, q querier, facts event.Event) error {
+// appendFacts numbers facts next in their run and writes them. With an
+// event sink, it queues the event in the same transaction, read back as
+// RunEvents reads it, so a sink is given what was written, as `inkunactl
+// run events` returns it, and not a field the log does not keep. A nil
+// store, a migration's, queues nothing.
+func (store *Store) appendFacts(ctx context.Context, q querier, facts event.Event) error {
 	if _, err := q.ExecContext(ctx, `UPDATE executions SET event_sequence=event_sequence+1 WHERE id=?`, facts.Run); err != nil {
 		return fmt.Errorf("number the event: %w", err)
 	}
 	if err := q.QueryRowContext(ctx, `SELECT event_sequence FROM executions WHERE id=?`, facts.Run).Scan(&facts.Sequence); err != nil {
 		return fmt.Errorf("number the event: %w", err)
 	}
-	return insertRunEvent(ctx, q, facts)
+	if err := insertRunEvent(ctx, q, facts); err != nil {
+		return err
+	}
+	if store == nil || !store.outbox.event.Load() {
+		return nil
+	}
+	// The installation is the delivery's to fill in, as for audit events.
+	written, err := readRunEvents(ctx, q, "", facts.Run, `sequence=?`, facts.Sequence)
+	if err != nil {
+		return err
+	}
+	if len(written) != 1 {
+		return fmt.Errorf("read back event %d of run %s: found %d", facts.Sequence, facts.Run, len(written))
+	}
+	if err := store.insertOutbox(ctx, q, OutboxEvent, 0, written[0]); err != nil {
+		return fmt.Errorf("queue event %d of run %s: %w", facts.Sequence, facts.Run, err)
+	}
+	return nil
+}
+
+// commitLogged commits a transaction that may have logged run events, then
+// wakes the event sinks, which would otherwise find them only at their next
+// poll. A wake with nothing new costs a sink one read.
+func (store *Store) commitLogged(transaction *sql.Tx) error {
+	if err := transaction.Commit(); err != nil {
+		return err
+	}
+	if store.outbox.event.Load() {
+		store.notifyQueued(OutboxEvent)
+	}
+	return nil
 }
 
 // attemptOf is the step run's attempt and run, or false for a step run
@@ -252,9 +286,16 @@ func (store *Store) RunEvents(ctx context.Context, run string, after int64, limi
 	if err != nil {
 		return nil, err
 	}
-	rows, err := store.db.QueryContext(ctx, `SELECT sequence,time,kind,project_id,task_id,round,stage,attempt,attempt_number,attempt_sequence,runtime,model,parent,outcome,duration_ms,error_code,tool,
+	return readRunEvents(ctx, store.db, installation, run, `sequence>? ORDER BY sequence LIMIT ?`, after, limit)
+}
+
+// readRunEvents reads a run's logged events that match where, a condition
+// on run_events and its order, as the envelope with installation, and their
+// references.
+func readRunEvents(ctx context.Context, q querier, installation, run, where string, args ...any) ([]event.Event, error) {
+	rows, err := q.QueryContext(ctx, `SELECT sequence,time,kind,project_id,task_id,round,stage,attempt,attempt_number,attempt_sequence,runtime,model,parent,outcome,duration_ms,error_code,tool,
   input_tokens,cache_write_tokens,cache_read_tokens,output_tokens,turns,cost_micros,cost_source,premium_requests,tracker,tracker_action,tracker_issue,tracker_outcome,gate_kind,gate_stage,gate_id,gate_verdict
-FROM run_events WHERE run_id=? AND sequence>? ORDER BY sequence LIMIT ?`, run, after, limit)
+FROM run_events WHERE run_id=? AND `+where, append([]any{run}, args...)...)
 	if err != nil {
 		return nil, fmt.Errorf("read the events of run %s: %w", run, err)
 	}
@@ -302,13 +343,13 @@ FROM run_events WHERE run_id=? AND sequence>? ORDER BY sequence LIMIT ?`, run, a
 	if len(events) == 0 {
 		return nil, nil
 	}
-	return events, store.readRefs(ctx, run, events)
+	return events, readRefs(ctx, q, run, events)
 }
 
 // readRefs fills in the references of events, which are in order.
-func (store *Store) readRefs(ctx context.Context, run string, events []event.Event) error {
+func readRefs(ctx context.Context, q querier, run string, events []event.Event) error {
 	first, last := events[0].Sequence, events[len(events)-1].Sequence
-	rows, err := store.db.QueryContext(ctx, `SELECT sequence,kind,value FROM run_event_refs WHERE run_id=? AND sequence BETWEEN ? AND ? ORDER BY sequence,kind,position`, run, first, last)
+	rows, err := q.QueryContext(ctx, `SELECT sequence,kind,value FROM run_event_refs WHERE run_id=? AND sequence BETWEEN ? AND ? ORDER BY sequence,kind,position`, run, first, last)
 	if err != nil {
 		return fmt.Errorf("read the references of run %s: %w", run, err)
 	}
@@ -412,6 +453,9 @@ func backfillRuns(ctx context.Context, transaction *sql.Tx) ([]string, error) {
 // backfillRun logs the stored events of one run in the order they were
 // stored, a batch at a time.
 func backfillRun(ctx context.Context, transaction *sql.Tx, run string) error {
+	// A migration has no store, so it queues nothing: an event sink is
+	// given the events recorded from its first start, never a backfill.
+	var store *Store
 	type stored struct {
 		rowid    int64
 		event    domain.RunEvent
@@ -448,7 +492,7 @@ func backfillRun(ctx context.Context, transaction *sql.Tx, run string) error {
 			return nil
 		}
 		for _, row := range batch {
-			if err := logRunEvent(ctx, transaction, row.event); err != nil {
+			if err := store.logRunEvent(ctx, transaction, row.event); err != nil {
 				return fmt.Errorf("backfill run %s: %w", run, err)
 			}
 			if !row.last || row.finished == "" {
@@ -458,7 +502,7 @@ func backfillRun(ctx context.Context, transaction *sql.Tx, run string) error {
 			if err != nil {
 				return fmt.Errorf("backfill run %s: read when step run %s finished: %w", run, row.event.RunID, err)
 			}
-			if err := logFinish(ctx, transaction, row.event.RunID, row.state, finished); err != nil {
+			if err := store.logFinish(ctx, transaction, row.event.RunID, row.state, finished); err != nil {
 				return fmt.Errorf("backfill run %s: %w", run, err)
 			}
 		}
@@ -471,6 +515,8 @@ func backfillRun(ctx context.Context, transaction *sql.Tx, run string) error {
 // after its run's backfilled events, in the order the step runs started,
 // at the time it finished.
 func backfillSilentFinishes(ctx context.Context, transaction *sql.Tx) error {
+	// A migration has no store, so it queues nothing (backfillRun).
+	var store *Store
 	type finished struct{ stepRun, state, at string }
 	rows, err := transaction.QueryContext(ctx, `SELECT r.id, r.state, r.finished_at FROM runs r JOIN executions x ON x.id = r.execution_id
 WHERE r.finished_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM run_events l WHERE l.attempt = r.id AND l.kind = ?)
@@ -495,7 +541,7 @@ ORDER BY r.execution_id, r.started_at, r.id`, event.KindStageFinished)
 		if err != nil {
 			return fmt.Errorf("read when step run %s finished: %w", row.stepRun, err)
 		}
-		if err := logFinish(ctx, transaction, row.stepRun, row.state, at); err != nil {
+		if err := store.logFinish(ctx, transaction, row.stepRun, row.state, at); err != nil {
 			return fmt.Errorf("backfill the end of step run %s: %w", row.stepRun, err)
 		}
 	}

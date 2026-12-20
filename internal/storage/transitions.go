@@ -40,7 +40,7 @@ func runStateOf(ctx context.Context, q querier, run string) (eventlog.RunState, 
 // its round's start, and its end. Every write of a run's state calls it in
 // the write's transaction, after the write, so the state and its events
 // are kept together or not at all.
-func recordMove(ctx context.Context, q querier, run string, from eventlog.RunState, at time.Time) error {
+func (store *Store) recordMove(ctx context.Context, q querier, run string, from eventlog.RunState, at time.Time) error {
 	to, err := runStateOf(ctx, q, run)
 	if err != nil || !to.Exists {
 		return err
@@ -66,11 +66,11 @@ func recordMove(ctx context.Context, q querier, run string, from eventlog.RunSta
 	}
 	change := eventlog.Moved(from, to)
 	for _, kind := range change.Opening {
-		if err := appendFacts(ctx, q, eventlog.RunFacts(info, kind, to.Round, at)); err != nil {
+		if err := store.appendFacts(ctx, q, eventlog.RunFacts(info, kind, to.Round, at)); err != nil {
 			return err
 		}
 	}
-	if err := decideGates(ctx, q, info, from, to, at); err != nil {
+	if err := store.decideGates(ctx, q, info, from, to, at); err != nil {
 		return err
 	}
 	if eventlog.Running(to.State) {
@@ -79,13 +79,13 @@ func recordMove(ctx context.Context, q querier, run string, from eventlog.RunSta
 			return err
 		}
 		if started == 0 {
-			if err := appendFacts(ctx, q, eventlog.RunFacts(info, event.KindRunStarted, to.Round, at)); err != nil {
+			if err := store.appendFacts(ctx, q, eventlog.RunFacts(info, event.KindRunStarted, to.Round, at)); err != nil {
 				return err
 			}
 		}
 	}
 	if eventlog.Waits(to.State) {
-		if err := announceGates(ctx, q, info, to.Round, at); err != nil {
+		if err := store.announceGates(ctx, q, info, to.Round, at); err != nil {
 			return err
 		}
 	}
@@ -106,13 +106,13 @@ func recordMove(ctx context.Context, q querier, run string, from eventlog.RunSta
 			finished.DurationMs = &duration
 		}
 	}
-	return appendFacts(ctx, q, finished)
+	return store.appendFacts(ctx, q, finished)
 }
 
 // reconcileGates logs what an inbox item saved for run changed: a gate the
 // run now waits on, or one a person answered. It changes no state, so a
 // review is decided only when the run leaves review.
-func reconcileGates(ctx context.Context, q querier, run string, at time.Time) error {
+func (store *Store) reconcileGates(ctx context.Context, q querier, run string, at time.Time) error {
 	state, err := runStateOf(ctx, q, run)
 	if err != nil || !state.Exists {
 		return err
@@ -121,11 +121,11 @@ func reconcileGates(ctx context.Context, q querier, run string, at time.Time) er
 	if err != nil {
 		return err
 	}
-	if err := decideGates(ctx, q, info, state, state, at); err != nil {
+	if err := store.decideGates(ctx, q, info, state, state, at); err != nil {
 		return err
 	}
 	if eventlog.Waits(state.State) {
-		return announceGates(ctx, q, info, state.Round, at)
+		return store.announceGates(ctx, q, info, state.Round, at)
 	}
 	return nil
 }
@@ -148,7 +148,7 @@ func countRunEvents(ctx context.Context, q querier, run, where string, args ...a
 
 // announceGates logs a run.waiting for each item the run waits on that
 // its log has not announced, in the order they were asked.
-func announceGates(ctx context.Context, q querier, info eventlog.Run, round int, at time.Time) error {
+func (store *Store) announceGates(ctx context.Context, q querier, info eventlog.Run, round int, at time.Time) error {
 	rows, err := q.QueryContext(ctx, `SELECT id, step_id, review, check_pause, sign_in, permissions_json NOT IN ('', '[]', 'null') FROM inputs i
 WHERE execution_id=? AND state IN (?, ?) AND NOT EXISTS (SELECT 1 FROM run_events l WHERE l.run_id = i.execution_id AND l.kind = ? AND l.gate_id = i.id)
 ORDER BY created_at, id`, info.ID, InputPending, InputDelivering, event.KindRunWaiting)
@@ -171,7 +171,7 @@ ORDER BY created_at, id`, info.ID, InputPending, InputDelivering, event.KindRunW
 		waiting := eventlog.RunFacts(info, event.KindRunWaiting, round, at)
 		gate := eventlog.GateOf(item)
 		waiting.Gate = &gate
-		if err := appendFacts(ctx, q, waiting); err != nil {
+		if err := store.appendFacts(ctx, q, waiting); err != nil {
 			return err
 		}
 	}
@@ -183,7 +183,7 @@ ORDER BY created_at, id`, info.ID, InputPending, InputDelivering, event.KindRunW
 // waited on in that round for anything but an end: by the next round, when
 // it requested changes. Any other gate is decided once its item is
 // answered.
-func decideGates(ctx context.Context, q querier, info eventlog.Run, from, to eventlog.RunState, at time.Time) error {
+func (store *Store) decideGates(ctx context.Context, q querier, info eventlog.Run, from, to eventlog.RunState, at time.Time) error {
 	rows, err := q.QueryContext(ctx, `SELECT w.sequence, w.round, w.gate_kind, w.gate_stage, w.gate_id, COALESCE(i.state, ''), COALESCE(i.answer, '') FROM run_events w
 LEFT JOIN inputs i ON i.id = w.gate_id
 WHERE w.run_id=? AND w.kind=? AND NOT EXISTS (SELECT 1 FROM run_events d WHERE d.run_id = w.run_id AND d.kind = ? AND d.gate_id = w.gate_id)
@@ -226,7 +226,7 @@ ORDER BY w.sequence`, info.ID, event.KindRunWaiting, event.KindRunDecided)
 		decision := gate.gate
 		decision.Verdict = eventlog.VerdictOf(gate.gate.Kind, granted, to.Round > gate.round)
 		decided.Gate = &decision
-		if err := appendFacts(ctx, q, decided); err != nil {
+		if err := store.appendFacts(ctx, q, decided); err != nil {
 			return err
 		}
 	}

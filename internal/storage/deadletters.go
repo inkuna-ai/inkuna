@@ -28,12 +28,14 @@ const (
 // outbox while a dead letter names it.
 type DeadLetter struct {
 	Sink string `json:"sink"`
-	// Record is the outbox row, and Kind and UsageID what the record's ID is
-	// made from.
-	Record  int64            `json:"record"`
-	Kind    OutboxKind       `json:"kind"`
-	UsageID int64            `json:"usageId,omitempty"`
-	Reason  DeadLetterReason `json:"reason"`
+	// Record is the outbox row, and Kind with UsageID, or with Run and
+	// Sequence for a run event, what the record's ID is made from.
+	Record   int64            `json:"record"`
+	Kind     OutboxKind       `json:"kind"`
+	UsageID  int64            `json:"usageId,omitempty"`
+	Run      string           `json:"run,omitempty"`
+	Sequence int64            `json:"sequence,omitempty"`
+	Reason   DeadLetterReason `json:"reason"`
 	// Error is what the sink last returned for it; a record set aside for the
 	// backlog has none.
 	Error    string    `json:"error,omitempty"`
@@ -178,7 +180,9 @@ func deadLetters(ctx context.Context, q querier, sink string, limit int) ([]Dead
 	if limit <= 0 {
 		limit = -1
 	}
-	rows, err := q.QueryContext(ctx, `SELECT d.sink,d.outbox_id,o.kind,COALESCE(o.usage_id,0),d.reason,d.error,d.failures,d.dead_at,d.redeliver
+	rows, err := q.QueryContext(ctx, `SELECT d.sink,d.outbox_id,o.kind,COALESCE(o.usage_id,0),
+CASE WHEN o.kind='event' THEN json_extract(o.record_json,'$.run') ELSE '' END, CASE WHEN o.kind='event' THEN json_extract(o.record_json,'$.sequence') ELSE 0 END,
+d.reason,d.error,d.failures,d.dead_at,d.redeliver
 FROM outbox_dead_letters d JOIN outbox o ON o.id = d.outbox_id WHERE d.sink=? ORDER BY d.dead_at DESC, d.outbox_id DESC LIMIT ?`, sink, limit)
 	if err != nil {
 		return nil, fmt.Errorf("read the dead letters of sink %s: %w", sink, err)
@@ -188,7 +192,7 @@ FROM outbox_dead_letters d JOIN outbox o ON o.id = d.outbox_id WHERE d.sink=? OR
 	for rows.Next() {
 		var letter DeadLetter
 		var dead string
-		if err := rows.Scan(&letter.Sink, &letter.Record, &letter.Kind, &letter.UsageID, &letter.Reason, &letter.Error, &letter.Failures, &dead, &letter.Redeliver); err != nil {
+		if err := rows.Scan(&letter.Sink, &letter.Record, &letter.Kind, &letter.UsageID, &letter.Run, &letter.Sequence, &letter.Reason, &letter.Error, &letter.Failures, &dead, &letter.Redeliver); err != nil {
 			return nil, fmt.Errorf("read the dead letters of sink %s: %w", sink, err)
 		}
 		letter.DeadAt, _ = time.Parse(time.RFC3339Nano, dead)

@@ -108,6 +108,17 @@ const (
 	KindTrackerWrite Kind = "tracker.write"
 )
 
+// Kinds lists every Kind this version writes. Kind is an open set: a later
+// version may add to it, and a reader accepts a kind it does not know.
+func Kinds() []Kind {
+	return []Kind{
+		KindRunCreated, KindRunStarted, KindRunWaiting, KindRunDecided, KindRunResumed, KindRunCancelling, KindRunFinished,
+		KindStageStarted, KindStageMessage, KindStageTool, KindStageFile, KindStageUsage, KindStageWarning, KindStageError,
+		KindStageResult, KindStageFinished, KindStageOther,
+		KindTrackerWrite,
+	}
+}
+
 // Outcome is how an attempt or a run ended. It is a closed set.
 type Outcome string
 

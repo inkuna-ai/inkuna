@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"slices"
@@ -14,6 +15,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/storage"
 	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
+	"github.com/inkuna-ai/inkuna/pkg/event"
 	"github.com/inkuna-ai/inkuna/pkg/extension"
 )
 
@@ -27,13 +29,14 @@ type ledger struct {
 	offers  map[string]int
 	audits  map[string]extension.AuditEvent
 	usages  map[string]extension.UsageRecord
+	events  map[string]event.Event
 	running int
 	most    int
 	behave  func(id string, offered int) (keep bool, hold time.Duration, err error)
 }
 
 func newLedger() *ledger {
-	return &ledger{offers: map[string]int{}, audits: map[string]extension.AuditEvent{}, usages: map[string]extension.UsageRecord{}}
+	return &ledger{offers: map[string]int{}, audits: map[string]extension.AuditEvent{}, usages: map[string]extension.UsageRecord{}, events: map[string]event.Event{}}
 }
 
 func (book *ledger) offer(id string, keep func()) error {
@@ -88,6 +91,15 @@ func (sink ledgerAudit) Record(_ context.Context, event extension.AuditEvent) er
 }
 
 type ledgerUsage struct{ *ledger }
+
+// ledgerEvent keeps run events by installation, run, and sequence, which is
+// what an event sink is told names one.
+type ledgerEvent struct{ *ledger }
+
+func (sink ledgerEvent) Record(_ context.Context, delivered event.Event) error {
+	id := EventID(delivered.Installation, delivered.Run, delivered.Sequence)
+	return sink.offer(id, func() { sink.events[id] = delivered })
+}
 
 func (sink ledgerUsage) Record(_ context.Context, record extension.UsageRecord) error {
 	return sink.offer(record.ID, func() { sink.usages[record.ID] = record })
@@ -196,6 +208,58 @@ func TestARecordRefusedForTooLongIsSetAside(t *testing.T) {
 	}
 }
 
+// eventsCountedOnce checks that an event sink kept every run's events once,
+// each exactly as RunEvents reads it, though every one was offered more than
+// once and lost was set aside and offered again.
+func eventsCountedOnce(t *testing.T, service *Service, stream *ledger, installation, lost string) {
+	t.Helper()
+	ctx := context.Background()
+	rows, err := service.store.DB().QueryContext(ctx, `SELECT id FROM executions`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var runs []string
+	for rows.Next() {
+		var run string
+		if err := rows.Scan(&run); err != nil {
+			t.Fatal(err)
+		}
+		runs = append(runs, run)
+	}
+	_ = rows.Close()
+	stream.mu.Lock()
+	defer stream.mu.Unlock()
+	logged := 0
+	for _, run := range runs {
+		events, err := service.store.RunEvents(ctx, run, 0, 10000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range events {
+			id := EventID(installation, want.Run, want.Sequence)
+			got, ok := stream.events[id]
+			if !ok {
+				t.Fatalf("event %s never reached the sink", id)
+			}
+			wantJSON, _ := json.Marshal(want)
+			gotJSON, _ := json.Marshal(got)
+			if string(gotJSON) != string(wantJSON) {
+				t.Fatalf("the sink got\n%s\nwhere the log reads\n%s", gotJSON, wantJSON)
+			}
+			if stream.offers[id] < 2 {
+				t.Fatalf("event %s was offered %d times, want again after the crash", id, stream.offers[id])
+			}
+		}
+		logged += len(events)
+	}
+	if len(runs) != 2 || logged == 0 || len(stream.events) != logged {
+		t.Fatalf("the sink keeps %d events of the %d logged by %d runs", len(stream.events), logged, len(runs))
+	}
+	if stream.offers[lost] < 3 {
+		t.Fatalf("the event whose acknowledgement was lost was offered %d times, want again twice", stream.offers[lost])
+	}
+}
+
 // A record offered while the sink is still handling one set aside before it
 // waits for that call, then gets the whole timeout for its own: the wait is
 // not counted against it.
@@ -254,25 +318,49 @@ func TestASinkPastItsBacklogCapNeverHoldsUpARun(t *testing.T) {
 }
 
 // A sink narrowed in inkuna.yaml is given only its kinds and counts as past
-// the rest; a usage sink cannot be narrowed, and a name no sink has is
-// refused.
+// the rest, an audit sink by audit kinds and an event sink by run event
+// kinds; a usage sink cannot be narrowed, a sink is never narrowed by the
+// other sort's kinds, and a name no sink has is refused.
 func TestANarrowedSinkGetsOnlyItsKinds(t *testing.T) {
 	fastDelivery(t)
 	service := workflowTestService(t, gitRepository(t), &fakeruntime.Runtime{})
-	book := newLedger()
+	book, stream := newLedger(), newLedger()
 	outboxConfig(service, func(settings *config.OutboxSettings) {
-		settings.Kinds = map[string][]string{"records/audit": {auditApproval}}
+		settings.Kinds = map[string][]string{"records/audit": {auditApproval}, "records/events": {"run.finished", "stage.started"}}
 	})
-	withSinks(t, service, &fakeExtension{name: "records", identities: []extension.IdentityProvider{&fakeIdentity{principal: ada}}, auditSinks: []extension.AuditSink{ledgerAudit{book}}})
-	startTestRun(t, service)
-	eventually(t, "the sink is past every record", func() bool {
+	withSinks(t, service, &fakeExtension{name: "records", identities: []extension.IdentityProvider{&fakeIdentity{principal: ada}},
+		auditSinks: []extension.AuditSink{ledgerAudit{book}}, eventSinks: []extension.EventSink{ledgerEvent{stream}}})
+	run := startTestRun(t, service)
+	eventually(t, "the sinks are past every record", func() bool {
 		sink := sinkState(t, service, "records/audit")
 		var last int64
 		if records := outboxRecordsOf(t, service.store); len(records) > 0 {
 			last = records[len(records)-1].ID
 		}
-		return sink.Backlog == 0 && sink.DeliveredThrough == last
+		events := sinkState(t, service, "records/events")
+		return sink.Backlog == 0 && sink.DeliveredThrough == last && events.Backlog == 0
 	})
+	logged, err := service.store.RunEvents(context.Background(), run.ID, 0, 10000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := 0
+	for _, logged := range logged {
+		if logged.Kind == event.KindRunFinished || logged.Kind == event.KindStageStarted {
+			want++
+		}
+	}
+	stream.mu.Lock()
+	got := len(stream.events)
+	for _, delivered := range stream.events {
+		if delivered.Kind != event.KindRunFinished && delivered.Kind != event.KindStageStarted {
+			t.Errorf("the narrowed event sink got a %s event", delivered.Kind)
+		}
+	}
+	stream.mu.Unlock()
+	if want < 2 || got != want {
+		t.Fatalf("the narrowed event sink got %d events, want the run's %d starts of a stage and its end", got, want)
+	}
 	book.mu.Lock()
 	kinds := map[string]int{}
 	for _, event := range book.audits {
@@ -294,6 +382,15 @@ func TestANarrowedSinkGetsOnlyItsKinds(t *testing.T) {
 	narrowed.extensions = registry
 	if err := narrowed.startSinks(); err == nil || !strings.Contains(err.Error(), "outbox.sinks.costs/usage.kinds") {
 		t.Fatalf("a narrowed usage sink started: %v", err)
+	}
+
+	// Each sort of sink is narrowed by its own kinds only.
+	for name, kinds := range map[string][]string{"records/audit": {"stage.usage"}, "records/events": {auditApproval}} {
+		crossed := &Service{store: service.store, extensions: service.extensions}
+		outboxConfig(crossed, func(settings *config.OutboxSettings) { settings.Kinds = map[string][]string{name: kinds} })
+		if err := crossed.startSinks(); err == nil || !strings.Contains(err.Error(), "outbox.sinks."+name+".kinds") || !strings.Contains(err.Error(), "is never given") {
+			t.Fatalf("%s narrowed to %v started: %v", name, kinds, err)
+		}
 	}
 
 	// A misspelt name would leave the sink it meant unnarrowed.
@@ -345,7 +442,9 @@ func TestABuildWithoutSinksStillPrunesTheOutbox(t *testing.T) {
 // exactly: an acknowledgement lost after the sink kept the record, so it
 // is set aside and offered again; a call that outlived its timeout, was set
 // aside, and then succeeded; and a crash before the progress was saved, so
-// every record is offered again.
+// every record is offered again. An event sink, keeping events by
+// installation, run, and sequence, ends with each run's events once, as
+// `inkunactl run events` reads them.
 func TestRepeatedDeliveryCountsOnce(t *testing.T) {
 	fastDelivery(t)
 	// Long enough that the record after the late call, which waits for it,
@@ -393,14 +492,26 @@ func TestRepeatedDeliveryCountsOnce(t *testing.T) {
 		mu.Unlock()
 		return true, 0, nil
 	})
-	ext := &fakeExtension{name: "records", auditSinks: []extension.AuditSink{ledgerAudit{book}}, usageSinks: []extension.UsageSink{ledgerUsage{book}}}
+	// The event sink loses the acknowledgement of the first event.
+	stream := newLedger()
+	var lostEvent string
+	stream.setBehaviour(func(id string, offered int) (bool, time.Duration, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if lostEvent == "" || lostEvent == id && offered == 0 {
+			lostEvent = id
+			return true, 0, extension.Permanent(errors.New("acknowledgement lost"))
+		}
+		return true, 0, nil
+	})
+	ext := &fakeExtension{name: "records", auditSinks: []extension.AuditSink{ledgerAudit{book}}, usageSinks: []extension.UsageSink{ledgerUsage{book}}, eventSinks: []extension.EventSink{ledgerEvent{stream}}}
 	withSinks(t, service, ext)
 	startTestRun(t, service)
 	startTestRun(t, service)
 	ctx := context.Background()
 	eventually(t, "every record is delivered or set aside", func() bool {
-		usage := sinkState(t, service, "records/usage")
-		return usage.Backlog == 0 && usage.DeadLetters == 2 && sinkBacklog(t, service, "records/audit") == 0
+		usage, events := sinkState(t, service, "records/usage"), sinkState(t, service, "records/events")
+		return usage.Backlog == 0 && usage.DeadLetters == 2 && sinkBacklog(t, service, "records/audit") == 0 && events.Backlog == 0 && events.DeadLetters == 1
 	})
 
 	// The crash: the loops stop with nothing saved, then every dead letter is
@@ -413,11 +524,15 @@ func TestRepeatedDeliveryCountsOnce(t *testing.T) {
 	if queued, err := service.store.QueueRedelivery(ctx, "records/usage", nil); err != nil || queued != 2 {
 		t.Fatalf("queued %d dead letters (%v), want 2", queued, err)
 	}
+	if queued, err := service.store.QueueRedelivery(ctx, "records/events", nil); err != nil || queued != 1 {
+		t.Fatalf("queued %d dead run events (%v), want 1", queued, err)
+	}
 	withSinks(t, service, ext)
 	eventually(t, "everything is offered again", func() bool {
-		usage := sinkState(t, service, "records/usage")
-		return usage.Backlog == 0 && usage.DeadLetters == 0 && sinkBacklog(t, service, "records/audit") == 0
+		usage, events := sinkState(t, service, "records/usage"), sinkState(t, service, "records/events")
+		return usage.Backlog == 0 && usage.DeadLetters == 0 && sinkBacklog(t, service, "records/audit") == 0 && events.Backlog == 0 && events.DeadLetters == 0
 	})
+	eventsCountedOnce(t, service, stream, installation, lostEvent)
 
 	stored, err := service.store.UsageSince(ctx, time.Time{})
 	if err != nil {
@@ -470,4 +585,55 @@ func TestAuditKindsAreEveryKindRecorded(t *testing.T) {
 	if listed := extension.AuditKinds(); strings.Join(listed, " ") != strings.Join(recorded, " ") {
 		t.Fatalf("extension.AuditKinds() = %v, want %v", listed, recorded)
 	}
+}
+
+// A run a crash left live is ended at the next start, as interrupted, and an
+// event sink is given that end: the sinks start before anything is
+// recorded, the ends of interrupted runs included.
+func TestARunACrashLeftLiveEndsForAnEventSink(t *testing.T) {
+	t.Setenv(config.EnvConfigFile, "")
+	fastDelivery(t)
+	dataDir := t.TempDir()
+	// The build that crashed had no sink, and left the run running.
+	store, err := storage.Open(filepath.Join(dataDir, "inkuna.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	repository := t.TempDir()
+	task := domain.TaskSpec{Version: 1, ID: "task", Kind: domain.TaskImplementation, Objective: "Test", Repository: repository, Budget: domain.Budget{WallTimeSeconds: 60}}
+	workflow := domain.WorkflowSpec{Version: 1, ID: "workflow", TaskID: task.ID, DefaultRuntime: domain.RuntimeClaude, MaxConcurrency: 1, CreatedAt: time.Now(), Steps: []domain.WorkflowStep{
+		{ID: "implement", Title: "Implement", Kind: domain.StepAgent, Permission: domain.PermissionReadOnly, Budget: domain.Budget{WallTimeSeconds: 10}},
+	}}
+	for _, err := range []error{
+		store.UpsertProject(ctx, storage.Project{ID: "project", Name: "Project", Repository: repository, DefaultRuntime: domain.RuntimeClaude}),
+		store.SaveTask(ctx, "project", "approved", task),
+		store.ApproveWorkflow(ctx, workflow),
+		store.SaveExecution(ctx, storage.Execution{ID: "live", WorkflowID: workflow.ID, TaskID: task.ID, ProjectID: "project", State: "running", Title: "A live run"}),
+		store.Close(),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	stream := newLedger()
+	service, err := New(dataDir, extension.Product{}, []extension.Extension{&fakeExtension{name: "records", eventSinks: []extension.EventSink{ledgerEvent{stream}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.ready(); err != nil {
+		t.Fatal(err)
+	}
+	defer Shutdown(service)
+	eventually(t, "the interrupted run's end reaches the event sink", func() bool {
+		stream.mu.Lock()
+		defer stream.mu.Unlock()
+		for _, delivered := range stream.events {
+			if delivered.Run == "live" && delivered.Kind == event.KindRunFinished && delivered.Outcome == event.OutcomeInterrupted {
+				return true
+			}
+		}
+		return false
+	})
 }

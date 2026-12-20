@@ -7,12 +7,14 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/inkuna-ai/inkuna/internal/config"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/storage"
+	"github.com/inkuna-ai/inkuna/pkg/event"
 	"github.com/inkuna-ai/inkuna/pkg/extension"
 )
 
@@ -92,11 +94,23 @@ func (service *Service) startSinks() error {
 	if registry := service.extensions; registry != nil {
 		for _, registered := range registry.sinks {
 			sink := &sinkDelivery{registeredSink: registered, kind: storage.OutboxAudit, kinds: settings.Kinds[registered.name], wake: make(chan struct{}, 1)}
-			if registered.usage != nil {
+			receives := extension.AuditKinds()
+			switch {
+			case registered.usage != nil:
 				sink.kind = storage.OutboxUsage
 				// A usage sink's sums must add up, so it gets every call.
 				if len(sink.kinds) > 0 {
 					return fmt.Errorf("outbox.sinks.%s.kinds: %s is a usage sink, which receives every call and cannot be narrowed", registered.name, registered.name)
+				}
+			case registered.event != nil:
+				sink.kind = storage.OutboxEvent
+				receives = eventKinds()
+			}
+			// inkuna.yaml checks each kind is one this version records, of
+			// either sort; only here is it known which sort the sink takes.
+			for _, kind := range sink.kinds {
+				if !slices.Contains(receives, kind) {
+					return fmt.Errorf("outbox.sinks.%s.kinds: %s is an %s sink, which is never given %q; it receives %s", registered.name, registered.name, sink.kind, kind, strings.Join(receives, ", "))
 				}
 			}
 			sinks = append(sinks, sink)
@@ -421,6 +435,8 @@ func (delivery *outboxDelivery) call(ctx context.Context, sink *sinkDelivery, re
 			result <- sink.audit.Record(ctx, auditEvent(delivery.installation, record))
 		case sink.usage != nil && record.Usage != nil:
 			result <- sink.usage.Record(ctx, UsageRecordOf(delivery.installation, *record.Usage))
+		case sink.event != nil && record.Event != nil:
+			result <- sink.event.Record(ctx, runEvent(delivery.installation, record))
 		default:
 			result <- fmt.Errorf("outbox record %d is not a %s record", record.ID, sink.kind)
 		}
@@ -452,6 +468,38 @@ func RecordID(installation string, kind storage.OutboxKind, record, usage int64)
 		return installation + "/" + strconv.FormatInt(usage, 10)
 	}
 	return installation + "/audit/" + strconv.FormatInt(record, 10)
+}
+
+// eventKinds is every run event kind, as inkuna.yaml names them.
+func eventKinds() []string {
+	kinds := make([]string, 0, len(event.Kinds()))
+	for _, kind := range event.Kinds() {
+		kinds = append(kinds, string(kind))
+	}
+	return kinds
+}
+
+// EventID is how a run event is named where one string must name it, as in
+// `inkunactl sinks dead`: its installation, run, and sequence, which an event
+// sink keeps it apart by.
+func EventID(installation, run string, sequence int64) string {
+	return installation + "/" + run + "/" + strconv.FormatInt(sequence, 10)
+}
+
+// DeadLetterID is the ID the sink was given for a dead letter's record.
+func DeadLetterID(installation string, letter storage.DeadLetter) string {
+	if letter.Kind == storage.OutboxEvent {
+		return EventID(installation, letter.Run, letter.Sequence)
+	}
+	return RecordID(installation, letter.Kind, letter.Record, letter.UsageID)
+}
+
+// runEvent is a queued run event as a sink receives it: as the log wrote
+// it, with this data directory's installation.
+func runEvent(installation string, record storage.OutboxRecord) event.Event {
+	delivered := *record.Event
+	delivered.Installation = installation
+	return delivered
 }
 
 // auditEvent is a queued audit record as a sink receives it. Its ID comes

@@ -1,6 +1,6 @@
 ---
 title: App lifecycle
-lastUpdated: 2026-12-19
+lastUpdated: 2026-12-20
 author: Brandon Manning
 tags: [architecture, engine, lifecycle]
 status: current
@@ -47,15 +47,15 @@ sequenceDiagram
     Init->>Init: lockDataDir (inkuna.lock)
     Init->>Init: proc.EndLeftOver (workers a crash left running)
     Init->>Init: storage.Open (migrates), artifact.New
-    Init->>Init: MarkInterruptedExecutions
     Init->>Init: startSinks (outbox delivery loops)
+    Init->>Init: MarkInterruptedExecutions
     Init->>Init: ensureBus (A2A bus, human agent)
     Svc->>Svc: adoptProjects, refreshSources
 ```
 
 - **`app.New` touches no state.** It registers the extensions, loads and checks the configuration (`config.LoadDataDir(dataDir)`, which reads `<dataDir>/inkuna.yaml` when present and `INKUNA_CONFIG` is unset, and falls back to `config.Load` otherwise), and builds what the configuration derives (`applyConfig`): one adapter per declared runtime, the secret store (the keychain unless an extension or `WithSecrets` gives one), the notifier, and the task-slot semaphore. It opens nothing on disk except `inkuna.yaml`.
 - **The desktop starts the engine in `OnStartup`.** Wails needs the service to bind before `wails.Run`, and its single-instance check runs inside `wails.Run`. Starting earlier would take the data directory first, so a second launch would fail with `ErrDataDirInUse` instead of bringing the first window forward. `engine.Open`, for a caller with no window, builds and starts in one call.
-- **`Startup` owns the data directory.** `initialize` takes the lock before anything else, because opening the store marks every live run interrupted (`MarkInterruptedExecutions`), stores the usage of each model call a crash stopped, rebuilt from its events ([architecture.md](architecture.md#usage-accounting)), and ends workers a crashed Inkuna left running (`proc.EndLeftOver`). Doing either beside another live Inkuna would break that Inkuna's runs. Calling `Startup` more than once returns the first call's result, and calling it after shutdown returns `ErrClosed`.
+- **`Startup` owns the data directory.** `initialize` takes the lock before anything else, because opening the store marks every live run interrupted (`MarkInterruptedExecutions`), stores the usage of each model call a crash stopped, rebuilt from its events ([architecture.md](architecture.md#usage-accounting)), and ends workers a crashed Inkuna left running (`proc.EndLeftOver`). Doing either beside another live Inkuna would break that Inkuna's runs. The sinks start just before, so the end an interrupted run is given, and each call rebuilt, is queued for them. Calling `Startup` more than once returns the first call's result, and calling it after shutdown returns `ErrClosed`.
 - **A failed startup is returned, and kept, not retried.** `Startup` returns the error and stores it in `initErr`. `engine.Open` returns it, and no engine. The desktop does not: every binding returns it through `ready()`, so the view can show it, and nothing clears it: the app has to be started again. `ready()` calls `initialize` itself only when `Startup` never ran.
 - **`adoptProjects` and `refreshSources` run after `initialize`.** Adopting may save `inkuna.yaml`, which takes `configMu`. `refreshSources` starts the one background refresh of definition-source snapshots, which `sourcesCancel` stops.
 
@@ -195,7 +195,7 @@ There are no tickers or pollers, except the outbox's bounds and idle delivery lo
 | a story's tracker result, a batch of tracker changes | the run's end, an approval | `runsWG` |
 | an audit event being queued | `auditChange` | `auditWG` |
 | the definition-source refresh | `refreshSources`, from `Startup` | `sourcesCancel`, `sourcesWG` |
-| one delivery loop per sink, and one that applies the outbox's caps every minute and its retention every hour | `startSinks`, from `initialize`. A build with no sinks starts only the second, and only when the data directory has had sinks. | `stopSinks` |
+| one delivery loop per sink, and one that applies the outbox's caps every minute and its retention every hour | `startSinks`, from `initialize`. A build with no sinks starts only the second, and only while the data directory has a sink or a queued record. | `stopSinks` |
 | an extension notifier's delivery | its first notification | `closeNotifiers`, from `Shutdown` and `Abandon`, within `notifierDrain` (see [Shutdown](#shutdown)) |
 | a call to a policy, an identity provider, a secret store, or a sink | each call | its deadline. One that overruns is abandoned. |
 

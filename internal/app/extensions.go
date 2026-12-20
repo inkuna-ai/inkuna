@@ -35,7 +35,9 @@ type extensionRegistry struct {
 	// user, and identityFrom names the extension that registered it.
 	identity     extension.IdentityProvider
 	identityFrom string
-	// sinks are every audit and usage sink, in registration order.
+	// sinks are every audit, usage, and event sink: each extension's in
+	// the order extensions were registered, its audit sinks, then its usage
+	// sinks, then its event sinks, each kind in the order it registered them.
 	sinks []registeredSink
 	// unknownSections names, in order, each section of inkuna.yaml's
 	// extensions that no extension in the build has. They are kept in the
@@ -77,19 +79,22 @@ type registrar struct {
 	identities   []extension.IdentityProvider
 	auditSinks   []extension.AuditSink
 	usageSinks   []extension.UsageSink
+	eventSinks   []extension.EventSink
 	policies     []extension.Policy
 	sources      []extension.DefinitionSource
 	secretStores []extension.SecretStore
 	notifiers    []extension.Notifier
 }
 
-// registeredSink is one audit or usage sink; exactly one of audit and usage
-// is set. Its name keeps its place in the outbox from one start to the next.
+// registeredSink is one audit, usage, or event sink; exactly one of audit,
+// usage, and event is set. Its name keeps its place in the outbox from one
+// start to the next.
 type registeredSink struct {
 	name      string
 	extension string
 	audit     extension.AuditSink
 	usage     extension.UsageSink
+	event     extension.EventSink
 }
 
 func (r *registrar) Capability(capability extension.Capability) {
@@ -126,6 +131,15 @@ func (r *registrar) UsageSink(sink extension.UsageSink) {
 		return
 	}
 	r.usageSinks = append(r.usageSinks, sink)
+}
+
+func (r *registrar) EventSink(sink extension.EventSink) {
+	r.registry.mu.Lock()
+	defer r.registry.mu.Unlock()
+	if !r.use() {
+		return
+	}
+	r.eventSinks = append(r.eventSinks, sink)
 }
 
 func (r *registrar) Policy(policy extension.Policy) {
@@ -219,7 +233,7 @@ func registerExtensions(product extension.Product, extensions []extension.Extens
 		if err := registry.addIdentity(name, r.identities); err != nil {
 			return nil, fmt.Errorf("register extension %q: %w", name, err)
 		}
-		if err := registry.addSinks(name, r.auditSinks, r.usageSinks); err != nil {
+		if err := registry.addSinks(name, r.auditSinks, r.usageSinks, r.eventSinks); err != nil {
 			return nil, fmt.Errorf("register extension %q: %w", name, err)
 		}
 		if err := registry.addPolicies(name, r.policies); err != nil {
@@ -313,7 +327,7 @@ func (registry *extensionRegistry) addIdentity(name string, providers []extensio
 // kind, and its place among that extension's sinks of the kind, such as
 // "example/audit" and then "example/audit-2", which is how the outbox knows
 // what a sink has been given across restarts.
-func (registry *extensionRegistry) addSinks(name string, audits []extension.AuditSink, usages []extension.UsageSink) error {
+func (registry *extensionRegistry) addSinks(name string, audits []extension.AuditSink, usages []extension.UsageSink, events []extension.EventSink) error {
 	for index, sink := range audits {
 		if sink == nil {
 			return errors.New("its audit sink is nil")
@@ -325,6 +339,12 @@ func (registry *extensionRegistry) addSinks(name string, audits []extension.Audi
 			return errors.New("its usage sink is nil")
 		}
 		registry.sinks = append(registry.sinks, registeredSink{name: sinkName(name, "usage", index), extension: name, usage: sink})
+	}
+	for index, sink := range events {
+		if sink == nil {
+			return errors.New("its event sink is nil")
+		}
+		registry.sinks = append(registry.sinks, registeredSink{name: sinkName(name, "events", index), extension: name, event: sink})
 	}
 	return nil
 }

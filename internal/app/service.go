@@ -1092,19 +1092,21 @@ func (service *Service) initialize() error {
 	}
 	service.store = store
 	service.artifacts = artifacts
-	if err := store.MarkInterruptedExecutions(context.Background()); err != nil {
-		_ = store.Close()
-		service.store = nil
-		unlock()
-		return fmt.Errorf("reconcile interrupted runs: %w", err)
-	}
-	// Before the bus and any run, so nothing is recorded before the outbox
-	// is on.
+	// Before anything is recorded, so it is all queued for the sinks: the
+	// interrupted runs' ends below, then the bus and every run.
 	if err := service.startSinks(); err != nil {
 		_ = store.Close()
 		service.store = nil
 		unlock()
 		return fmt.Errorf("start the sinks: %w", err)
+	}
+	if err := store.MarkInterruptedExecutions(context.Background()); err != nil {
+		service.stopSinks()
+		service.outbox = nil
+		_ = store.Close()
+		service.store = nil
+		unlock()
+		return fmt.Errorf("reconcile interrupted runs: %w", err)
 	}
 	// After the sinks, so a call rebuilt here is queued for them.
 	service.recoverCalls(context.Background())

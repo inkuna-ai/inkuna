@@ -160,7 +160,7 @@ func (store *Store) SaveExecution(ctx context.Context, execution Execution) erro
 	if err := store.saveExecution(ctx, transaction, execution); err != nil {
 		return err
 	}
-	return transaction.Commit()
+	return store.commitLogged(transaction)
 }
 
 // saveExecution writes execution in q, and logs the move of its state.
@@ -176,7 +176,7 @@ ON CONFLICT(id) DO UPDATE SET state=excluded.state, title=excluded.title, worktr
 	if err != nil {
 		return err
 	}
-	if err := recordMove(ctx, q, execution.ID, from, store.now()); err != nil {
+	if err := store.recordMove(ctx, q, execution.ID, from, store.now()); err != nil {
 		return fmt.Errorf("log the move of run %s: %w", execution.ID, err)
 	}
 	return nil
@@ -289,7 +289,7 @@ func (store *Store) FinishDelivery(ctx context.Context, id string, answered bool
 	if err := transaction.QueryRowContext(ctx, `SELECT execution_id FROM inputs WHERE id=?`, id).Scan(&run); err != nil {
 		return false, fmt.Errorf("read the run of input %s: %w", id, err)
 	}
-	if err := reconcileGates(ctx, transaction, run, now); err != nil {
+	if err := store.reconcileGates(ctx, transaction, run, now); err != nil {
 		return false, fmt.Errorf("log the gates of run %s: %w", run, err)
 	}
 	if err := noticeInputs(ctx, transaction, notice.DecisionAnswered, []string{id}, now); err != nil {
@@ -299,7 +299,7 @@ func (store *Store) FinishDelivery(ctx context.Context, id string, answered bool
 	if err := store.recordRunOperation(ctx, transaction, run); err != nil {
 		return false, err
 	}
-	return true, transaction.Commit()
+	return true, store.commitLogged(transaction)
 }
 
 // CancelPendingInputs cancels every unanswered question for one execution.
@@ -413,7 +413,7 @@ ON CONFLICT(id) DO UPDATE SET state=excluded.state, answer=excluded.answer, reso
 	// A question asked while the run already waits, or one answered while
 	// another keeps it waiting, changes no state, so its gate is logged
 	// here.
-	if err := reconcileGates(ctx, transaction, input.ExecutionID, store.now()); err != nil {
+	if err := store.reconcileGates(ctx, transaction, input.ExecutionID, store.now()); err != nil {
 		return fmt.Errorf("log the gates of run %s: %w", input.ExecutionID, err)
 	}
 	open := func(state string) bool { return state == InputPending || state == InputDelivering }
@@ -426,7 +426,7 @@ ON CONFLICT(id) DO UPDATE SET state=excluded.state, answer=excluded.answer, reso
 	if err != nil {
 		return err
 	}
-	return transaction.Commit()
+	return store.commitLogged(transaction)
 }
 
 func (store *Store) Inputs(ctx context.Context, state string, limit int) ([]InputRequest, error) {
@@ -896,9 +896,9 @@ func (store *Store) interruptExecutions(ctx context.Context) error {
 		if _, err := transaction.ExecContext(ctx, `UPDATE executions SET state='interrupted', error='Inkuna stopped while this run was active', finished_at=? WHERE id=?`, timestamp(now), run.id); err != nil {
 			return err
 		}
-		if err := recordMove(ctx, transaction, run.id, run.from, now); err != nil {
+		if err := store.recordMove(ctx, transaction, run.id, run.from, now); err != nil {
 			return fmt.Errorf("log the move of run %s: %w", run.id, err)
 		}
 	}
-	return transaction.Commit()
+	return store.commitLogged(transaction)
 }

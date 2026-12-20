@@ -12,6 +12,7 @@ import (
 
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/storage/eventlog"
+	"github.com/inkuna-ai/inkuna/pkg/event"
 )
 
 // OutboxKind is which sinks an outbox record is for.
@@ -20,6 +21,8 @@ type OutboxKind string
 const (
 	OutboxAudit OutboxKind = "audit"
 	OutboxUsage OutboxKind = "usage"
+	// OutboxEvent is a run event, as pkg/event's envelope, for event sinks.
+	OutboxEvent OutboxKind = "event"
 )
 
 // Audit event kinds the store records itself, from the rows it writes.
@@ -58,14 +61,16 @@ type QueuedUsage struct {
 	UsageOrigin
 }
 
-// OutboxRecord is one queued record. Exactly one of Audit and Usage is set,
-// by Kind.
+// OutboxRecord is one queued record. Exactly one of Audit, Usage, and Event
+// is set, by Kind. An Event is as the run event log wrote it, without the
+// installation, which delivery fills in.
 type OutboxRecord struct {
 	ID        int64
 	Kind      OutboxKind
 	CreatedAt time.Time
 	Audit     *AuditRecord
 	Usage     *QueuedUsage
+	Event     *event.Event
 }
 
 // OutboxSink is where one registered sink stands: the last record it
@@ -113,8 +118,8 @@ type SinkRegistration struct {
 // outbox says which kinds the store queues, and whom to tell when it does.
 // It is off until EnableOutbox, so a build with no sink writes nothing.
 type outbox struct {
-	audit, usage atomic.Bool
-	queued       atomic.Pointer[func(OutboxKind)]
+	audit, usage, event atomic.Bool
+	queued              atomic.Pointer[func(OutboxKind)]
 }
 
 // EnableOutbox makes the store queue records of the given kinds from now
@@ -131,6 +136,8 @@ func (store *Store) EnableOutbox(queued func(OutboxKind), kinds ...OutboxKind) {
 			store.outbox.audit.Store(true)
 		case OutboxUsage:
 			store.outbox.usage.Store(true)
+		case OutboxEvent:
+			store.outbox.event.Store(true)
 		}
 	}
 }
@@ -369,6 +376,9 @@ func readOutbox(ctx context.Context, q querier, where string, args ...any) ([]Ou
 		case OutboxUsage:
 			record.Usage = &QueuedUsage{}
 			err = json.Unmarshal(data, record.Usage)
+		case OutboxEvent:
+			record.Event = &event.Event{}
+			err = json.Unmarshal(data, record.Event)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("decode outbox record %d: %w", record.ID, err)
