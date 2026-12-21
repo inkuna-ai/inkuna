@@ -552,6 +552,36 @@ type Notification struct {
 - **Never holds up a run.** Each notifier has a queue of its own and one goroutine that hands it notifications in order (`extensionNotifier`). While 64 wait, a new one is dropped and logged. A call is abandoned after 30 seconds, by Go, as a secret store's is, so a notifier that ignores its context costs each notification the deadline and the next one goes; an abandoned call that returns later can land after the ones behind it. An error is logged, never retried: a notification is a prompt to look, and what it points at is in the inbox and the run. At shutdown the queue takes no more, and what it holds is delivered for at most 5 seconds, across every notifier; then the call in progress is cancelled and the rest are dropped and logged, as is a notification sent after shutdown. The goroutine ends with it, so a process that opens and closes Inkuna more than once keeps none.
 - **Content.** A notification's body is what the desktop shows: a run's title, the question a worker asked, or the tracker write that failed, so it can hold what a worker or a repository wrote. Inkuna does not filter it further, so a notifier that sends it off the machine sends that text with it.
 
+### OpenTelemetry export
+
+`pkg/otel` is an extension built on these points. It sends traces and metrics to an OpenTelemetry collector, or to Prometheus, as [ADR-020](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/020-opentelemetry-export.md) decides. A module that embeds Inkuna adds `otel.New()` to its extensions. Inkuna's own binaries never import it, and `TestInkunasBinariesLinkNoOpenTelemetry` checks that they link no `go.opentelemetry.io` package.
+
+```yaml
+extensions:
+  otel:
+    endpoint: https://collector.example.com:4318
+    protocol: http/protobuf     # or grpc
+    serviceName: inkuna
+    maxAge: 168h
+    traces:
+      enabled: true
+    metrics:
+      enabled: true
+      interval: 60s
+      attributes: [project, agent, stage]
+      prometheus:
+        listen: 127.0.0.1:9464
+```
+
+- **What it registers.** The capability `otel.export`, and an event sink and a usage sink, `otel/events` and `otel/usage`. They are delivered to like any sink ([Delivery](#delivery)). `outbox.sinks.otel/events.kinds` can narrow the event sink to `run.finished`, `stage.finished`, `stage.result`, and `stage.error`, the only kinds that make spans or metrics. Other kinds are taken and dropped.
+- **Configuration.** Every key is optional and decodes strictly. `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL`, their per-signal forms, `OTEL_SERVICE_NAME`, and `OTEL_RESOURCE_ATTRIBUTES` override the section. Over HTTP, `endpoint` is a base: `/v1/traces` and `/v1/metrics` are added, as they are to `OTEL_EXPORTER_OTLP_ENDPOINT`. Header values come only from the environment (`OTEL_EXPORTER_OTLP_HEADERS` and its per-signal forms), never from `inkuna.yaml`. TLS settings come from the SDK's own variables too. No `OTEL_*` variable reaches a worker or a check (`TestNoOpenTelemetryVariableReachesAWorker`).
+- **Off until it has somewhere to send.** With no endpoint in the section or the environment, and no `metrics.prometheus.listen`, the sinks take every record and send nothing, and the app logs that export is off. A capability's label is fixed when it is registered, before the section is read, so the view does not show the state.
+- **Traces.** There is one trace per task. A run is a root span (`inkuna.run`), from its creation to its end. Each attempt is an `inkuna.stage` under it, remote agents and evaluation steps included. Each check is an `inkuna.check` under its attempt, made from the check's facts on its event ([architecture.md](architecture.md#run-event-log)). Each model call is an `inkuna.model_call` under the attempt its usage record names, under the run for a call stored before records named their attempt, and at the root of the task's trace for a planning call. IDs are derived from the record (`traceID` and `spanID` in `pkg/otel/ids.go`), so a redelivered record sends the same span. A run resumed after it ended sends its span again under the same ID. Spans carry IDs, outcomes, error codes, token counts, and costs, never the principal, a path, a tool's name, or any text. A stage attempt's span carries no tokens, since its end in the envelope has none: they are on its model calls.
+- **Delivery.** Each record's span is exported before `Record` returns, so a collector that is down makes the sink refuse the record and the outbox retry it. The trace exporter's own retry is off, and an export times out after 30 seconds. A collector that takes the request but rejects the span (an OTLP partial success with spans rejected) would reject it again, so that is permanent too. An HTTP 4xx other than 401, 403, 408, and 429, or a gRPC `InvalidArgument`, is wrapped in `extension.Permanent`, and the record becomes a dead letter at once. A refused credential is retried, since fixing it lets the same record through. A record that ended more than `maxAge` before it is delivered is taken without being exported, and is counted in `inkuna.otel.records.skipped`. Without that, a usage sink's first backfill would send the data directory's whole history.
+- **Metrics.** `inkuna.run.duration`, `inkuna.stage.duration`, `inkuna.check.duration`, and `inkuna.model_call.duration` are histograms in seconds. `inkuna.model_call.tokens` (by `inkuna.token.type`), `inkuna.model_call.cost` (US dollars, for calls with a known cost), and `inkuna.model_call.premium_requests` are counters. Temporality is cumulative, which Prometheus reads as it is. Metrics are recorded once a record's span is exported, so a refused record is not measured twice. They are kept in memory: a restart begins them again, and a record offered again after a crash can be counted twice. The usage sinks and `inkunactl usage export` stay the exact figures. Default attributes are the outcome, error code, call kind, cost source, token type, runtime, and model. `metrics.attributes` can add `project`, `agent`, and `stage`. Nothing else is ever a metric attribute.
+- **Prometheus.** Metrics are pushed over OTLP every `metrics.interval` (`OTEL_METRIC_EXPORT_INTERVAL` overrides it), which an OpenTelemetry Collector or Prometheus's own OTLP receiver accepts. `metrics.prometheus.listen` also serves them at `/metrics` on that address, with no authentication. An address other than loopback exposes them to whoever can reach it. The app logs the address it serves. An address in use stops startup, naming it.
+- **Its lifetime.** The providers are built at the first record, whose installation the resource names (`service.instance.id`), beside `service.name` and `service.version`. Configuring again, as a process that opens an engine a second time does, shuts down what the last configuration built, the `/metrics` listener included. Extensions have no shutdown hook, so metrics recorded since the last push are not sent when the process exits.
+
 ### Later points
 
 | Point | Today | What it needs |
@@ -666,6 +696,5 @@ Everything above is built except:
 - **A CLI entry for an embedding binary.** `inkunactl` registers no extensions ([Open questions](#open-questions)).
 - **Narrowing policies.** A policy can only refuse ([Policy](#policy)).
 - **An API diff check.** Nothing compares `pkg/` with the last tag ([Stability](#stability)).
-- **OpenTelemetry export.** `pkg/otel`, an extension that registers an event sink and a usage sink and exports traces and metrics with the OpenTelemetry SDK, is planned in [ADR-020](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/020-opentelemetry-export.md). Inkuna's own binaries will not include it.
 
 Each is added when an extension needs it, and a new point comes with a no-op default and tests ([Embedding Inkuna](#embedding-inkuna)).
