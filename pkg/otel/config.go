@@ -112,8 +112,9 @@ func (s settings) resolve(getenv func(string) string) (plan, error) {
 	endpoint := strings.TrimSpace(s.Endpoint)
 	if endpoint != "" {
 		parsed, err := url.Parse(endpoint)
-		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-			return plan{}, fmt.Errorf("endpoint %q must be an http or https URL, such as https://collector.example.com:4318", endpoint)
+		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" ||
+			parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" {
+			return plan{}, fmt.Errorf("endpoint %q must be an http or https URL without a query or fragment, such as https://collector.example.com:4318", endpoint)
 		}
 		endpoint = strings.TrimSuffix(endpoint, "/")
 	}

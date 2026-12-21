@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -329,5 +330,62 @@ func TestNewRefusesABadExtensionSection(t *testing.T) {
 				t.Fatalf("New: %v, want %q after the path", err, test.want)
 			}
 		})
+	}
+}
+
+type closerExtension struct {
+	configurableExtension
+	onClose func()
+}
+
+func (c *closerExtension) Close(context.Context) error {
+	if c.onClose != nil {
+		c.onClose()
+	}
+	return nil
+}
+
+// Shutdown closes extensions implementing extension.Closer in reverse
+// registration order, once, and a failed Configure closes earlier ones.
+// writeConfiguration calls t.Setenv, so this test is serial.
+func TestShutdownClosesExtensionsInReverseOrderOnce(t *testing.T) {
+	var closed []string
+	first := &closerExtension{
+		configurableExtension: configurableExtension{fakeExtension: fakeExtension{name: "first"}},
+		onClose:               func() { closed = append(closed, "first") },
+	}
+	second := &closerExtension{
+		configurableExtension: configurableExtension{fakeExtension: fakeExtension{name: "second"}},
+		onClose:               func() { closed = append(closed, "second") },
+	}
+	dataDir, _ := writeConfiguration(t, "version: 1\n")
+	service, err := New(dataDir, extension.Product{}, []extension.Extension{first, second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ShutdownWithPolicy(service, context.Background(), false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := ShutdownWithPolicy(service, context.Background(), false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(closed, []string{"second", "first"}) {
+		t.Fatalf("closed = %v, want [second first]", closed)
+	}
+
+	// If a later extension fails Configure, earlier configured closers are closed.
+	closed = nil
+	failing := &closerExtension{
+		configurableExtension: configurableExtension{
+			fakeExtension: fakeExtension{name: "failing"},
+			err:           errors.New("bad config"),
+		},
+		onClose: func() { closed = append(closed, "failing") },
+	}
+	if _, err := New(dataDir, extension.Product{}, []extension.Extension{first, failing}); err == nil {
+		t.Fatal("New succeeded with a failing extension")
+	}
+	if !reflect.DeepEqual(closed, []string{"first"}) {
+		t.Fatalf("closed after failed Configure = %v, want [first]", closed)
 	}
 }

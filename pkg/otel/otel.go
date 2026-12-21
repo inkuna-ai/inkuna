@@ -112,7 +112,7 @@ func (x *exporter) Configure(section yaml.Node) error {
 	x.state = nil
 	x.mu.Unlock()
 	if previous != nil {
-		previous.shutdown(context.Background())
+		_ = previous.shutdown(context.Background())
 	}
 	built, err := x.build(resolved)
 	if err != nil {
@@ -128,6 +128,32 @@ func (x *exporter) Configure(section yaml.Node) error {
 		log.Printf("inkuna: serving OpenTelemetry metrics for Prometheus at http://%s/metrics", built.listener.Addr())
 	}
 	return nil
+}
+
+// Close flushes pending metrics and closes the exporters and /metrics
+// listener when Inkuna shuts down.
+func (x *exporter) Close(ctx context.Context) error {
+	x.mu.Lock()
+	previous := x.state
+	x.state = nil
+	x.mu.Unlock()
+	if previous == nil {
+		return nil
+	}
+	return previous.shutdown(ctx)
+}
+
+// maxMeasuredRecords caps how many record keys one state remembers so
+// redelivery within the same process does not double-count metrics while
+// keeping memory bounded.
+const maxMeasuredRecords = 100_000
+
+// recordKey uniquely identifies an outbox record within a process.
+type recordKey struct {
+	kind         string
+	installation string
+	id           string
+	sequence     int64
 }
 
 // state is what one configuration built. The providers, and the metric
@@ -150,6 +176,12 @@ type state struct {
 	tracing   *sdktrace.TracerProvider
 	metering  *sdkmetric.MeterProvider
 	measure   *instruments
+
+	seenMu      sync.Mutex
+	seen        map[recordKey]struct{}
+	seenOrder   []recordKey
+	seenNext    int
+	maxMeasured int
 }
 
 func (x *exporter) build(resolved plan) (*state, error) {
@@ -180,7 +212,7 @@ func (x *exporter) build(resolved plan) (*state, error) {
 		built.registry = prometheus.NewRegistry()
 		listener, err := net.Listen("tcp", resolved.listen)
 		if err != nil {
-			built.shutdown(ctx)
+			_ = built.shutdown(ctx)
 			return nil, fmt.Errorf("metrics.prometheus.listen: serve %s: %w", resolved.listen, err)
 		}
 		mux := http.NewServeMux()
@@ -295,25 +327,57 @@ func (built *state) providers(installation string) error {
 	return built.ready
 }
 
-func (built *state) shutdown(ctx context.Context) {
+func (built *state) shutdown(ctx context.Context) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
+	var errs []error
 	if built.server != nil {
-		_ = built.server.Close()
+		errs = append(errs, built.server.Close())
 	}
 	if built.tracing != nil {
-		_ = built.tracing.Shutdown(ctx)
+		errs = append(errs, built.tracing.Shutdown(ctx))
 	}
 	if built.spans != nil {
-		_ = built.spans.Shutdown(ctx)
+		errs = append(errs, built.spans.Shutdown(ctx))
 	}
 	if built.metering != nil {
-		_ = built.metering.Shutdown(ctx)
-		return
+		errs = append(errs, built.metering.Shutdown(ctx))
+		return errors.Join(errs...)
 	}
 	for _, reader := range built.readers {
-		_ = reader.Shutdown(ctx)
+		errs = append(errs, reader.Shutdown(ctx))
 	}
+	return errors.Join(errs...)
+}
+
+// markMeasured records key the first time this state measures it and reports
+// whether metrics should be recorded. A bounded FIFO ring prevents unbounded
+// memory growth in long-running processes.
+func (built *state) markMeasured(key recordKey) bool {
+	built.seenMu.Lock()
+	defer built.seenMu.Unlock()
+	if _, ok := built.seen[key]; ok {
+		return false
+	}
+	if built.seen == nil {
+		built.seen = map[recordKey]struct{}{}
+	}
+	limit := built.maxMeasured
+	if limit <= 0 {
+		limit = maxMeasuredRecords
+	}
+	if len(built.seenOrder) < limit {
+		built.seenOrder = append(built.seenOrder, key)
+	} else {
+		delete(built.seen, built.seenOrder[built.seenNext])
+		built.seenOrder[built.seenNext] = key
+		built.seenNext = (built.seenNext + 1) % limit
+	}
+	built.seen[key] = struct{}{}
+	return true
 }
 
 func (x *exporter) current() *state {
@@ -326,17 +390,17 @@ func (x *exporter) current() *state {
 // count when it ended too long ago, and otherwise its span, exported before
 // its metrics are recorded, so a refused export the outbox offers again is
 // not measured twice.
-func (x *exporter) take(ctx context.Context, installation, kind string, ended time.Time, span func() (spanSpec, bool, error), measure func(*instruments)) error {
+func (x *exporter) take(ctx context.Context, key recordKey, ended time.Time, span func() (spanSpec, bool, error), measure func(*instruments)) error {
 	built := x.current()
 	if built == nil || !built.plan.exporting() {
 		return nil
 	}
-	if err := built.providers(installation); err != nil {
+	if err := built.providers(key.installation); err != nil {
 		return err
 	}
 	if x.now().Sub(ended) > built.plan.maxAge {
-		if built.measure != nil {
-			built.measure.skipped.Add(ctx, 1, metric.WithAttributes(attribute.String(keyRecordKind, kind)))
+		if built.measure != nil && built.markMeasured(key) {
+			built.measure.skipped.Add(ctx, 1, metric.WithAttributes(attribute.String(keyRecordKind, key.kind)))
 		}
 		return nil
 	}
@@ -352,7 +416,7 @@ func (x *exporter) take(ctx context.Context, installation, kind string, ended ti
 			}
 		}
 	}
-	if built.measure != nil {
+	if built.measure != nil && measure != nil && built.markMeasured(key) {
 		measure(built.measure)
 	}
 	return nil
@@ -434,8 +498,8 @@ var httpStatus = regexp.MustCompile(`failed to send to \S+: (\d{3}) `)
 
 // partialSuccessText is how the OTLP exporters report a response that took
 // the request and rejected part of it: "OTLP partial success: MESSAGE (N
-// spans rejected)".
-var partialSuccessText = regexp.MustCompile(`OTLP partial success: .*\((\d+) spans rejected\)`)
+// spans rejected)". (?s) lets MESSAGE span multiple lines.
+var partialSuccessText = regexp.MustCompile(`(?s)OTLP partial success: .*\((\d+) spans rejected\)`)
 
 // partialSuccess is how many spans a partial success rejected, or false for
 // any other error.
@@ -483,6 +547,21 @@ func inkunaVersion() string {
 	return version.Current().Version
 }
 
+// eventMeasured reports whether record produces a metric, so unmeasured event
+// kinds do not consume entries in the deduplication ring.
+func eventMeasured(record event.Event) bool {
+	switch {
+	case record.Kind == event.KindRunFinished && record.DurationMs != nil:
+		return true
+	case record.Kind == event.KindStageFinished && record.DurationMs != nil:
+		return true
+	case record.Check != nil && (record.Kind == event.KindStageResult || record.Kind == event.KindStageError):
+		return true
+	default:
+		return false
+	}
+}
+
 // eventSink receives the run event envelope.
 type eventSink struct{ x *exporter }
 
@@ -493,9 +572,14 @@ func (sink eventSink) Record(ctx context.Context, record event.Event) error {
 	if err != nil {
 		return extension.Permanent(fmt.Errorf("event %d of run %s has time %q: %w", record.Sequence, record.Run, record.Time, err))
 	}
-	return sink.x.take(ctx, record.Installation, recordKindEvent, ended,
+	var measure func(*instruments)
+	if eventMeasured(record) {
+		measure = func(made *instruments) { made.recordEvent(ctx, record) }
+	}
+	key := recordKey{kind: recordKindEvent, installation: record.Installation, id: record.Run, sequence: record.Sequence}
+	return sink.x.take(ctx, key, ended,
 		func() (spanSpec, bool, error) { return spanOfEvent(record) },
-		func(made *instruments) { made.recordEvent(ctx, record) })
+		measure)
 }
 
 // usageSink receives each model call.
@@ -503,7 +587,8 @@ type usageSink struct{ x *exporter }
 
 // Record exports the call's span and records its metrics.
 func (sink usageSink) Record(ctx context.Context, record extension.UsageRecord) error {
-	return sink.x.take(ctx, record.Installation, recordKindUsage, record.FinishedAt,
+	key := recordKey{kind: recordKindUsage, installation: record.Installation, id: record.ID}
+	return sink.x.take(ctx, key, record.FinishedAt,
 		func() (spanSpec, bool, error) { return spanOfUsage(record), true, nil },
 		func(made *instruments) { made.recordUsage(ctx, record) })
 }

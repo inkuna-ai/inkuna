@@ -1,13 +1,16 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"log"
 	"maps"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/inkuna-ai/inkuna/internal/version"
 	"github.com/inkuna-ai/inkuna/pkg/extension"
@@ -55,11 +58,17 @@ type extensionRegistry struct {
 	// notifiers are every notifier, in registration order, each behind its
 	// own queue.
 	notifiers []*extensionNotifier
+	// closers are every extension that implements extension.Closer, in
+	// registration order; shutdown closes them in reverse.
+	closers []extension.Closer
 
 	mu sync.Mutex
 	// sealed is set once registration has finished, after which a registrar
 	// call panics: the registry is no longer read for anything it declares.
 	sealed bool
+	// closed is set once closeExtensions has run, so repeated shutdown calls
+	// close each extension at most once.
+	closed bool
 	// late names extensions whose registrar was used after their Register
 	// returned while registration was still going on.
 	late []string
@@ -248,6 +257,9 @@ func registerExtensions(product extension.Product, extensions []extension.Extens
 		if err := registry.addNotifiers(name, r.notifiers); err != nil {
 			return nil, fmt.Errorf("register extension %q: %w", name, err)
 		}
+		if closer, ok := ext.(extension.Closer); ok {
+			registry.closers = append(registry.closers, closer)
+		}
 	}
 	registry.mu.Lock()
 	defer registry.mu.Unlock()
@@ -265,6 +277,12 @@ func registerExtensions(product extension.Product, extensions []extension.Extens
 // directory. The caller reports what it returns instead.
 func configureExtensions(path string, extensions []extension.Extension, sections map[string]yaml.Node) (unknown []string, err error) {
 	names := map[string]bool{}
+	var configuredClosers []extension.Closer
+	closeConfigured := func() {
+		for index := len(configuredClosers) - 1; index >= 0; index-- {
+			closeExtension(context.Background(), configuredClosers[index])
+		}
+	}
 	for _, ext := range extensions {
 		name := ext.Name()
 		names[name] = true
@@ -272,12 +290,17 @@ func configureExtensions(path string, extensions []extension.Extension, sections
 		configurable, ok := ext.(extension.Configurable)
 		if !ok {
 			if configured {
+				closeConfigured()
 				return nil, fmt.Errorf("%s: extensions.%s: extension %q takes no configuration; remove its section", path, name, name)
 			}
 			continue
 		}
 		if err := configurable.Configure(section); err != nil {
+			closeConfigured()
 			return nil, fmt.Errorf("%s: extensions.%s: %w", path, name, err)
+		}
+		if closer, ok := ext.(extension.Closer); ok {
+			configuredClosers = append(configuredClosers, closer)
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(sections)) {
@@ -286,6 +309,46 @@ func configureExtensions(path string, extensions []extension.Extension, sections
 		}
 	}
 	return unknown, nil
+}
+
+// extensionCloseTimeout bounds each extension's Close call at shutdown so one
+// that hangs cannot stall the process.
+const extensionCloseTimeout = 5 * time.Second
+
+// closeExtensions calls Close on every registered extension that implements
+// extension.Closer, in reverse registration order, once per registry.
+func (registry *extensionRegistry) closeExtensions(ctx context.Context) {
+	if registry == nil || len(registry.closers) == 0 {
+		return
+	}
+	registry.mu.Lock()
+	if registry.closed {
+		registry.mu.Unlock()
+		return
+	}
+	registry.closed = true
+	registry.mu.Unlock()
+
+	parent := ctx
+	if parent == nil || parent.Err() != nil {
+		// Even when run draining timed out, extensions still get a bounded
+		// window to flush metrics and release network listeners.
+		parent = context.Background()
+	}
+	for index := len(registry.closers) - 1; index >= 0; index-- {
+		closeExtension(parent, registry.closers[index])
+	}
+}
+
+func closeExtension(parent context.Context, closer extension.Closer) {
+	ctx, cancel := context.WithTimeout(parent, extensionCloseTimeout)
+	defer cancel()
+	_, err := callExtension(ctx, closer.Name(), "close", func(ctx context.Context) (struct{}, error) {
+		return struct{}{}, closer.Close(ctx)
+	})
+	if err != nil {
+		log.Printf("inkuna: close extension %q: %v", closer.Name(), err)
+	}
 }
 
 // extensionHealth reports each section of inkuna.yaml for an extension this

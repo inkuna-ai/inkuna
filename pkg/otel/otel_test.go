@@ -64,7 +64,7 @@ func newHarness(t *testing.T, text string, env map[string]string) harness {
 	if err := h.x.Configure(section(t, "endpoint: http://collector.invalid:4318\n"+text)); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { h.x.current().shutdown(context.Background()) })
+	t.Cleanup(func() { _ = h.x.Close(context.Background()) })
 	return h
 }
 
@@ -295,16 +295,19 @@ func TestNoSpanCarriesThePrincipalOrAPath(t *testing.T) {
 }
 
 // The same record always makes the same span, so a record the outbox
-// offers again is sent again under its IDs.
+// offers again is sent again under its IDs, while its metrics are only
+// counted once.
 func TestARedeliveredRecordSendsTheSameSpan(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "", nil)
 	events, calls := runOf()
 	h.feed(t, events, calls)
 	first := h.spans.GetSpans()
+	firstTotals := h.metricTotals(t)
 	h.spans.Reset()
 	h.feed(t, events, calls)
 	again := h.spans.GetSpans()
+	againTotals := h.metricTotals(t)
 	if len(first) != len(again) {
 		t.Fatalf("sent %d spans, then %d", len(first), len(again))
 	}
@@ -314,6 +317,42 @@ func TestARedeliveredRecordSendsTheSameSpan(t *testing.T) {
 			t.Errorf("span %d changed on redelivery: %+v, then %+v", index, first[index].SpanContext, again[index].SpanContext)
 		}
 	}
+	for name, want := range firstTotals {
+		if got := againTotals[name]; got != want {
+			t.Errorf("metric %s changed on redelivery: got %v, want %v", name, got, want)
+		}
+	}
+}
+
+// metricTotals sums each counter's values and each histogram's sample counts
+// across all attribute sets, so a test can verify redelivery does not inflate
+// metrics.
+func (h harness) metricTotals(t *testing.T) map[string]float64 {
+	t.Helper()
+	var collected metricdata.ResourceMetrics
+	if err := h.reader.Collect(context.Background(), &collected); err != nil {
+		t.Fatal(err)
+	}
+	totals := map[string]float64{}
+	for _, scope := range collected.ScopeMetrics {
+		for _, m := range scope.Metrics {
+			switch data := m.Data.(type) {
+			case metricdata.Histogram[float64]:
+				for _, point := range data.DataPoints {
+					totals[m.Name] += float64(point.Count)
+				}
+			case metricdata.Sum[int64]:
+				for _, point := range data.DataPoints {
+					totals[m.Name] += float64(point.Value)
+				}
+			case metricdata.Sum[float64]:
+				for _, point := range data.DataPoints {
+					totals[m.Name] += point.Value
+				}
+			}
+		}
+	}
+	return totals
 }
 
 func TestIDsAreDerivedFromTheRecordAndNeverZero(t *testing.T) {
@@ -348,12 +387,19 @@ func TestARecordPastMaxAgeIsCountedNotExported(t *testing.T) {
 	if err := h.usage.Record(context.Background(), old); err != nil {
 		t.Fatal(err)
 	}
+	// Redelivering the same old record must not increment skipped a second time.
+	if err := h.usage.Record(context.Background(), old); err != nil {
+		t.Fatal(err)
+	}
 	if spans := h.spans.GetSpans(); len(spans) != 0 {
 		t.Fatalf("an old record was exported: %+v", spans)
 	}
 	points := h.metrics(t)
 	if len(points[metricCallDuration]) != 0 || len(points[metricRecordsSkipped]) != 1 {
 		t.Fatalf("an old record was measured, or not counted as skipped: %v", points)
+	}
+	if got := h.metricTotals(t)[metricRecordsSkipped]; got != 1 {
+		t.Fatalf("skipped count = %v, want 1", got)
 	}
 	if kind, _ := points[metricRecordsSkipped][0].Value(keyRecordKind); kind.AsString() != recordKindUsage {
 		t.Fatalf("the skipped record is counted as %q", kind.AsString())

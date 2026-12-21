@@ -120,7 +120,7 @@ func configured(t *testing.T, text string) (*exporter, extension.EventSink, exte
 	if err := x.Configure(section(t, text)); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { x.current().shutdown(context.Background()) })
+	t.Cleanup(func() { _ = x.Close(context.Background()) })
 	return x, registrar.events, registrar.usage
 }
 
@@ -205,6 +205,52 @@ func TestASpanThePartialSuccessRejectedIsPermanent(t *testing.T) {
 	collector.mu.Unlock()
 	if err := usage.Record(context.Background(), calls[1]); err != nil {
 		t.Fatalf("a span taken with a warning: %v, want it taken", err)
+	}
+	// A multiline partial-success warning with zero rejected spans is still
+	// accepted, and one rejecting a span is still permanent.
+	collector.mu.Lock()
+	collector.partial = &collectortrace.ExportTracePartialSuccess{ErrorMessage: "line one\nline two"}
+	collector.mu.Unlock()
+	if err := usage.Record(context.Background(), calls[1]); err != nil {
+		t.Fatalf("a span taken with a multiline warning: %v, want it taken", err)
+	}
+	collector.mu.Lock()
+	collector.partial = &collectortrace.ExportTracePartialSuccess{RejectedSpans: 1, ErrorMessage: "line one\nline two"}
+	collector.mu.Unlock()
+	if err := usage.Record(context.Background(), calls[1]); err == nil || !extension.IsPermanent(err) {
+		t.Fatalf("a rejected span with a multiline error: %v, want a permanent refusal", err)
+	}
+}
+
+// Close (extension.Closer) flushes buffered metrics even before the periodic
+// interval elapses and closes the Prometheus /metrics listener.
+func TestCloseFlushesPendingMetricsAndClosesPrometheusListener(t *testing.T) {
+	t.Parallel()
+	collector := newReceiver(t)
+	x, events, usage := configured(t, "endpoint: "+collector.server.URL+"\nmetrics:\n  interval: 10m\n  prometheus:\n    listen: 127.0.0.1:0\n")
+	runEvents, calls := runOf()
+	harness{events: events, usage: usage}.feed(t, runEvents, calls)
+	address := x.current().listener.Addr().String()
+
+	response, err := http.Get("http://" + address + "/metrics")
+	if err != nil {
+		t.Fatalf("GET /metrics before Close: %v", err)
+	}
+	_ = response.Body.Close()
+
+	var closer extension.Closer = x
+	if err := closer.Close(context.Background()); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	collector.mu.Lock()
+	flushed := collector.metrics[metricCallTokens] && collector.metrics[metricRunDuration]
+	collector.mu.Unlock()
+	if !flushed {
+		t.Fatalf("Close did not flush pending metrics to the collector: %v", collector.metrics)
+	}
+	if response, err := http.Get("http://" + address + "/metrics"); err == nil {
+		_ = response.Body.Close()
+		t.Fatal("the /metrics listener still serves after Close")
 	}
 }
 

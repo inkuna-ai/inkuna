@@ -24,6 +24,17 @@ type Extension interface {
 	Register(Registrar) error
 }
 
+// Closer is an Extension that holds resources, such as network listeners or
+// buffered exporters, that should be flushed and released when Inkuna shuts
+// down.
+type Closer interface {
+	Extension
+	// Close flushes and releases the extension's resources after every run
+	// and sink delivery loop has stopped. Inkuna calls it once at shutdown,
+	// in reverse registration order, within ctx's deadline.
+	Close(ctx context.Context) error
+}
+
 // Registrar is how an extension declares what it provides, during Register
 // and only then. Inkuna implements it and checks each declaration once
 // Register returns: one it refuses stops the app from starting. A call after
