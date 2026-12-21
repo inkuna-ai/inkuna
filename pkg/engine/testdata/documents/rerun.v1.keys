@@ -132,6 +132,7 @@ plan.usage[].sections[].truncated
 plan.usage[].sources
 plan.usage[].startedAt
 plan.usage[].stepId
+plan.usage[].stepRunId
 plan.usage[].taskId
 plan.usage[].turn
 plan.usage[].usage

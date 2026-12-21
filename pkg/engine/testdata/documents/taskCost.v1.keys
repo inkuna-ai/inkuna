@@ -164,6 +164,7 @@ planning.calls[].sections[].truncated
 planning.calls[].sources
 planning.calls[].startedAt
 planning.calls[].stepId
+planning.calls[].stepRunId
 planning.calls[].taskId
 planning.calls[].turn
 planning.calls[].usage
@@ -249,6 +250,7 @@ runs[].steps[].calls[].sections[].truncated
 runs[].steps[].calls[].sources
 runs[].steps[].calls[].startedAt
 runs[].steps[].calls[].stepId
+runs[].steps[].calls[].stepRunId
 runs[].steps[].calls[].taskId
 runs[].steps[].calls[].turn
 runs[].steps[].calls[].usage

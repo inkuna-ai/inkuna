@@ -287,11 +287,23 @@ func TestASlowAndAFailingSinkNeverHoldUpARun(t *testing.T) {
 	if err != nil || len(calls) == 0 || len(usages) != len(calls) {
 		t.Fatalf("delivered %d usage records for %d calls (%v)", len(usages), len(calls), err)
 	}
+	logged, err := service.store.RunEvents(context.Background(), run.ID, 0, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attempts := map[string]bool{}
+	for _, event := range logged {
+		attempts[event.Attempt] = event.Attempt != ""
+	}
 	for index, record := range usages {
 		call := calls[index]
+		// Each worker call names the attempt the run event log knows it by.
+		if !attempts[record.Attempt] {
+			t.Fatalf("usage record %d names attempt %q, which the run's event log does not have", index, record.Attempt)
+		}
 		want := extension.UsageRecord{
 			ID: installation + "/" + jsonNumber(call.ID), Installation: installation, Principal: ada.ID, Project: "project", Task: run.TaskID, Run: run.ID,
-			Step: call.StepID, Call: call.CallID, Turn: call.Turn, Kind: call.Kind, Agent: call.Agent, Runtime: string(call.Runtime), Model: call.Model, ModelUsed: call.ModelUsed,
+			Step: call.StepID, Attempt: call.StepRunID, Call: call.CallID, Turn: call.Turn, Kind: call.Kind, Agent: call.Agent, Runtime: string(call.Runtime), Model: call.Model, ModelUsed: call.ModelUsed,
 			AuthMode: call.AuthMode, Outcome: call.Outcome, StartedAt: call.StartedAt, FinishedAt: call.FinishedAt,
 			Tokens:  extension.Tokens{Input: call.Usage.InputTokens, CacheWrite: call.Usage.CacheWriteTokens, LongCacheWrite: call.Usage.LongCacheWriteTokens, CacheRead: call.Usage.CacheReadTokens, Output: call.Usage.OutputTokens},
 			Premium: domain.RequestsOf(call.Usage.PremiumMilli), PremiumMilli: call.Usage.PremiumMilli,

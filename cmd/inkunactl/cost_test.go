@@ -69,7 +69,7 @@ func costFixture(t *testing.T) time.Time {
 	staffing := call("task-1", "", "staffing", domain.CallOrchestrator, "orchestrator", domain.RuntimeClaude, start.Add(time.Minute), 4, domain.Usage{InputTokens: 6, CacheWriteTokens: 12000, OutputTokens: 400}, reported(2))
 	staffing.AuthMode = domain.AuthSubscription
 	research := call("task-1", "run-1", "research", domain.CallWorker, "researcher", domain.RuntimeClaude, start.Add(7*time.Minute), 60, domain.Usage{InputTokens: 10, CacheReadTokens: 1000, OutputTokens: 100}, reported(4))
-	research.AuthMode = domain.AuthSubscription
+	research.AuthMode, research.StepRunID = domain.AuthSubscription, "run-1-research"
 	retried := call("task-1", "run-2", "research", domain.CallWorker, "researcher", domain.RuntimeClaude, start.Add(40*time.Minute), 45, domain.Usage{InputTokens: 15, OutputTokens: 50}, reported(1.5))
 	retried.AuthMode, retried.Outcome = domain.AuthAPIKey, domain.OutcomeFailed
 	for _, record := range []domain.UsageRecord{

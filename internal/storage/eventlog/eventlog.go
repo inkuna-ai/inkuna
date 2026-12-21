@@ -86,6 +86,9 @@ func Facts(stored domain.RunEvent, attempt Attempt, prior Prior) event.Event {
 		write, _ := TrackerWrite(stored)
 		facts.Tracker = &event.Tracker{Tracker: write.Tracker, Action: write.Action, Issue: write.Issue, Outcome: write.Outcome}
 	}
+	if stored.Check != nil && (facts.Kind == event.KindStageResult || facts.Kind == event.KindStageError) {
+		facts.Check = checkOf(*stored.Check)
+	}
 	if stored.Usage != nil && facts.Kind == event.KindStageUsage {
 		facts.Usage = usageOf(*stored.Usage)
 	}
@@ -212,6 +215,15 @@ func usageOf(usage domain.Usage) *event.Usage {
 		micros := usage.ReportedMicros
 		facts.CostMicros = &micros
 		facts.CostSource = event.CostReported
+	}
+	return facts
+}
+
+func checkOf(check domain.CheckFacts) *event.Check {
+	facts := &event.Check{Position: check.Position, DurationMs: max(check.Duration.Milliseconds(), 0)}
+	if check.ExitCode != nil {
+		code := *check.ExitCode
+		facts.ExitCode = &code
 	}
 	return facts
 }

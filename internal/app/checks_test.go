@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/proc"
 	"github.com/inkuna-ai/inkuna/internal/storage"
 	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
+	"github.com/inkuna-ai/inkuna/pkg/event"
 )
 
 // evaluationRun stores a running run, "execution", with an evaluation step
@@ -30,7 +32,7 @@ func evaluationRun(t *testing.T, service *Service) domain.WorkflowStep {
 	if err := service.store.SaveExecution(ctx, storage.Execution{ID: "execution", WorkflowID: spec.ID, TaskID: spec.TaskID, ProjectID: "project", State: "running", Title: "Verify"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.store.StartRun(ctx, "step-run", "", spec.ID, spec.Steps[0].ID, 1, domain.RuntimeCodex, ""); err != nil {
+	if err := service.store.StartRun(ctx, "step-run", "execution", spec.ID, spec.Steps[0].ID, 1, domain.RuntimeCodex, ""); err != nil {
 		t.Fatal(err)
 	}
 	service.runs["execution"] = &liveExecution{view: WorkflowRunView{ID: "execution", WorkflowID: spec.ID, TaskID: spec.TaskID, ProjectID: "project", State: "completed"}, task: domain.TaskSpec{ID: spec.TaskID}}
@@ -143,6 +145,66 @@ func TestEveryCommandsOutputIsKeptAsACheck(t *testing.T) {
 	run, err := service.WorkflowRun("execution")
 	if err != nil || run.Checks == nil || *run.Checks != (CheckTotals{Passed: 1, Failed: 1, Total: 3}) {
 		t.Fatalf("run totals %+v, %v", run.Checks, err)
+	}
+}
+
+// loggedChecks is every check the run event log of "execution" holds, in
+// order, with the event that reports it.
+func loggedChecks(t *testing.T, service *Service) []event.Event {
+	t.Helper()
+	events, err := service.store.RunEvents(context.Background(), "execution", 0, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var checks []event.Event
+	for _, logged := range events {
+		if logged.Check != nil {
+			checks = append(checks, logged)
+		}
+	}
+	return checks
+}
+
+// TestEachCheckLogsItsFacts runs a check that passes, one that fails, and
+// one that cannot start. Each is logged on the event that reports it, by
+// its place, its duration, and its exit code when it exited, and nothing
+// in the log names its command.
+func TestEachCheckLogsItsFacts(t *testing.T) {
+	t.Parallel()
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
+	step := evaluationRun(t, service)
+	step.ContinueOnFailure = true
+	step.Commands = [][]string{checkCommand("print:fine"), checkCommand("print:broken", "exit:3"), {filepath.Join(t.TempDir(), "no-such-command")}}
+	if _, err := service.executeEvaluationStep(context.Background(), "execution", "step-run", t.TempDir(), noInputs(t), step); err == nil {
+		t.Fatal("two checks failed, so the step fails")
+	}
+	checks := loggedChecks(t, service)
+	if len(checks) != 3 {
+		t.Fatalf("logged %d checks, want 3: %+v", len(checks), checks)
+	}
+	stored, err := service.RunChecks("execution")
+	if err != nil || len(stored) != 3 {
+		t.Fatalf("checks %+v, %v", stored, err)
+	}
+	kinds := []event.Kind{event.KindStageResult, event.KindStageError, event.KindStageError}
+	exits := []*int{new(0), new(3), nil}
+	for index, logged := range checks {
+		check := logged.Check
+		// The duration is the stored check's own, start to end.
+		duration := stored[index].FinishedAt.Sub(stored[index].StartedAt).Milliseconds()
+		if logged.Kind != kinds[index] || logged.Attempt != "step-run" || check.Position != index+1 || check.DurationMs != duration {
+			t.Errorf("check %d is logged as %s on %s: %+v", index+1, logged.Kind, logged.Attempt, check)
+		}
+		if (check.ExitCode == nil) != (exits[index] == nil) || (check.ExitCode != nil && *check.ExitCode != *exits[index]) {
+			t.Errorf("check %d logged exit code %v, want %v", index+1, check.ExitCode, exits[index])
+		}
+	}
+	data, err := json.Marshal(checks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "print:") || strings.Contains(string(data), "no-such-command") {
+		t.Fatalf("a logged check names its command: %s", data)
 	}
 }
 
@@ -327,6 +389,9 @@ func TestACancelledCheckStopsAndSkipsTheRest(t *testing.T) {
 	}
 	if log, err := service.CheckLog("step-run-0", 0); err != nil || !strings.Contains(log.Text, "waiting") {
 		t.Fatalf("a cancelled check keeps what it wrote: %+v, %v", log, err)
+	}
+	if logged := loggedChecks(t, service); len(logged) != 0 {
+		t.Fatalf("a cancelled check reports nothing, so it logs no facts: %+v", logged)
 	}
 }
 

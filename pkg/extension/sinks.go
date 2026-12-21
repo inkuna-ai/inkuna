@@ -137,8 +137,12 @@ type UsageRecord struct {
 	// Run is empty for a call made while planning, before there was one.
 	Run  string `json:"run,omitempty"`
 	Step string `json:"step"`
-	Call string `json:"call"`
-	Turn int    `json:"turn"`
+	// Attempt is the step run that made the call, as the run event log
+	// names it (event.Event.Attempt). A planning call has none, and neither
+	// does a call stored before Inkuna kept it.
+	Attempt string `json:"attempt,omitempty"`
+	Call    string `json:"call"`
+	Turn    int    `json:"turn"`
 	// Kind is "worker", "peer", or "orchestrator".
 	Kind    string `json:"kind"`
 	Agent   string `json:"agent"`

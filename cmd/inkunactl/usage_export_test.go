@@ -94,12 +94,15 @@ func TestUsageExportCSVKeepsEachCostInItsSourcesColumn(t *testing.T) {
 		"started_at", "finished_at", "input_tokens", "cache_write_tokens", "long_cache_write_tokens", "cache_read_tokens", "output_tokens", "premium_requests"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("research call = %v, want %v", got, want)
 	}
+	if research["attempt"] != "run-1-research" {
+		t.Fatalf("research call names attempt %q, want run-1-research", research["attempt"])
+	}
 	if research["installation"] != installation || !strings.HasPrefix(research["id"], installation+"/") {
 		t.Fatalf("research call is %s from %s, want an id under %s", research["id"], research["installation"], installation)
 	}
 	// A planning call has no run and is the task creator's, unknown here.
 	// Its call id starts with a minus, which a spreadsheet would run.
-	if staffing := calls["'-staffing-orchestrator"]; staffing["run"] != "" || staffing["kind"] != "orchestrator" || staffing["principal"] != "" {
+	if staffing := calls["'-staffing-orchestrator"]; staffing["run"] != "" || staffing["attempt"] != "" || staffing["kind"] != "orchestrator" || staffing["principal"] != "" {
 		t.Fatalf("planning call = %v", staffing)
 	}
 }
@@ -130,6 +133,9 @@ func TestUsageExportJSONLWritesUsageRecords(t *testing.T) {
 	}
 	if cost := records["run-1-implement-reviewer"].Cost; cost != (extension.Cost{Source: "unknown"}) {
 		t.Fatalf("the unpriced call costs %+v", cost)
+	}
+	if attempt := records["run-1-research-researcher"].Attempt; attempt != "run-1-research" {
+		t.Fatalf("the research record names attempt %q, want run-1-research", attempt)
 	}
 	if cost := records["run-1-research-researcher"].Cost; cost != (extension.Cost{Source: "reported", Micros: 40000, Cents: 4, EstimatedMicros: 40000, EstimatedCents: 4, PricingVersion: 1}) {
 		t.Fatalf("the reported call costs %+v", cost)

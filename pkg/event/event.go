@@ -70,6 +70,9 @@ type Event struct {
 	// KindRunDecided.
 	Gate    *Gate    `json:"gate,omitempty"`
 	Tracker *Tracker `json:"tracker,omitempty"`
+	// Check is the check a KindStageResult or KindStageError of an
+	// evaluation stage reports, set only on those.
+	Check *Check `json:"check,omitempty"`
 	// Correlation ties the event to other records, when there are any.
 	Correlation *Correlation `json:"correlation,omitempty"`
 }
@@ -286,6 +289,19 @@ type Tracker struct {
 	Action  string `json:"action,omitempty"`
 	Issue   string `json:"issue,omitempty"`
 	Outcome string `json:"outcome,omitempty"`
+}
+
+// Check is a command an evaluation stage ran as a check, by its place and
+// how it ended. Never its command, its label, or its log, which can hold
+// what a repository or a person wrote.
+type Check struct {
+	// Position is the check's place among its stage's commands, from 1.
+	Position int `json:"position"`
+	// DurationMs is whole milliseconds from its start to its end.
+	DurationMs int64 `json:"durationMs"`
+	// ExitCode is set when the command exited. One that could not start, or
+	// that a signal stopped, has none.
+	ExitCode *int `json:"exitCode,omitempty"`
 }
 
 // Correlation holds IDs that tie an event to other records. Each is set

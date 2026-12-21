@@ -80,6 +80,7 @@ var usageExportHeader = []string{
 	"started_at", "finished_at", "input_tokens", "cache_write_tokens", "long_cache_write_tokens", "cache_read_tokens", "output_tokens", "premium_requests",
 	"cost_source", "reported_cents", "estimated_cents", "pricing_table_cents", "pricing_version",
 	"reasoning_tokens", "premium_milli", "confidence", "sources", "baseline", "reported_micros", "estimated_micros", "pricing_table_micros",
+	"attempt",
 }
 
 // writeUsageCSV writes a row per call. A call's one cost figure goes in
@@ -92,7 +93,8 @@ var usageExportHeader = []string{
 // the same three figures in whole millionths of a dollar, which add up
 // exactly, the premium requests in thousandths, reasoning tokens (blank
 // when the runtime did not say), the confidence, and the run events the
-// figures were read from, separated by spaces.
+// figures were read from, separated by spaces. attempt, the step run that
+// made the call, came with ADR-020, and is blank for a planning call.
 func writeUsageCSV(stdout io.Writer, records []extension.UsageRecord) error {
 	writer := csv.NewWriter(stdout)
 	_ = writer.Write(usageExportHeader)
@@ -128,7 +130,7 @@ func writeUsageCSV(stdout io.Writer, records []extension.UsageRecord) error {
 		}
 		row = append(row, reported, estimated, table, version)
 		_ = writer.Write(append(row, reasoning, micros(record.PremiumMilli), spreadsheetText(record.Confidence), strings.Join(sources, " "), spreadsheetText(record.Baseline),
-			reportedMicros, estimatedMicros, tableMicros))
+			reportedMicros, estimatedMicros, tableMicros, spreadsheetText(record.Attempt)))
 	}
 	writer.Flush()
 	return writer.Error()

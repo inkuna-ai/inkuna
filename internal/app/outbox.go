@@ -521,7 +521,7 @@ func UsageRecordOf(installation string, queued storage.QueuedUsage) extension.Us
 	call := queued.Record
 	record := extension.UsageRecord{
 		ID: RecordID(installation, storage.OutboxUsage, 0, call.ID), Installation: installation, Principal: queued.Principal, Project: queued.Project,
-		Task: call.TaskID, Run: call.ExecutionID, Step: call.StepID, Call: call.CallID, Turn: call.Turn, Kind: call.Kind, Agent: call.Agent,
+		Task: call.TaskID, Run: call.ExecutionID, Step: call.StepID, Attempt: call.StepRunID, Call: call.CallID, Turn: call.Turn, Kind: call.Kind, Agent: call.Agent,
 		Runtime: string(call.Runtime), Model: call.Model, ModelUsed: call.ModelUsed, AuthMode: call.AuthMode, Outcome: call.Outcome,
 		StartedAt: call.StartedAt, FinishedAt: call.FinishedAt,
 		Tokens: extension.Tokens{

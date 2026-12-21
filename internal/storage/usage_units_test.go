@@ -18,7 +18,7 @@ func TestTheUnitsMigrationRoundsHalfToEvenAndMarksRowsLegacy(t *testing.T) {
 	// 1/16 of a premium request 62.5 thousandths.
 	legacy := usageBeforeUnits + `
 DROP TABLE started_calls;
-DELETE FROM schema_migrations WHERE version IN ('045_usage_units.sql', '046_usage_call_key.sql');
+DELETE FROM schema_migrations WHERE version IN ('045_usage_units.sql', '046_usage_call_key.sql', '050_usage_step_run.sql');
 INSERT INTO usage(task_id, step_id, call_id, turn, kind, agent, runtime, model, input_tokens, cache_write_tokens, cache_read_tokens, output_tokens,
   reported_cents, premium_requests, cost_cents, cost_source, estimated_cents, pricing_version, turns, prompt_bytes, outcome, started_at, finished_at) VALUES
   ('task', 'staffing', 'halves', 1, 'orchestrator', 'orchestrator', 'claude', 'haiku', 1, 0, 0, 2, 0.03125, 0.0625, 0.03125, 'reported', 0.09375, 1, 1, 10, 'completed', '2026-10-18T09:00:00Z', '2026-10-18T09:01:00Z'),

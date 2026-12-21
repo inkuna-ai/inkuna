@@ -54,6 +54,9 @@ func RunUsageOf(ctx context.Context, service *Service, runID string) (RunUsageVi
 // call already stored under its key is not stored again, and when its
 // figures differ the step's timeline says so.
 func (service *Service) recordUsage(executionID, stepRunID string, call domain.UsageRecord) {
+	if call.StepRunID == "" {
+		call.StepRunID = stepRunID
+	}
 	call.FinishedAt = service.now()
 	call.Cost = service.costOf(call)
 	_, err := service.store.RecordUsage(context.Background(), call)
@@ -219,6 +222,10 @@ func (service *Service) recoverCalls(ctx context.Context) {
 		}
 		read := agentruntime.UsageOfEvents(service.streamFormat(call.Record.Runtime), call.SessionUsage, payloads)
 		record := call.Record
+		if record.StepRunID == "" {
+			// Started by a build from before the record named its step run.
+			record.StepRunID = call.StepRun
+		}
 		record.Usage, record.Outcome = read.Usage, domain.OutcomeInterrupted
 		// Its runtime never said it was done, so even totals it streamed are
 		// not known to be the call's last.

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -75,6 +76,7 @@ func Run(t *testing.T, open func(t *testing.T) Backend) {
 		{"NumbersEventsAcrossTheRun", numbersEventsAcrossTheRun},
 		{"NumbersAttemptsSideBySideWithoutAGapOrARepeat", numbersAttemptsSideBySide},
 		{"KeepsFactsAndNoContent", keepsFactsAndNoContent},
+		{"KeepsAChecksFacts", keepsAChecksFacts},
 		{"LogsAnAttemptsEndOnceWhenItFinishes", logsAnAttemptsEndOnce},
 		{"NumbersAttemptsWithinARound", numbersAttemptsWithinARound},
 		{"ReadsAfterACursor", readsAfterACursor},
@@ -276,6 +278,33 @@ func keepsFactsAndNoContent(t *testing.T, backend Backend) {
 	}
 	if gotWrite.Kind != event.KindTrackerWrite || gotWrite.Tracker == nil || *gotWrite.Tracker != (event.Tracker{Tracker: "github", Action: "comment", Issue: "#64", Outcome: domain.TrackerApplied}) {
 		t.Errorf("tracker.write: %+v", gotWrite)
+	}
+}
+
+// keepsAChecksFacts logs a check's place, duration, and exit code on the
+// result or error that reports it, and reads them back as they were
+// written, a check with no exit code included.
+func keepsAChecksFacts(t *testing.T, backend Backend) {
+	setUp(t, backend, RunSpec{ID: "run", Project: "project", Task: "task", Stages: []string{"verify"}},
+		AttemptSpec{ID: "run-verify", Run: "run", Stage: "verify", Round: 1})
+	passed, failed, unstarted := at("run-verify", 2, domain.EventComplete, time.Second), at("run-verify", 3, domain.EventError, 2*time.Second), at("run-verify", 4, domain.EventError, 3*time.Second)
+	zero, one := 0, 1
+	passed.Check = &domain.CheckFacts{Position: 1, Duration: 1500 * time.Millisecond, ExitCode: &zero}
+	failed.Check = &domain.CheckFacts{Position: 2, Duration: 250 * time.Millisecond, ExitCode: &one}
+	unstarted.Check = &domain.CheckFacts{Position: 3}
+	result := at("run-verify", 5, domain.EventComplete, 4*time.Second)
+	for _, stored := range []domain.RunEvent{at("run-verify", 1, domain.EventLifecycle, 0), passed, failed, unstarted, result} {
+		appendEvent(t, backend, stored)
+	}
+	events := read(t, backend, "run")
+	if len(events) != 5 {
+		t.Fatalf("logged %d events, want 5: %+v", len(events), events)
+	}
+	want := []*event.Check{nil, {Position: 1, DurationMs: 1500, ExitCode: &zero}, {Position: 2, DurationMs: 250, ExitCode: &one}, {Position: 3}, nil}
+	for index, got := range events {
+		if !reflect.DeepEqual(got.Check, want[index]) {
+			t.Errorf("event %d (%s) has check %+v, want %+v", index+1, got.Kind, got.Check, want[index])
+		}
 	}
 }
 
