@@ -191,7 +191,7 @@ outbox:                          # optional; bounds what is kept for an embeddin
 | `runtimes.<name>.args`, `readOnlyArgs`, `writeArgs`, `stdin`, `output`, `versionArgs` | | The argument template of a runtime without a preset. |
 | `concurrency.maxTasks` | `3` | Runs beyond this wait in the `queued` state. |
 | `concurrency.maxWorkers` | `2` | Parallel steps within a run (also capped at 2 by the scheduler). |
-| `timeouts.*` | see above | Positive Go durations. |
+| `timeouts.*` | see above | Positive Go durations. `planning` bounds planning, `worker` each call a worker makes, and the rest are stored on their steps but not yet enforced: an evaluation command, a human-input stage, or a review runs until it ends or the run is cancelled ([budgets.md](budgets.md)). |
 | `notifications.desktop` | `true` | Native notifications for input requests and run completion. |
 | `secrets[].name` | | Upper-case environment-variable style name. Declared twice is an error. |
 | `secrets[].description`, `required` | | Informational. |
@@ -344,7 +344,7 @@ Every variable is optional and wins over the file.
 | `INKUNA_PLANNING_TIMEOUT` | `timeouts.planning` |
 | `INKUNA_WORKER_TIMEOUT` | `timeouts.worker` |
 | `INKUNA_VERIFIER_TIMEOUT` | `timeouts.verifier` |
-| `INKUNA_APPROVAL_TIMEOUT` | `timeouts.approval` (also used for human-input stages) |
+| `INKUNA_APPROVAL_TIMEOUT` | `timeouts.approval` (also stored on human-input stages) |
 | `INKUNA_ORCHESTRATOR_RUNTIME` | `orchestrator.runtime` |
 | `INKUNA_ORCHESTRATOR_MODEL` | `orchestrator.model` |
 | `INKUNA_ORCHESTRATOR_JEV_DISABLED` | `orchestrator.jev.disabled` (boolean) |

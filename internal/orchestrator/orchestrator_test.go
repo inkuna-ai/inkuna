@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/inkuna-ai/inkuna/internal/agent"
+	"github.com/inkuna-ai/inkuna/internal/branching"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/repository"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
@@ -315,5 +316,45 @@ func TestRemoteAgentsAreStaffedOnlyWhenMarkedAuto(t *testing.T) {
 	only, _ := agent.NewRegistry(nil).WithRemote([]agent.Definition{{Name: "advisor", Description: "Remote advisor", Auto: true}})
 	if _, err := Fallback(sampleTask(), stages, only, nil); err == nil {
 		t.Fatal("the fallback must never choose a remote agent")
+	}
+}
+
+// TestEachPlanningCallCarriesItsBudget pins the budget each of the
+// orchestrator's calls is sent: the wall time and model turns it is given,
+// five minutes when it is given none, and an output budget of its own
+// (docs/budgets.md).
+func TestEachPlanningCallCarriesItsBudget(t *testing.T) {
+	t.Parallel()
+	staffing := `{"assignments":[{"stageId":"worker","agent":"implementer","skills":[],"complexity":{"score":6,"rationale":"r","signals":[]},"rationale":"r"}],"notes":"ok"}`
+	calls := []struct {
+		name        string
+		reply       string
+		outputBytes int64
+		call        func(RuntimeRemote, Options) error
+	}{
+		{"staffing", staffing, 4 << 20, func(remote RuntimeRemote, options Options) error {
+			_, _, err := remote.Decide(context.Background(), Request{Task: NewTaskBrief(sampleTask()), Stages: []StageBrief{{ID: "worker", Permission: domain.PermissionWorktree}}}, options, nil)
+			return err
+		}},
+		{"title", `{"title":"Add a config file"}`, 64 << 10, func(remote RuntimeRemote, options Options) error {
+			_, _, err := remote.ProposeTitle(context.Background(), TitleRequest{Kind: domain.TaskImplementation, Details: "Add a config file"}, options, nil)
+			return err
+		}},
+		{"branching", `{"tracker":null,"base":"main","pattern":null,"location":null,"rationale":"main is the default branch"}`, 1 << 20, func(remote RuntimeRemote, options Options) error {
+			_, _, err := remote.ProposeBranching(context.Background(), BranchingRequest{Missing: branching.Required}, options, nil)
+			return err
+		}},
+	}
+	for _, call := range calls {
+		for _, given := range []struct{ seconds, turns, want int }{{0, 0, 300}, {45, 2, 45}} {
+			fake := &fakeRuntime{output: call.reply}
+			if err := call.call(RuntimeRemote{Runtime: fake}, Options{RunID: call.name, WorkingDir: t.TempDir(), WallTimeSeconds: given.seconds, MaxTurns: given.turns}); err != nil {
+				t.Fatalf("%s: %v", call.name, err)
+			}
+			want := domain.Budget{WallTimeSeconds: given.want, MaxTurns: given.turns, MaxOutputBytes: call.outputBytes}
+			if fake.request.Budget != want {
+				t.Errorf("%s given %ds and %d turns is sent %+v, want %+v", call.name, given.seconds, given.turns, fake.request.Budget, want)
+			}
+		}
 	}
 }

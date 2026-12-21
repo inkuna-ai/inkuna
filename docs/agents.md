@@ -1,6 +1,6 @@
 ---
 title: Specialized agents
-lastUpdated: 2026-12-06
+lastUpdated: 2026-12-20
 author: Brandon Manning
 tags: [agents, authoring]
 status: current
@@ -58,7 +58,7 @@ You may not edit files.
 | `skills` | no | Inkuna skill IDs (`.inkuna/skills/<id>`) always given to this agent. Skills missing from a repository are skipped. |
 | `taskKinds` | no | `research`, `bugfix`, `implementation`, `review`, `documentation`, `skill-authoring`. Empty means general-purpose. |
 | `tags` | no | Free-form labels shown on the card. |
-| `maxTurns` | no | Model turn budget for each invocation of the agent (`--max-turns` on Claude Code). Absent means unlimited; the step's wall-time budget is then the only bound. |
+| `maxTurns` | no | Model turn budget for each invocation of the agent (`--max-turns` on Claude Code). Codex, Copilot, and declared templates have no such flag, so it does nothing there ([budgets.md](budgets.md#model-turns)). Absent means unlimited; the step's wall-time budget is then the only bound. |
 | `secrets` | no | Secret names to export into this agent's process. Each must be declared in `inkuna.yaml`; undeclared names are ignored. |
 | `mcp` | no | Names of MCP servers `inkuna.yaml` declares ([configuration.md](configuration.md#mcp-servers)) that this agent's steps are given, besides those the stage names. A name the machine does not declare is left out of the plan with a note, so one global agent serves machines that declare different servers. A remote agent is given none. |
 | `tracker` | no | Kinds of tracker change this agent's steps may ask for in their handoff: `status`, `comment`, `edit`, `create`. A step gets those its stage and its agent ask for that the repository's `.inkuna/tracker.yaml` allows, as this machine's `inkuna.yaml` narrows it; the plan notes any it asked for that are not allowed. A remote agent asks for none. See [Asking for tracker changes](#asking-for-tracker-changes). |
