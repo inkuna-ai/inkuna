@@ -42,15 +42,15 @@ func ParseUSD(text string) (int64, error) {
 	if len(fraction) > usdPlaces {
 		return 0, fmt.Errorf("%q has more than %d decimal places", text, usdPlaces)
 	}
+	var part int64
+	if fraction != "" {
+		part, _ = strconv.ParseInt(fraction+strings.Repeat("0", usdPlaces-len(fraction)), 10, 64)
+	}
 	dollars, err := strconv.ParseInt(whole, 10, 64)
-	if err != nil || dollars > math.MaxInt64/1_000_000-1 {
+	if err != nil || dollars > math.MaxInt64/1_000_000 || (dollars == math.MaxInt64/1_000_000 && part > math.MaxInt64%1_000_000) {
 		return 0, fmt.Errorf("%q is too large", text)
 	}
-	micros := dollars * 1_000_000
-	if fraction != "" {
-		part, _ := strconv.ParseInt(fraction+strings.Repeat("0", usdPlaces-len(fraction)), 10, 64)
-		micros += part
-	}
+	micros := dollars*1_000_000 + part
 	if micros <= 0 {
 		return 0, errors.New("an amount must be above zero")
 	}
@@ -61,15 +61,16 @@ func ParseUSD(text string) (int64, error) {
 // places and more only where the amount has them, so ParseUSD reads back
 // what it was given.
 func FormatUSD(micros int64) string {
-	sign := ""
+	sign, magnitude := "", uint64(micros)
 	if micros < 0 {
-		sign, micros = "-", -micros
+		// Negated in uint64, where the most negative amount has a magnitude.
+		sign, magnitude = "-", -uint64(micros)
 	}
-	fraction := strings.TrimRight(fmt.Sprintf("%06d", micros%1_000_000), "0")
+	fraction := strings.TrimRight(fmt.Sprintf("%06d", magnitude%1_000_000), "0")
 	for len(fraction) < 2 {
 		fraction += "0"
 	}
-	return fmt.Sprintf("%s%d.%s", sign, micros/1_000_000, fraction)
+	return fmt.Sprintf("%s%d.%s", sign, magnitude/1_000_000, fraction)
 }
 
 func digits(text string) bool {

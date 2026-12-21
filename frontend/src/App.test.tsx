@@ -3057,6 +3057,11 @@ describe("Inkuna desktop flows", () => {
       path: "/tmp/inkuna/.inkuna/rules.yaml",
     });
     window.go!.desktop!.App!.Agents = async () => [];
+    // The view loads the stage library a moment after each edit; a slow
+    // runner gets there before the test ends, and without it the view would
+    // show a second alert, that rule editing needs the desktop app.
+    window.go!.desktop!.App!.StageLibrary = async (_project, documentJSON) =>
+      stageLibrary(documentJSON) as never;
     window.go!.desktop!.App!.RulesToYAML = async (_project, documentJSON) => {
       yamlCalls += 1;
       if (yamlCalls > 1) throw new Error("render failed");

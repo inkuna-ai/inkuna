@@ -60,8 +60,10 @@ func (limits RunLimitsConfig) resolve(prefix string) (domain.RunLimits, []FieldE
 		switch {
 		case err != nil:
 			problems = append(problems, FieldError{Field: prefix + "activeTime", Message: fmt.Sprintf("%sactiveTime must be a duration such as 90m or 4h: %v", prefix, err)})
-		case parsed <= 0:
-			problems = append(problems, FieldError{Field: prefix + "activeTime", Message: prefix + "activeTime must be above zero"})
+		case parsed < time.Millisecond:
+			// A run's time is kept in whole milliseconds, where less than
+			// one would read as no limit at all.
+			problems = append(problems, FieldError{Field: prefix + "activeTime", Message: prefix + "activeTime must be at least 1ms"})
 		default:
 			resolved.ActiveTime = parsed
 		}

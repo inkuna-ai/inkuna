@@ -81,7 +81,8 @@ func TestARunLimitThatCannotHoldIsRefusedNamingItsField(t *testing.T) {
 	for _, tc := range []struct{ name, text, field, says string }{
 		{"an unknown key", "limits:\n  run:\n    tokens: 1000\n", "", "tokens"},
 		{"an unknown limit", "limits:\n  project:\n    cost: 5\n", "", "project"},
-		{"a zero time", "limits:\n  run:\n    activeTime: 0s\n", "limits.run.activeTime", "above zero"},
+		{"a zero time", "limits:\n  run:\n    activeTime: 0s\n", "limits.run.activeTime", "at least 1ms"},
+		{"a time under a millisecond, kept as none", "limits:\n  run:\n    activeTime: 500us\n", "limits.run.activeTime", "at least 1ms"},
 		{"a time that is not one", "limits:\n  run:\n    activeTime: soon\n", "limits.run.activeTime", "duration"},
 		{"zero calls", "limits:\n  run:\n    calls: 0\n", "limits.run.calls", "above zero"},
 		{"a cost below zero", "limits:\n  run:\n    cost: -1\n", "limits.run.cost", "US dollars"},
