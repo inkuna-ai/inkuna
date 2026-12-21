@@ -1,6 +1,6 @@
 ---
 title: Architecture decision records
-lastUpdated: 2026-12-20
+lastUpdated: 2026-12-21
 author: Brandon Manning
 tags: [docs, architecture]
 status: current
@@ -68,6 +68,7 @@ Records are not published on docs.inkuna.ai, which builds only the top level of 
 | [ADR-018](018-normalized-usage.md) | Usage is normalized into exact integer units (µUSD), with a confidence, its sources, and one row per call | current |
 | [ADR-019](019-sink-delivery.md) | Sinks get records at least once, in order, with dead letters, from a bounded outbox kept for a set time, and an event sink receives the envelope | current |
 | [ADR-020](020-opentelemetry-export.md) | OpenTelemetry export is an extension on the official SDK, built from what sinks receive | current |
+| [ADR-021](021-run-limits.md) | A run stops at its limits for active time, model calls, and estimated cost, set in `inkuna.yaml` for every run or for one project | current |
 
 Numbers already set aside for decisions that upcoming work needs, so they keep their order whichever is written first:
 

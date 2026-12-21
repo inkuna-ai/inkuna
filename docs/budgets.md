@@ -1,6 +1,6 @@
 ---
 title: Where budgets are enforced
-lastUpdated: 2026-12-20
+lastUpdated: 2026-12-21
 author: Brandon Manning
 tags: [runtime, engine, context, cost]
 status: current
@@ -87,9 +87,9 @@ What none of these measure is tokens. Nothing checks a prompt against the model'
 These are what the tables mark **Not enforced** or **None** where a limit is expected. None of them is built yet:
 
 - Evaluation commands, the profile step, human input, and the review pause ignore the wall time `timeouts.verifier`, `timeouts.planning`, and `timeouts.approval` put on them. A hung check holds its run until someone cancels it.
-- A step, and a run, have no limit as a whole: only each call has a wall time, and the turns of a step are uncapped.
+- A step, and a run, have no limit as a whole: only each call has a wall time, and the turns of a step are uncapped. [ADR-021](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/021-run-limits.md) decides the run limits that close this: active time, model calls, and estimated cost, set in `inkuna.yaml` for every run or for one project.
 - An agent's `maxTurns` does nothing on Codex, Copilot, or a declared template.
-- No cost limit is enforced by Inkuna: `MaxCostCents` reaches only Claude Code, as its own estimate, and nothing sets it. Nothing reserves or checks a run's spend before a step starts.
+- No cost limit is enforced by Inkuna: `MaxCostCents` reaches only Claude Code, as its own estimate, and nothing sets it. Nothing reserves or checks a run's spend before a step starts. ADR-021's `cost` limit checks it before each call, and ADR-005 is to reserve it.
 - No check counts a prompt's tokens against the model's context window.
 
 ## Tests that keep these
