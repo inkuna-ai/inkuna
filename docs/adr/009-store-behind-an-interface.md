@@ -1,6 +1,6 @@
 ---
 title: "ADR-009: The store sits behind an interface, and the run event log is its first part"
-lastUpdated: 2026-12-19
+lastUpdated: 2026-12-20
 author: Brandon Manning
 tags: [architecture, engine, storage, events]
 status: current
@@ -246,7 +246,7 @@ The envelope follows ADR-001's stream rules: stored first and then sent live wit
 | The call that serves a run's content to a local caller | the issue that defines the engine's public types |
 | The error codes' closed set | the issue that builds the log (#81) |
 | How cost is reserved, and what unknown usage means | ADR-005 |
-| How the envelope maps to OpenTelemetry | the issue that offers OpenTelemetry export |
+| How the envelope maps to OpenTelemetry | [ADR-020](020-opentelemetry-export.md) |
 
 ## Consequences
 
