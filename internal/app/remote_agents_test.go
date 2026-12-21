@@ -565,3 +565,32 @@ func TestARepinWhoseRequestEndsPinsNothing(t *testing.T) {
 		t.Fatalf("the agent after a cancelled re-pin = %+v, want it unpinned", entry)
 	}
 }
+
+// TestARemoteStepEndsAtItsWallTime holds a remote advisor's step to its
+// wall-time budget: an agent that keeps working past it fails the step,
+// saying so, and is told to stop (docs/budgets.md).
+func TestARemoteStepEndsAtItsWallTime(t *testing.T) {
+	fake := remotetest.New(t)
+	runtime := completingRuntime(t)
+	service := remoteTestService(t, runtime, fake)
+	connectAdvisor(t, service, runtime, RemoteAgentRequest{Name: "security-advisor", CardURL: fake.CardURL(), Enabled: true})
+	fake.Set(func(server *remotetest.Server) {
+		server.Reply, server.PollsUntilDone = "working", 1_000_000
+	})
+	plan := advisorPlan(t, service, "slow")
+	plan.Steps[0].Budget.WallTimeSeconds = 1
+	spec := savePlanned(t, service, plan)
+	if got := spec.Steps[0].Budget.WallTimeSeconds; got != 1 {
+		t.Fatalf("the plan keeps the step's wall time: %d", got)
+	}
+	failed := waitForWorkflowRun(t, service, startSpec(t, service, spec).ID, "failed")
+	if summary := failed.Steps[0].Summary; !strings.Contains(summary, "did not finish within 1 seconds") {
+		t.Fatalf("the step must fail at its wall time: %q", summary)
+	}
+	if canceled := fake.Canceled(); len(canceled) != 1 || canceled[0] != remotetest.TaskID {
+		t.Fatalf("the remote task must be cancelled at the wall time: %v", canceled)
+	}
+	if calls := runtime.Started(); len(calls) != 0 {
+		t.Fatalf("the step after a failed advisor never runs: %d calls", len(calls))
+	}
+}

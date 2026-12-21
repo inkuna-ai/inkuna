@@ -354,3 +354,35 @@ func TestAStepKeepsTheAccessItsStageGaveIt(t *testing.T) {
 		t.Fatalf("a bugfix writes to the repository: %+v", access)
 	}
 }
+
+// TestEachStageKindStartsWithItsBudget pins the budget a rule gives each
+// kind of stage before planning applies inkuna.yaml's timeouts: an agent
+// stage takes the task's budget with its wall time held to 30 minutes, a
+// script 5 minutes, and every other kind 15 minutes and nothing else
+// (docs/budgets.md).
+func TestEachStageKindStartsWithItsBudget(t *testing.T) {
+	t.Parallel()
+	document, err := Parse(sample)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, wall := range []struct{ task, agent int }{{3600, 1800}, {600, 600}, {0, 1800}} {
+		spec := task(domain.TaskBugfix, "security")
+		spec.Budget = domain.Budget{WallTimeSeconds: wall.task, MaxTurns: 5, MaxOutputBytes: 1 << 20, MaxCostCents: 250}
+		name, flow := document.Match(spec, 0)
+		workflow, err := flow.Workflow(spec, name, domain.RuntimeClaude, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		agent := domain.Budget{WallTimeSeconds: wall.agent, MaxTurns: 5, MaxOutputBytes: 1 << 20, MaxCostCents: 250}
+		want := map[string]domain.Budget{
+			"profile": {WallTimeSeconds: 300}, "triage": agent, "confirm": {WallTimeSeconds: 900},
+			"fix": agent, "verify": {WallTimeSeconds: 900}, "approval": {WallTimeSeconds: 900},
+		}
+		for _, step := range workflow.Steps {
+			if step.Budget != want[step.ID] {
+				t.Errorf("task wall time %d: step %s gets %+v, want %+v", wall.task, step.ID, step.Budget, want[step.ID])
+			}
+		}
+	}
+}
