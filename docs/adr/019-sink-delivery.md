@@ -1,6 +1,6 @@
 ---
 title: "ADR-019: Sinks get records at least once, in order, set aside as dead letters, from a bounded outbox that keeps them for a set time"
-lastUpdated: 2026-12-19
+lastUpdated: 2026-12-20
 author: Brandon Manning
 tags: [architecture, extensions, storage]
 status: current
@@ -185,7 +185,7 @@ stateDiagram-v2
 | Redelivering dead letters from the desktop, without stopping the app | the issue that adds a sinks screen, when one is needed |
 | Sinks in an embedding binary's `inkunactl` | the open question in [extensions.md](../extensions.md#open-questions) |
 | Narrowing a record's fields, such as leaving out the principal | a later issue, when an operator needs it |
-| How the envelope maps to OpenTelemetry | the issue that offers OpenTelemetry export |
+| How the envelope maps to OpenTelemetry | [ADR-020](020-opentelemetry-export.md) |
 | Not repeating deliveries outside Inkuna when a run resumes | [ADR-006](README.md#index) (INK-69) |
 
 ## Consequences

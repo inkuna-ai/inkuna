@@ -1,6 +1,6 @@
 ---
 title: Architecture decision records
-lastUpdated: 2026-12-19
+lastUpdated: 2026-12-20
 author: Brandon Manning
 tags: [docs, architecture]
 status: current
@@ -67,6 +67,7 @@ Records are not published on docs.inkuna.ai, which builds only the top level of 
 | [ADR-017](017-cli-output-exit-codes-noninteractive.md) | CLI JSON output envelope, JSONL event stream, exit codes, and noninteractive approval inputs | current |
 | [ADR-018](018-normalized-usage.md) | Usage is normalized into exact integer units (µUSD), with a confidence, its sources, and one row per call | current |
 | [ADR-019](019-sink-delivery.md) | Sinks get records at least once, in order, with dead letters, from a bounded outbox kept for a set time, and an event sink receives the envelope | current |
+| [ADR-020](020-opentelemetry-export.md) | OpenTelemetry export is an extension on the official SDK, built from what sinks receive | current |
 
 Numbers already set aside for decisions that upcoming work needs, so they keep their order whichever is written first:
 

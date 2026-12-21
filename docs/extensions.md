@@ -664,5 +664,6 @@ Everything above is built except:
 - **A CLI entry for an embedding binary.** `inkunactl` registers no extensions ([Open questions](#open-questions)).
 - **Narrowing policies.** A policy can only refuse ([Policy](#policy)).
 - **An API diff check.** Nothing compares `pkg/` with the last tag ([Stability](#stability)).
+- **OpenTelemetry export.** `pkg/otel`, an extension that registers an event sink and a usage sink and exports traces and metrics with the OpenTelemetry SDK, is planned in [ADR-020](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/020-opentelemetry-export.md). Inkuna's own binaries will not include it.
 
 Each is added when an extension needs it, and a new point comes with a no-op default and tests ([Embedding Inkuna](#embedding-inkuna)).
