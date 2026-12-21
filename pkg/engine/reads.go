@@ -98,7 +98,14 @@ func runOf(ctx context.Context, store *storage.Store, execution storage.Executio
 		SchemaVersion: SchemaVersion, ID: RunID(execution.ID), Plan: PlanID(execution.WorkflowID), Project: ProjectID(execution.ProjectID),
 		Task: TaskID(execution.TaskID), Title: execution.Title, State: RunState(execution.State), Round: execution.Round, Branch: execution.Branch,
 		StartedAt: execution.StartedAt, FinishedAt: execution.FinishedAt,
+		Limits: RunLimits{ActiveTimeMs: execution.Limits.ActiveTime.Milliseconds(), Calls: execution.Limits.Calls, CostMicros: execution.Limits.CostMicros},
 	}
+	now := store.Now()
+	end := execution.FinishedAt
+	if end.IsZero() {
+		end = now
+	}
+	run.ElapsedMs, run.ActiveMs = max(end.Sub(execution.StartedAt).Milliseconds(), 0), execution.Active(now).Milliseconds()
 	task, err := store.Task(ctx, execution.TaskID)
 	if err != nil {
 		return Run{}, fmt.Errorf("read the task of run %s: %w", execution.ID, err)

@@ -45,6 +45,12 @@ func (store *Store) recordMove(ctx context.Context, q querier, run string, from 
 	if err != nil || !to.Exists {
 		return err
 	}
+	// Every save, a move or not, stores the active time so far, so a run
+	// Inkuna stops while it works loses only the stretch since its last save.
+	active, err := accrueActive(ctx, q, run, to.State, at)
+	if err != nil {
+		return err
+	}
 	// Most saves of a run change neither its state nor its round: the app
 	// saves the run each time its view changes. Such a save records
 	// nothing, since an item asked or answered meanwhile was logged when it
@@ -106,7 +112,32 @@ func (store *Store) recordMove(ctx context.Context, q querier, run string, from 
 			finished.DurationMs = &duration
 		}
 	}
+	finished.ActiveMs = &active
 	return store.appendFacts(ctx, q, finished)
+}
+
+// accrueActive adds to run's active time the stretch it was active in up
+// to at, and starts a new one when it is active in state, the state it has
+// just been saved in. It returns the active time so far.
+func accrueActive(ctx context.Context, q querier, run, state string, at time.Time) (int64, error) {
+	var activeMs int64
+	var since sql.NullString
+	if err := q.QueryRowContext(ctx, `SELECT active_ms, active_since FROM executions WHERE id=?`, run).Scan(&activeMs, &since); err != nil {
+		return 0, fmt.Errorf("read the active time of run %s: %w", run, err)
+	}
+	if since.Valid {
+		if began, err := time.Parse(time.RFC3339Nano, since.String); err == nil {
+			activeMs += max(at.Sub(began).Milliseconds(), 0)
+		}
+	}
+	next := sql.NullString{String: timestamp(at), Valid: eventlog.Active(state)}
+	if !since.Valid && !next.Valid {
+		return activeMs, nil
+	}
+	if _, err := q.ExecContext(ctx, `UPDATE executions SET active_ms=?, active_since=? WHERE id=?`, activeMs, next, run); err != nil {
+		return 0, fmt.Errorf("store the active time of run %s: %w", run, err)
+	}
+	return activeMs, nil
 }
 
 // reconcileGates logs what an inbox item saved for run changed: a gate the

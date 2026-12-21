@@ -2305,6 +2305,22 @@ export namespace engine {
 	    }
 	}
 	
+	export class RunLimits {
+	    activeTimeMs?: number;
+	    calls?: number;
+	    costMicros?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new RunLimits(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.activeTimeMs = source["activeTimeMs"];
+	        this.calls = source["calls"];
+	        this.costMicros = source["costMicros"];
+	    }
+	}
 	export class Run {
 	    schemaVersion: number;
 	    id: string;
@@ -2322,6 +2338,9 @@ export namespace engine {
 	    // Go type: time
 	    finishedAt: any;
 	    cost: event.Usage;
+	    elapsedMs: number;
+	    activeMs: number;
+	    limits: RunLimits;
 	    lastEvent?: string;
 	
 	    static createFrom(source: any = {}) {
@@ -2344,6 +2363,9 @@ export namespace engine {
 	        this.startedAt = this.convertValues(source["startedAt"], null);
 	        this.finishedAt = this.convertValues(source["finishedAt"], null);
 	        this.cost = this.convertValues(source["cost"], event.Usage);
+	        this.elapsedMs = source["elapsedMs"];
+	        this.activeMs = source["activeMs"];
+	        this.limits = this.convertValues(source["limits"], RunLimits);
 	        this.lastEvent = source["lastEvent"];
 	    }
 	
@@ -2423,6 +2445,7 @@ export namespace engine {
 		    return a;
 		}
 	}
+	
 	export class RuntimeTest {
 	    available: boolean;
 	    path?: string;

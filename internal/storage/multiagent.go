@@ -49,6 +49,25 @@ type Execution struct {
 	// approval: the approver, or a starter inkuna.yaml names. Empty for runs
 	// from before approvals were recorded.
 	StartedBy string `json:"startedBy,omitempty"`
+	// Limits are the limits the run took when it last started or resumed
+	// (ADR-021). A save writes them as given.
+	Limits domain.RunLimits `json:"limits,omitzero"`
+	// ActiveMs is the run's active time up to ActiveSince, and ActiveSince
+	// when the stretch it is active in now began, zero while it is not. The
+	// store keeps both as the run moves, and a save never writes them; use
+	// Active for the time up to a moment.
+	ActiveMs    int64     `json:"activeMs,omitempty"`
+	ActiveSince time.Time `json:"activeSince,omitzero"`
+}
+
+// Active is the run's active time up to now: what it had when last stored,
+// and the stretch it is in since.
+func (execution Execution) Active(now time.Time) time.Duration {
+	active := time.Duration(execution.ActiveMs) * time.Millisecond
+	if !execution.ActiveSince.IsZero() && now.After(execution.ActiveSince) {
+		active += now.Sub(execution.ActiveSince)
+	}
+	return active
 }
 
 // InputRequest is a question waiting for, or answered by, the user.
@@ -169,10 +188,13 @@ func (store *Store) saveExecution(ctx context.Context, q querier, execution Exec
 	if err != nil {
 		return err
 	}
-	_, err = q.ExecContext(ctx, `INSERT INTO executions(id,workflow_id,task_id,project_id,state,title,worktree,branch,base_commit,cleanup,worktree_removed_at,round,error,started_at,finished_at,rerun_of,approved_by,started_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-ON CONFLICT(id) DO UPDATE SET state=excluded.state, title=excluded.title, worktree=excluded.worktree, branch=excluded.branch, base_commit=excluded.base_commit, cleanup=excluded.cleanup, worktree_removed_at=excluded.worktree_removed_at, round=excluded.round, error=excluded.error, finished_at=excluded.finished_at`,
+	limits := execution.Limits
+	_, err = q.ExecContext(ctx, `INSERT INTO executions(id,workflow_id,task_id,project_id,state,title,worktree,branch,base_commit,cleanup,worktree_removed_at,round,error,started_at,finished_at,rerun_of,approved_by,started_by,limit_active_ms,limit_calls,limit_cost_micros) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+ON CONFLICT(id) DO UPDATE SET state=excluded.state, title=excluded.title, worktree=excluded.worktree, branch=excluded.branch, base_commit=excluded.base_commit, cleanup=excluded.cleanup, worktree_removed_at=excluded.worktree_removed_at, round=excluded.round, error=excluded.error, finished_at=excluded.finished_at,
+  limit_active_ms=excluded.limit_active_ms, limit_calls=excluded.limit_calls, limit_cost_micros=excluded.limit_cost_micros`,
 		execution.ID, execution.WorkflowID, execution.TaskID, execution.ProjectID, execution.State, execution.Title, execution.Worktree, execution.Branch, execution.BaseCommit, execution.Cleanup,
-		nullTime(execution.WorktreeRemovedAt), execution.Round, execution.Error, timestamp(execution.StartedAt), nullTime(execution.FinishedAt), execution.RerunOf, execution.ApprovedBy, execution.StartedBy)
+		nullTime(execution.WorktreeRemovedAt), execution.Round, execution.Error, timestamp(execution.StartedAt), nullTime(execution.FinishedAt), execution.RerunOf, execution.ApprovedBy, execution.StartedBy,
+		nullPositive(limits.ActiveTime.Milliseconds()), nullPositive(int64(limits.Calls)), nullPositive(limits.CostMicros))
 	if err != nil {
 		return err
 	}
@@ -182,6 +204,12 @@ ON CONFLICT(id) DO UPDATE SET state=excluded.state, title=excluded.title, worktr
 	return nil
 }
 
+// nullPositive is value, or NULL when it is not above zero: a limit that
+// is not set.
+func nullPositive(value int64) sql.NullInt64 {
+	return sql.NullInt64{Int64: value, Valid: value > 0}
+}
+
 func nullTime(value time.Time) sql.NullString {
 	if value.IsZero() {
 		return sql.NullString{}
@@ -189,16 +217,23 @@ func nullTime(value time.Time) sql.NullString {
 	return sql.NullString{String: timestamp(value), Valid: true}
 }
 
-const executionColumns = `id,workflow_id,task_id,project_id,state,title,COALESCE(worktree,''),branch,base_commit,cleanup,COALESCE(worktree_removed_at,''),round,COALESCE(error,''),started_at,COALESCE(finished_at,''),rerun_of,approved_by,started_by`
+const executionColumns = `id,workflow_id,task_id,project_id,state,title,COALESCE(worktree,''),branch,base_commit,cleanup,COALESCE(worktree_removed_at,''),round,COALESCE(error,''),started_at,COALESCE(finished_at,''),rerun_of,approved_by,started_by,
+COALESCE(limit_active_ms,0),COALESCE(limit_calls,0),COALESCE(limit_cost_micros,0),active_ms,COALESCE(active_since,'')`
 
 type rowScanner interface{ Scan(...any) error }
 
 func scanExecution(row rowScanner) (Execution, error) {
 	var execution Execution
-	var removed, started, finished string
+	var removed, started, finished, activeSince string
+	var limitActiveMs int64
 	if err := row.Scan(&execution.ID, &execution.WorkflowID, &execution.TaskID, &execution.ProjectID, &execution.State, &execution.Title, &execution.Worktree,
-		&execution.Branch, &execution.BaseCommit, &execution.Cleanup, &removed, &execution.Round, &execution.Error, &started, &finished, &execution.RerunOf, &execution.ApprovedBy, &execution.StartedBy); err != nil {
+		&execution.Branch, &execution.BaseCommit, &execution.Cleanup, &removed, &execution.Round, &execution.Error, &started, &finished, &execution.RerunOf, &execution.ApprovedBy, &execution.StartedBy,
+		&limitActiveMs, &execution.Limits.Calls, &execution.Limits.CostMicros, &execution.ActiveMs, &activeSince); err != nil {
 		return Execution{}, err
+	}
+	execution.Limits.ActiveTime = time.Duration(limitActiveMs) * time.Millisecond
+	if activeSince != "" {
+		execution.ActiveSince, _ = time.Parse(time.RFC3339Nano, activeSince)
 	}
 	execution.StartedAt, _ = time.Parse(time.RFC3339Nano, started)
 	if finished != "" {
@@ -893,7 +928,10 @@ func (store *Store) interruptExecutions(ctx context.Context) error {
 	}
 	now := store.now()
 	for _, run := range runs {
-		if _, err := transaction.ExecContext(ctx, `UPDATE executions SET state='interrupted', error='Inkuna stopped while this run was active', finished_at=? WHERE id=?`, timestamp(now), run.id); err != nil {
+		// When Inkuna stopped is not known, only when the run's active time
+		// was last stored, so the stretch it was in ends there: time Inkuna
+		// was not running is never active (ADR-021).
+		if _, err := transaction.ExecContext(ctx, `UPDATE executions SET state='interrupted', error='Inkuna stopped while this run was active', finished_at=?, active_since=NULL WHERE id=?`, timestamp(now), run.id); err != nil {
 			return err
 		}
 		if err := store.recordMove(ctx, transaction, run.id, run.from, now); err != nil {

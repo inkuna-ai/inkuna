@@ -44,6 +44,8 @@ func TestAReaderReadsWhatTheEngineReadsBesideIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	untimed(&got)
+	untimed(&want)
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("reader's run = %+v, engine's = %+v", got, want)
 	}
@@ -52,6 +54,12 @@ func TestAReaderReadsWhatTheEngineReadsBesideIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	gotPage, err := reader.Runs(ctx, RunQuery{})
+	for index := range gotPage.Runs {
+		untimed(&gotPage.Runs[index])
+	}
+	for index := range wantPage.Runs {
+		untimed(&wantPage.Runs[index])
+	}
 	if err != nil || !reflect.DeepEqual(gotPage, wantPage) {
 		t.Fatalf("reader's runs = %+v %v, engine's = %+v", gotPage, err, wantPage)
 	}
@@ -213,3 +221,8 @@ func TestACursorPastTheLastEventIsRefused(t *testing.T) {
 	}
 	_ = stream.Close()
 }
+
+// untimed is run without the time it has taken, which a run that has not
+// finished has taken up to each reader's own now: the engine's is a test
+// clock.
+func untimed(run *Run) { run.ElapsedMs, run.ActiveMs = 0, 0 }

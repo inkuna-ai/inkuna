@@ -231,9 +231,29 @@ type Run struct {
 	StartedAt  time.Time    `json:"startedAt"`
 	FinishedAt time.Time    `json:"finishedAt,omitzero"`
 	Cost       event.Usage  `json:"cost"`
+	// ElapsedMs is how long the run has taken since it started, waits
+	// included: to FinishedAt, or to now while it has not finished.
+	ElapsedMs int64 `json:"elapsedMs"`
+	// ActiveMs is the run's working time so far, without waits for a person
+	// or time Inkuna was not running, across all its rounds.
+	ActiveMs int64 `json:"activeMs"`
+	// Limits are the limits the run took when it last started or resumed.
+	Limits RunLimits `json:"limits,omitzero"`
 	// LastEvent is the cursor of the run's last event, where RunEvents is
 	// up to.
 	LastEvent Cursor `json:"lastEvent,omitempty"`
+}
+
+// RunLimits are the limits on one run as a whole, from inkuna.yaml's
+// limits.run and the run's project's own. A zero field is no limit.
+type RunLimits struct {
+	// ActiveTimeMs bounds ActiveMs.
+	ActiveTimeMs int64 `json:"activeTimeMs,omitempty"`
+	// Calls bounds the model calls started for the run.
+	Calls int `json:"calls,omitempty"`
+	// CostMicros bounds the run's reported and estimated cost, in
+	// millionths of a US dollar.
+	CostMicros int64 `json:"costMicros,omitempty"`
 }
 
 // RunState is where a run is. It is a closed set: a state a build does not

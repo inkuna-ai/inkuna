@@ -138,6 +138,13 @@ Whichever limit it is:
 
 The limits are checked in `internal/app`, at the three places a run starts a model call: a worker or peer turn (`runWorker`, before `startCall`), a remote advisor exchange (`serveRemoteTask`, before it sends), and resume. No runtime and no extension decides whether a limit was reached.
 
+### As built
+
+What #212 settled that the text above leaves open:
+
+- **Active time follows the run's state.** It accrues while the run is `running` or `cancelling` and is kept in the store at every save of the run's state. A run is `waiting` from its first pending gate until the last is answered, so while one stage waits for a person, a stage running beside it adds no active time. Counting that stage would need a save at each stage's end, which runs do not make today. With at most two stages running at once, the limit can let a run work longer than `activeTime` only by what such a stage runs.
+- **A run's limits are kept on the run** and shown with it, in the run view and on `pkg/engine.Run`, beside `elapsedMs` and `activeMs`.
+
 ### What follows
 
 INK-48 names other limits. They are not keys in `limits.run` until they are built, so strict decoding refuses them in the meantime:

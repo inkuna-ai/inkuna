@@ -271,6 +271,10 @@ type resumption struct {
 	// notes are what each step a resume runs again is told of its own last
 	// attempt, by step; nil for any other round.
 	notes map[string]*domain.ResumeNote
+	// limits are the run's limits as inkuna.yaml has them now, which the
+	// round takes (ADR-021). They are read here, where a resume still holds
+	// configMu, so a Settings save cannot change them halfway.
+	limits *RunLimitsView
 }
 
 // resumable checks that what a paused or ended run is about to run can run,
@@ -285,6 +289,7 @@ func (service *Service) resumable(ctx context.Context, execution storage.Executi
 	if err != nil {
 		return resumption{}, err
 	}
+	resumed.limits = service.runLimits(resumed.project)
 	if len(restart) == 0 {
 		return resumed, nil
 	}

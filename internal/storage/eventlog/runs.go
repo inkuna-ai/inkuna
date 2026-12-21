@@ -72,6 +72,11 @@ func Moved(from, to RunState) Change {
 // Running says the run is running in state, so its round has started.
 func Running(state string) bool { return state == stateRunning }
 
+// Active says the run's active time runs in state: while it works or is
+// stopping its work, never while it is queued, waits on a person, or has
+// ended (ADR-021).
+func Active(state string) bool { return state == stateRunning || state == stateCancel }
+
 // RunFacts is a run event of run in round at the given time.
 func RunFacts(run Run, kind event.Kind, round int, at time.Time) event.Event {
 	return event.Event{

@@ -60,6 +60,12 @@ type Event struct {
 	// start, when that start is known.
 	Outcome    Outcome `json:"outcome,omitempty"`
 	DurationMs *int64  `json:"durationMs,omitempty"`
+	// ActiveMs is set on KindRunFinished: the run's active time in whole
+	// milliseconds, its working time without waits for a person or time
+	// Inkuna was not running, across all its rounds. DurationMs is then the
+	// elapsed time since KindRunCreated. Runs that finished before Inkuna
+	// kept it have none.
+	ActiveMs *int64 `json:"activeMs,omitempty"`
 	// Error is set on failures and warnings: a code, never the message.
 	Error *Error `json:"error,omitempty"`
 	// Tool is the name of the tool a KindStageTool event used.
