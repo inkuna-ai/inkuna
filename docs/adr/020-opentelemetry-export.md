@@ -1,6 +1,6 @@
 ---
 title: "ADR-020: OpenTelemetry export is an extension on the official SDK, built from what sinks receive"
-lastUpdated: 2026-12-20
+lastUpdated: 2026-12-21
 author: Brandon Manning
 tags: [architecture, extensions, events, config]
 status: current
@@ -201,6 +201,15 @@ Each histogram's count is how many there were, so there is no separate counter o
 ### Prometheus
 
 Metrics are pushed over OTLP, which an OpenTelemetry Collector or Prometheus's OTLP receiver accepts. `metrics.prometheus.listen` also serves them at `/metrics` on that address, through the SDK's Prometheus exporter, for a Prometheus that scrapes. It is off unless set. It serves only `/metrics`, with no authentication, so an address other than loopback exposes the metrics to whoever can reach it. The address is the operator's to choose, and Doctor names it. A port already in use stops startup, naming the address.
+
+### As built
+
+`pkg/otel` (#207) keeps every decision above. It differs from the text above in four details, each recorded here, not changed in place:
+
+- **A refused credential is retried.** An HTTP 401 or 403 is not permanent, besides 408 and 429. Fixing the credential lets the same record through, so dead-lettering every record until then would only add a redelivery to the fix. An OTLP partial success that rejected the span is permanent, since the collector would reject it again.
+- **Whether export is off, and the `/metrics` address, are logged.** A capability's label is fixed when it is registered, before the section is read, and an extension has no Doctor row. The capability `otel.export` is always registered, and the app logs at start that export is off, or which address it serves.
+- **Stage spans carry no token counts or costs.** A `stage.finished` holds no usage, so the counts and costs are on the attempt's model call spans.
+- **Only the trace exporter's retry is off.** The metric exporters keep the SDK's retry, bounded by the 30-second export timeout. A failed push loses nothing, since the next one carries the totals.
 
 ### Left open
 

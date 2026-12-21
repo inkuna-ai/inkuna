@@ -612,6 +612,24 @@ func TestWorkerEnvironmentExcludesAmbientSecrets(t *testing.T) {
 	}
 }
 
+// The OpenTelemetry extension reads its endpoint and its headers, which
+// usually hold a token, from OTEL_* variables in Inkuna's environment. A
+// worker never sees them, nor would a CLI that exports telemetry of its own
+// be pointed at the collector by them (docs/adr/020-opentelemetry-export.md).
+func TestNoOpenTelemetryVariableReachesAWorker(t *testing.T) {
+	for _, name := range []string{"OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_HEADERS", "OTEL_EXPORTER_OTLP_TRACES_HEADERS", "OTEL_SERVICE_NAME", "OTEL_RESOURCE_ATTRIBUTES"} {
+		t.Setenv(name, "authorization=Bearer otel-token")
+	}
+	for _, factory := range []func(string) AgentRuntime{NewClaude, NewCodex, NewCopilot} {
+		environment := factory("fake").(*commandRuntime).environment(RunRequest{})
+		for _, entry := range append(environment, BaselineEnvironment()...) {
+			if strings.HasPrefix(entry, "OTEL_") || strings.Contains(entry, "otel-token") {
+				t.Fatalf("%s reached a worker's environment", entry)
+			}
+		}
+	}
+}
+
 func containsPair(values []string, left, right string) bool {
 	for index := range values {
 		if index+1 < len(values) && values[index] == left && values[index+1] == right {

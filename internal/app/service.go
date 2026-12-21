@@ -530,6 +530,7 @@ func ShutdownWithPolicy(service *Service, ctx context.Context, drain bool, befor
 	// After the runs, so what they notified last is queued.
 	service.extensions.closeNotifiers()
 	service.stopSinks()
+	service.extensions.closeExtensions(ctx)
 	if beforeClose != nil {
 		beforeClose()
 	}

@@ -35,6 +35,7 @@
 /internal/app/pull_requests.go @manning0218
 /internal/app/settings_share.go @manning0218
 /internal/app/tracker_changes.go @manning0218
+/pkg/otel/ @manning0218
 
 # Script in the app's window: rendered docs and diagrams.
 /frontend/src/views/docs/Markdown.tsx @manning0218
