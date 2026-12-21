@@ -82,9 +82,9 @@ func (store *Store) RecordUsageFor(ctx context.Context, record domain.UsageRecor
 		reasoning = sql.NullInt64{Int64: int64(*usage.ReasoningTokens), Valid: true}
 	}
 	key := sql.NullString{String: record.CallKey, Valid: record.CallKey != ""}
-	result, err := transaction.ExecContext(ctx, `INSERT INTO usage(task_id,execution_id,step_id,call_id,turn,kind,agent,runtime,model,model_used,auth_mode,input_tokens,cache_write_tokens,long_cache_write_tokens,cache_read_tokens,output_tokens,reasoning_tokens,reported_micros,premium_milli,cost_micros,cost_source,estimated_micros,pricing_version,confidence,sources_json,baseline_id,call_key,turns,prompt_bytes,prompt_sections_json,prompt_digest,outcome,started_at,finished_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+	result, err := transaction.ExecContext(ctx, `INSERT INTO usage(task_id,execution_id,step_id,step_run_id,call_id,turn,kind,agent,runtime,model,model_used,auth_mode,input_tokens,cache_write_tokens,long_cache_write_tokens,cache_read_tokens,output_tokens,reasoning_tokens,reported_micros,premium_milli,cost_micros,cost_source,estimated_micros,pricing_version,confidence,sources_json,baseline_id,call_key,turns,prompt_bytes,prompt_sections_json,prompt_digest,outcome,started_at,finished_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(call_key) DO NOTHING`,
-		record.TaskID, sql.NullString{String: record.ExecutionID, Valid: record.ExecutionID != ""}, record.StepID, record.CallID, record.Turn, record.Kind, record.Agent, string(record.Runtime), record.Model, record.ModelUsed, record.AuthMode,
+		record.TaskID, sql.NullString{String: record.ExecutionID, Valid: record.ExecutionID != ""}, record.StepID, record.StepRunID, record.CallID, record.Turn, record.Kind, record.Agent, string(record.Runtime), record.Model, record.ModelUsed, record.AuthMode,
 		usage.InputTokens, usage.CacheWriteTokens, usage.LongCacheWriteTokens, usage.CacheReadTokens, usage.OutputTokens, reasoning, usage.ReportedMicros, usage.PremiumMilli,
 		cost.Micros, cost.Source, cost.EstimatedMicros, cost.PricingVersion, record.Confidence, string(sources), sql.NullInt64{Int64: record.Baseline, Valid: record.Baseline != 0}, key,
 		usage.Turns, record.PromptBytes, sections, record.PromptDigest, record.Outcome,
@@ -233,7 +233,7 @@ func (store *Store) usage(ctx context.Context, where string, args ...any) ([]dom
 }
 
 func queryUsage(ctx context.Context, q querier, where string, args ...any) ([]domain.UsageRecord, error) {
-	rows, err := q.QueryContext(ctx, `SELECT id,task_id,COALESCE(execution_id,''),step_id,call_id,turn,COALESCE((SELECT MAX(runs.round) FROM runs WHERE runs.execution_id = usage.execution_id AND `+callOfRun+`), 0),kind,agent,runtime,model,model_used,auth_mode,input_tokens,cache_write_tokens,long_cache_write_tokens,cache_read_tokens,output_tokens,reasoning_tokens,reported_micros,premium_milli,cost_micros,cost_source,estimated_micros,pricing_version,confidence,sources_json,COALESCE(baseline_id,0),turns,prompt_bytes,prompt_sections_json,prompt_digest,outcome,started_at,finished_at,COALESCE(call_key,'') FROM usage `+where, args...)
+	rows, err := q.QueryContext(ctx, `SELECT id,task_id,COALESCE(execution_id,''),step_id,step_run_id,call_id,turn,COALESCE((SELECT MAX(runs.round) FROM runs WHERE runs.execution_id = usage.execution_id AND `+callOfRun+`), 0),kind,agent,runtime,model,model_used,auth_mode,input_tokens,cache_write_tokens,long_cache_write_tokens,cache_read_tokens,output_tokens,reasoning_tokens,reported_micros,premium_milli,cost_micros,cost_source,estimated_micros,pricing_version,confidence,sources_json,COALESCE(baseline_id,0),turns,prompt_bytes,prompt_sections_json,prompt_digest,outcome,started_at,finished_at,COALESCE(call_key,'') FROM usage `+where, args...)
 	if err != nil {
 		return nil, fmt.Errorf("query usage: %w", err)
 	}
@@ -244,7 +244,7 @@ func queryUsage(ctx context.Context, q querier, where string, args ...any) ([]do
 		var runtime, sources, sections, started, finished string
 		var reasoning sql.NullInt64
 		usage, cost := &record.Usage, &record.Cost
-		if err := rows.Scan(&record.ID, &record.TaskID, &record.ExecutionID, &record.StepID, &record.CallID, &record.Turn, &record.Round, &record.Kind, &record.Agent, &runtime, &record.Model, &record.ModelUsed, &record.AuthMode,
+		if err := rows.Scan(&record.ID, &record.TaskID, &record.ExecutionID, &record.StepID, &record.StepRunID, &record.CallID, &record.Turn, &record.Round, &record.Kind, &record.Agent, &runtime, &record.Model, &record.ModelUsed, &record.AuthMode,
 			&usage.InputTokens, &usage.CacheWriteTokens, &usage.LongCacheWriteTokens, &usage.CacheReadTokens, &usage.OutputTokens, &reasoning, &usage.ReportedMicros, &usage.PremiumMilli,
 			&cost.Micros, &cost.Source, &cost.EstimatedMicros, &cost.PricingVersion, &record.Confidence, &sources, &record.Baseline,
 			&usage.Turns, &record.PromptBytes, &sections, &record.PromptDigest, &record.Outcome, &started, &finished, &record.CallKey); err != nil {

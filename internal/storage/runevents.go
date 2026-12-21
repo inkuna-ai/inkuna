@@ -256,6 +256,16 @@ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			return fmt.Errorf("write the event's gate: %w", err)
 		}
 	}
+	if check := facts.Check; check != nil {
+		var exit sql.NullInt64
+		if check.ExitCode != nil {
+			exit = sql.NullInt64{Int64: int64(*check.ExitCode), Valid: true}
+		}
+		if _, err := q.ExecContext(ctx, `UPDATE run_events SET check_position=?, check_duration_ms=?, check_exit_code=? WHERE run_id=? AND sequence=?`,
+			check.Position, check.DurationMs, exit, facts.Run, facts.Sequence); err != nil {
+			return fmt.Errorf("write the event's check: %w", err)
+		}
+	}
 	if facts.Refs == nil {
 		return nil
 	}
@@ -294,7 +304,8 @@ func (store *Store) RunEvents(ctx context.Context, run string, after int64, limi
 // references.
 func readRunEvents(ctx context.Context, q querier, installation, run, where string, args ...any) ([]event.Event, error) {
 	rows, err := q.QueryContext(ctx, `SELECT sequence,time,kind,project_id,task_id,round,stage,attempt,attempt_number,attempt_sequence,runtime,model,parent,outcome,duration_ms,error_code,tool,
-  input_tokens,cache_write_tokens,cache_read_tokens,output_tokens,turns,cost_micros,cost_source,premium_requests,tracker,tracker_action,tracker_issue,tracker_outcome,gate_kind,gate_stage,gate_id,gate_verdict
+  input_tokens,cache_write_tokens,cache_read_tokens,output_tokens,turns,cost_micros,cost_source,premium_requests,tracker,tracker_action,tracker_issue,tracker_outcome,gate_kind,gate_stage,gate_id,gate_verdict,
+  check_position,check_duration_ms,check_exit_code
 FROM run_events WHERE run_id=? AND `+where, append([]any{run}, args...)...)
 	if err != nil {
 		return nil, fmt.Errorf("read the events of run %s: %w", run, err)
@@ -304,6 +315,7 @@ FROM run_events WHERE run_id=? AND `+where, append([]any{run}, args...)...)
 	for rows.Next() {
 		facts := event.Event{SchemaVersion: event.SchemaVersion, Installation: installation, Run: run}
 		var duration, input, cacheWrite, cacheRead, output, turns, cost sql.NullInt64
+		var checkPosition, checkDuration, checkExit sql.NullInt64
 		var code, costSource string
 		var premium float64
 		var tracker event.Tracker
@@ -311,7 +323,8 @@ FROM run_events WHERE run_id=? AND `+where, append([]any{run}, args...)...)
 		if err := rows.Scan(&facts.Sequence, &facts.Time, &facts.Kind, &facts.Project, &facts.Task, &facts.Round, &facts.Stage, &facts.Attempt, &facts.AttemptNumber, &facts.AttemptSequence,
 			&facts.Runtime, &facts.Model, &facts.Parent, &facts.Outcome, &duration, &code, &facts.Tool,
 			&input, &cacheWrite, &cacheRead, &output, &turns, &cost, &costSource, &premium,
-			&tracker.Tracker, &tracker.Action, &tracker.Issue, &tracker.Outcome, &gate.Kind, &gate.Stage, &gate.ID, &gate.Verdict); err != nil {
+			&tracker.Tracker, &tracker.Action, &tracker.Issue, &tracker.Outcome, &gate.Kind, &gate.Stage, &gate.ID, &gate.Verdict,
+			&checkPosition, &checkDuration, &checkExit); err != nil {
 			return nil, fmt.Errorf("read the events of run %s: %w", run, err)
 		}
 		if duration.Valid {
@@ -334,6 +347,13 @@ FROM run_events WHERE run_id=? AND `+where, append([]any{run}, args...)...)
 		}
 		if gate.Kind != "" {
 			facts.Gate = &gate
+		}
+		if checkPosition.Valid {
+			facts.Check = &event.Check{Position: int(checkPosition.Int64), DurationMs: checkDuration.Int64}
+			if checkExit.Valid {
+				exit := int(checkExit.Int64)
+				facts.Check.ExitCode = &exit
+			}
 		}
 		events = append(events, facts)
 	}

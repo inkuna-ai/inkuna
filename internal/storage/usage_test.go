@@ -51,6 +51,9 @@ func TestUsageByRunStepAndPlanning(t *testing.T) {
 	peer.Runtime, peer.Outcome, peer.Confidence = domain.RuntimeCopilot, domain.OutcomeFailed, domain.ConfidencePartial
 	peer.Cost = domain.Cost{Micros: 13200, Source: domain.CostEstimated, EstimatedMicros: 13200, PricingVersion: 1}
 	other := call("run", "review", domain.CallWorker, 1, domain.Usage{OutputTokens: 1})
+	// Each run call names the step run that made it; a planning call has
+	// none.
+	first.StepRunID, peer.StepRunID, other.StepRunID = "run-worker", "run-worker-peer1-reviewer", "run-review"
 	recorded := []domain.UsageRecord{planning, first, peer, other}
 	for index := range recorded {
 		id, err := store.RecordUsage(ctx, recorded[index])
@@ -76,6 +79,16 @@ func TestUsageByRunStepAndPlanning(t *testing.T) {
 	plan, err := store.PlanningUsage(ctx, task.ID)
 	if err != nil || !reflect.DeepEqual(plan, recorded[:1]) {
 		t.Fatalf("planning usage = %#v, %v", plan, err)
+	}
+	// The export and the outbox read the step run too.
+	exported, err := store.UsageSince(ctx, time.Time{})
+	if err != nil || len(exported) != len(recorded) {
+		t.Fatalf("usage since = %+v, %v", exported, err)
+	}
+	for index, call := range exported {
+		if call.Record.StepRunID != recorded[index].StepRunID {
+			t.Errorf("exported call %s names step run %q, want %q", call.Record.CallID, call.Record.StepRunID, recorded[index].StepRunID)
+		}
 	}
 	if _, err := store.RunUsage(ctx, "missing"); err == nil {
 		t.Fatal("usage of a run that does not exist must fail")
@@ -111,7 +124,7 @@ func TestCostMigrationKeepsWhatEachRuntimeMeasured(t *testing.T) {
 	legacy := `
 DROP TABLE usage;
 DROP TABLE started_calls;
-DELETE FROM schema_migrations WHERE version IN ('011_usage_cost.sql', '045_usage_units.sql', '046_usage_call_key.sql');
+DELETE FROM schema_migrations WHERE version IN ('011_usage_cost.sql', '045_usage_units.sql', '046_usage_call_key.sql', '050_usage_step_run.sql');
 CREATE TABLE usage (
   id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT NOT NULL, execution_id TEXT REFERENCES executions(id), step_id TEXT NOT NULL, call_id TEXT NOT NULL,
   turn INTEGER NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('worker', 'peer', 'orchestrator')), agent TEXT NOT NULL, runtime TEXT NOT NULL, model TEXT NOT NULL,

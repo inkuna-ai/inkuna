@@ -265,6 +265,7 @@ usage[].sections[].truncated
 usage[].sources
 usage[].startedAt
 usage[].stepId
+usage[].stepRunId
 usage[].taskId
 usage[].turn
 usage[].usage

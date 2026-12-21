@@ -35,6 +35,32 @@ func TestNoStoredEventEndsAnAttempt(t *testing.T) {
 	}
 }
 
+// A check is reported by a result or an error, so only those carry its
+// facts: any other kind keeps none, whatever the event holds.
+func TestOnlyAResultOrAnErrorCarriesACheck(t *testing.T) {
+	t.Parallel()
+	code := 2
+	for _, kind := range domain.EventKinds() {
+		stored := domain.RunEvent{Kind: kind, Timestamp: time.Now(), Check: &domain.CheckFacts{Position: 1, Duration: -time.Second, ExitCode: &code}}
+		facts := Facts(stored, Attempt{Run: "run"}, Prior{Started: 1})
+		reports := facts.Kind == event.KindStageResult || facts.Kind == event.KindStageError
+		if reports != (facts.Check != nil) {
+			t.Errorf("a stored %s event (%s) has check %+v", kind, facts.Kind, facts.Check)
+			continue
+		}
+		if reports {
+			if facts.Check.Position != 1 || facts.Check.DurationMs != 0 || facts.Check.ExitCode == nil || *facts.Check.ExitCode != 2 {
+				t.Errorf("a stored %s event's check is %+v: a clock that went back is 0 ms", kind, facts.Check)
+			}
+			code = 3
+			if *facts.Check.ExitCode != 2 {
+				t.Errorf("the check's exit code is shared with the stored event's")
+			}
+			code = 2
+		}
+	}
+}
+
 func TestAnAttemptFinishesWithItsStatesOutcome(t *testing.T) {
 	t.Parallel()
 	started := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)

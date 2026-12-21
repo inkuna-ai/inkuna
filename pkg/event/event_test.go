@@ -21,6 +21,8 @@ const goldenPath = "testdata/golden.jsonl"
 
 func int64p(value int64) *int64 { return &value }
 
+func intp(value int) *int { return &value }
+
 // goldenEvents are one event of each shape the envelope publishes. A change
 // to the JSON they marshal to is a change to the public format: it fails
 // TestTheEnvelopeMatchesItsGoldenFixture until the fixture is rewritten
@@ -64,7 +66,16 @@ func goldenEvents() []Event {
 	decided.Parent, decided.Gate = 11, &Gate{Kind: GatePermission, Stage: "implement", ID: "input-1", Verdict: VerdictGranted}
 	runFinished := runEvent(13, KindRunFinished)
 	runFinished.Outcome, runFinished.DurationMs = OutcomeSucceeded, int64p(60_000)
-	return []Event{started, tool, usage, warning, file, finished, succeeded, write, other, result, waiting, decided, runFinished}
+	passed := base(14, KindStageResult)
+	passed.Stage, passed.Attempt, passed.Runtime, passed.AttemptSequence = "verify", "run-1-verify", "", 1
+	passed.Parent, passed.Check = 13, &Check{Position: 1, DurationMs: 2_400, ExitCode: intp(0)}
+	failed := base(15, KindStageError)
+	failed.Stage, failed.Attempt, failed.Runtime, failed.AttemptSequence = "verify", "run-1-verify", "", 3
+	failed.Parent, failed.Error, failed.Check = 13, &Error{Code: CodeUnknown}, &Check{Position: 2, DurationMs: 900, ExitCode: intp(1)}
+	unstarted := base(16, KindStageError)
+	unstarted.Stage, unstarted.Attempt, unstarted.Runtime, unstarted.AttemptSequence = "verify", "run-1-verify", "", 5
+	unstarted.Parent, unstarted.Error, unstarted.Check = 13, &Error{Code: CodeUnknown}, &Check{Position: 3, DurationMs: 0}
+	return []Event{started, tool, usage, warning, file, finished, succeeded, write, other, result, waiting, decided, runFinished, passed, failed, unstarted}
 }
 
 func TestTheEnvelopeMatchesItsGoldenFixture(t *testing.T) {

@@ -793,7 +793,11 @@ type UsageRecord struct {
 	ExecutionID string `json:"executionId,omitempty"`
 	StepID      string `json:"stepId"`
 	CallID      string `json:"callId"`
-	Turn        int    `json:"turn"`
+	// StepRunID is the step run that made the call, its attempt in the run
+	// event log. A planning call and a row stored before it was kept have
+	// none.
+	StepRunID string `json:"stepRunId,omitempty"`
+	Turn      int    `json:"turn"`
 	// Round is the feedback round of the step run that made the call, or
 	// zero for a call made outside one, such as while planning.
 	Round        int             `json:"round,omitempty"`
@@ -956,11 +960,24 @@ type RunEvent struct {
 	// Reads are the read-type tool calls this event reports, read from the
 	// runtime's own event so every runtime gives the same shape.
 	Reads []FileRead `json:"reads,omitempty"`
+	// Check is the check an evaluation step's result or error reports. The
+	// run event log keeps it as facts. It is not stored with the event or
+	// sent to the view, which read a check from its own record.
+	Check *CheckFacts `json:"-"`
 	// UsageSource numbers, within one call, an event whose payload carried
 	// usage, so the call's caller can tell which stored events its figures
 	// were read from (runtime.RunResult.UsageSources). Zero for any other
 	// event. It is not stored or sent.
 	UsageSource int `json:"-"`
+}
+
+// CheckFacts is what the run event log keeps of a check (pkg/event.Check):
+// its place among its step's commands, from 1, how long it ran, and its
+// exit code when it exited.
+type CheckFacts struct {
+	Position int
+	Duration time.Duration
+	ExitCode *int
 }
 
 // FileRead is one read-type tool call: the tool, and the paths it named as

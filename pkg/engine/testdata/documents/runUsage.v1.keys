@@ -31,6 +31,7 @@ calls[].sections[].truncated
 calls[].sources
 calls[].startedAt
 calls[].stepId
+calls[].stepRunId
 calls[].taskId
 calls[].turn
 calls[].usage

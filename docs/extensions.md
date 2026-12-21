@@ -1,6 +1,6 @@
 ---
 title: Extension API
-lastUpdated: 2026-12-20
+lastUpdated: 2026-12-21
 author: Brandon Manning
 tags: [extensions, architecture, config, ui, storage, planning]
 status: current
@@ -342,7 +342,9 @@ type UsageRecord struct {
 	Principal    string  // Principal.ID of who started the work: the run's approver, or the task's creator for planning calls
 	Project      string
 	Task, Run    string
-	Step, Call   string
+	Step         string
+	Attempt      string  // the step run that made the call, as event.Event.Attempt names it; empty for a planning call
+	Call         string
 	Turn         int
 	Kind         string  // "worker", "peer", "orchestrator"
 	Agent        string
@@ -389,7 +391,7 @@ type EventSink interface {
 `Registrar.EventSink` registers one, named as the other sinks are: `example/events`, then `example/events-2`. It receives the run event envelope ([architecture.md](architecture.md#run-event-log)), typed, where an audit sink's `run.event` carries a few facts as strings ([ADR-019](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/019-sink-delivery.md)):
 
 - **What the log wrote.** Every event the run event log writes, from a runtime's stream, an attempt's end, or a run's own state, is queued as the outbox's `event` kind in the transaction that writes it, read back as `RunEvents` reads it (`Store.appendFacts`). A sink receives what `inkunactl run events` returns for the same event, with the installation filled in at delivery, never a field the log does not keep.
-- **Every kind.** `stage.message` and `stage.usage` included: the envelope holds no text from a run, so none is left out for content. `outbox.sinks.<name>.kinds` narrows a sink to some (`event.Kinds()` lists every one).
+- **Every kind.** `stage.message` and `stage.usage` included: the envelope holds no text from a run, so none is left out for content. A check's `stage.result` or `stage.error` carries its place, duration, and exit code (`event.Check`), never its command ([architecture.md](architecture.md#run-event-log)). `outbox.sinks.<name>.kinds` narrows a sink to some (`event.Kinds()` lists every one).
 - **Named by installation, run, and sequence.** Those three name an event uniquely across machines, so a sink drops one it already has. Where one string must name it, as in `inkunactl sinks dead`, it is `<installation>/<run>/<sequence>` (`app.EventID`).
 - **No backfill.** A sink gets the events recorded from its first start on, and whatever its kind still has in the outbox. The migration that built the log queues nothing. A run's earlier events are read through `pkg/engine.RunEvents`.
 - **The audit `run.event` stays.** It is still queued for audit sinks, so a build with both kinds of sink is given a run event once by each, under two IDs each sink keeps apart.

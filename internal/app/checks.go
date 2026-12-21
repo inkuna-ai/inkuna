@@ -217,11 +217,16 @@ func (service *Service) executeEvaluationStep(ctx context.Context, executionID, 
 		service.setLiveCheck(check.ID, nil)
 		service.emit(EventChecks, executionID)
 
+		// What the run event log keeps of the check: never its command or
+		// label, which the summary carries for the timeline alone.
+		facts := &domain.CheckFacts{Position: check.Position + 1, Duration: check.FinishedAt.Sub(check.StartedAt), ExitCode: check.ExitCode}
 		switch check.Status {
 		case storage.CheckPassed:
 			passed := label + " passed"
 			verification = append(verification, passed)
-			if err := service.appendRunEvent(executionID, syntheticEvent(stepRunID, int64(next*2+1), domain.EventComplete, passed)); err != nil {
+			reported := syntheticEvent(stepRunID, int64(next*2+1), domain.EventComplete, passed)
+			reported.Check = facts
+			if err := service.appendRunEvent(executionID, reported); err != nil {
 				return domain.HandoffResult{}, err
 			}
 		case storage.CheckFailed:
@@ -232,7 +237,9 @@ func (service *Service) executeEvaluationStep(ctx context.Context, executionID, 
 			if detail != "" {
 				failure += "\n" + detail
 			}
-			if err := service.appendRunEvent(executionID, syntheticEvent(stepRunID, int64(next*2+1), domain.EventError, failure)); err != nil {
+			reported := syntheticEvent(stepRunID, int64(next*2+1), domain.EventError, failure)
+			reported.Check = facts
+			if err := service.appendRunEvent(executionID, reported); err != nil {
 				return domain.HandoffResult{}, err
 			}
 			failed = append(failed, label)

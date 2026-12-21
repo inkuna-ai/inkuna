@@ -693,7 +693,7 @@ func (service *Service) runWorker(ctx context.Context, assignment *workerAssignm
 		return nil
 	}
 	call := domain.UsageRecord{
-		TaskID: assignment.task.ID, ExecutionID: assignment.executionID, StepID: assignment.step.ID, CallID: stepRunID, Turn: turn, Kind: domain.CallWorker,
+		TaskID: assignment.task.ID, ExecutionID: assignment.executionID, StepID: assignment.step.ID, StepRunID: assignment.stepRunID, CallID: stepRunID, Turn: turn, Kind: domain.CallWorker,
 		Agent: assignment.definition.Name, Runtime: assignment.runtimeName, Model: model, Sections: sections, StartedAt: service.now(),
 	}
 	if assignment.depth > 0 {

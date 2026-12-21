@@ -53,18 +53,20 @@ func TestStepTurnsAndPeerAnswersAddUpToTheRunTotal(t *testing.T) {
 	if len(usage.Calls) != 3 || len(requests) != 3 {
 		t.Fatalf("want a row per call: %d rows for %d calls", len(usage.Calls), len(requests))
 	}
+	// Both of the worker's turns are its attempt's, and the peer's answer
+	// is the peer's own attempt.
 	want := []struct {
-		kind, agent, callID string
-		turn                int
-		usage               domain.Usage
+		kind, agent, callID, stepRun string
+		turn                         int
+		usage                        domain.Usage
 	}{
-		{domain.CallWorker, "researcher", run.ID + "-worker", 1, first},
-		{domain.CallPeer, "reviewer", run.ID + "-worker-peer1-reviewer", 1, peer},
-		{domain.CallWorker, "researcher", run.ID + "-worker-turn2", 2, second},
+		{domain.CallWorker, "researcher", run.ID + "-worker", run.ID + "-worker", 1, first},
+		{domain.CallPeer, "reviewer", run.ID + "-worker-peer1-reviewer", run.ID + "-worker-peer1-reviewer", 1, peer},
+		{domain.CallWorker, "researcher", run.ID + "-worker-turn2", run.ID + "-worker", 2, second},
 	}
 	for index, call := range usage.Calls {
 		expected := want[index]
-		if call.Kind != expected.kind || call.Agent != expected.agent || call.CallID != expected.callID || call.Turn != expected.turn || call.Usage != expected.usage ||
+		if call.Kind != expected.kind || call.Agent != expected.agent || call.CallID != expected.callID || call.StepRunID != expected.stepRun || call.Turn != expected.turn || call.Usage != expected.usage ||
 			call.StepID != "worker" || call.ExecutionID != run.ID || call.Outcome != domain.OutcomeCompleted || call.Runtime != domain.RuntimeCodex || call.Model == "" || call.Model != requests[index].Model {
 			t.Fatalf("call %d = %+v, want %+v", index, call, expected)
 		}
@@ -171,7 +173,7 @@ func TestPlanningRecordsTheOrchestratorsUsage(t *testing.T) {
 			t.Fatalf("call %d model %q, auth %q, cost %+v; want %q, %q, %+v", index, call.ModelUsed, call.AuthMode, call.Cost, want.modelUsed, want.authMode, want.cost)
 		}
 		if call.StepID != want.step || call.CallID != want.callID || call.Outcome != want.outcome || call.Usage != want.usage || call.Kind != domain.CallOrchestrator ||
-			call.ExecutionID != "" || call.TaskID != plan.Task.ID || call.Runtime != domain.RuntimeClaude || call.Model != "haiku" || call.PromptBytes != promptBytes(requests[index]) {
+			call.ExecutionID != "" || call.StepRunID != "" || call.TaskID != plan.Task.ID || call.Runtime != domain.RuntimeClaude || call.Model != "haiku" || call.PromptBytes != promptBytes(requests[index]) {
 			t.Fatalf("call %d = %+v, want %+v of %d prompt bytes", index, call, want, promptBytes(requests[index]))
 		}
 	}
@@ -516,6 +518,11 @@ func TestARecoveredCallReadsOnlyItsOwnEvents(t *testing.T) {
 	first := calls[1]
 	if first.CallKey != "first" || first.Usage != (domain.Usage{InputTokens: 3, OutputTokens: 40, Turns: 1}) || first.Confidence != domain.ConfidencePartial || first.Outcome != domain.OutcomeInterrupted || len(first.Sources) != 1 {
 		t.Fatalf("the recovered first turn = %+v, want its one message alone", first)
+	}
+	// Started by a build whose record did not name its step run, it names
+	// the step run it was started in.
+	if first.StepRunID != "run-worker" {
+		t.Fatalf("the recovered first turn names step run %q, want run-worker", first.StepRunID)
 	}
 	if started, err := store.StartedCalls(ctx); err != nil || len(started) != 0 {
 		t.Fatalf("started calls after recovering = %+v, %v", started, err)
