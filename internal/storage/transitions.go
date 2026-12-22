@@ -98,6 +98,12 @@ func (store *Store) recordMove(ctx context.Context, q querier, run string, from 
 	if change.Outcome == "" {
 		return nil
 	}
+	// A run stopped at a limit says which before it ends (ADR-021).
+	if change.Outcome == event.OutcomeFailed {
+		if err := store.logLimited(ctx, q, info, to.Round, at); err != nil {
+			return err
+		}
+	}
 	finished := eventlog.RunFacts(info, event.KindRunFinished, to.Round, at)
 	finished.Outcome = change.Outcome
 	var created string

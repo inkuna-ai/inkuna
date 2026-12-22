@@ -4,6 +4,7 @@ import (
 	"math"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestADollarAmountIsReadExactlyFromItsText(t *testing.T) {
@@ -40,6 +41,48 @@ func TestADollarAmountIsWrittenSoItReadsBack(t *testing.T) {
 			if back, err := ParseUSD(FormatUSD(micros)); err != nil || back != micros {
 				t.Errorf("ParseUSD(FormatUSD(%d)) = %d, %v", micros, back, err)
 			}
+		}
+	}
+}
+
+// A limit is reached at its maximum, and the first one reached is named in
+// a fixed order, so two reached together are reported the same way each
+// time.
+func TestALimitIsReachedAtItsMaximumInAFixedOrder(t *testing.T) {
+	t.Parallel()
+	limits := RunLimits{ActiveTime: time.Hour, Calls: 10, CostMicros: 5_000_000}
+	for name, test := range map[string]struct {
+		use  RunUse
+		want *LimitReached
+	}{
+		"under every limit": {RunUse{Active: 59 * time.Minute, Calls: 9, CostMicros: 4_999_999}, nil},
+		"at the call limit": {RunUse{Calls: 10}, &LimitReached{Name: LimitCalls, Max: 10, Used: 10}},
+		"at the cost limit, a floor": {RunUse{CostMicros: 5_000_000, Unpriced: 2},
+			&LimitReached{Name: LimitCost, Max: 5_000_000, Used: 5_000_000, Unpriced: 2}},
+		"every limit at once": {RunUse{Active: 2 * time.Hour, Calls: 11, CostMicros: 9_000_000},
+			&LimitReached{Name: LimitActiveTime, Max: time.Hour.Milliseconds(), Used: (2 * time.Hour).Milliseconds()}},
+		"unpriced calls alone": {RunUse{Unpriced: 50}, nil},
+	} {
+		if got := limits.Reached(test.use); (got == nil) != (test.want == nil) || got != nil && *got != *test.want {
+			t.Errorf("%s: Reached = %+v, want %+v", name, got, test.want)
+		}
+	}
+	if got := (RunLimits{}).Reached(RunUse{Active: time.Hour, Calls: 1000, CostMicros: 1}); got != nil {
+		t.Fatalf("no limits reached %+v", got)
+	}
+}
+
+func TestALimitsMessageNamesItAndNeverShowsAnUnknownCostAsNone(t *testing.T) {
+	t.Parallel()
+	for reached, want := range map[LimitReached]string{
+		{Name: LimitActiveTime, Max: 4 * 3_600_000, Used: 4*3_600_000 + 1_400}: "active time limit of 4h0m0s, after 4h0m1s of work",
+		{Name: LimitCalls, Max: 400, Used: 400}:                                "limit of 400 model calls",
+		{Name: LimitCost, Max: 20_000_000, Used: 20_410_000}:                   "cost limit of $20.00: its calls cost $20.41",
+		{Name: LimitCost, Max: 20_000_000, Used: 20_410_000, Unpriced: 1}:      "its calls cost at least $20.41, as 1 call has no known cost",
+		{Name: LimitCost, Max: 20_000_000, Used: 20_000_000, Unpriced: 3}:      "its calls cost at least $20.00, as 3 calls have no known cost",
+	} {
+		if got := reached.Message(); !strings.Contains(got, want) {
+			t.Errorf("%+v says %q, want it to say %q", reached, got, want)
 		}
 	}
 }

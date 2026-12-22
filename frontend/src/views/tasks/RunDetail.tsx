@@ -43,6 +43,7 @@ import { TrackerChanges } from "./TrackerChanges";
 import { RunWorkspace } from "./RunWorkspace";
 import { InlineAlert } from "./shared";
 import { UsagePanel } from "./UsagePanel";
+import { LimitsPanel } from "./LimitsPanel";
 
 const tabs: Array<{ id: Tab; label: string }> = [
   { id: "timeline", label: "Timeline" },
@@ -359,6 +360,7 @@ export function RunDetail({
               round={round.round}
             />
           ))}
+      <LimitsPanel run={run} />
       <UsagePanel key={`usage-${run.id}`} run={run} />
       <div className="mt-6 min-w-0">
         <Tabs

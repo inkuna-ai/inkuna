@@ -60,6 +60,10 @@ plan.events[].usage.reportedCents
 plan.events[].usage.reportedMicros
 plan.events[].usage.turns
 plan.events[].version
+plan.limits
+plan.limits.activeTimeMs
+plan.limits.calls
+plan.limits.costMicros
 plan.mcpServers
 plan.mcpServers[].command
 plan.mcpServers[].description

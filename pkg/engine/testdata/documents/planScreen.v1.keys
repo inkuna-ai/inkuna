@@ -59,6 +59,10 @@ events[].usage.reportedCents
 events[].usage.reportedMicros
 events[].usage.turns
 events[].version
+limits
+limits.activeTimeMs
+limits.calls
+limits.costMicros
 mcpServers
 mcpServers[].command
 mcpServers[].description

@@ -239,6 +239,12 @@ type Run struct {
 	ActiveMs int64 `json:"activeMs"`
 	// Limits are the limits the run took when it last started or resumed.
 	Limits RunLimits `json:"limits,omitzero"`
+	// Used is what the run has used of its limits so far, whether or not
+	// it has any. Its active time is ActiveMs.
+	Used RunUse `json:"used"`
+	// Limited is the limit the run stopped at in its last round, as its
+	// run.limited event names it; absent when it stopped at none.
+	Limited *event.Limit `json:"limited,omitempty"`
 	// LastEvent is the cursor of the run's last event, where RunEvents is
 	// up to.
 	LastEvent Cursor `json:"lastEvent,omitempty"`
@@ -254,6 +260,19 @@ type RunLimits struct {
 	// CostMicros bounds the run's reported and estimated cost, in
 	// millionths of a US dollar.
 	CostMicros int64 `json:"costMicros,omitempty"`
+}
+
+// RunUse is what a run has used of its limits.
+type RunUse struct {
+	// Calls is how many model calls were started for the run, those that
+	// failed or were made again included.
+	Calls int `json:"calls"`
+	// CostMicros is what its calls that ended and were priced cost,
+	// reported or estimated, in millionths of a US dollar.
+	CostMicros int64 `json:"costMicros"`
+	// Unpriced is how many of its calls have no known cost. With any,
+	// CostMicros is a floor, not the run's cost.
+	Unpriced int `json:"unpriced,omitempty"`
 }
 
 // RunState is where a run is. It is a closed set: a state a build does not

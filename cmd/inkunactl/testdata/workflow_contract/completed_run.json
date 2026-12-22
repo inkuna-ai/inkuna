@@ -25,6 +25,10 @@
     },
     "elapsedMs": 0,
     "activeMs": 0,
+    "used": {
+      "calls": 0,
+      "costMicros": 0
+    },
     "lastEvent": "42"
   }
 }

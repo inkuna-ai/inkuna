@@ -54,6 +54,7 @@ import {
   tdClass,
   thClass,
 } from "./common";
+import { planLimitsSentence } from "./limits";
 
 const inspectorHeading = "text-xs font-semibold text-ink";
 const inspectorText = "mt-1.5 text-[11px] leading-relaxed text-muted";
@@ -790,6 +791,17 @@ export function WorkflowView({
             <>
               <hr className={inspectorRule} />
               <BranchPanel plan={branching} />
+            </>
+          )}
+          {plan.limits && (
+            <>
+              <hr className={inspectorRule} />
+              <h3 className={inspectorHeading}>Run limits</h3>
+              <p className={inspectorText}>
+                {planLimitsSentence(plan.limits)} The limits come from
+                inkuna.yaml, not from this plan, so raising one later lets a run
+                that reached it resume without approving it again.
+              </p>
             </>
           )}
           <hr className={inspectorRule} />

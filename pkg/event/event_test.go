@@ -75,7 +75,9 @@ func goldenEvents() []Event {
 	unstarted := base(16, KindStageError)
 	unstarted.Stage, unstarted.Attempt, unstarted.Runtime, unstarted.AttemptSequence = "verify", "run-1-verify", "", 5
 	unstarted.Parent, unstarted.Error, unstarted.Check = 13, &Error{Code: CodeUnknown}, &Check{Position: 3, DurationMs: 0}
-	return []Event{started, tool, usage, warning, file, finished, succeeded, write, other, result, waiting, decided, runFinished, passed, failed, unstarted}
+	limited := runEvent(17, KindRunLimited)
+	limited.Limit = &Limit{Name: "cost", Max: 20_000_000, Used: 20_410_000, Unpriced: 2}
+	return []Event{started, tool, usage, warning, file, finished, succeeded, write, other, result, waiting, decided, runFinished, passed, failed, unstarted, limited}
 }
 
 func TestTheEnvelopeMatchesItsGoldenFixture(t *testing.T) {
@@ -125,6 +127,7 @@ var stringFields = map[string]string{
 	"Refs.Artifacts": "digest", "Refs.Paths": "relative path",
 	"Gate.Kind": "code", "Gate.Stage": "name", "Gate.ID": "id", "Gate.Verdict": "code",
 	"Tracker.Tracker": "name", "Tracker.Action": "code", "Tracker.Issue": "id", "Tracker.Outcome": "code",
+	"Limit.Name":            "code",
 	"Correlation.Operation": "id", "Correlation.A2ATask": "id", "Correlation.A2AContext": "id", "Correlation.Call": "id",
 }
 

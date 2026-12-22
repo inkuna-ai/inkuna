@@ -704,6 +704,11 @@ func (service *Service) runWorker(ctx context.Context, assignment *workerAssignm
 		call.Round = run.round
 	}
 	service.runsMu.RUnlock()
+	// Counted, or refused at the run's limits, before anything of the call
+	// is kept, so a call that is refused leaves no prompt.
+	if err := service.admitCall(ctx, assignment.executionID, assignment.stepRunID); err != nil {
+		return domain.HandoffResult{}, nil, err
+	}
 	// Like its usage, a call's prompt is a record of the call: one that
 	// cannot be stored is reported and the call goes on.
 	if ref, err := service.storeArtifact(ctx, assignment.task.ID, assignment.executionID, assignment.step.ID, assignment.definition.Name, "prompt", fmt.Sprintf("%s-turn%d-prompt.md", assignment.step.ID, turn), "text/markdown", bytes.NewReader(prompt)); err == nil {
@@ -736,6 +741,14 @@ func (service *Service) runWorker(ctx context.Context, assignment *workerAssignm
 	if err != nil {
 		service.recordUsage(assignment.executionID, assignment.stepRunID, call)
 		var failed *agentruntime.UserServerError
+		if errors.As(err, &failed) && failed.SignIn && !result.Acted {
+			// The CLI stopped for a sign-in before the model ran, and the
+			// same turn is asked again once a person answers, so this start
+			// is not one of the run's calls (ADR-021).
+			if err := service.store.UncountCall(context.WithoutCancel(ctx), assignment.executionID); err != nil {
+				_ = service.appendRunEvent(assignment.executionID, syntheticEvent(assignment.stepRunID, 0, domain.EventWarning, err.Error()))
+			}
+		}
 		if errors.As(err, &failed) && !failed.SignIn && !result.Acted && ctx.Err() == nil {
 			// One of the user's servers did not start and the model never
 			// ran: the turn goes again without it.

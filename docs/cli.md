@@ -162,6 +162,7 @@ A completed run:
     "elapsedMs": 252000,
     "activeMs": 248400,
     "limits": { "calls": 400, "costMicros": 20000000 },
+    "used": { "calls": 6, "costMicros": 184300 },
     "lastEvent": "42"
   }
 }

@@ -154,6 +154,9 @@ type Service struct {
 	// between loading the round's timeline and registering the run. Tests
 	// use it to store an event in that window.
 	timelineLoaded func(executionID string)
+	// limitPoll is how often a run with an active time limit reads its
+	// active time; zero is once a second. Tests make it shorter.
+	limitPoll time.Duration
 	// reportMu lets one result comment be written at a time, so the ends of
 	// two rounds of a run never both make its one comment.
 	reportMu sync.Mutex

@@ -359,7 +359,7 @@ func (service *Service) launchRound(reservation *runReservation, execution stora
 	view.State, view.Error, view.FinishedAt, view.Round, view.Live = "queued", "", "", round, true
 	// A run takes its limits again each time it resumes, so one stopped at
 	// a limit goes on once inkuna.yaml raises it (ADR-021).
-	view.Limits = resumed.limits
+	view.Limits, view.Limited = resumed.limits, nil
 	view.RuleName, view.Orchestrated = plan.RuleName, plan.Orchestrated
 	view.Events = make([]domain.RunEvent, 0)
 	view.Steps = stepViews(plan, round)

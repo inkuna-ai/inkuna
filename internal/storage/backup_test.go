@@ -18,11 +18,13 @@ import (
 
 // olderDatabase is a database at path as the build before this one's last
 // migration left it, with a project in it.
-// beforeRunLimits puts back the executions and run_events tables as
-// migration 051 found them, without a run's limits and active time.
-var beforeRunLimits = []string{
-	`ALTER TABLE executions DROP COLUMN limit_active_ms`, `ALTER TABLE executions DROP COLUMN limit_calls`, `ALTER TABLE executions DROP COLUMN limit_cost_micros`,
-	`ALTER TABLE executions DROP COLUMN active_ms`, `ALTER TABLE executions DROP COLUMN active_since`, `ALTER TABLE run_events DROP COLUMN active_ms`,
+// beforeRunLimitUse puts back the executions and run_events tables as
+// migration 052 found them, without the calls a run started, the limit it
+// stopped at, and run.limited's figures.
+var beforeRunLimitUse = []string{
+	`ALTER TABLE executions DROP COLUMN calls`, `ALTER TABLE executions DROP COLUMN limited_name`, `ALTER TABLE executions DROP COLUMN limited_max`,
+	`ALTER TABLE executions DROP COLUMN limited_used`, `ALTER TABLE executions DROP COLUMN limited_unpriced`,
+	`ALTER TABLE run_events DROP COLUMN limit_name`, `ALTER TABLE run_events DROP COLUMN limit_max`, `ALTER TABLE run_events DROP COLUMN limit_used`, `ALTER TABLE run_events DROP COLUMN limit_unpriced`,
 }
 
 // beforeEvents puts back the outbox tables as migration 048 found them,
@@ -86,7 +88,7 @@ func olderDatabase(t *testing.T, path string) {
 	if _, err := store.db.Exec(`DELETE FROM schema_migrations WHERE version = ?`, LatestMigration()); err != nil {
 		t.Fatal(err)
 	}
-	for _, statement := range beforeRunLimits {
+	for _, statement := range beforeRunLimitUse {
 		if _, err := store.db.Exec(statement); err != nil {
 			t.Fatal(err)
 		}
