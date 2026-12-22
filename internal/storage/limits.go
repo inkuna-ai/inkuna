@@ -37,15 +37,6 @@ func (store *Store) CountCall(ctx context.Context, run string, limit int) (int, 
 	return calls, false, nil
 }
 
-// UncountCall takes back a call CountCall counted for run that never
-// reached a model and is asked again as the same call.
-func (store *Store) UncountCall(ctx context.Context, run string) error {
-	if _, err := store.db.ExecContext(ctx, `UPDATE executions SET calls=calls-1 WHERE id=? AND calls>0`, run); err != nil {
-		return fmt.Errorf("take back a call of run %s: %w", run, err)
-	}
-	return nil
-}
-
 // RunCost is what run's own model calls that have ended cost, reported or
 // estimated, and how many of them have no known cost. The planning calls
 // of its task are not the run's (ADR-021).

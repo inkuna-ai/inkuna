@@ -439,10 +439,11 @@ func TestApprovingTheLastGateCompletesARunPastALoweredTimeLimit(t *testing.T) {
 	}
 }
 
-// A turn whose CLI stopped for a sign-in before the model ran gets its call
-// back, and is made once the person answers, even when a stage beside it
-// has stopped the run at its call limit meanwhile: the run made one call.
-func TestATurnStoppedForASignInIsMadeAfterTheLimitWasReached(t *testing.T) {
+// A turn whose CLI stopped for a sign-in before the model ran holds the
+// call it was counted as, so while it waits the count stays where it is,
+// and a call beside it is refused at the limit, rightly: the run has one
+// call to make and that turn makes it once the person answers.
+func TestATurnStoppedForASignInHoldsItsCallWhileItWaits(t *testing.T) {
 	t.Parallel()
 	inner := writingRuntime()
 	var mu sync.Mutex
@@ -463,17 +464,20 @@ func TestATurnStoppedForASignInIsMadeAfterTheLimitWasReached(t *testing.T) {
 	service.config.File.Limits.Run = config.RunLimitsConfig{Calls: &calls}
 	run := startSpec(t, service, userServerSpec(t, service))
 	request := waitForInbox(t, service, 1)[0]
-	if stored, err := service.store.Execution(context.Background(), run.ID); err != nil || stored.Calls != 0 {
-		t.Fatalf("the start that stopped for the sign-in counted %d calls (%v), want it given back", stored.Calls, err)
+	if stored, err := service.store.Execution(context.Background(), run.ID); err != nil || stored.Calls != 1 {
+		t.Fatalf("the start that stopped for the sign-in counted %d calls (%v), want its one call held", stored.Calls, err)
 	}
-	// A stage beside it is refused at the limit while this one waits.
+	// A call of a stage beside it, while it waits, is past the limit.
+	if calls, admitted, err := service.store.CountCall(context.Background(), run.ID, 1); err != nil || admitted || calls != 1 {
+		t.Fatalf("a call beside the waiting turn = %d, %v, %v; want it refused at the limit", calls, admitted, err)
+	}
 	_ = service.reachLimit(run.ID, domain.LimitReached{Name: domain.LimitCalls, Max: 1, Used: 1}, false)
 	if _, err := answerAsShown(service, request.ID, signInAccept); err != nil {
 		t.Fatal(err)
 	}
 	stopped := settledRun(t, service, run.ID, "failed")
 	if len(runtime.Started()) != 2 || stopped.Used == nil || stopped.Used.Calls != 1 {
-		t.Fatalf("after the sign-in the runtime was started %d times and the run used %+v, want the turn made as its one call", len(runtime.Started()), stopped.Used)
+		t.Fatalf("after the sign-in the runtime was started %d times and the run used %+v, want the turn made as its held call", len(runtime.Started()), stopped.Used)
 	}
 	if stopped.Steps[0].State != "completed" {
 		t.Fatalf("the step that waited for the sign-in is %s, want completed", stopped.Steps[0].State)

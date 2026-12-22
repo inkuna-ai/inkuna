@@ -28,7 +28,11 @@ import (
 // workerAssignment carries everything the generic agent handler needs to run
 // one A2A task with a headless CLI. It lives for the duration of the task.
 type workerAssignment struct {
-	id          string
+	id string
+	// heldCall is set, under mu, when a start the run counted stopped for a
+	// sign-in before the model ran: the turn asked again once the person
+	// answers is that call, so it takes the count instead of another one.
+	heldCall    bool
 	executionID string
 	stepRunID   string
 	step        domain.WorkflowStep
@@ -706,7 +710,11 @@ func (service *Service) runWorker(ctx context.Context, assignment *workerAssignm
 	service.runsMu.RUnlock()
 	// Counted, or refused at the run's limits, before anything of the call
 	// is kept, so a call that is refused leaves no prompt.
-	if err := service.admitCall(ctx, assignment.executionID, assignment.stepRunID); err != nil {
+	assignment.mu.Lock()
+	held := assignment.heldCall
+	assignment.heldCall = false
+	assignment.mu.Unlock()
+	if err := service.admitCall(ctx, assignment.executionID, assignment.stepRunID, held); err != nil {
 		return domain.HandoffResult{}, nil, err
 	}
 	// Like its usage, a call's prompt is a record of the call: one that
@@ -743,11 +751,13 @@ func (service *Service) runWorker(ctx context.Context, assignment *workerAssignm
 		var failed *agentruntime.UserServerError
 		if errors.As(err, &failed) && failed.SignIn && !result.Acted {
 			// The CLI stopped for a sign-in before the model ran, and the
-			// same turn is asked again once a person answers, so this start
-			// is not one of the run's calls (ADR-021).
-			if err := service.store.UncountCall(context.WithoutCancel(ctx), assignment.executionID); err != nil {
-				_ = service.appendRunEvent(assignment.executionID, syntheticEvent(assignment.stepRunID, 0, domain.EventWarning, err.Error()))
-			}
+			// same turn is asked again once a person answers. The call it
+			// was counted as is held for that turn, so the count never
+			// dips while it waits, and a call beside it refused at the
+			// limit stays rightly refused (ADR-021).
+			assignment.mu.Lock()
+			assignment.heldCall = true
+			assignment.mu.Unlock()
 		}
 		if errors.As(err, &failed) && !failed.SignIn && !result.Acted && ctx.Err() == nil {
 			// One of the user's servers did not start and the model never

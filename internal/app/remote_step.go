@@ -168,7 +168,7 @@ func (service *Service) serveRemoteTask(ctx context.Context, bus *a2a.Bus, task 
 
 	// An exchange is a model call of the run's, counted or refused at its
 	// limits before anything is sent.
-	if err := service.admitCall(ctx, assignment.executionID, assignment.stepRunID); err != nil {
+	if err := service.admitCall(ctx, assignment.executionID, assignment.stepRunID, false); err != nil {
 		return err
 	}
 	params := a2a.MessageSendParams{Message: a2a.Message{MessageID: a2a.NewID("msg"), Role: a2a.RoleUser, Parts: message.Parts, Timestamp: service.now()}}

@@ -106,11 +106,14 @@ type limitError struct{ reached domain.LimitReached }
 func (err *limitError) Error() string { return err.reached.Message() }
 
 // admitCall counts a model call that is about to start for the run, or
-// refuses it once the run has reached its call or cost limit (ADR-021). A call that is refused is never started.
+// refuses it once the run has reached its call or cost limit (ADR-021). A
+// held call was counted already, for a start that stopped for a sign-in
+// before the model ran, so it is checked against the cost limit only. A
+// call that is refused is never started.
 // The cost is what the run's calls that ended reported, so calls running
 // beside this one can take it past its limit; reserving cost first is
 // ADR-005's.
-func (service *Service) admitCall(ctx context.Context, executionID, stepRunID string) error {
+func (service *Service) admitCall(ctx context.Context, executionID, stepRunID string, held bool) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -126,8 +129,8 @@ func (service *Service) admitCall(ctx context.Context, executionID, stepRunID st
 	}
 	// Each call is checked against the figures as they are, not against
 	// whether the run stopped at a limit already: they only grow, so a call
-	// past a reached limit is refused all the same, and one the run got back
-	// (UncountCall) can be made again, as the turn waiting for a sign-in is.
+	// past a reached limit is refused all the same, and a held call, whose
+	// count was taken before the limit was reached, is still made.
 	if limits.CostMicros > 0 {
 		micros, unpriced, err := service.store.RunCost(ctx, executionID)
 		if err != nil {
@@ -137,6 +140,9 @@ func (service *Service) admitCall(ctx context.Context, executionID, stepRunID st
 			service.markRefused(executionID, stepRunID)
 			return service.reachLimit(executionID, domain.LimitReached{Name: domain.LimitCost, Max: limits.CostMicros, Used: micros, Unpriced: unpriced}, false)
 		}
+	}
+	if held {
+		return nil
 	}
 	calls, admitted, err := service.store.CountCall(ctx, executionID, limits.Calls)
 	switch {
