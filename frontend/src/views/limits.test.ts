@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { limitLines, microDollars, planLimitsSentence } from "./limits";
+import {
+  limitLines,
+  limitTime,
+  microDollars,
+  planLimitsSentence,
+} from "./limits";
 
 describe("run limits", () => {
   it("lists only the limits that are set, each with what the run used", () => {
@@ -33,6 +38,21 @@ describe("run limits", () => {
       limitLines({ costMicros: 1 }, { calls: 1, costMicros: 0, unpriced: 1 })[0]
         .note,
     ).toBe("1 call has no known cost and is not counted");
+  });
+
+  it("keeps a limit under a second in milliseconds, never as nothing", () => {
+    expect(limitTime(250)).toBe("250ms");
+    expect(limitTime(1)).toBe("1ms");
+    expect(limitTime(1000)).toBe("1s");
+    expect(planLimitsSentence({ activeTimeMs: 500 })).toBe(
+      "A run of this plan stops at 500ms of active time.",
+    );
+    expect(
+      limitLines({ activeTimeMs: 500 }, undefined, {
+        elapsedMs: 900,
+        activeMs: 420,
+      })[0],
+    ).toMatchObject({ used: "420ms", max: "500ms" });
   });
 
   it("says what a plan's runs stop at", () => {

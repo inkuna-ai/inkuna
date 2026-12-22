@@ -7,6 +7,14 @@ export function microDollars(micros = 0): string {
   return dollars(micros / 10_000);
 }
 
+/**
+ * A run's active time, or its limit, to the second, and in milliseconds
+ * under one, since Go keeps a limit as small as 1ms and holds a run to it.
+ */
+export function limitTime(ms: number): string {
+  return ms < 1000 ? `${ms}ms` : callTime(ms);
+}
+
 /** One of a run's limits beside what the run has used of it. */
 export interface LimitLine {
   name: "activeTime" | "calls" | "cost";
@@ -33,8 +41,8 @@ export function limitLines(
     lines.push({
       name: "activeTime",
       label: "Active time",
-      used: time ? callTime(time.activeMs) : undefined,
-      max: callTime(limits.activeTimeMs),
+      used: time ? limitTime(time.activeMs) : undefined,
+      max: limitTime(limits.activeTimeMs),
     });
   }
   if (limits?.calls) {

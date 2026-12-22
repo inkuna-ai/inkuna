@@ -1056,7 +1056,13 @@ func (service *Service) executeWorkflow(ctx context.Context, runID string, proje
 		}
 	}
 	var err error
-	stopWatch := service.watchActiveTime(runID)
+	// A round with nothing to run, such as the one approving a last review
+	// gate starts, does no work, so it is never stopped for time worked
+	// before it, as resumable lets it through under any limit.
+	stopWatch := func() {}
+	if len(round.Restart) > 0 {
+		stopWatch = service.watchActiveTime(runID)
+	}
 	for {
 		_, err = workflowengine.ExecuteRound(ctx, spec, approved, round, func(stepContext context.Context, step domain.WorkflowStep) (domain.HandoffResult, error) {
 			return service.executeWorkflowStep(stepContext, runID, project, task, spec, step)

@@ -106,8 +106,7 @@ type limitError struct{ reached domain.LimitReached }
 func (err *limitError) Error() string { return err.reached.Message() }
 
 // admitCall counts a model call that is about to start for the run, or
-// refuses it once the run has reached its call or cost limit, or stopped
-// at a limit already (ADR-021). A call that is refused is never started.
+// refuses it once the run has reached its call or cost limit (ADR-021). A call that is refused is never started.
 // The cost is what the run's calls that ended reported, so calls running
 // beside this one can take it past its limit; reserving cost first is
 // ADR-005's.
@@ -118,18 +117,17 @@ func (service *Service) admitCall(ctx context.Context, executionID, stepRunID st
 	service.runsMu.RLock()
 	run := service.runs[executionID]
 	var limits domain.RunLimits
-	var limited *domain.LimitReached
 	if run != nil {
-		limits, limited = runLimitsOf(run.view.Limits), run.view.Limited
+		limits = runLimitsOf(run.view.Limits)
 	}
 	service.runsMu.RUnlock()
 	if run == nil || service.store == nil {
 		return nil
 	}
-	if limited != nil {
-		service.markRefused(executionID, stepRunID)
-		return &limitError{reached: *limited}
-	}
+	// Each call is checked against the figures as they are, not against
+	// whether the run stopped at a limit already: they only grow, so a call
+	// past a reached limit is refused all the same, and one the run got back
+	// (UncountCall) can be made again, as the turn waiting for a sign-in is.
 	if limits.CostMicros > 0 {
 		micros, unpriced, err := service.store.RunCost(ctx, executionID)
 		if err != nil {

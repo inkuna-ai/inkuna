@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -414,5 +415,67 @@ func TestAStageThatFailsBesideALimitedOneKeepsItsFailure(t *testing.T) {
 	}
 	if stopped.Limited == nil || stopped.Limited.Name != domain.LimitCalls {
 		t.Fatalf("the run stopped at %+v, want its call limit", stopped.Limited)
+	}
+}
+
+// Approving a last review gate runs nothing, so a run that worked past an
+// active time limit lowered while it was paused completes, as resumable
+// lets it.
+func TestApprovingTheLastGateCompletesARunPastALoweredTimeLimit(t *testing.T) {
+	t.Parallel()
+	service, runtime, run := pausedRun(t, domain.TaskImplementation)
+	service.limitPoll = time.Millisecond
+	service.config.File.Limits.Run = config.RunLimitsConfig{ActiveTime: "1ms"}
+	if _, err := service.store.DB().Exec(`UPDATE executions SET active_ms=? WHERE id=?`, time.Minute.Milliseconds(), run.ID); err != nil {
+		t.Fatal(err)
+	}
+	before := len(runtime.Started())
+	if _, err := approveAsShown(service, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	done := settledRun(t, service, run.ID, "completed")
+	if done.Limited != nil || len(runtime.Started()) != before {
+		t.Fatalf("approving the last gate stopped at %+v after %d calls, want it to complete with none", done.Limited, len(runtime.Started())-before)
+	}
+}
+
+// A turn whose CLI stopped for a sign-in before the model ran gets its call
+// back, and is made once the person answers, even when a stage beside it
+// has stopped the run at its call limit meanwhile: the run made one call.
+func TestATurnStoppedForASignInIsMadeAfterTheLimitWasReached(t *testing.T) {
+	t.Parallel()
+	inner := writingRuntime()
+	var mu sync.Mutex
+	asked := 0
+	inner.Handle = func(context.Context, agentruntime.RunRequest) (agentruntime.RunResult, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if asked++; asked == 1 {
+			return agentruntime.RunResult{}, &agentruntime.UserServerError{Server: "linear", Reason: "needs OAuth", SignIn: true}
+		}
+		return agentruntime.RunResult{}, nil
+	}
+	runtime := &userServerRuntime{Runtime: inner, names: []string{"linear"}, statuses: map[string]agentruntime.UserServer{
+		"linear": {Name: "linear", Source: "config", Transport: "http", Status: agentruntime.UserServerReady, SignIn: true},
+	}}
+	service := userServerService(t, runtime)
+	calls := 1
+	service.config.File.Limits.Run = config.RunLimitsConfig{Calls: &calls}
+	run := startSpec(t, service, userServerSpec(t, service))
+	request := waitForInbox(t, service, 1)[0]
+	if stored, err := service.store.Execution(context.Background(), run.ID); err != nil || stored.Calls != 0 {
+		t.Fatalf("the start that stopped for the sign-in counted %d calls (%v), want it given back", stored.Calls, err)
+	}
+	// A stage beside it is refused at the limit while this one waits.
+	_ = service.reachLimit(run.ID, domain.LimitReached{Name: domain.LimitCalls, Max: 1, Used: 1}, false)
+	if _, err := answerAsShown(service, request.ID, signInAccept); err != nil {
+		t.Fatal(err)
+	}
+	stopped := settledRun(t, service, run.ID, "failed")
+	if len(runtime.Started()) != 2 || stopped.Used == nil || stopped.Used.Calls != 1 {
+		t.Fatalf("after the sign-in the runtime was started %d times and the run used %+v, want the turn made as its one call", len(runtime.Started()), stopped.Used)
+	}
+	if stopped.Steps[0].State != "completed" {
+		t.Fatalf("the step that waited for the sign-in is %s, want completed", stopped.Steps[0].State)
 	}
 }
