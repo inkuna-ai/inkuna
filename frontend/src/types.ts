@@ -539,6 +539,33 @@ export interface WorkflowPlan {
   staffingReused?: string;
   /** The MCP servers inkuna.yaml declares, without their secrets. */
   mcpServers?: MCPServer[];
+  /** The limits a run of the plan takes when it starts; absent when there are none. */
+  limits?: RunLimits;
+}
+/** The limits on one run as a whole, from inkuna.yaml; a field left out is no limit. */
+export interface RunLimits {
+  activeTimeMs?: number;
+  calls?: number;
+  costMicros?: number;
+}
+/** What a run has used of its limits, as Go counts it. */
+export interface RunUse {
+  calls: number;
+  /** What its priced calls cost; with any unpriced it is a floor. */
+  costMicros: number;
+  unpriced?: number;
+}
+/** A run's elapsed time, waits included, and its active time without them. */
+export interface RunTime {
+  elapsedMs: number;
+  activeMs: number;
+}
+/** The limit a run stopped at, in the limit's unit: milliseconds, calls, or µUSD. */
+export interface LimitReached {
+  name: string;
+  max: number;
+  used: number;
+  unpriced?: number;
 }
 export interface RunEvent {
   version: number;
@@ -796,6 +823,14 @@ export interface WorkflowRun {
   pullRequest?: LinkedPullRequest;
   /** The run this one started over from, when it is a rerun. */
   rerunOf?: string;
+  /** The limits the run took when it last started or resumed; absent when it has none. */
+  limits?: RunLimits;
+  /** How long the run has taken, elapsed and active. */
+  time?: RunTime;
+  /** What the run has used of its limits. */
+  used?: RunUse;
+  /** The limit the run stopped at in its last round. */
+  limited?: LimitReached;
 }
 /** What deleting a task, or one of its runs, would remove and leave, as Go previews it. */
 export interface TaskDeletePreview {

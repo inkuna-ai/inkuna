@@ -58,7 +58,7 @@ Wall time, turns, output, cost, and context are the five budgets. A cell names t
 
 A runtime call (`commandRuntime.Start`, `internal/runtime/runtime.go`) runs under `context.WithTimeout` of the request's `WallTimeSeconds` and refuses a request without one. At the deadline `proc.Command` ends the CLI's whole process tree and the call's outcome is `timed-out`, with the usage it reported so far kept (ADR-018). A worker whose step has no wall time gets 30 minutes.
 
-The wall time is per call, not per step. A step's worker can take any number of turns: each answer from the user, each round of peer replies, and each retry after a permission is approved is another call with the full wall time, and the time the step waits for a person is not counted at all. No limit covers a step or a run from start to end.
+The wall time is per call, not per step. A step's worker can take any number of turns: each answer from the user, each round of peer replies, and each retry after a permission is approved is another call with the full wall time, and the time the step waits for a person is not counted at all. What covers a run from start to end is its `activeTime` limit, under [Run limits](#run-limits); nothing covers one step.
 
 Steps that are not model calls are not held to theirs. `executeEvaluationStep`, `executeProfileStep`, and `executeHumanInputStep` (`internal/app`) run under the run's context, which only cancellation ends.
 
@@ -74,7 +74,19 @@ The two hard output limits are on reads from outside: the remote A2A client fail
 
 ### Cost
 
-No budget in Inkuna stops a call or a run on what it measured. Each call's usage and cost are stored when the call ends ([usage accounting](architecture.md#usage-accounting), [cost accounting](architecture.md#cost-accounting)) and shown per task and per run, which makes cost **reported** on every path that reports usage. The one stop is Claude Code's own `--max-budget-usd`, which Claude Code checks against its own estimate of the price; it is sent only when a step's `MaxCostCents` is set, and nothing Inkuna plans sets it. A call already running is never stopped for cost, and a run never checks what it has spent before it starts another step.
+No budget in Inkuna stops a single call on what it measured. Each call's usage and cost are stored when the call ends ([usage accounting](architecture.md#usage-accounting), [cost accounting](architecture.md#cost-accounting)) and shown per task and per run, which makes cost **reported** on every path that reports usage. The one stop inside a call is Claude Code's own `--max-budget-usd`, which Claude Code checks against its own estimate of the price; it is sent only when a step's `MaxCostCents` is set, and nothing Inkuna plans sets it. A call already running is never stopped for cost. A run's `cost` limit is checked before each call starts, under [Run limits](#run-limits).
+
+### Run limits
+
+A run's limits ([ADR-021](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/021-run-limits.md), [configuration.md](configuration.md)) bound the run as a whole, across its stages, turns, and rounds. Go checks them in `internal/app` (`limits.go`), and no runtime or extension decides whether one was reached:
+
+| Limit | Checked | What stops | Mark |
+| --- | --- | --- | --- |
+| `activeTime` | Once a second while the run's round runs (`watchActiveTime`), and sooner as the limit nears | Every running call is cancelled with its process tree, as a cancellation cancels it, keeping the usage it reported | **Hard**, within the poll. Active time grows only while the run is `running` or `cancelling`, so a stage running beside one that waits for a person adds none ([ADR-021](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/021-run-limits.md#as-built)) |
+| `calls` | Before each worker turn, peer answer, call made again after a runtime or MCP server failure, and remote advisor exchange (`admitCall`) | The call is not started | **Hard**: one statement checks and counts each call (`Store.CountCall`), so calls that start together never pass it |
+| `cost` | Before each of the same calls, against what the run's calls that ended reported or were estimated to cost (`Store.RunCost`) | The call is not started | **Estimated**: calls running when the run reaches it finish and add their cost, and a call with no known cost is not counted, so the run's cost is a floor and the stop says how many calls it could not count |
+
+Whichever limit stops it, the stage it stopped ends `cancelled` with code `cancelled`, the run logs `run.limited` with the limit's name and figures before its `run.finished`, whose outcome is `failed`, and its stored error names the limit. Planning calls belong to the task and are not counted. The run's view document, its plan's approval screen, the run view, and `pkg/engine.Run` (`limits`, `used`, `limited`) show each limit beside what the run used of it. A run stopped at a limit keeps what it used, and a resume, an approval, or a request for changes that would run more of it under a limit it has reached is refused before any step starts, naming the limit.
 
 ### Context
 
@@ -87,9 +99,9 @@ What none of these measure is tokens. Nothing checks a prompt against the model'
 These are what the tables mark **Not enforced** or **None** where a limit is expected. None of them is built yet:
 
 - Evaluation commands, the profile step, human input, and the review pause ignore the wall time `timeouts.verifier`, `timeouts.planning`, and `timeouts.approval` put on them. A hung check holds its run until someone cancels it.
-- A step, and a run, have no limit as a whole: only each call has a wall time, and the turns of a step are uncapped. [ADR-021](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/021-run-limits.md) decides the run limits that close this: active time, model calls, and estimated cost, set in `inkuna.yaml` for every run or for one project ([configuration.md](configuration.md)). Each run already takes and stores its limits and reports its active time; stopping it at them is not built yet.
+- A step has no limit as a whole: only each call has a wall time, and the turns of a step are uncapped. A run's limits ([Run limits](#run-limits)) bound the steps of a run together, but only once a person sets them: every limit is unset unless `inkuna.yaml` or the environment configures it.
 - An agent's `maxTurns` does nothing on Codex, Copilot, or a declared template.
-- No cost limit is enforced by Inkuna: `MaxCostCents` reaches only Claude Code, as its own estimate, and nothing sets it. Nothing reserves or checks a run's spend before a step starts. ADR-021's `cost` limit checks it before each call, and ADR-005 is to reserve it.
+- No cost is reserved before a call: `MaxCostCents` reaches only Claude Code, as its own estimate, and nothing sets it, and a run's `cost` limit is checked against what calls that ended cost, so calls running together can pass it. ADR-005 is to reserve it. A call whose runtime reports no cost and whose model has no price, as on Copilot without a premium request price, is not held to a cost limit at all.
 - No check counts a prompt's tokens against the model's context window.
 
 ## Tests that keep these
@@ -107,3 +119,9 @@ These are what the tables mark **Not enforced** or **None** where a limit is exp
 | A remote advisor step ends at its wall time and cancels the remote task | `TestARemoteStepEndsAtItsWallTime` (`internal/app`) |
 | A remote task that sends too much fails | `client_test.go` (`internal/a2a/remote`) |
 | Envelope budgets cut, then refuse | `budget_test.go` (`internal/domain`), `budgets_test.go` (`internal/app`) |
+| A run stops at its call limit without starting the call past it, logs `run.limited` for a sink, and resumes only once the limit is raised | `TestARunStopsAtItsCallLimitAndResumesOnceItIsRaised` (`internal/app`) |
+| A remote advisor exchange counts toward the call limit | `TestARemoteExchangeCountsTowardTheCallLimit` (`internal/app`) |
+| A run stops at its cost limit, with unpriced calls shown as a floor and never as zero | `TestARunStopsAtItsCostLimitWithUnpricedCallsShownAsAFloor`, `TestUnpricedCallsDoNotReachACostLimit` (`internal/app`) |
+| A run stops at its active time limit, cancelling its running call and keeping its usage | `TestARunStopsAtItsActiveTimeLimitCancellingItsCall` (`internal/app`) |
+| Calls that start together never pass the call limit | `TestCountCallAdmitsNoMoreThanItsLimitWhenCallsStartTogether` (`internal/storage`) |
+| `run.limited` comes just before a failed `run.finished` | `TestAFailedRunStoppedAtALimitLogsRunLimitedBeforeItsEnd` (`internal/storage`) |

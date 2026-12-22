@@ -134,6 +134,14 @@ func runOf(ctx context.Context, store *storage.Store, execution storage.Executio
 		return Run{}, fmt.Errorf("read what run %s spent: %w", execution.ID, err)
 	}
 	run.Cost = costOf(calls, execution.ID)
+	micros, unpriced, err := store.RunCost(ctx, execution.ID)
+	if err != nil {
+		return Run{}, err
+	}
+	run.Used = RunUse{Calls: execution.Calls, CostMicros: micros, Unpriced: unpriced}
+	if limited := execution.Limited; limited != nil {
+		run.Limited = &event.Limit{Name: limited.Name, Max: limited.Max, Used: limited.Used, Unpriced: limited.Unpriced}
+	}
 	sequence, _, err := store.RunProgress(ctx, execution.ID)
 	if err != nil {
 		return Run{}, err

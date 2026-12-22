@@ -293,6 +293,9 @@ func (service *Service) resumable(ctx context.Context, execution storage.Executi
 	if len(restart) == 0 {
 		return resumed, nil
 	}
+	if err := service.refuseReachedLimits(ctx, execution, resumed.limits); err != nil {
+		return resumption{}, err
+	}
 	check := service.checkReopenable
 	if dirty {
 		check = service.checkWorkspace

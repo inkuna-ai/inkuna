@@ -60,6 +60,7 @@ func PlanScreenOf(ctx context.Context, service *Service, workflowID string) (Wor
 	view := WorkflowPlanView{
 		Project: projectView(project), Task: task, Workflow: workflow, RuleName: workflow.RuleName, Orchestrated: workflow.Orchestrated,
 		Notes: notes, Events: planning.Events, Candidates: agentCandidates(registry), Usage: usage, StaffingReused: planning.StaffingReused,
+		Limits: service.runLimits(project),
 	}
 	if len(planning.Decision) > 0 {
 		if err := json.Unmarshal(planning.Decision, &view.Decision); err != nil {

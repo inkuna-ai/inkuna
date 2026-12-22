@@ -167,6 +167,11 @@ func TestAStepWaitsForTheUserToSignInToTheirServer(t *testing.T) {
 	if len(requests) != 1 || len(requests[0].UserServers) != 1 || requests[0].UserServers[0].Name != "linear" {
 		t.Fatalf("the step must start with the server it signed in to: %#v", requests)
 	}
+	// The step waited for the sign-in before its CLI started, so the run
+	// made one call (ADR-021).
+	if stored, err := service.store.Execution(context.Background(), run.ID); err != nil || stored.Calls != 1 {
+		t.Fatalf("the run counted %d calls (%v), want 1", stored.Calls, err)
+	}
 	if !runEventsSay(completed, `Signed in to your MCP server "linear"`) {
 		t.Fatal("the timeline must say the user signed in")
 	}

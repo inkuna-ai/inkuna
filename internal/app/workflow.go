@@ -86,6 +86,10 @@ type WorkflowPlanView struct {
 	// MCPServers are the MCP servers inkuna.yaml declares, without their
 	// secrets, so the approval screen can say what each step's grant is.
 	MCPServers []domain.MCPServer `json:"mcpServers,omitempty"`
+	// Limits are the limits a run of the plan takes when it starts, as
+	// inkuna.yaml has them now for its project (ADR-021); absent when there
+	// are none. They are not part of what is approved.
+	Limits *RunLimitsView `json:"limits,omitempty"`
 }
 
 type StepRunView struct {
@@ -174,6 +178,12 @@ type WorkflowRunView struct {
 	Limits *RunLimitsView `json:"limits,omitempty"`
 	// Time is how long the run has taken so far, elapsed and active.
 	Time *RunTimeView `json:"time,omitempty"`
+	// Used is what the run has used of its limits so far, shown beside
+	// Limits.
+	Used *RunUseView `json:"used,omitempty"`
+	// Limited is the limit the run stopped at in its last round, absent
+	// when it stopped at none.
+	Limited *domain.LimitReached `json:"limited,omitempty"`
 	// DeleteRefused says why the run's task cannot be deleted now, as
 	// DeleteTasks would refuse it, or is empty when it can; only the runs
 	// list carries it.
@@ -233,6 +243,10 @@ type liveExecution struct {
 	// story is the run's story and the tracker settings it was approved
 	// under, nil without one; its Started is read and set under runsMu.
 	story *runStory
+	// refused holds, under runsMu, the step runs whose call a limit
+	// refused, so their stage ends cancelled however the error reached it:
+	// a worker's reaches its step over the bus as text.
+	refused map[string]bool
 	// done closes once the round's goroutine has returned, its state stored
 	// and its worktree cleaned up, so a next round never overlaps the end
 	// of this one.
@@ -985,6 +999,17 @@ func (service *Service) cancelLive(ctx context.Context, runID string) (WorkflowR
 		return service.cancelReview(ctx, runID)
 	}
 	run.view.State = "cancelling"
+	stop := service.stopCalls(runID, run)
+	view := copyRunView(run.view)
+	service.runsMu.Unlock()
+	stop()
+	return view, nil
+}
+
+// stopCalls cancels run's context, under runsMu, and returns what stops
+// the calls it has running, its remote exchanges, and the questions it
+// waits on, to be called once runsMu is released.
+func (service *Service) stopCalls(runID string, run *liveExecution) func() {
 	run.cancel()
 	active := make(map[string]agentruntime.AgentRuntime, len(run.active))
 	for stepRunID, current := range run.active {
@@ -992,20 +1017,19 @@ func (service *Service) cancelLive(ctx context.Context, runID string) (WorkflowR
 	}
 	a2aTasks := append([]string(nil), run.a2aTasks...)
 	bus := service.bus
-	view := copyRunView(run.view)
-	service.runsMu.Unlock()
-	for stepRunID, current := range active {
-		_ = current.Cancel(stepRunID)
-	}
-	if bus != nil {
-		for _, id := range a2aTasks {
-			_, _ = bus.CancelTask(context.Background(), id)
+	return func() {
+		for stepRunID, current := range active {
+			_ = current.Cancel(stepRunID)
+		}
+		if bus != nil {
+			for _, id := range a2aTasks {
+				_, _ = bus.CancelTask(context.Background(), id)
+			}
+		}
+		if service.store != nil {
+			_ = service.store.CancelPendingInputs(context.Background(), runID)
 		}
 	}
-	if service.store != nil {
-		_ = service.store.CancelPendingInputs(context.Background(), runID)
-	}
-	return view, nil
 }
 
 // allSteps is the restart set of a run's first round: every step.
@@ -1032,10 +1056,22 @@ func (service *Service) executeWorkflow(ctx context.Context, runID string, proje
 		}
 	}
 	var err error
+	// A round with nothing to run, such as the one approving a last review
+	// gate starts, does no work, so it is never stopped for time worked
+	// before it, as resumable lets it through under any limit.
+	stopWatch := func() {}
+	if len(round.Restart) > 0 {
+		stopWatch = service.watchActiveTime(runID)
+	}
 	for {
 		_, err = workflowengine.ExecuteRound(ctx, spec, approved, round, func(stepContext context.Context, step domain.WorkflowStep) (domain.HandoffResult, error) {
 			return service.executeWorkflowStep(stepContext, runID, project, task, spec, step)
 		})
+		// A run stopped at a limit sends nothing back: the next round would
+		// stop at its first call.
+		if service.limitedBy(runID) != nil {
+			break
+		}
 		// A failed check whose rule sends it back starts the next round in
 		// place, holding the run's slot, until a stage reaches its cap.
 		next, again, loopErr := service.checkLoop(ctx, runID, spec, err)
@@ -1045,6 +1081,10 @@ func (service *Service) executeWorkflow(ctx context.Context, runID string, proje
 		}
 		round = next
 	}
+	// Once the round has ended, so it is never stopped at a limit after it
+	// has decided how it ended.
+	stopWatch()
+	limited := service.limitedBy(runID)
 	// The round has made its commits; its threads follow them before the run
 	// pauses or ends, which is when a person can write more.
 	service.runsMu.RLock()
@@ -1055,7 +1095,7 @@ func (service *Service) executeWorkflow(ctx context.Context, runID string, proje
 	service.runsMu.RUnlock()
 	service.outdateComments(runID, max(current, 1))
 	var paused *workflowengine.PausedError
-	if errors.As(err, &paused) && ctx.Err() == nil {
+	if errors.As(err, &paused) && ctx.Err() == nil && limited == nil {
 		if err = service.pauseForReview(ctx, runID, spec, paused.Gates); err == nil {
 			// A paused run writes nothing, so the checkout is free until
 			// the person answers.
@@ -1072,6 +1112,11 @@ func (service *Service) executeWorkflow(ctx context.Context, runID string, proje
 			state = "cancelled"
 			errorMessage = ""
 		}
+	}
+	// A run stopped at a limit failed, whether its calls were cancelled or
+	// refused, and says which limit it reached (ADR-021).
+	if limited != nil {
+		state, errorMessage = "failed", limited.Message()
 	}
 	// A completed run's leftovers go before the checkout is free, so they
 	// are never the next run's files.
@@ -1239,6 +1284,15 @@ func (service *Service) executeWorkflowStep(ctx context.Context, executionID str
 			state = "cancelled"
 			result.Status = state
 			result.Summary = "Step cancelled"
+		}
+		// A stage a limit stopped was stopped by Inkuna, as a person
+		// cancelling it would be (ADR-021): its call was refused, or the
+		// time limit cancelled it. One that failed for its own reason
+		// beside it keeps its failure.
+		if limited := service.limitedBy(executionID); limited != nil && (ctx.Err() != nil || service.refusedByLimit(executionID, stepRunID)) {
+			state = "cancelled"
+			result.Status = state
+			result.Summary = limited.Message()
 		}
 	}
 	if finishErr := service.store.FinishRun(context.Background(), stepRunID, state, result); finishErr != nil && runErr == nil {
@@ -1734,7 +1788,7 @@ func executionRecord(view WorkflowRunView) storage.Execution {
 	started, _ := time.Parse(time.RFC3339Nano, view.StartedAt)
 	record := storage.Execution{ID: view.ID, WorkflowID: view.WorkflowID, TaskID: view.TaskID, ProjectID: view.ProjectID, State: view.State, Title: view.Title,
 		Worktree: view.Worktree, Branch: view.Branch, BaseCommit: view.BaseCommit, Cleanup: view.Cleanup, Round: view.Round, Error: view.Error, StartedAt: started, RerunOf: view.RerunOf,
-		Limits: runLimitsOf(view.Limits)}
+		Limits: runLimitsOf(view.Limits), Limited: view.Limited}
 	if view.FinishedAt != "" {
 		record.FinishedAt, _ = time.Parse(time.RFC3339Nano, view.FinishedAt)
 	}
@@ -1748,7 +1802,7 @@ func executionRecord(view WorkflowRunView) storage.Execution {
 func historyView(execution storage.Execution) WorkflowRunView {
 	view := WorkflowRunView{ID: execution.ID, WorkflowID: execution.WorkflowID, TaskID: execution.TaskID, ProjectID: execution.ProjectID, State: execution.State, Title: execution.Title,
 		Worktree: execution.Worktree, Branch: execution.Branch, BaseCommit: execution.BaseCommit, Cleanup: execution.Cleanup, Round: max(execution.Round, 1), Error: execution.Error, StartedAt: execution.StartedAt.Format(time.RFC3339Nano), Steps: []StepRunView{},
-		RerunOf: execution.RerunOf, Limits: runLimitsView(execution.Limits)}
+		RerunOf: execution.RerunOf, Limits: runLimitsView(execution.Limits), Limited: execution.Limited}
 	if !execution.FinishedAt.IsZero() {
 		view.FinishedAt = execution.FinishedAt.Format(time.RFC3339Nano)
 	}

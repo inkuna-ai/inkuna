@@ -79,6 +79,8 @@ type Event struct {
 	// Check is the check a KindStageResult or KindStageError of an
 	// evaluation stage reports, set only on those.
 	Check *Check `json:"check,omitempty"`
+	// Limit is the limit a KindRunLimited run reached, set only on it.
+	Limit *Limit `json:"limit,omitempty"`
 	// Correlation ties the event to other records, when there are any.
 	Correlation *Correlation `json:"correlation,omitempty"`
 }
@@ -94,7 +96,11 @@ const (
 	KindRunDecided    Kind = "run.decided"
 	KindRunResumed    Kind = "run.resumed"
 	KindRunCancelling Kind = "run.cancelling"
-	KindRunFinished   Kind = "run.finished"
+	// KindRunLimited is a run stopped at one of its limits, named by Limit.
+	// It comes just before the run's KindRunFinished, whose outcome is
+	// failed.
+	KindRunLimited  Kind = "run.limited"
+	KindRunFinished Kind = "run.finished"
 
 	KindStageStarted Kind = "stage.started"
 	KindStageMessage Kind = "stage.message"
@@ -121,7 +127,7 @@ const (
 // version may add to it, and a reader accepts a kind it does not know.
 func Kinds() []Kind {
 	return []Kind{
-		KindRunCreated, KindRunStarted, KindRunWaiting, KindRunDecided, KindRunResumed, KindRunCancelling, KindRunFinished,
+		KindRunCreated, KindRunStarted, KindRunWaiting, KindRunDecided, KindRunResumed, KindRunCancelling, KindRunLimited, KindRunFinished,
 		KindStageStarted, KindStageMessage, KindStageTool, KindStageFile, KindStageUsage, KindStageWarning, KindStageError,
 		KindStageResult, KindStageFinished, KindStageOther,
 		KindTrackerWrite,
@@ -308,6 +314,21 @@ type Check struct {
 	// ExitCode is set when the command exited. One that could not start, or
 	// that a signal stopped, has none.
 	ExitCode *int `json:"exitCode,omitempty"`
+}
+
+// Limit is a limit a run reached, by its name and figures. Never a
+// message.
+type Limit struct {
+	// Name is an open set: activeTime, calls, and cost, which a later
+	// version may add to.
+	Name string `json:"name"`
+	// Max and Used are in the limit's unit: milliseconds for activeTime,
+	// calls for calls, and millionths of a US dollar for cost.
+	Max  int64 `json:"max"`
+	Used int64 `json:"used"`
+	// Unpriced is set only for cost: how many of the run's calls had no
+	// known cost, so Used is a floor.
+	Unpriced int `json:"unpriced,omitempty"`
 }
 
 // Correlation holds IDs that tie an event to other records. Each is set

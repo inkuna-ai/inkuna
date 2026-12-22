@@ -25,7 +25,11 @@
       "turns": 4
     },
     "elapsedMs": 0,
-    "activeMs": 0
+    "activeMs": 0,
+    "used": {
+      "calls": 0,
+      "costMicros": 0
+    }
   },
   "pending": [
     {

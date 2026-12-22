@@ -129,6 +129,12 @@ func (service *Service) resumeOutlook(ctx context.Context, execution storage.Exe
 		view.Refusal = fmt.Sprintf("this run cannot be resumed: %v", err)
 		return view, nil
 	}
+	// As resumable would refuse it, so the view never offers a resume that
+	// stops at its first call.
+	if err := service.refuseReachedLimits(ctx, execution, service.runLimits(resumed.project)); err != nil {
+		view.Refusal = err.Error()
+		return view, nil
+	}
 	if err := service.checkWorkspace(ctx, execution); err != nil {
 		view.Refusal = err.Error()
 		return view, nil

@@ -58,6 +58,13 @@ type Execution struct {
 	// Active for the time up to a moment.
 	ActiveMs    int64     `json:"activeMs,omitempty"`
 	ActiveSince time.Time `json:"activeSince,omitzero"`
+	// Calls is how many model calls were started for the run. The store
+	// counts them (CountCall), and a save never writes it.
+	Calls int `json:"calls,omitempty"`
+	// Limited is the limit the run stopped at in its last round, nil when
+	// it stopped at none. A save writes it as given, and the save that
+	// fails the run logs it as run.limited.
+	Limited *domain.LimitReached `json:"limited,omitempty"`
 }
 
 // Active is the run's active time up to now: what it had when last stored,
@@ -189,12 +196,22 @@ func (store *Store) saveExecution(ctx context.Context, q querier, execution Exec
 		return err
 	}
 	limits := execution.Limits
-	_, err = q.ExecContext(ctx, `INSERT INTO executions(id,workflow_id,task_id,project_id,state,title,worktree,branch,base_commit,cleanup,worktree_removed_at,round,error,started_at,finished_at,rerun_of,approved_by,started_by,limit_active_ms,limit_calls,limit_cost_micros) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+	var limitedName sql.NullString
+	var limitedMax, limitedUsed, limitedUnpriced sql.NullInt64
+	if limited := execution.Limited; limited != nil {
+		limitedName = sql.NullString{String: limited.Name, Valid: true}
+		limitedMax, limitedUsed = sql.NullInt64{Int64: limited.Max, Valid: true}, sql.NullInt64{Int64: limited.Used, Valid: true}
+		limitedUnpriced = sql.NullInt64{Int64: int64(limited.Unpriced), Valid: true}
+	}
+	_, err = q.ExecContext(ctx, `INSERT INTO executions(id,workflow_id,task_id,project_id,state,title,worktree,branch,base_commit,cleanup,worktree_removed_at,round,error,started_at,finished_at,rerun_of,approved_by,started_by,limit_active_ms,limit_calls,limit_cost_micros,
+  limited_name,limited_max,limited_used,limited_unpriced) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(id) DO UPDATE SET state=excluded.state, title=excluded.title, worktree=excluded.worktree, branch=excluded.branch, base_commit=excluded.base_commit, cleanup=excluded.cleanup, worktree_removed_at=excluded.worktree_removed_at, round=excluded.round, error=excluded.error, finished_at=excluded.finished_at,
-  limit_active_ms=excluded.limit_active_ms, limit_calls=excluded.limit_calls, limit_cost_micros=excluded.limit_cost_micros`,
+  limit_active_ms=excluded.limit_active_ms, limit_calls=excluded.limit_calls, limit_cost_micros=excluded.limit_cost_micros,
+  limited_name=excluded.limited_name, limited_max=excluded.limited_max, limited_used=excluded.limited_used, limited_unpriced=excluded.limited_unpriced`,
 		execution.ID, execution.WorkflowID, execution.TaskID, execution.ProjectID, execution.State, execution.Title, execution.Worktree, execution.Branch, execution.BaseCommit, execution.Cleanup,
 		nullTime(execution.WorktreeRemovedAt), execution.Round, execution.Error, timestamp(execution.StartedAt), nullTime(execution.FinishedAt), execution.RerunOf, execution.ApprovedBy, execution.StartedBy,
-		nullPositive(limits.ActiveTime.Milliseconds()), nullPositive(int64(limits.Calls)), nullPositive(limits.CostMicros))
+		nullPositive(limits.ActiveTime.Milliseconds()), nullPositive(int64(limits.Calls)), nullPositive(limits.CostMicros),
+		limitedName, limitedMax, limitedUsed, limitedUnpriced)
 	if err != nil {
 		return err
 	}
@@ -218,7 +235,8 @@ func nullTime(value time.Time) sql.NullString {
 }
 
 const executionColumns = `id,workflow_id,task_id,project_id,state,title,COALESCE(worktree,''),branch,base_commit,cleanup,COALESCE(worktree_removed_at,''),round,COALESCE(error,''),started_at,COALESCE(finished_at,''),rerun_of,approved_by,started_by,
-COALESCE(limit_active_ms,0),COALESCE(limit_calls,0),COALESCE(limit_cost_micros,0),active_ms,COALESCE(active_since,'')`
+COALESCE(limit_active_ms,0),COALESCE(limit_calls,0),COALESCE(limit_cost_micros,0),active_ms,COALESCE(active_since,''),
+calls,COALESCE(limited_name,''),COALESCE(limited_max,0),COALESCE(limited_used,0),COALESCE(limited_unpriced,0)`
 
 type rowScanner interface{ Scan(...any) error }
 
@@ -226,10 +244,15 @@ func scanExecution(row rowScanner) (Execution, error) {
 	var execution Execution
 	var removed, started, finished, activeSince string
 	var limitActiveMs int64
+	var limited domain.LimitReached
 	if err := row.Scan(&execution.ID, &execution.WorkflowID, &execution.TaskID, &execution.ProjectID, &execution.State, &execution.Title, &execution.Worktree,
 		&execution.Branch, &execution.BaseCommit, &execution.Cleanup, &removed, &execution.Round, &execution.Error, &started, &finished, &execution.RerunOf, &execution.ApprovedBy, &execution.StartedBy,
-		&limitActiveMs, &execution.Limits.Calls, &execution.Limits.CostMicros, &execution.ActiveMs, &activeSince); err != nil {
+		&limitActiveMs, &execution.Limits.Calls, &execution.Limits.CostMicros, &execution.ActiveMs, &activeSince,
+		&execution.Calls, &limited.Name, &limited.Max, &limited.Used, &limited.Unpriced); err != nil {
 		return Execution{}, err
+	}
+	if limited.Name != "" {
+		execution.Limited = &limited
 	}
 	execution.Limits.ActiveTime = time.Duration(limitActiveMs) * time.Millisecond
 	if activeSince != "" {

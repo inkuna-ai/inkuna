@@ -26,6 +26,86 @@ type RunLimits struct {
 // IsZero reports whether no limit is set.
 func (limits RunLimits) IsZero() bool { return limits == RunLimits{} }
 
+// The names of a run's limits, as inkuna.yaml's keys and run.limited name
+// them. The set is open: a later limit adds a name.
+const (
+	LimitActiveTime = "activeTime"
+	LimitCalls      = "calls"
+	LimitCost       = "cost"
+)
+
+// RunUse is what a run has used of its limits so far, across its rounds.
+type RunUse struct {
+	// Active is the run's active time.
+	Active time.Duration
+	// Calls is how many model calls were started for it.
+	Calls int
+	// CostMicros is what its calls that were priced cost, reported or
+	// estimated. With any Unpriced it is a floor.
+	CostMicros int64
+	// Unpriced is how many of its calls that ended have no known cost.
+	Unpriced int
+}
+
+// LimitReached is a limit a run reached: its name, its maximum, and what
+// the run had used, in the limit's unit (milliseconds, calls, or µUSD).
+// Unpriced is set only for cost: the calls whose cost is not in Used.
+type LimitReached struct {
+	Name     string `json:"name"`
+	Max      int64  `json:"max"`
+	Used     int64  `json:"used"`
+	Unpriced int    `json:"unpriced,omitempty"`
+}
+
+// Reached is the first of limits that use has reached, in the order
+// active time, calls, cost, or nil when it has reached none. A limit is
+// reached at its maximum, not only past it: a run at 400 of 400 calls may
+// start no more.
+func (limits RunLimits) Reached(use RunUse) *LimitReached {
+	switch {
+	case limits.ActiveTime > 0 && use.Active >= limits.ActiveTime:
+		return &LimitReached{Name: LimitActiveTime, Max: limits.ActiveTime.Milliseconds(), Used: use.Active.Milliseconds()}
+	case limits.Calls > 0 && use.Calls >= limits.Calls:
+		return &LimitReached{Name: LimitCalls, Max: int64(limits.Calls), Used: int64(use.Calls)}
+	case limits.CostMicros > 0 && use.CostMicros >= limits.CostMicros:
+		return &LimitReached{Name: LimitCost, Max: limits.CostMicros, Used: use.CostMicros, Unpriced: use.Unpriced}
+	}
+	return nil
+}
+
+// Message is what a person reads of the limit: which one, its maximum, and
+// what the run used, with the calls a cost could not count, so an unknown
+// cost never reads as none.
+func (reached LimitReached) Message() string {
+	switch reached.Name {
+	case LimitActiveTime:
+		return fmt.Sprintf("The run reached its active time limit of %s, after %s of work", millis(reached.Max), millis(reached.Used))
+	case LimitCalls:
+		return fmt.Sprintf("The run reached its limit of %d model calls", reached.Max)
+	case LimitCost:
+		message := fmt.Sprintf("The run reached its cost limit of $%s: its calls cost $%s", FormatUSD(reached.Max), FormatUSD(reached.Used))
+		switch reached.Unpriced {
+		case 0:
+		case 1:
+			message = fmt.Sprintf("The run reached its cost limit of $%s: its calls cost at least $%s, as 1 call has no known cost", FormatUSD(reached.Max), FormatUSD(reached.Used))
+		default:
+			message = fmt.Sprintf("The run reached its cost limit of $%s: its calls cost at least $%s, as %d calls have no known cost", FormatUSD(reached.Max), FormatUSD(reached.Used), reached.Unpriced)
+		}
+		return message
+	}
+	return fmt.Sprintf("The run reached its %s limit of %d, having used %d", reached.Name, reached.Max, reached.Used)
+}
+
+// millis writes a whole number of milliseconds as a duration a person
+// reads, to the second once it is one.
+func millis(ms int64) string {
+	duration := time.Duration(ms) * time.Millisecond
+	if duration >= time.Second {
+		duration = duration.Round(time.Second)
+	}
+	return duration.String()
+}
+
 // usdPlaces is the most decimal places a dollar amount may have: one
 // millionth of a dollar is the unit every cost is kept in.
 const usdPlaces = 6

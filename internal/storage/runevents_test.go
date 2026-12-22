@@ -183,7 +183,9 @@ func TestEventsStoredBeforeTheLogAreBackfilledOnce(t *testing.T) {
 		`ALTER TABLE inputs DROP COLUMN sign_in`,
 		`ALTER TABLE executions DROP COLUMN limit_active_ms`, `ALTER TABLE executions DROP COLUMN limit_calls`, `ALTER TABLE executions DROP COLUMN limit_cost_micros`,
 		`ALTER TABLE executions DROP COLUMN active_ms`, `ALTER TABLE executions DROP COLUMN active_since`,
-		`DELETE FROM schema_migrations WHERE version IN ('036_run_event_log.sql', '037_run_transitions.sql', '049_run_event_checks.sql', '051_run_limits.sql')`,
+		`ALTER TABLE executions DROP COLUMN calls`, `ALTER TABLE executions DROP COLUMN limited_name`, `ALTER TABLE executions DROP COLUMN limited_max`,
+		`ALTER TABLE executions DROP COLUMN limited_used`, `ALTER TABLE executions DROP COLUMN limited_unpriced`,
+		`DELETE FROM schema_migrations WHERE version IN ('036_run_event_log.sql', '037_run_transitions.sql', '049_run_event_checks.sql', '051_run_limits.sql', '052_run_limit_use.sql')`,
 	} {
 		if _, err := store.db.ExecContext(ctx, statement); err != nil {
 			t.Fatalf("%s: %v", statement, err)

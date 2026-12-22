@@ -594,3 +594,32 @@ func TestARemoteStepEndsAtItsWallTime(t *testing.T) {
 		t.Fatalf("the step after a failed advisor never runs: %d calls", len(calls))
 	}
 }
+
+// An exchange with a remote advisor is one of the run's model calls, so it
+// counts toward the call limit, and the local call after it is refused
+// (ADR-021).
+func TestARemoteExchangeCountsTowardTheCallLimit(t *testing.T) {
+	fake := remotetest.New(t)
+	runtime := completingRuntime(t)
+	service := remoteTestService(t, runtime, fake)
+	connectAdvisor(t, service, runtime, RemoteAgentRequest{Name: "security-advisor", CardURL: fake.CardURL(), Enabled: true})
+	calls := 1
+	service.config.File.Limits.Run = config.RunLimitsConfig{Calls: &calls}
+	started := len(runtime.Started())
+	run := startSpec(t, service, advisorSpec(t, service, "limited"))
+	stopped := waitForWorkflowRun(t, service, run.ID, "failed")
+	if exchanges := sends(fake); len(exchanges) != 1 {
+		t.Fatalf("the advisor was sent %d messages, want 1", len(exchanges))
+	}
+	if len(runtime.Started()) != started {
+		t.Fatal("the local call after the exchange was started past the call limit")
+	}
+	if stopped.Limited == nil || stopped.Limited.Name != domain.LimitCalls || stopped.Limited.Used != 1 {
+		t.Fatalf("the run stopped at %+v, want its call limit after the exchange", stopped.Limited)
+	}
+	for _, step := range stopped.Steps {
+		if want := map[string]string{"advice": "completed", "worker": "cancelled"}[step.ID]; step.State != want {
+			t.Fatalf("step %s is %s, want %s", step.ID, step.State, want)
+		}
+	}
+}

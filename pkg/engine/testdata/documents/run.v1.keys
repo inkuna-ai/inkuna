@@ -51,6 +51,11 @@ lastCommit.shortHash
 lastCommit.stat
 lastCommit.stepId
 lastCommit.subject
+limited
+limited.max
+limited.name
+limited.unpriced
+limited.used
 limits
 limits.activeTimeMs
 limits.calls
@@ -162,6 +167,10 @@ trackerChanges[].summary
 trackerChanges[].tracker
 trackerChanges[].updatedAt
 trackerChanges[].url
+used
+used.calls
+used.costMicros
+used.unpriced
 workflowId
 workspaceNotes
 worktree

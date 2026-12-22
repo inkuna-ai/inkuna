@@ -2305,6 +2305,22 @@ export namespace engine {
 	    }
 	}
 	
+	export class RunUse {
+	    calls: number;
+	    costMicros: number;
+	    unpriced?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new RunUse(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.calls = source["calls"];
+	        this.costMicros = source["costMicros"];
+	        this.unpriced = source["unpriced"];
+	    }
+	}
 	export class RunLimits {
 	    activeTimeMs?: number;
 	    calls?: number;
@@ -2341,6 +2357,8 @@ export namespace engine {
 	    elapsedMs: number;
 	    activeMs: number;
 	    limits: RunLimits;
+	    used: RunUse;
+	    limited?: event.Limit;
 	    lastEvent?: string;
 	
 	    static createFrom(source: any = {}) {
@@ -2366,6 +2384,8 @@ export namespace engine {
 	        this.elapsedMs = source["elapsedMs"];
 	        this.activeMs = source["activeMs"];
 	        this.limits = this.convertValues(source["limits"], RunLimits);
+	        this.used = this.convertValues(source["used"], RunUse);
+	        this.limited = this.convertValues(source["limited"], event.Limit);
 	        this.lastEvent = source["lastEvent"];
 	    }
 	
@@ -2445,6 +2465,7 @@ export namespace engine {
 		    return a;
 		}
 	}
+	
 	
 	export class RuntimeTest {
 	    available: boolean;
@@ -2597,6 +2618,24 @@ export namespace engine {
 
 export namespace event {
 	
+	export class Limit {
+	    name: string;
+	    max: number;
+	    used: number;
+	    unpriced?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Limit(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.max = source["max"];
+	        this.used = source["used"];
+	        this.unpriced = source["unpriced"];
+	    }
+	}
 	export class Usage {
 	    inputTokens: number;
 	    cacheWriteTokens: number;

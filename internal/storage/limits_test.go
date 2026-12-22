@@ -2,7 +2,10 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -157,5 +160,205 @@ func TestARunsLimitsAreStoredAsSavedAndNoneIsNull(t *testing.T) {
 	var nulls int
 	if err := run.store.db.QueryRow(`SELECT (limit_active_ms IS NULL) + (limit_cost_micros IS NULL) FROM executions WHERE id='run'`).Scan(&nulls); err != nil || nulls != 2 {
 		t.Fatalf("unset limits stored as NULL: %d of 2, %v", nulls, err)
+	}
+}
+
+// One statement checks and counts each call, so calls that start together
+// never pass the limit between them.
+func TestCountCallAdmitsNoMoreThanItsLimitWhenCallsStartTogether(t *testing.T) {
+	t.Parallel()
+	run := newLimitedRun(t)
+	run.in("running", 0)
+	ctx := context.Background()
+	var admitted atomic.Int32
+	var group sync.WaitGroup
+	for range 20 {
+		group.Go(func() {
+			if _, ok, err := run.store.CountCall(ctx, "run", 5); err != nil {
+				t.Error(err)
+			} else if ok {
+				admitted.Add(1)
+			}
+		})
+	}
+	group.Wait()
+	if admitted.Load() != 5 || run.stored().Calls != 5 {
+		t.Fatalf("admitted %d calls and counted %d, want 5 of each", admitted.Load(), run.stored().Calls)
+	}
+	if calls, ok, err := run.store.CountCall(ctx, "run", 5); ok || err != nil || calls != 5 {
+		t.Fatalf("a call past the limit = %d, %v, %v; want refused at 5", calls, ok, err)
+	}
+	// Without a limit every call is counted.
+	if calls, ok, err := run.store.CountCall(ctx, "run", 0); !ok || err != nil || calls != 6 {
+		t.Fatalf("a call with no limit = %d, %v, %v; want counted as the 6th", calls, ok, err)
+	}
+	// A save of the run never writes over the count.
+	run.in("running", 0)
+	if got := run.stored().Calls; got != 6 {
+		t.Fatalf("after a save the run has %d calls, want 6", got)
+	}
+	if _, _, err := run.store.CountCall(ctx, "absent", 5); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("a call of a run that does not exist = %v, want ErrNotFound", err)
+	}
+}
+
+// recordCall stores one call of the run, of kind, with cost.
+func (run *limitedRun) recordCall(id, kind string, execution string, cost domain.Cost) {
+	run.t.Helper()
+	record := domain.UsageRecord{TaskID: "task", ExecutionID: execution, StepID: "implement", CallID: id, CallKey: id + "@1", Turn: 1, Kind: kind, Outcome: domain.OutcomeCompleted,
+		Confidence: domain.ConfidenceExact, Usage: domain.Usage{InputTokens: 10}, Cost: cost, StartedAt: run.clock.Peek(), FinishedAt: run.clock.Peek()}
+	if _, err := run.store.RecordUsage(context.Background(), record); err != nil {
+		run.t.Fatal(err)
+	}
+}
+
+// A run's cost is what its own calls reported or were estimated to cost;
+// one without a known cost is counted apart, never as zero, and the
+// planning calls of its task are not the run's.
+func TestRunCostCountsTheRunsOwnPricedCallsAndUnpricedOnesApart(t *testing.T) {
+	t.Parallel()
+	run := newLimitedRun(t)
+	run.in("running", 0)
+	run.recordCall("worker-1", domain.CallWorker, "run", domain.Cost{Micros: 1_200_000, Source: domain.CostReported})
+	run.recordCall("peer-1", domain.CallPeer, "run", domain.Cost{Micros: 300_000, Source: domain.CostEstimated, EstimatedMicros: 300_000})
+	run.recordCall("worker-2", domain.CallWorker, "run", domain.Cost{Source: domain.CostUnknown})
+	run.recordCall("staffing", domain.CallOrchestrator, "", domain.Cost{Micros: 5_000_000, Source: domain.CostReported})
+	micros, unpriced, err := run.store.RunCost(context.Background(), "run")
+	if err != nil || micros != 1_500_000 || unpriced != 1 {
+		t.Fatalf("RunCost = %d, %d, %v; want 1500000 µUSD with 1 call unpriced", micros, unpriced, err)
+	}
+	// A list reads every run's at once, and a run without calls has none.
+	if costs, err := run.store.RunCosts(context.Background(), []string{"run", "absent"}); err != nil || len(costs) != 1 || costs["run"] != (RunCostOf{Micros: 1_500_000, Unpriced: 1}) {
+		t.Fatalf("RunCosts = %+v, %v", costs, err)
+	}
+	if _, _, err := run.store.CountCall(context.Background(), "run", 0); err != nil {
+		t.Fatal(err)
+	}
+	run.clock.Advance(time.Minute)
+	use, err := run.store.RunUse(context.Background(), "run")
+	// The test clock moves on a little each time it is read.
+	use.Active = use.Active.Truncate(time.Millisecond)
+	if err != nil || use != (domain.RunUse{Active: time.Minute, Calls: 1, CostMicros: 1_500_000, Unpriced: 1}) {
+		t.Fatalf("RunUse = %+v, %v", use, err)
+	}
+}
+
+// limitEvents is the run.limited and run.finished events in the run's log,
+// in order.
+func (run *limitedRun) limitEvents() []event.Event {
+	run.t.Helper()
+	events, err := run.store.RunEvents(context.Background(), run.record.ID, 0, 100)
+	if err != nil {
+		run.t.Fatal(err)
+	}
+	var ends []event.Event
+	for _, logged := range events {
+		if logged.Kind == event.KindRunLimited || logged.Kind == event.KindRunFinished {
+			ends = append(ends, logged)
+		}
+	}
+	return ends
+}
+
+// The save that fails a run stopped at a limit logs run.limited just
+// before run.finished, in the same transaction. A resume clears the limit,
+// so the next end that fails for another reason logs none.
+func TestAFailedRunStoppedAtALimitLogsRunLimitedBeforeItsEnd(t *testing.T) {
+	t.Parallel()
+	run := newLimitedRun(t)
+	run.in("running", time.Minute)
+	run.record.Limited = &domain.LimitReached{Name: domain.LimitCost, Max: 2_000_000, Used: 2_100_000, Unpriced: 3}
+	run.in("running", 0)
+	if ends := run.limitEvents(); len(ends) != 0 {
+		t.Fatalf("a run still running logged %+v", ends)
+	}
+	run.in("failed", 0)
+	ends := run.limitEvents()
+	if len(ends) != 2 || ends[0].Kind != event.KindRunLimited || ends[1].Kind != event.KindRunFinished || ends[1].Outcome != event.OutcomeFailed || ends[1].Sequence != ends[0].Sequence+1 {
+		t.Fatalf("the run's ends = %+v, want run.limited just before a failed run.finished", ends)
+	}
+	if want := (event.Limit{Name: domain.LimitCost, Max: 2_000_000, Used: 2_100_000, Unpriced: 3}); ends[0].Limit == nil || *ends[0].Limit != want {
+		t.Fatalf("run.limited names %+v, want %+v", ends[0].Limit, want)
+	}
+	if stored := run.stored().Limited; stored == nil || *stored != *run.record.Limited {
+		t.Fatalf("the stored run stopped at %+v", stored)
+	}
+
+	run.record.Limited = nil
+	run.in("running", time.Minute)
+	run.in("failed", 0)
+	if ends := run.limitEvents(); len(ends) != 3 || ends[2].Kind != event.KindRunFinished {
+		t.Fatalf("a resumed run that failed for another reason logged %+v", ends)
+	}
+	if stored := run.stored().Limited; stored != nil {
+		t.Fatalf("the resumed run still stopped at %+v", stored)
+	}
+}
+
+// Only a cost limit counts unpriced calls, and only a failed end says a
+// limit was reached: a run a person cancelled says nothing of one.
+func TestRunLimitedNamesOnlyWhatItsLimitHas(t *testing.T) {
+	t.Parallel()
+	run := newLimitedRun(t)
+	run.in("running", time.Minute)
+	run.record.Limited = &domain.LimitReached{Name: domain.LimitCalls, Max: 4, Used: 4, Unpriced: 2}
+	run.in("cancelled", 0)
+	if ends := run.limitEvents(); len(ends) != 1 || ends[0].Kind != event.KindRunFinished {
+		t.Fatalf("a cancelled run logged %+v", ends)
+	}
+	run.record.Limited.Unpriced = 2
+	run.in("running", time.Minute)
+	run.in("failed", 0)
+	ends := run.limitEvents()
+	if len(ends) != 3 || ends[1].Limit == nil || *ends[1].Limit != (event.Limit{Name: domain.LimitCalls, Max: 4, Used: 4}) {
+		t.Fatalf("run.limited of a call limit = %+v, want no unpriced calls", ends)
+	}
+}
+
+// Runs stored before calls were counted count the worker and peer calls
+// they recorded, which is every call such a run made but its remote
+// exchanges.
+func TestTheMigrationCountsTheCallsOfRunsStoredBefore(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "inkuna.db")
+	store, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := &limitedRun{t: t, store: store, clock: fakeclock.New(), record: Execution{ID: "run", WorkflowID: "workflow", TaskID: "task", ProjectID: "project", Title: "Run"}}
+	ctx := context.Background()
+	if err := store.UpsertProject(ctx, Project{ID: "project", Name: "Project", Repository: t.TempDir(), DefaultRuntime: domain.RuntimeClaude}); err != nil {
+		t.Fatal(err)
+	}
+	task := domain.TaskSpec{Version: 1, ID: "task", Kind: domain.TaskImplementation, Objective: "Test", Repository: ".", Budget: domain.Budget{WallTimeSeconds: 60}}
+	if err := store.SaveTask(ctx, "project", "approved", task); err != nil {
+		t.Fatal(err)
+	}
+	workflow := domain.WorkflowSpec{Version: 1, ID: "workflow", TaskID: task.ID, DefaultRuntime: domain.RuntimeClaude, MaxConcurrency: 1, CreatedAt: time.Now(),
+		Steps: []domain.WorkflowStep{{ID: "implement", Title: "Implement", Kind: domain.StepAgent, Permission: domain.PermissionReadOnly, Budget: domain.Budget{WallTimeSeconds: 60}}}}
+	if err := store.SaveWorkflow(ctx, "approved", workflow); err != nil {
+		t.Fatal(err)
+	}
+	run.in("completed", 0)
+	run.recordCall("worker-1", domain.CallWorker, "run", domain.Cost{Source: domain.CostUnknown})
+	run.recordCall("worker-2", domain.CallWorker, "run", domain.Cost{Source: domain.CostUnknown})
+	run.recordCall("peer-1", domain.CallPeer, "run", domain.Cost{Source: domain.CostUnknown})
+	run.recordCall("staffing", domain.CallOrchestrator, "", domain.Cost{Source: domain.CostUnknown})
+	for _, statement := range append(beforeRunLimitUse, `DELETE FROM schema_migrations WHERE version = '052_run_limit_use.sql'`) {
+		if _, err := store.db.Exec(statement); err != nil {
+			t.Fatalf("%s: %v", statement, err)
+		}
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	execution, err := store.Execution(ctx, "run")
+	if err != nil || execution.Calls != 3 || execution.Limited != nil {
+		t.Fatalf("the migrated run = %+v, %v; want its 3 worker and peer calls and no limit reached", execution, err)
 	}
 }

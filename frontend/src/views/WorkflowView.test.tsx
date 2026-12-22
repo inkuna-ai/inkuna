@@ -236,6 +236,24 @@ describe("WorkflowView", () => {
     }
   });
 
+  it("says what a run of the plan stops at, and nothing without limits", () => {
+    const shown = plan();
+    shown.limits = { activeTimeMs: 4 * 3_600_000, costMicros: 20_000_000 };
+    const { unmount } = render(
+      <WorkflowView defaults={defaults} plan={shown} onRun={async () => {}} />,
+    );
+    expect(
+      screen.getByText(
+        /A run of this plan stops at 4h 0m of active time, or \$20\.00 in cost, whichever it reaches first\./,
+      ),
+    ).toBeInTheDocument();
+    unmount();
+    render(
+      <WorkflowView defaults={defaults} plan={plan()} onRun={async () => {}} />,
+    );
+    expect(screen.queryByText("Run limits")).not.toBeInTheDocument();
+  });
+
   it("shows what each orchestrator call used while planning", () => {
     const shown = plan();
     const call = {
