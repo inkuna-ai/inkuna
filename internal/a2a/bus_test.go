@@ -258,6 +258,7 @@ func TestObserverSeesEveryTaskChange(t *testing.T) {
 	if _, err := bus.WaitTerminal(ctx, task.ID); err != nil {
 		t.Fatal(err)
 	}
+	waitUntilTold(ctx, &mu, func() bool { return len(states) > 0 && states[len(states)-1] == StateCompleted })
 	mu.Lock()
 	defer mu.Unlock()
 	if len(states) < 2 || states[0] != StateSubmitted || states[len(states)-1] != StateCompleted {
@@ -347,10 +348,31 @@ func TestEveryObserverIsToldInTheOrderRegistered(t *testing.T) {
 	if _, err := bus.WaitTerminal(ctx, task.ID); err != nil {
 		t.Fatal(err)
 	}
+	waitUntilTold(ctx, &mu, func() bool { return len(told) >= 2 })
 	mu.Lock()
 	defer mu.Unlock()
 	if len(told) != 2 || told[0] != "view" || told[1] != "audit" {
 		t.Fatalf("observers told of completion: %v, want view then audit", told)
+	}
+}
+
+// waitUntilTold waits, up to ctx's deadline, until told reports what the
+// observers were told, reading it under mu. WaitTerminal returns once a
+// task has ended, and the bus saves the task and tells its observers after
+// that, so a test that reads what they were told waits for it.
+func waitUntilTold(ctx context.Context, mu *sync.Mutex, told func() bool) {
+	for {
+		mu.Lock()
+		done := told()
+		mu.Unlock()
+		if done {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Millisecond):
+		}
 	}
 }
 

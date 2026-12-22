@@ -454,7 +454,8 @@ func (bus *Bus) Wait(ctx context.Context, taskID string) (Task, error) {
 
 // WaitTerminal blocks until the task reaches a terminal state, passing
 // through any interrupted states. Use it when another party (the inbox) is
-// expected to resume the task.
+// expected to resume the task. It returns once the task has ended, which can
+// be before the end is saved and the observers are told of it.
 func (bus *Bus) WaitTerminal(ctx context.Context, taskID string) (Task, error) {
 	events, cancel, err := bus.Subscribe(taskID)
 	if err != nil {
