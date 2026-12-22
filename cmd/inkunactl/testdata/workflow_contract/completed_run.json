@@ -23,6 +23,8 @@
       "outputTokens": 1850,
       "turns": 4
     },
+    "elapsedMs": 0,
+    "activeMs": 0,
     "lastEvent": "42"
   }
 }

@@ -1,6 +1,6 @@
 ---
 title: CLI workflow output, exit codes, and noninteractive mode
-lastUpdated: 2026-12-20
+lastUpdated: 2026-12-21
 author: Brandon Manning
 tags: [inkunactl, engine, cli, security]
 status: draft
@@ -159,6 +159,9 @@ A completed run:
       "outputTokens": 1850,
       "turns": 4
     },
+    "elapsedMs": 252000,
+    "activeMs": 248400,
+    "limits": { "calls": 400, "costMicros": 20000000 },
     "lastEvent": "42"
   }
 }

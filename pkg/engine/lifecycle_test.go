@@ -627,6 +627,11 @@ func TestCloseDrainPolicyWaitsForActiveRunThenFlushesAndUnlocks(t *testing.T) {
 	if stored.State != RunCompleted {
 		t.Fatalf("drained run state = %s, want %s", stored.State, RunCompleted)
 	}
+	// The run worked while its worker was held, and its time is kept across
+	// the reopen.
+	if stored.ActiveMs <= 0 || stored.ActiveMs > stored.ElapsedMs || stored.ElapsedMs != stored.FinishedAt.Sub(stored.StartedAt).Milliseconds() {
+		t.Fatalf("drained run took %dms active of %dms elapsed, from %v to %v", stored.ActiveMs, stored.ElapsedMs, stored.StartedAt, stored.FinishedAt)
+	}
 }
 
 func TestCloseDrainPolicyCancelsOnDeadlineAndReleasesLock(t *testing.T) {

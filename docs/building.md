@@ -1,6 +1,6 @@
 ---
 title: Building Inkuna
-lastUpdated: 2026-12-15
+lastUpdated: 2026-12-21
 author: Brandon Manning
 tags: [build, ci, release, config, inkunactl]
 status: current
@@ -75,7 +75,7 @@ Change the pinned file, and the table above in the same change:
 | `task fmt` | `gofmt -w .` and Prettier on `frontend/src`. |
 | `task lint` | `go vet ./...`, and the same for the Windows build from macOS and Linux; golangci-lint; ESLint; Prettier's check, which fails on a file `task fmt` would change; and the TypeScript type check. |
 | `task test` | Vitest with coverage, then the Go tests with gotestsum, with coverage and without the race detector. A failing Go test is run once more and listed as flaky when it then passes. A package that fails with no failed test, such as one whose test binary timed out before a test started or whose `TestMain` exited, fails the task (`cmd/testcheck`): gotestsum has no test to run again, so its rerun of the package selects none and passes. JUnit, coverage, and rerun reports go to `reports/`. |
-| `task test:race` | The Go tests again, with the race detector, through gotestsum as `task test` runs them, without coverage. A test that reported a data race is not run again, so a race always fails. Reports go to `reports/race/`. On Windows it says it needs cgo and does nothing. |
+| `task test:race` | The Go tests again, with the race detector, through gotestsum as `task test` runs them, without coverage. A test that reported a data race is not run again, so a race always fails. Each package gets twenty minutes rather than `go test`'s ten, since `internal/app` takes over eight on CI's runner. Reports go to `reports/race/`. On Windows it says it needs cgo and does nothing. |
 | `task test:provider` | The tests that call a provider with real credentials, which `task test` skips: the Jev eval, with `TYPESAFE_API_KEY`. |
 | `task baseline` | `task build`, `task test`, and six runs of each benchmark, all on the pinned Go, then writes `baseline/baseline.json` and the run event schema ([baseline.md](baseline.md)). |
 | `task notices` | Rewrites `THIRD_PARTY_NOTICES` from the Go modules and npm packages the app ships. |

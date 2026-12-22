@@ -169,6 +169,11 @@ type WorkflowRunView struct {
 	// TrackerChanges are the changes the run's agents asked of its tracker,
 	// in the order they asked; only a run's detail carries them.
 	TrackerChanges []TrackerChangeView `json:"trackerChanges,omitempty"`
+	// Limits are the limits the run took when it last started or resumed
+	// (ADR-021), absent when it has none.
+	Limits *RunLimitsView `json:"limits,omitempty"`
+	// Time is how long the run has taken so far, elapsed and active.
+	Time *RunTimeView `json:"time,omitempty"`
 	// DeleteRefused says why the run's task cannot be deleted now, as
 	// DeleteTasks would refuse it, or is empty when it can; only the runs
 	// list carries it.
@@ -765,7 +770,7 @@ func (service *Service) startApproved(ctx context.Context, given approval.Approv
 			ID: runID, WorkflowID: spec.ID, TaskID: spec.TaskID, ProjectID: project.ID, State: "queued", Title: task.DisplayTitle(),
 			RuleName: spec.RuleName, Orchestrated: spec.Orchestrated, Live: true,
 			StartedAt: started.Format(time.RFC3339Nano), Events: make([]domain.RunEvent, 0), Steps: stepViews(spec, 1), Round: 1,
-			RerunOf: rerunOf,
+			RerunOf: rerunOf, Limits: service.runLimits(project),
 		},
 		round:   1,
 		done:    make(chan struct{}),
@@ -870,7 +875,9 @@ func WorkflowRunsOf(service *Service) ([]WorkflowRunView, error) {
 	if err != nil {
 		return nil, err
 	}
+	stored := make(map[string]storage.Execution, len(executions))
 	for _, execution := range executions {
+		stored[execution.ID] = execution
 		if seen[execution.ID] {
 			continue
 		}
@@ -885,6 +892,7 @@ func WorkflowRunsOf(service *Service) ([]WorkflowRunView, error) {
 	service.attachCheckTotals(views)
 	service.attachDeleteRefusals(views)
 	service.attachPullRequests(views)
+	service.attachRunTimes(views, stored)
 	return views, nil
 }
 
@@ -926,6 +934,7 @@ func WorkflowRunOf(service *Service, runID string) (WorkflowRunView, error) {
 			service.attachCheckTotals(views)
 			service.attachPullRequests(views)
 			service.attachStory(&views[0])
+			service.attachRunTimes(views, map[string]storage.Execution{execution.ID: execution})
 			return views[0], nil
 		}
 	}
@@ -936,6 +945,7 @@ func WorkflowRunOf(service *Service, runID string) (WorkflowRunView, error) {
 	service.attachCheckTotals(views)
 	service.attachPullRequests(views)
 	service.attachStory(&views[0])
+	service.attachRunTimes(views, nil)
 	return views[0], nil
 }
 
@@ -1723,7 +1733,8 @@ func (service *Service) persistRun(runID string) {
 func executionRecord(view WorkflowRunView) storage.Execution {
 	started, _ := time.Parse(time.RFC3339Nano, view.StartedAt)
 	record := storage.Execution{ID: view.ID, WorkflowID: view.WorkflowID, TaskID: view.TaskID, ProjectID: view.ProjectID, State: view.State, Title: view.Title,
-		Worktree: view.Worktree, Branch: view.Branch, BaseCommit: view.BaseCommit, Cleanup: view.Cleanup, Round: view.Round, Error: view.Error, StartedAt: started, RerunOf: view.RerunOf}
+		Worktree: view.Worktree, Branch: view.Branch, BaseCommit: view.BaseCommit, Cleanup: view.Cleanup, Round: view.Round, Error: view.Error, StartedAt: started, RerunOf: view.RerunOf,
+		Limits: runLimitsOf(view.Limits)}
 	if view.FinishedAt != "" {
 		record.FinishedAt, _ = time.Parse(time.RFC3339Nano, view.FinishedAt)
 	}
@@ -1737,7 +1748,7 @@ func executionRecord(view WorkflowRunView) storage.Execution {
 func historyView(execution storage.Execution) WorkflowRunView {
 	view := WorkflowRunView{ID: execution.ID, WorkflowID: execution.WorkflowID, TaskID: execution.TaskID, ProjectID: execution.ProjectID, State: execution.State, Title: execution.Title,
 		Worktree: execution.Worktree, Branch: execution.Branch, BaseCommit: execution.BaseCommit, Cleanup: execution.Cleanup, Round: max(execution.Round, 1), Error: execution.Error, StartedAt: execution.StartedAt.Format(time.RFC3339Nano), Steps: []StepRunView{},
-		RerunOf: execution.RerunOf}
+		RerunOf: execution.RerunOf, Limits: runLimitsView(execution.Limits)}
 	if !execution.FinishedAt.IsZero() {
 		view.FinishedAt = execution.FinishedAt.Format(time.RFC3339Nano)
 	}

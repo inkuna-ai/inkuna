@@ -32,6 +32,11 @@ defaults.github
 defaults.github.binary
 defaults.github.host
 defaults.github.protocol
+defaults.limits
+defaults.limits.run
+defaults.limits.run.activeTime
+defaults.limits.run.calls
+defaults.limits.run.cost
 defaults.linear
 defaults.linear.endpoint
 defaults.mcpServers
@@ -85,6 +90,11 @@ defaults.remoteAgents[].skills
 defaults.repositories
 defaults.repositories[].defaultRuntime
 defaults.repositories[].docs
+defaults.repositories[].limits
+defaults.repositories[].limits.run
+defaults.repositories[].limits.run.activeTime
+defaults.repositories[].limits.run.calls
+defaults.repositories[].limits.run.cost
 defaults.repositories[].name
 defaults.repositories[].path
 defaults.repositories[].rules
@@ -159,6 +169,11 @@ file.github
 file.github.binary
 file.github.host
 file.github.protocol
+file.limits
+file.limits.run
+file.limits.run.activeTime
+file.limits.run.calls
+file.limits.run.cost
 file.linear
 file.linear.endpoint
 file.mcpServers
@@ -212,6 +227,11 @@ file.remoteAgents[].skills
 file.repositories
 file.repositories[].defaultRuntime
 file.repositories[].docs
+file.repositories[].limits
+file.repositories[].limits.run
+file.repositories[].limits.run.activeTime
+file.repositories[].limits.run.calls
+file.repositories[].limits.run.cost
 file.repositories[].name
 file.repositories[].path
 file.repositories[].rules

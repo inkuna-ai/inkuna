@@ -62,6 +62,10 @@ func WithBackupFailure(decide func(reason error) bool) Option {
 // now is the time from the store's clock.
 func (store *Store) now() time.Time { return clock.Or(store.clock).Now() }
 
+// Now is the time from the store's clock, for a reader that measures what
+// the store keeps up to now, such as a run's active time.
+func (store *Store) Now() time.Time { return store.now() }
+
 type Project struct {
 	ID             string         `json:"id"`
 	Name           string         `json:"name"`

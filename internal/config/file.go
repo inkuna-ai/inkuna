@@ -62,6 +62,10 @@ type File struct {
 	Pricing pricing.Overrides `yaml:"pricing,omitempty" json:"pricing"`
 	// Checks shapes how evaluation commands' output is kept.
 	Checks ChecksConfig `yaml:"checks,omitempty" json:"checks"`
+	// Limits bounds each run as a whole: its active time, model calls, and
+	// estimated cost (ADR-021). A repository's entry can replace them for
+	// its own runs; the repository itself never can.
+	Limits LimitsConfig `yaml:"limits,omitempty" json:"limits"`
 	// Outbox bounds what is kept for the sinks an embedding binary
 	// registers, and narrows them. It is edited by hand, like Extensions, so
 	// the view neither sees it nor drops it on a Settings save.
@@ -253,6 +257,10 @@ type RepositoryConfig struct {
 	// Tracker lowers, on this machine, what the repository's
 	// .inkuna/tracker.yaml lets Inkuna write to its tracker.
 	Tracker *TrackerOverride `yaml:"tracker,omitempty" json:"tracker,omitempty"`
+	// Limits replaces, key by key, the global run limits for this
+	// repository's runs. It lives here, on this machine, and never in the
+	// repository's .inkuna/, so a repository cannot raise its own.
+	Limits *LimitsConfig `yaml:"limits,omitempty" json:"limits,omitempty"`
 }
 
 type AgentsConfig struct {
@@ -515,6 +523,7 @@ func (file File) Problems() []FieldError {
 	if file.GitHub.Protocol != "" && file.GitHub.Protocol != "https" && file.GitHub.Protocol != "ssh" {
 		report("github.protocol", "github protocol must be https or ssh")
 	}
+	problems = append(problems, file.limitsProblems()...)
 	for _, timeout := range []struct{ field, value string }{
 		{"timeouts.planning", file.Timeouts.Planning},
 		{"timeouts.worker", file.Timeouts.Worker},

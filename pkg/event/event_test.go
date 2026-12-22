@@ -65,7 +65,7 @@ func goldenEvents() []Event {
 	decided := runEvent(12, KindRunDecided)
 	decided.Parent, decided.Gate = 11, &Gate{Kind: GatePermission, Stage: "implement", ID: "input-1", Verdict: VerdictGranted}
 	runFinished := runEvent(13, KindRunFinished)
-	runFinished.Outcome, runFinished.DurationMs = OutcomeSucceeded, int64p(60_000)
+	runFinished.Outcome, runFinished.DurationMs, runFinished.ActiveMs = OutcomeSucceeded, int64p(60_000), int64p(42_000)
 	passed := base(14, KindStageResult)
 	passed.Stage, passed.Attempt, passed.Runtime, passed.AttemptSequence = "verify", "run-1-verify", "", 1
 	passed.Parent, passed.Check = 13, &Check{Position: 1, DurationMs: 2_400, ExitCode: intp(0)}

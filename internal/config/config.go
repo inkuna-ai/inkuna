@@ -109,6 +109,9 @@ type Config struct {
 	// Outbox is the outbox's bounds and each sink's kinds, with
 	// inkuna.yaml's outbox section applied.
 	Outbox OutboxSettings
+	// runLimitsEnv are the run limits the environment sets, which replace
+	// the file's for every project (RunLimits).
+	runLimitsEnv RunLimitsConfig
 }
 
 // Load resolves configuration. Environment variables always win over
@@ -292,6 +295,9 @@ func FromFileIn(getenv func(string) string, dataDir, path string, exists bool, f
 		if *entry.target, err = duration(getenv, entry.env, fallback); err != nil {
 			return Config{}, err
 		}
+	}
+	if configuration.runLimitsEnv, err = runLimitsFromEnv(getenv); err != nil {
+		return Config{}, err
 	}
 	if configuration.MaxConcurrency, err = positiveInt(getenv, EnvMaxConcurrency, configuration.MaxConcurrency); err != nil {
 		return Config{}, err

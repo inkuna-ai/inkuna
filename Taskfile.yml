@@ -135,6 +135,9 @@ tasks:
       # As task test runs them, but with the race detector and without
       # coverage, which task test already measures. A test that reported a
       # data race is not run again, so a race never passes on a retry.
+      # internal/app takes over eight minutes on CI's runner under the race
+      # detector, close to go test's default of ten for one package, so a
+      # package gets twenty; the job's own limit is thirty.
       - cmd: rm -rf '{{.RACE_REPORTS_DIR}}' && mkdir -p '{{.RACE_REPORTS_DIR}}'
         platforms: [darwin, linux]
       - cmd: GOTOOLCHAIN=auto GOBIN={{.BIN_DIR}} go -C tools install tool
@@ -144,7 +147,7 @@ tasks:
           --junitfile '{{.RACE_REPORTS_DIR}}/go-junit.xml' --jsonfile '{{.RACE_REPORTS_DIR}}/go-test.json'
           --rerun-fails=1 --rerun-fails-abort-on-data-race --rerun-fails-run-root-test
           --rerun-fails-report '{{.RACE_REPORTS_DIR}}/go-reruns.txt' --packages ./...
-          -- -race
+          -- -race -timeout 20m
         platforms: [darwin, linux]
       - cmd: go run ./cmd/testcheck -report '{{.RACE_REPORTS_DIR}}/go-test.json'
         platforms: [darwin, linux]

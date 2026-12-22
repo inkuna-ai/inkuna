@@ -51,6 +51,10 @@
 [].lastCommit.stat
 [].lastCommit.stepId
 [].lastCommit.subject
+[].limits
+[].limits.activeTimeMs
+[].limits.calls
+[].limits.costMicros
 [].live
 [].model
 [].orchestrated
@@ -126,6 +130,9 @@
 [].taskCost.usage.reportedMicros
 [].taskCost.usage.turns
 [].taskId
+[].time
+[].time.activeMs
+[].time.elapsedMs
 [].title
 [].trackerChanges
 [].trackerChanges[].change
