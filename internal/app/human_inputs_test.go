@@ -75,6 +75,10 @@ func TestEvaluationStepsReadTheirUpstreamHumanInputAnswers(t *testing.T) {
 	for _, input := range waitForInbox(t, service, 2) {
 		questions[input.StepID] = input.ID
 	}
+	// An answer's time is checked against when the answers were given, not
+	// against the time the test reads it: a slow run under the race detector
+	// can take more than a minute to get from one to the other.
+	asked := time.Now()
 	if _, err := answerAsShown(service, questions["colour"], "teal"); err != nil {
 		t.Fatal(err)
 	}
@@ -82,6 +86,9 @@ func TestEvaluationStepsReadTheirUpstreamHumanInputAnswers(t *testing.T) {
 		t.Fatal(err)
 	}
 	completed := waitForWorkflowRun(t, service, run.ID, "completed")
+	// The store's clock may step a little past the wall clock when the wall
+	// clock has not moved, so the bound leaves it a second.
+	finished := time.Now().Add(time.Second)
 	if completed.Worktree == "" {
 		t.Fatalf("the writable step did not get a worktree: %#v", completed)
 	}
@@ -101,8 +108,8 @@ func TestEvaluationStepsReadTheirUpstreamHumanInputAnswers(t *testing.T) {
 	answer := func(report humanInputsSeen) []string {
 		values := []string{}
 		for _, entry := range report.Answers {
-			if entry.AnsweredAt.IsZero() || time.Since(entry.AnsweredAt) > time.Minute {
-				t.Errorf("answer %#v has no answer time", entry)
+			if entry.AnsweredAt.Before(asked) || entry.AnsweredAt.After(finished) {
+				t.Errorf("answer %#v was not given between %s and %s", entry, asked, finished)
 			}
 			values = append(values, entry.StageID+": "+entry.Prompt+" = "+entry.Answer)
 		}
