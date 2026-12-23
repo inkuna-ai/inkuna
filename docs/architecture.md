@@ -8,7 +8,7 @@ status: current
 
 # Inkuna architecture
 
-Inkuna is a local desktop harness that turns a request into an approved workflow, staffs each stage with a specialized agent, and runs Codex CLI, Claude Code, or GitHub Copilot CLI headlessly inside isolated git worktrees. Go owns every decision that matters for safety; the React view is a window onto Go state through Wails bindings.
+Inkuna is a local desktop harness that turns a request into an approved workflow, staffs each stage with a specialized agent, and runs Codex CLI, Claude Code, GitHub Copilot CLI, or Antigravity CLI headlessly inside isolated git worktrees. Go owns every decision that matters for safety; the React view is a window onto Go state through Wails bindings.
 
 This document describes the components, the flow of a task, and the trust boundaries. Companion documents: [A2A protocol](a2a.md), [configuration](configuration.md), [agents](agents.md), [rules](rules.md).
 
@@ -48,6 +48,7 @@ flowchart LR
         Codex["codex exec"]
         Claude["claude -p"]
         Copilot["copilot -p"]
+        Antigravity["agy -p"]
         Git["git"]
         GH["gh"]
         Linear["Linear API"]
@@ -83,6 +84,7 @@ flowchart LR
     Runtimes --> Codex
     Runtimes --> Claude
     Runtimes --> Copilot
+    Runtimes --> Antigravity
     Worktree --> Git
     Tracker -- "GitHub issues and Projects" --> GH
     Tracker --> Linear
@@ -104,7 +106,7 @@ flowchart LR
 | Orchestrator | `internal/orchestrator` | With a TypeSafe key, asks Jev, TypeSafe's judgment model, to staff every stage first ([agents.md](agents.md#jev-staffs-first)). Runs the configured headless runtime read-only, with no tools and a strict JSON schema, on a compact brief of the task, the stages Jev is unsure about (or all of them), agents, and skills, then validates the decision. A plan with the same inputs reuses a kept decision. Deterministic fallback when unavailable. |
 | Routing policy | `internal/routing` | Versioned mapping from a complexity score to a model and reasoning effort inside the selected runtime; `inkuna.yaml` may replace a runtime's bands. |
 | A2A bus | `internal/a2a` | In-process broker implementing the A2A 0.3 data model: cards, tasks, messages, parts, artifacts, streaming events. |
-| Runtime adapters | `internal/runtime` | One contract for every declared CLI: built-in adapters for `codex exec`, `claude -p`, and `copilot -p`, which start each CLI without the user's personal setup, and argument templates for runtimes added in `inkuna.yaml`. Normalizes events, extracts structured output, redacts secrets, and refuses permission-bypass flags. |
+| Runtime adapters | `internal/runtime` | One contract for every declared CLI: built-in adapters for `codex exec`, `claude -p`, `copilot -p`, and `agy -p`, which start each CLI without the user's personal setup, and argument templates for runtimes added in `inkuna.yaml`. Normalizes events, extracts structured output, redacts secrets, and refuses permission-bypass flags. |
 | Tracker writes | `internal/tracker`, `internal/linear`, `internal/github` | Reads `.inkuna/tracker.yaml`, lowers it by the repository's `inkuna.yaml` entry, picks the Linear or GitHub issues adapter for the tracker `branching.yaml` names, and makes every write through a `tracker.Guard` that refuses what the two files do not allow and records each write ([mcp-and-trackers.md](mcp-and-trackers.md#trackers)). |
 | Branching | `internal/branching` | Reads `.inkuna/branching.yaml`, names a run's branch, resolves where worktrees go, and validates proposed configuration ([branching.md](branching.md)). |
 | Worktree manager | `internal/worktree` | Creates each run's branch and worktree, commits per step, removes clean worktrees under the cleanup policy, and reads commits and diffs. |
@@ -518,6 +520,7 @@ Staffing, the title proposal, and the branching proposal are classification call
 | Claude Code | `--tools ""`. Its structured output tool is not one of the built-in tools and stays. |
 | Codex | `-c features.shell_tool=false`, `features.unified_exec=false`, `features.view_image=false`, `features.sleep_tool=false`, and `features.goals=false`. The rest have no switch: the patch tool, which the read-only sandbox refuses, the MCP resource tools, which find no servers, and the clock, question, and subagent tools. With no shell the call reads no files, so it gets `--skip-git-repo-check`, without which Codex refuses a directory outside a git repository. |
 | Copilot | `--available-tools=none`. Copilot reads an empty allowlist as every tool, so the list names one that does not exist, which leaves none. |
+| Antigravity | `read_file(*)`, `write_file(*)`, and `command(*)` denied in `--settings`. The tools stay in the prompt, and a call to one is refused. Web search has no rule that denies it, so it still works. |
 
 A template runtime's arguments decide its tools, so its read-only arguments are all it gets.
 
@@ -547,8 +550,9 @@ A step can take its worker several turns: the worker stops to ask the user, to a
 | Claude Code | without `--no-session-persistence` | `--resume <id>` | `session_id` on its init and result events |
 | Codex | without `--ephemeral` | `codex exec resume <id>`, with the sandbox as `-c sandbox_mode=…`, since `resume` takes no `--sandbox` | `thread_id` on `thread.started` |
 | Copilot | always | `--resume=<id>` | `sessionId` on its result |
+| Antigravity | always, in the directory it is given ([above](#what-a-workers-cli-loads)) | `--conversation <id>` | its stream's conversation id |
 
-Each was checked against the CLI: a resumed call carries the earlier conversation, and takes its tools, permission, sandbox, model, and output schema from the new call, so a granted permission applies and nothing else carries over. A turn that resumes runs in the same working directory as the turn before, which Claude Code needs to find the session. Sessions are kept where each CLI keeps the user's own: Claude Code's under its projects directory, by the worktree's path; Codex's under `sessions` in `CODEX_HOME`; Copilot's under `session-state`. Inkuna does not delete them. Only a step's own worker keeps one; the orchestrator's calls and a peer's answer keep none. A resumed call that fails before the model acts, as one whose session is gone does, runs again from the whole prompt with the digest; one that times out, is cancelled, or fails after the model wrote a message or called a tool is not run again, so no work is done twice. The runtime decides what counts as acting from its CLI's stream (`RunResult.Acted`): a CLI's startup and bookkeeping events, such as Claude Code's init event, Codex's thread and turn events, Copilot's session events and turn markers, and the message Claude Code makes up for an API error, do not.
+Each was checked against the CLI: a resumed call carries the earlier conversation, and takes its tools, permission, sandbox, model, and output schema from the new call, so a granted permission applies and nothing else carries over. A turn that resumes runs in the same working directory as the turn before, which Claude Code needs to find the session. Sessions are kept where each CLI keeps the user's own: Claude Code's under its projects directory, by the worktree's path; Codex's under `sessions` in `CODEX_HOME`; Copilot's under `session-state`; Antigravity's in the run's own directory. Inkuna does not delete them. Only a step's own worker keeps one; the orchestrator's calls and a peer's answer keep none. A resumed call that fails before the model acts, as one whose session is gone does, runs again from the whole prompt with the digest; one that times out, is cancelled, or fails after the model wrote a message or called a tool is not run again, so no work is done twice. The runtime decides what counts as acting from its CLI's stream (`RunResult.Acted`): a CLI's startup and bookkeeping events, such as Claude Code's init event, Codex's thread and turn events, Copilot's session events and turn markers, and the message Claude Code makes up for an API error, do not.
 
 A feedback round resumes a session too. After each turn, the step run's row keeps the session its worker ran in (`runs.session`), the runtime that keeps it, when its cache expires, and the totals the runtime reported for it, which a resumed call's own usage is counted from. A round's target looks up the session its last run of the step left, and resumes it when that run was on the same runtime, in the same working directory, and its cache still has the 30-second margin left; the session then holds the target's own earlier work and nothing of any other agent's, and the round sends only its feedback ([feedback-loop.md](feedback-loop.md#what-the-target-receives)). The row outlives the process, and the CLIs keep sessions on disk, so this works after a restart too. Otherwise the round starts a new session with a digest of that run, and the step's timeline says why.
 
@@ -571,6 +575,7 @@ A resumed turn is cheap because it reads the session from the provider's prompt 
 - **Claude Code** reports it in its stream, as the tokens written to the five-minute or the one-hour cache (`usage.cache_creation`). On a subscription it is an hour. The shortest one a call reported counts, since a resume reads the whole session.
 - **Codex** reports nothing. OpenAI keeps a prefix for five to ten minutes of inactivity, so Inkuna counts five.
 - **Copilot** bills each request rather than its tokens, so its sessions are always resumed.
+- **Antigravity** reports nothing, and Inkuna assumes no lifetime, so its sessions are always resumed.
 
 A turn that would start within 30 seconds of its session's cache expiring counts as expired, since the CLI takes a moment to start and send its request.
 

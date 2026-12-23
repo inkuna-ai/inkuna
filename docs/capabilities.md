@@ -1,6 +1,6 @@
 ---
 title: Architecture and capabilities
-lastUpdated: 2026-12-16
+lastUpdated: 2026-12-23
 author: Brandon Manning
 tags: [architecture, capabilities, overview]
 status: current
@@ -12,7 +12,7 @@ Inkuna is a local-first AI agent harness—a cross-platform desktop app (Go back
 
 | Area | Summary | Full doc |
 | --- | --- | --- |
-| Model and CLI support | Built-in Codex CLI, Claude Code, and GitHub Copilot CLI; score-based model routing; declared preset and template runtimes | [Configuration](configuration.md#declaring-runtimes) |
+| Model and CLI support | Built-in Codex CLI, Claude Code, GitHub Copilot CLI, and Antigravity CLI; score-based model routing; declared preset and template runtimes | [Configuration](configuration.md#declaring-runtimes) |
 | License and governance | Fair source under FSL-1.1-ALv2 (converts to Apache 2.0 after 2 years); CLA for contributions; `CODEOWNERS` on trust boundaries | [LICENSE.md](../LICENSE.md) |
 | Sandboxing and isolation | Per-run git worktrees, read-only vs writable CLI flags, argv-only execution, stripped personal CLI config, keychain secrets | [Trust boundaries](architecture.md#trust-boundaries) |
 | Memory and context | Structured Markdown handoffs (no shared transcripts), explicit byte budgets, SQLite + content-addressed artifacts, session resume, doc index | [Agents](agents.md#what-a-worker-receives) |
@@ -23,7 +23,7 @@ Inkuna is a local-first AI agent harness—a cross-platform desktop app (Go back
 
 Inkuna invokes coding CLIs headlessly behind one runtime contract; each CLI owns its own login and Inkuna never stores provider credentials.
 
-- **Built-in runtimes:** Codex CLI (`codex`), Claude Code (`claude`), and GitHub Copilot CLI (`copilot`).
+- **Built-in runtimes:** Codex CLI (`codex`), Claude Code (`claude`), GitHub Copilot CLI (`copilot`), and Antigravity CLI (`antigravity`, which runs `agy`; [what it supports on each platform](configuration.md#antigravity-on-each-platform)).
 - **Routing and staffing:** `auto` stages are staffed by a read-only headless orchestrator call (or by TypeSafe's Jev judgment model first when `TYPESAFE_API_KEY` is set, escalating only uncertain stages to the LLM), with a deterministic Go fallback if the model is unavailable or invalid. Each agent stage receives a 1 to 10 complexity score that a versioned policy ([`policy.v2.json`](../internal/routing/policy.v2.json), overridable per runtime via `routing.bands`) maps to a model and reasoning effort; agent definitions and approval-screen edits can pin a runtime or model explicitly.
 - **Declared runtimes:** Additional CLIs—such as wrappers, second installations, or CLIs backed by self-hosted models—can be declared under `runtimes:` in `inkuna.yaml` as either a **preset copy** of a built-in adapter or an **argument template** (`args`, `readOnlyArgs`, optional `writeArgs`, `stdin`, `output`). Templates must declare `readOnlyArgs`, stay read-only unless `writeArgs` is set, and reject permission-bypass flags at load and save time.
 
@@ -83,6 +83,7 @@ Inkuna's current boundaries, stated plainly:
 - **No remote or multi-user engine server yet:** `pkg/engine` runs locally on a single data directory under an exclusive lock (`*Local`); no engine is served across a network yet ([engine-api.md](engine-api.md)).
 - **Single-machine SQLite storage:** Each installation writes to its own local SQLite database. Shared database backends are not built yet, and storage is not a public extension point; records leave the machine only through `UsageSink` and `AuditSink` ([extensions.md](extensions.md#storage)).
 - **Not a container or VM sandbox:** Isolation relies on git worktrees, read-only/allowlisted CLI flags, argv-only commands, and each CLI's own OS sandbox where supported (Copilot's Seatbelt/bubblewrap sandbox, and Claude Code's sandbox when MCP secrets or `userMcp` are attached). Evaluation stage commands and unsandboxed worker shell calls run as the local OS user. Two personal CLI settings cannot be switched off by Inkuna today: Codex's global `~/.codex/AGENTS.md` and Copilot's user hooks ([architecture.md](architecture.md#what-a-workers-cli-loads)).
+- **Antigravity gaps:** A step cannot have both commands and an MCP server with a secret, its commands run in no OS sandbox, its web search cannot be switched off, and Inkuna has not been checked with the real CLI on Windows ([configuration.md](configuration.md#antigravity-on-each-platform)).
 - **Declared template runtimes:** Argument-template runtimes cannot be granted MCP servers (`mcpServers: false`), and Inkuna cannot prove what flags outside its denylist allow ([configuration.md](configuration.md#declaring-runtimes)).
 - **Extension API gaps:** `pkg/extension` is `v0` (breaking changes are allowed with release notes). Definition sources currently apply only `catalog` mode (`shared` is not applied and `enforced` fails closed), policies can only refuse (not narrow), custom tracker providers and agent runtimes are not extension points yet, and `inkunactl` does not register extensions ([extensions.md](extensions.md#what-is-not-built)).
 - **Tracker write-back:** Only Linear and GitHub issues have write-back adapters; `jira` is supported for branch naming only ([mcp-and-trackers.md](mcp-and-trackers.md)).

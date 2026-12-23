@@ -60,7 +60,7 @@ func runSetup(stdin io.Reader, stdout io.Writer, store secrets.Store) error {
 	if exists {
 		_, _ = fmt.Fprintf(stdout, "Updating existing configuration at %s\n", path)
 	}
-	runtime, err := ask("Orchestrator runtime (codex, claude, copilot)", string(file.Orchestrator.Runtime))
+	runtime, err := ask("Orchestrator runtime (codex, claude, copilot, antigravity)", string(file.Orchestrator.Runtime))
 	if err != nil {
 		return err
 	}

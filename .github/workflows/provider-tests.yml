@@ -3,7 +3,8 @@ name: Provider tests
 # The tests that call a provider with real credentials. Offline CI
 # (ci.yml) skips them and lists them as skipped; this runs them when someone
 # starts it from the Actions tab, such as after a change to how Jev is
-# asked. TYPESAFE_API_KEY is a repository secret.
+# asked, or a new release of a CLI. Each job names the repository secret it
+# needs, and one without its secret fails without stopping the other.
 on:
   workflow_dispatch:
 
@@ -15,7 +16,7 @@ permissions:
   contents: read
 
 jobs:
-  provider:
+  jev:
     runs-on: ubuntu-26.04
     # The Jev eval's own timeout is 30 minutes.
     timeout-minutes: 40
@@ -31,15 +32,15 @@ jobs:
         with:
           version: 3.52.0
           repo-token: ${{ github.token }}
-      - name: Run the provider tests
+      - name: Run the Jev eval
         env:
           TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
         run: |
           if [ -z "$TYPESAFE_API_KEY" ]; then
-            echo "::error::Add the TYPESAFE_API_KEY repository secret to run the provider tests."
+            echo "::error::Add the TYPESAFE_API_KEY repository secret to run the Jev eval."
             exit 1
           fi
-          task test:provider
+          task test:provider:jev
       - name: Keep the Jev eval report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
@@ -48,3 +49,41 @@ jobs:
           path: .inkuna/out/
           if-no-files-found: warn
           retention-days: 30
+
+  antigravity:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: go-task/setup-task@v2
+        with:
+          version: 3.52.0
+          repo-token: ${{ github.token }}
+      # The current release, because a change in it is what this looks for.
+      # Google's installer checks the download against its manifest. It runs
+      # before the step that has the key.
+      - name: Install the Antigravity CLI
+        run: |
+          curl -fsSL https://antigravity.google/cli/install.sh -o "$RUNNER_TEMP/install-agy.sh"
+          bash "$RUNNER_TEMP/install-agy.sh"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/agy" --version
+      # Nobody can sign in with a browser here, so agy uses a Gemini API key,
+      # which it ignores without this setting (docs/configuration.md).
+      - name: Run a step through the Antigravity CLI
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "::error::Add the GEMINI_API_KEY repository secret to run the Antigravity test."
+            exit 1
+          fi
+          mkdir -p ~/.gemini/antigravity-cli
+          echo '{"modelProvider":"gemini"}' > ~/.gemini/antigravity-cli/settings.json
+          task test:provider:antigravity

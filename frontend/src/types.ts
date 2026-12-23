@@ -37,7 +37,7 @@ export interface ExtensionView {
   glyph?: string;
   render(): ReactNode;
 }
-/** A runtime's name. codex, claude, and copilot are built in; inkuna.yaml adds others. */
+/** A runtime's name. codex, claude, copilot, and antigravity are built in; inkuna.yaml adds others. */
 export type Runtime = string;
 /** One runtimes: entry. A preset builds its own arguments; otherwise the templates apply. */
 export interface RuntimeConfig {
@@ -85,11 +85,12 @@ export const builtInRuntimes: RuntimeInfo[] = [
   { name: "claude", label: "Claude Code" },
   { name: "codex", label: "Codex" },
   { name: "copilot", label: "GitHub Copilot" },
+  { name: "antigravity", label: "Antigravity", binary: "agy" },
 ].map((runtime) => ({
+  binary: runtime.name,
   ...runtime,
   builtIn: true,
   preset: runtime.name,
-  binary: runtime.name,
   canWrite: true,
   config: {},
 }));
@@ -319,7 +320,10 @@ export const emptyDefaults: AppDefaults = {
   workerSeconds: 0,
   verifierSeconds: 0,
   approvalSeconds: 0,
-  routingPolicy: { version: 0, bands: { codex: [], claude: [], copilot: [] } },
+  routingPolicy: {
+    version: 0,
+    bands: { codex: [], claude: [], copilot: [], antigravity: [] },
+  },
 };
 export interface ComplexityAssessment {
   score: number;
@@ -1817,6 +1821,7 @@ export const emptyConfigFile: ConfigFile = {
     codex: { binary: "codex" },
     claude: { binary: "claude" },
     copilot: { binary: "copilot" },
+    antigravity: { binary: "agy" },
   },
   concurrency: { maxTasks: 3, maxWorkers: 2 },
   timeouts: {},

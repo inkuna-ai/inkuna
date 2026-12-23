@@ -15,7 +15,7 @@ Include what you can of:
   a rule, an agent, an MCP server, a tracker issue);
 - the steps to reproduce it, and the Inkuna version or commit
   (`inkunactl version`);
-- your operating system and the runtime involved (Codex, Claude, Copilot, or
+- your operating system and the runtime involved (Codex, Claude, Copilot, Antigravity, or
   another).
 
 We confirm we received the report, tell you whether we can reproduce it, and

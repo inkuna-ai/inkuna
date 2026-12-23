@@ -2,7 +2,7 @@
 
 # Inkuna
 
-Inkuna is a local-first AI agent harness: a cross-platform desktop app for running several coding agents on one repository. A request becomes a workflow shaped by declarative rules, an orchestrator staffs each stage with a specialized agent, and Codex CLI, Claude Code, or GitHub Copilot CLI run headlessly inside isolated git worktrees. Agents talk to each other and to you through an in-process bus modelled on the Agent2Agent (A2A) protocol. SQLite stores structured state; large traces, handoffs, diffs, and agent outputs live in a content-addressed artifact store shared by every agent.
+Inkuna is a local-first AI agent harness: a cross-platform desktop app for running several coding agents on one repository. A request becomes a workflow shaped by declarative rules, an orchestrator staffs each stage with a specialized agent, and Codex CLI, Claude Code, GitHub Copilot CLI, or Antigravity CLI run headlessly inside isolated git worktrees. Agents talk to each other and to you through an in-process bus modelled on the Agent2Agent (A2A) protocol. SQLite stores structured state; large traces, handoffs, diffs, and agent outputs live in a content-addressed artifact store shared by every agent.
 
 [inkuna.ai](https://inkuna.ai/) has an overview and the downloads, and [docs.inkuna.ai](https://docs.inkuna.ai/) has the documentation:
 
@@ -70,7 +70,7 @@ The same file can be edited in the desktop **Settings** screen. When the wizard 
 | `INKUNA_DESKTOP_NOTIFICATIONS` | Native notifications for input requests and completion | `true` |
 | `LINEAR_API_KEY` | Linear credential for importing issues and the tracker writes a repository's `.inkuna/tracker.yaml` allows (also resolvable from the keychain) | unset |
 | `INKUNA_PLANNING_TIMEOUT`, `INKUNA_WORKER_TIMEOUT`, `INKUNA_VERIFIER_TIMEOUT`, `INKUNA_APPROVAL_TIMEOUT` | Budgets | `5m`, `30m`, `15m`, `15m` |
-| `INKUNA_CODEX_BINARY`, `INKUNA_CLAUDE_BINARY`, `INKUNA_COPILOT_BINARY` | Runtime executables | `codex`, `claude`, `copilot` |
+| `INKUNA_CODEX_BINARY`, `INKUNA_CLAUDE_BINARY`, `INKUNA_COPILOT_BINARY`, `INKUNA_ANTIGRAVITY_BINARY` | Runtime executables | `codex`, `claude`, `copilot`, `agy` |
 | `INKUNA_GITHUB_HOST`, `INKUNA_GITHUB_GIT_PROTOCOL` | GitHub host and transport | `github.com`, `https` |
 
 Model routing lives in the versioned [`policy.v2.json`](internal/routing/policy.v2.json) artifact; `routing.bands` in `inkuna.yaml` (or Settings → Model routing) can replace a runtime's bands. The effective policy is sent to the React view so the UI never keeps a second model table.

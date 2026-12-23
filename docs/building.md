@@ -1,6 +1,6 @@
 ---
 title: Building Inkuna
-lastUpdated: 2026-12-21
+lastUpdated: 2026-12-23
 author: Brandon Manning
 tags: [build, ci, release, config, inkunactl]
 status: current
@@ -46,6 +46,7 @@ Users install the provider CLIs themselves, and Inkuna does not pin them: `inkun
 | Claude Code | `2.1.332` |
 | Codex CLI | `0.169.0` |
 | GitHub Copilot CLI | `1.0.105` |
+| Antigravity CLI | `1.6.3`, on 2026-12-23 |
 
 ### The baseline
 
@@ -76,7 +77,7 @@ Change the pinned file, and the table above in the same change:
 | `task lint` | `go vet ./...`, and the same for the Windows build from macOS and Linux; golangci-lint; ESLint; Prettier's check, which fails on a file `task fmt` would change; and the TypeScript type check. |
 | `task test` | Vitest with coverage, then the Go tests with gotestsum, with coverage and without the race detector. A failing Go test is run once more and listed as flaky when it then passes. A package that fails with no failed test, such as one whose test binary timed out before a test started or whose `TestMain` exited, fails the task (`cmd/testcheck`): gotestsum has no test to run again, so its rerun of the package selects none and passes. JUnit, coverage, and rerun reports go to `reports/`. |
 | `task test:race` | The Go tests again, with the race detector, through gotestsum as `task test` runs them, without coverage. A test that reported a data race is not run again, so a race always fails. Each package gets twenty minutes rather than `go test`'s ten, since `internal/app` takes over eight on CI's runner. Reports go to `reports/race/`. On Windows it says it needs cgo and does nothing. |
-| `task test:provider` | The tests that call a provider with real credentials, which `task test` skips: the Jev eval, with `TYPESAFE_API_KEY`. |
+| `task test:provider` | The tests that call a provider with real credentials, which `task test` skips: the Jev eval, with `TYPESAFE_API_KEY` (`task test:provider:jev`), and one step through the installed Antigravity CLI, signed in or with `GEMINI_API_KEY` (`task test:provider:antigravity`). |
 | `task baseline` | `task build`, `task test`, and six runs of each benchmark, all on the pinned Go, then writes `baseline/baseline.json` and the run event schema ([baseline.md](baseline.md)). |
 | `task notices` | Rewrites `THIRD_PARTY_NOTICES` from the Go modules and npm packages the app ships. |
 | `task diff RUN=<id>` | `inkunactl diff`: a run's changes as an HTML page. |
@@ -115,7 +116,7 @@ go run ./cmd/pathcheck build/bin/Inkuna bin/inkunactl
 | `ci.yml` | Every pull request push and every push to `main`, unless the change touches only `docs/`, root Markdown, or `NOTICE` | `task deps` and `task ci` on Ubuntu, and on macOS and Windows with the `ci: all platforms` label or on `main`; a run summary of Go packages that failed with no failed test, skipped and flaky tests, and coverage (`.github/scripts/test-summary.sh`); the reports as an artifact; then `inkunactl install`, `update`, and `update --rollback` into a temporary home. |
 | `docs.yml` | A change to `docs/`, root Markdown, or `NOTICE` | The docs' frontmatter and links (`go test ./internal/docs/`) and their Mermaid diagrams. On `main` it then rebuilds docs.inkuna.ai. |
 | `release.yml` | A `vX.Y.Z` tag on `main`, or a pull request that changes how downloads are made | Checks the tag, packages the app and `inkunactl` on each platform, checks that neither contains the runner's paths ([below](#paths-in-binaries)), and on a tag publishes them with `SHA256SUMS` and build attestations ([install.md](install.md#downloading-a-release)). |
-| `provider-tests.yml` | By hand, from the Actions tab | `task test:provider`, with the `TYPESAFE_API_KEY` repository secret. |
+| `provider-tests.yml` | By hand, from the Actions tab | The Jev eval, with the `TYPESAFE_API_KEY` repository secret, and the Antigravity step on the current `agy` release, with `GEMINI_API_KEY`: a job each, so one runs without the other's secret. |
 
 ## Desktop build requirements
 

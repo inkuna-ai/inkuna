@@ -29,7 +29,7 @@ Saving a different `dataDir` in Settings follows the same layout: the configurat
 version: 1
 dataDir: ""                      # optional override of the data directory
 orchestrator:
-  runtime: claude                # codex | claude | copilot
+  runtime: claude                # codex | claude | copilot | antigravity
   model: ""                      # explicit model; blank uses the routing policy
   reasoningEffort: ""            # low | medium | high | xhigh (runtime-specific)
   maxTurns: 0                    # 0 or absent = unlimited within the planning timeout
@@ -192,10 +192,10 @@ outbox:                          # optional; bounds what is kept for an embeddin
 | `orchestrator.jev.disabled` | `false` | Never ask Jev, TypeSafe's judgment model, even with a key. Without a key Jev never runs anyway. Settings → Orchestrator's **Use Jev when a TypeSafe key is available** checkbox sets it ([agents.md](agents.md#jev-staffs-first)). |
 | `orchestrator.jev.model` | `jev-1.14.0` | The Jev model asked. The default is a pinned version, not the moving `jev-latest`, so staffing doesn't change when TypeSafe releases a model. |
 | `orchestrator.jev.minConfidence` | `0.7` | Between 0 and 1. A stage whose agent answer is less sure than this goes to the orchestrator; `0` sends none. [jev.md](jev.md#confidence-floor) explains the default. |
-| `runtimes.<name>.binary` | `codex`, `claude`, `copilot` | Executable name or absolute path. Required for a template. |
+| `runtimes.<name>.binary` | `codex`, `claude`, `copilot`, `agy` | Executable name or absolute path. Required for a template. |
 | `runtimes.<name>.secrets` | empty | Secret names exported into that runtime's worker processes. Each name must appear in `secrets`. |
 | `runtimes.<name>.label` | the name | Shown in the app. |
-| `runtimes.<name>.preset` | | `codex`, `claude`, or `copilot`: run this entry through that built-in adapter. See [Declaring runtimes](#declaring-runtimes). |
+| `runtimes.<name>.preset` | | `codex`, `claude`, `copilot`, or `antigravity`: run this entry through that built-in adapter. See [Declaring runtimes](#declaring-runtimes). |
 | `runtimes.<name>.userConfig` | `false` | Built-in adapters only: workers load the user's own CLI setup instead of starting without it. See [What a worker's CLI loads](#what-a-workers-cli-loads). Refused on a template and on `antigravity`. |
 | `runtimes.<name>.userMcp` | empty | Built-in adapters only: the user's own MCP servers, by the names the CLI lists them under, that every step on this runtime is given with all their tools. See [Your own MCP servers](#your-own-mcp-servers). Refused on a template, twice in one list, or under a name `mcpServers` declares. |
 | `runtimes.<name>.args`, `readOnlyArgs`, `writeArgs`, `stdin`, `output`, `versionArgs` | | The argument template of a runtime without a preset. |
@@ -291,7 +291,7 @@ A worker starts from the CLI's own system prompt plus Inkuna's prompt and the re
 - **Copilot** loads none of the user's installed plugins and starts none of their MCP servers: before each call Inkuna asks Copilot which servers it would start (`copilot mcp list --json`) and disables each one, and when Copilot cannot list them the worker does not start. User hooks still load; Copilot has no switch for them. Its shell commands run in its OS sandbox, which on Linux needs bubblewrap (`bwrap` 0.5 or later); without it they fail.
 - **Antigravity** loads nothing from the user's `~/.gemini` but the sign-in and the `gcp` and `modelProvider` settings. It does not take `userConfig` or `userMcp`; a server you declare under `mcpServers` works, except that a step cannot have both commands and a server that is given a secret, which a command could read ([architecture.md](architecture.md#antigravity-secrets-or-commands)). A worker does not start in a repository whose `.agents` folder (or `.agent`, `_agents`, `_agent`) holds an `mcp_config.json`, a `hooks.json`, or a plugin, because `agy` would start what they name outside the step's permissions; the error names the file.
 
-Set `userConfig: true` on a runtime whose workers need that setup, for example a Codex provider or a team's hooks. Some limits apply whatever the setting: Inkuna still picks the tools, workers get no subagents or web access, and workers start only the MCP servers their step is granted and those `userMcp` names. Codex is told to switch off every other server in `config.toml`, and Copilot every other server it lists. With `userConfig`, an orchestrator that has no `orchestrator.model` uses the model in the CLI's own configuration; without it, Codex uses its built-in default. See [architecture.md](architecture.md#what-a-workers-cli-loads) for the flags and the token savings.
+Set `userConfig: true` on a runtime whose workers need that setup, for example a Codex provider or a team's hooks. Some limits apply whatever the setting: Inkuna still picks the tools, workers get no subagents or web access (except on Antigravity, which has [no switch for either](#antigravity-on-each-platform)), and workers start only the MCP servers their step is granted and those `userMcp` names. Codex is told to switch off every other server in `config.toml`, and Copilot every other server it lists. With `userConfig`, an orchestrator that has no `orchestrator.model` uses the model in the CLI's own configuration; without it, Codex uses its built-in default. See [architecture.md](architecture.md#what-a-workers-cli-loads) for the flags and the token savings.
 
 ### Signing in to Antigravity
 
@@ -303,6 +303,35 @@ A Gemini API key works in place of an account, for a machine where nobody can si
 - `GEMINI_API_KEY` in `secrets`, and listed under `runtimes.antigravity.secrets`. A key set only in your shell does not reach a worker.
 
 `agy` checks only that a key is there, so a wrong one shows as signed in and fails on the first call, with Google's reason.
+
+### Antigravity on each platform
+
+[install.md](install.md#install-commands) has the install command for each platform. Antigravity is then a built-in runtime with nothing to declare: choose it for a project, an agent, or a step, or add another copy of it in the Runtimes view. An entry in `inkuna.yaml` is needed only for another binary or for secrets:
+
+```yaml
+runtimes:
+  antigravity:
+    binary: /opt/antigravity/agy   # agy on PATH when left out
+    secrets: [GEMINI_API_KEY]      # only to sign in with a key
+```
+
+| Platform | Checked with the real `agy` |
+| --- | --- |
+| macOS | Yes, on 1.6.2 and 1.6.3 with a personal Google account: read-only and writable steps, commands, resumed sessions, MCP servers, sign-in, and every routed model and effort. |
+| Linux | In part, on 1.6.2: headless runs in a container with an account. A signed-in account's token file is linked into the worker's directory, which only tests with a stand-in CLI have checked. Needs glibc 2.28 or later, so not Alpine. |
+| Windows | No. Inkuna's tests pass there with a stand-in CLI, and nobody has run the real one. |
+
+What differs from the other runtimes, on every platform:
+
+- **Commands run in no OS sandbox.** Only the command lines the step allows run, but one that runs has your user's access, as on Claude Code. `agy` has a sandbox, which Inkuna does not use: the model can ask to leave it.
+- **Commands or a server's secrets, not both.** See [What a worker's CLI loads](#what-a-workers-cli-loads), which also says which repositories a worker does not start in.
+- **Web search and subagents stay on.** `agy` has no rule or setting that takes them away, so a worker, a read-only one or the orchestrator included, can send a search query to Google. It cannot open a page. A subagent gets the same denials as its worker: checked on 1.6.3, it could not write a file, run a command, or read a file where the worker could not.
+- **No tool to list or search files.** `agy` reads files by name and uses commands for the rest, so a step that has to explore needs those commands allowed, such as `git ls-files`. Without them the worker guesses names, or waits for you to allow one.
+- **No `userConfig` and no `userMcp`.** Declare a server under `mcpServers` instead.
+- **A refused call can end the turn.** `agy` stops at a call that no rule covers, such as a command you have not allowed on a step that has others, or reading `.git`. If you allow it the step goes on, and otherwise a turn that had no result yet fails and names the call.
+- **Costs are estimates.** `agy` reports tokens and no cost, so a cost is worked out from [Model prices](#model-prices), and is what the Gemini API would charge, whatever your plan bills.
+- **Gemini Carbon has no `xhigh` effort,** so routing stops at `high` for the highest score.
+- **Business and enterprise accounts are not checked.** Their administrators can change what `agy` allows.
 
 ### Your own MCP servers
 

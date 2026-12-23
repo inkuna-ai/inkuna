@@ -1,14 +1,8 @@
 import { useState } from "react";
-import type { Runtime, RuntimeConfig } from "../../types";
+import { builtInRuntimes, type Runtime, type RuntimeConfig } from "../../types";
 import { blankTemplate, type RuntimeDraft } from "./draft";
 import { Alert, Button, Field, Notice, Panel, inputClass } from "../common";
 import { UserServersPicker } from "./UserServersPicker";
-
-const presets: Array<{ id: Runtime; label: string }> = [
-  { id: "claude", label: "Claude Code" },
-  { id: "codex", label: "Codex" },
-  { id: "copilot", label: "GitHub Copilot" },
-];
 
 /**
  * One argument per line, with no shell or quoting. Lines are trimmed: an
@@ -179,8 +173,8 @@ export function RuntimeForm({
                 }}
               >
                 <option value="">Blank argument template</option>
-                {presets.map((preset) => (
-                  <option key={preset.id} value={preset.id}>
+                {builtInRuntimes.map((preset) => (
+                  <option key={preset.name} value={preset.name}>
                     {preset.label} adapter (another copy of that CLI)
                   </option>
                 ))}
@@ -194,7 +188,8 @@ export function RuntimeForm({
               aria-label="Runtime binary"
               placeholder={
                 usesAdapter
-                  ? (config.preset ?? value.name)
+                  ? builtInRuntimes.find((preset) => preset.name === adapter)
+                      ?.binary
                   : "/opt/tool/bin/tool"
               }
               value={config.binary ?? ""}
@@ -301,6 +296,9 @@ export function RuntimeForm({
                   </option>
                   <option value="codex-json">Codex JSON events</option>
                   <option value="copilot-json">Copilot JSON events</option>
+                  <option value="antigravity-stream-json">
+                    Antigravity stream-json events
+                  </option>
                 </select>
               </Field>
               <ArgumentsField

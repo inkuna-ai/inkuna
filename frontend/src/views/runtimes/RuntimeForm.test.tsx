@@ -69,4 +69,51 @@ describe("RuntimeForm", () => {
       screen.getByLabelText("Load my own CLI setup in workers"),
     ).not.toBeChecked();
   });
+
+  it("offers Antigravity, and shows why Go refuses what it cannot take", async () => {
+    const onSave = renderForm({
+      name: "work",
+      isNew: true,
+      builtIn: false,
+      config: {},
+    });
+    fireEvent.change(screen.getByLabelText("Start from"), {
+      target: { value: "antigravity" },
+    });
+    // The CLI is not named after the runtime.
+    expect(screen.getByLabelText("Runtime binary")).toHaveAttribute(
+      "placeholder",
+      "agy",
+    );
+    const own = screen.getByLabelText("Load my own CLI setup in workers");
+    fireEvent.click(own);
+    onSave.mockRejectedValueOnce(
+      new Error("userConfig is not supported on the antigravity adapter"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save runtime" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "userConfig is not supported on the antigravity adapter",
+    );
+    fireEvent.click(own);
+    fireEvent.click(screen.getByRole("button", { name: "Save runtime" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+    expect(onSave.mock.calls[1][0].config).toEqual({ preset: "antigravity" });
+  });
+
+  it("reads a template's output as Antigravity's events", async () => {
+    const onSave = renderForm({
+      name: "work",
+      isNew: true,
+      builtIn: false,
+      config: { binary: "agy", readOnlyArgs: ["--mode=plan"] },
+    });
+    fireEvent.change(screen.getByLabelText("Output format"), {
+      target: { value: "antigravity-stream-json" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save runtime" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0][0].config.output).toBe(
+      "antigravity-stream-json",
+    );
+  });
 });
