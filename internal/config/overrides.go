@@ -24,6 +24,7 @@ var fieldVariables = []struct{ field, variable string }{
 	{"runtimes.codex.binary", EnvCodexBinary},
 	{"runtimes.claude.binary", EnvClaudeBinary},
 	{"runtimes.copilot.binary", EnvCopilotBinary},
+	{"runtimes.antigravity.binary", EnvAntigravityBinary},
 	{"concurrency.maxTasks", EnvMaxTasks},
 	{"concurrency.maxWorkers", EnvMaxConcurrency},
 	{"checks.logBytes", EnvCheckLogBytes},

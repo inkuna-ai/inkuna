@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 
@@ -17,6 +18,9 @@ import (
 //     an "agent_message" item whose text is the JSON document.
 //   - Copilot (--output-format=json) emits assistant message events whose
 //     content is asked to be JSON; the last parsable message wins.
+//   - Antigravity (--output-format stream-json --json-schema) emits a final
+//     {"event":"result","result":{...}} event carrying "structured_output",
+//     or "response" text.
 //
 // The returned bytes are a compact JSON object. Later matches replace earlier
 // ones so callers keep the final answer.
@@ -54,6 +58,23 @@ func ExtractOutput(kind domain.Runtime, payload map[string]any) (json.RawMessage
 			if output, ok := parseJSONText(candidate); ok {
 				return output, true
 			}
+		}
+		return nil, false
+	case domain.RuntimeAntigravity:
+		if event, _ := payload["event"].(string); event != "result" {
+			return nil, false
+		}
+		result, _ := payload["result"].(map[string]any)
+		if status, _ := result["status"].(string); status != "" && status != "SUCCESS" {
+			return nil, false
+		}
+		if structured, ok := result["structured_output"]; ok && structured != nil {
+			if data, err := json.Marshal(structured); err == nil && isObject(data) {
+				return data, true
+			}
+		}
+		if text, _ := result["response"].(string); text != "" {
+			return parseJSONText(text)
 		}
 		return nil, false
 	default:
@@ -161,6 +182,16 @@ func ExtractUsage(kind domain.Runtime, payload map[string]any) (domain.Usage, bo
 			}
 		}
 		return usage, true
+	case domain.RuntimeAntigravity:
+		if event, _ := payload["event"].(string); event != "result" {
+			return usage, false
+		}
+		result, _ := payload["result"].(map[string]any)
+		if raw, ok := result["usage"].(map[string]any); ok {
+			usage = antigravityTokens(raw)
+		}
+		usage.Turns = intValue(result["num_turns"])
+		return usage, true
 	}
 	return usage, false
 }
@@ -188,6 +219,22 @@ func claudeTokens(raw map[string]any) domain.Usage {
 		LongCacheWriteTokens: intValue(written["ephemeral_1h_input_tokens"]), CacheReadTokens: intValue(raw["cache_read_input_tokens"]),
 		OutputTokens: intValue(raw["output_tokens"]),
 	}
+}
+
+// antigravityTokens reads an Antigravity usage object. Its input_tokens
+// already exclude cache_read_tokens (total_tokens == input_tokens +
+// output_tokens), and output_tokens already includes thinking_tokens.
+func antigravityTokens(raw map[string]any) domain.Usage {
+	usage := domain.Usage{
+		InputTokens:     intValue(raw["input_tokens"]),
+		CacheReadTokens: intValue(raw["cache_read_tokens"]),
+		OutputTokens:    intValue(raw["output_tokens"]),
+	}
+	if _, ok := raw["thinking_tokens"]; ok {
+		thinking := intValue(raw["thinking_tokens"])
+		usage.ReasoningTokens = &thinking
+	}
+	return usage
 }
 
 // CallUsage is what one call used, from the totals its runtime reported at
@@ -227,6 +274,25 @@ func CallUsage(kind domain.Runtime, totals, before domain.Usage) (domain.Usage, 
 			totals.PremiumMilli -= before.PremiumMilli
 			return totals, true
 		}
+	case domain.RuntimeAntigravity:
+		// Resuming a conversation with --conversation reports cumulative
+		// tokens and num_turns across the whole conversation.
+		if spent := before.TotalInputTokens() + before.OutputTokens; spent > 0 && totals.TotalInputTokens()+totals.OutputTokens >= spent {
+			totals.InputTokens = max(totals.InputTokens-before.InputTokens, 0)
+			totals.CacheWriteTokens = max(totals.CacheWriteTokens-before.CacheWriteTokens, 0)
+			totals.CacheReadTokens = max(totals.CacheReadTokens-before.CacheReadTokens, 0)
+			totals.OutputTokens = max(totals.OutputTokens-before.OutputTokens, 0)
+			if totals.ReasoningTokens != nil && before.ReasoningTokens != nil {
+				reasoning := max(*totals.ReasoningTokens-*before.ReasoningTokens, 0)
+				totals.ReasoningTokens = &reasoning
+			} else {
+				totals.ReasoningTokens = nil
+			}
+			if before.Turns > 0 && totals.Turns >= before.Turns {
+				totals.Turns -= before.Turns
+			}
+			return totals, true
+		}
 	}
 	return totals, false
 }
@@ -255,6 +321,11 @@ func ExtractModel(kind domain.Runtime, payload map[string]any) (string, bool) {
 	case kind == domain.RuntimeCopilot && (rawType == "model.call_start" || rawType == "assistant.message"):
 		data, _ := payload["data"].(map[string]any)
 		model, _ = data["model"].(string)
+	case kind == domain.RuntimeAntigravity:
+		if event, _ := payload["event"].(string); event == "init" {
+			initData, _ := payload["init"].(map[string]any)
+			model, _ = initData["model"].(string)
+		}
 	}
 	model = strings.TrimSpace(model)
 	return model, model != ""
@@ -308,15 +379,55 @@ func ExtractMessageUsage(kind domain.Runtime, payload map[string]any) (string, d
 		usage.Turns = 1
 		id, _ := data["messageId"].(string)
 		return id, usage, true
+	case kind == domain.RuntimeAntigravity:
+		if event, _ := payload["event"].(string); event != "step_update" {
+			return "", usage, false
+		}
+		update, _ := payload["step_update"].(map[string]any)
+		if stepType, _ := update["step_type"].(string); stepType != "agent_response" {
+			return "", usage, false
+		}
+		raw, ok := update["usage"].(map[string]any)
+		if !ok {
+			return "", usage, false
+		}
+		usage = antigravityTokens(raw)
+		usage.Turns = 1
+		id := ""
+		if _, hasIndex := update["step_index"]; hasIndex {
+			id = fmt.Sprintf("step-%d", intValue(update["step_index"]))
+		}
+		return id, usage, true
 	}
 	return "", usage, false
 }
 
 // ExtractSession reads the id of the session a call ran in, which a later
 // call can resume: Claude Code's session_id (on its init and result events),
-// Codex's thread id (on thread.started), and Copilot's sessionId (on its
+// Codex's thread id (on thread.started), Copilot's sessionId (on its
+// result), and Antigravity's conversation_id (on init, step_update, and
 // result).
 func ExtractSession(kind domain.Runtime, payload map[string]any) (string, bool) {
+	if kind == domain.RuntimeAntigravity {
+		var session string
+		switch event, _ := payload["event"].(string); event {
+		case "init":
+			session, _ = payload["conversation_id"].(string)
+		case "result":
+			if result, ok := payload["result"].(map[string]any); ok {
+				session, _ = result["conversation_id"].(string)
+			}
+			if session == "" {
+				session, _ = payload["conversation_id"].(string)
+			}
+		case "step_update":
+			if update, ok := payload["step_update"].(map[string]any); ok {
+				session, _ = update["conversation_id"].(string)
+			}
+		}
+		session = strings.TrimSpace(session)
+		return session, session != ""
+	}
 	rawType, _ := payload["type"].(string)
 	key := ""
 	switch {
@@ -378,6 +489,13 @@ func ExtractActivity(kind domain.Runtime, payload map[string]any) bool {
 			return true
 		}
 		return strings.HasPrefix(rawType, "tool.")
+	case domain.RuntimeAntigravity:
+		if event, _ := payload["event"].(string); event != "step_update" {
+			return false
+		}
+		update, _ := payload["step_update"].(map[string]any)
+		stepType, _ := update["step_type"].(string)
+		return stepType == "agent_response" || stepType == "tool"
 	}
 	return false
 }
@@ -435,6 +553,29 @@ func extractFailure(kind domain.Runtime, payload map[string]any) (string, bool) 
 				return message, true
 			}
 			return "copilot reported an error", true
+		}
+	case domain.RuntimeAntigravity:
+		if event, _ := payload["event"].(string); event != "result" {
+			return "", false
+		}
+		result, _ := payload["result"].(map[string]any)
+		status := strings.TrimSpace(stringField(result, "status"))
+		if status == "SUCCESS" {
+			return "", false
+		}
+		if message := strings.TrimSpace(stringField(result, "error")); message != "" {
+			return message, true
+		}
+		reason := strings.TrimSpace(stringField(result, "finished_reason"))
+		switch {
+		case status != "" && reason != "":
+			return fmt.Sprintf("antigravity finished with %s (%s)", status, reason), true
+		case status != "":
+			return "antigravity finished with " + status, true
+		case reason != "":
+			return "antigravity finished with " + reason, true
+		default:
+			return "antigravity reported an error", true
 		}
 	}
 	return "", false

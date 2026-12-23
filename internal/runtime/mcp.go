@@ -74,6 +74,8 @@ func (runtime *commandRuntime) prepareMCP(request RunRequest) (RunRequest, func(
 	switch {
 	case preset == "":
 		return request, func() {}, fmt.Errorf("runtime %q is an argument template, which cannot be given MCP servers", runtime.spec.Name)
+	case preset == domain.RuntimeAntigravity:
+		return request, func() {}, fmt.Errorf("runtime %q does not support MCP servers yet", runtime.spec.Name)
 	case request.NoTools:
 		return request, func() {}, errors.New("a call with no tools cannot be given MCP servers")
 	}

@@ -719,16 +719,20 @@ func Doctor(service *Service) []HealthCheck {
 	}
 	result = append(result, configuration)
 	report := prereq.Check(service.context(), prereq.System{}, prereq.OptionsFor(service.config))
+	checked := make(map[string]bool, len(report.Items))
 	for _, item := range report.Items {
+		checked[item.ID] = true
 		result = append(result, prerequisiteHealth(item))
 	}
 	// Declared runtimes are optional: a task only needs the ones its steps
-	// use. The built-in CLIs were checked as prerequisites above, with any
-	// versionArgs they declare.
+	// use. Built-in CLIs already checked as prerequisites above are skipped;
+	// custom runtimes are always checked even when they share a prerequisite
+	// ID such as "node" or "go".
 	for _, spec := range service.config.Runtimes {
-		if !slices.Contains(config.BuiltInRuntimes(), spec.Name) {
-			result = append(result, service.runtimeHealth(spec))
+		if slices.Contains(config.BuiltInRuntimes(), spec.Name) && checked[string(spec.Name)] {
+			continue
 		}
+		result = append(result, service.runtimeHealth(spec))
 	}
 	orchestratorStatus := "ready"
 	orchestratorDetail := "orchestrator runs on " + string(service.config.Orchestrator.Runtime)
@@ -838,14 +842,14 @@ func (service *Service) binaryFor(name domain.Runtime) string {
 			return spec.Binary
 		}
 		if spec.Preset != "" {
-			return string(spec.Preset)
+			return agentruntime.DefaultBinary(spec.Preset)
 		}
 	}
-	return string(name)
+	return agentruntime.DefaultBinary(name)
 }
 
 var builtInRuntimeLabels = map[domain.Runtime]string{
-	domain.RuntimeCodex: "Codex", domain.RuntimeClaude: "Claude Code", domain.RuntimeCopilot: "GitHub Copilot",
+	domain.RuntimeCodex: "Codex", domain.RuntimeClaude: "Claude Code", domain.RuntimeCopilot: "GitHub Copilot", domain.RuntimeAntigravity: "Antigravity",
 }
 
 // runtimeLabel is the name the app shows for a runtime.

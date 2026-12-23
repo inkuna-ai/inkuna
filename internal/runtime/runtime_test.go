@@ -591,7 +591,7 @@ func TestWorkerEnvironmentExcludesAmbientSecrets(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "ambient")
 	t.Setenv("LC_ALL", "C.UTF-8")
 	t.Setenv("CLAUDE_CONFIG_DIR", "/tmp/claude-config")
-	for _, factory := range []func(string) AgentRuntime{NewClaude, NewCodex, NewCopilot} {
+	for _, factory := range []func(string) AgentRuntime{NewClaude, NewCodex, NewCopilot, NewAntigravity} {
 		environment := factory("fake").(*commandRuntime).environment(RunRequest{Environment: []string{"ANTHROPIC_API_KEY=declared"}})
 		for _, entry := range environment {
 			name, _, _ := strings.Cut(entry, "=")
@@ -620,7 +620,7 @@ func TestNoOpenTelemetryVariableReachesAWorker(t *testing.T) {
 	for _, name := range []string{"OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_HEADERS", "OTEL_EXPORTER_OTLP_TRACES_HEADERS", "OTEL_SERVICE_NAME", "OTEL_RESOURCE_ATTRIBUTES"} {
 		t.Setenv(name, "authorization=Bearer otel-token")
 	}
-	for _, factory := range []func(string) AgentRuntime{NewClaude, NewCodex, NewCopilot} {
+	for _, factory := range []func(string) AgentRuntime{NewClaude, NewCodex, NewCopilot, NewAntigravity} {
 		environment := factory("fake").(*commandRuntime).environment(RunRequest{})
 		for _, entry := range append(environment, BaselineEnvironment()...) {
 			if strings.HasPrefix(entry, "OTEL_") || strings.Contains(entry, "otel-token") {
@@ -726,6 +726,11 @@ func TestGrantsWidenOnlyWhatWasApproved(t *testing.T) {
 	args = copilot.arguments(RunRequest{Prompt: []byte("x"), Permission: domain.PermissionWorktree, Grants: grants}, "")
 	if !contains(args, "--allow-tool=shell(golangci-lint run)") {
 		t.Fatalf("Copilot did not receive the approved command: %v", args)
+	}
+	antigravity := NewAntigravity("fake").(*commandRuntime)
+	args = antigravity.arguments(RunRequest{Prompt: []byte("x"), Permission: domain.PermissionWorktree, Grants: grants}, "")
+	if !containsPair(args, "--settings", `{"permissions":{"allow":["command(regex:^golangci-lint run$)"]},"toolPermission":"request-review"}`) {
+		t.Fatalf("Antigravity did not receive only the approved command: %v", args)
 	}
 }
 

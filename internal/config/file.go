@@ -186,7 +186,7 @@ func (entry RuntimeConfig) Spec(name domain.Runtime) agentruntime.Spec {
 
 // BuiltInRuntimes lists the preset names in the order the app shows them.
 func BuiltInRuntimes() []domain.Runtime {
-	return []domain.Runtime{domain.RuntimeClaude, domain.RuntimeCodex, domain.RuntimeCopilot}
+	return []domain.Runtime{domain.RuntimeClaude, domain.RuntimeCodex, domain.RuntimeCopilot, domain.RuntimeAntigravity}
 }
 
 // RuntimeNames lists every runtime the file makes available: the built-ins,
@@ -392,9 +392,10 @@ func DefaultFile() File {
 		Version:      FileVersion,
 		Orchestrator: OrchestratorConfig{Runtime: domain.RuntimeClaude},
 		Runtimes: RuntimesConfig{
-			domain.RuntimeCodex:   {Binary: "codex"},
-			domain.RuntimeClaude:  {Binary: "claude"},
-			domain.RuntimeCopilot: {Binary: "copilot"},
+			domain.RuntimeCodex:       {Binary: "codex"},
+			domain.RuntimeClaude:      {Binary: "claude"},
+			domain.RuntimeCopilot:     {Binary: "copilot"},
+			domain.RuntimeAntigravity: {Binary: "agy"},
 		},
 		Concurrency:   ConcurrencyConfig{MaxTasks: 3, MaxWorkers: defaultMaxConcurrency},
 		Timeouts:      TimeoutsConfig{Planning: "5m", Worker: "30m", Verifier: "15m", Approval: "15m", Health: "3s", Auth: "5m", Linear: "15s"},

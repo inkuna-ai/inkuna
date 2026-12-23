@@ -1,6 +1,6 @@
 ---
 title: Configuration
-lastUpdated: 2026-12-21
+lastUpdated: 2026-12-22
 author: Brandon Manning
 tags: [config]
 status: current
@@ -51,6 +51,9 @@ runtimes:
   copilot:
     binary: copilot
     secrets: []
+  antigravity:
+    binary: agy
+    secrets: []
   claude-work:                   # another copy of a built-in CLI
     preset: claude
     binary: /opt/claude-work/bin/claude
@@ -58,7 +61,7 @@ runtimes:
     label: Gemini CLI
     binary: gemini
     stdin: none                  # prompt | none
-    output: text                 # claude-stream-json | codex-json | copilot-json | text
+    output: text                 # claude-stream-json | codex-json | copilot-json | antigravity-stream-json | text
     args: ["--prompt", "{prompt}", "--model", "{model}"]
     readOnlyArgs: ["--approval-mode", "plan"]
     writeArgs: []                # empty = this runtime only runs read-only steps
@@ -267,7 +270,7 @@ A runtime is a headless CLI that agents run on. `codex`, `claude`, and `copilot`
 | `readOnlyArgs` | Appended for read-only steps: the flags that keep the CLI from changing files. Required: without them a read-only step would run the CLI in whatever mode it defaults to, so a template that leaves them out is refused. |
 | `writeArgs` | Appended for worktree-write steps. Left empty, the runtime is read-only: plans and runs that give it a step that writes are refused. |
 | `stdin` | `prompt` writes the prompt to standard input; `none` expects `{prompt}` in the arguments. One of the two must deliver the prompt for read-only steps and, when `writeArgs` are declared, for steps that write. |
-| `output` | How stdout is read: one of the built-in event streams (`claude-stream-json`, `codex-json`, `copilot-json`), or `text`, where every line is a message and the last JSON object in the output is the step's structured result. |
+| `output` | How stdout is read: one of the built-in event streams (`claude-stream-json`, `codex-json`, `copilot-json`, `antigravity-stream-json`), or `text`, where every line is a message and the last JSON object in the output is the step's structured result. |
 | `versionArgs` | The health probe, `--version` by default. |
 
 Templates accept a fixed set of placeholders, each replaced inside a single argument: `{prompt}`, `{model}`, `{reasoning_effort}`, `{schema}` (the output JSON schema as text), and `{schema_path}` (a temporary file holding it). An argument whose placeholder has no value is dropped, together with the flag before it when the argument is only the placeholder, so `--model {model}` disappears when routing leaves the model to the CLI.
@@ -327,7 +330,7 @@ Inkuna resolves bare executable names (`gh`, `claude`, `codex`, `copilot`, `git`
 
 | Tool | `inkuna.yaml` | Environment variable |
 |---|---|---|
-| `codex`, `claude`, `copilot` | `runtimes.<name>.binary` | `INKUNA_CODEX_BINARY`, `INKUNA_CLAUDE_BINARY`, `INKUNA_COPILOT_BINARY` |
+| `codex`, `claude`, `copilot`, `antigravity` | `runtimes.<name>.binary` | `INKUNA_CODEX_BINARY`, `INKUNA_CLAUDE_BINARY`, `INKUNA_COPILOT_BINARY`, `INKUNA_ANTIGRAVITY_BINARY` |
 | `gh` | `github.binary` | `INKUNA_GITHUB_BINARY` |
 | `git`, `go`, `node`, `npm` | not configurable in the file | `INKUNA_GIT_BINARY`, `INKUNA_GO_BINARY`, `INKUNA_NODE_BINARY`, `INKUNA_NPM_BINARY` |
 
@@ -365,6 +368,7 @@ Every variable is optional and wins over the file.
 | `INKUNA_CODEX_BINARY` | `runtimes.codex.binary` |
 | `INKUNA_CLAUDE_BINARY` | `runtimes.claude.binary` |
 | `INKUNA_COPILOT_BINARY` | `runtimes.copilot.binary` |
+| `INKUNA_ANTIGRAVITY_BINARY` | `runtimes.antigravity.binary` |
 | `INKUNA_GIT_BINARY` | Git executable |
 | `INKUNA_GITHUB_BINARY` | `github.binary` |
 | `INKUNA_GITHUB_HOST` | `github.host` |

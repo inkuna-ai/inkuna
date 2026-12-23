@@ -10,14 +10,15 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/proc"
 )
 
-// Output formats a runtime's stdout can be read as. The three JSON formats
-// are the built-in CLIs' event streams; text treats stdout as prose whose last
-// JSON object is the structured result.
+// Output formats a runtime's stdout can be read as. The JSON formats are the
+// built-in CLIs' event streams; text treats stdout as prose whose last JSON
+// object is the structured result.
 const (
-	OutputClaude  = "claude-stream-json"
-	OutputCodex   = "codex-json"
-	OutputCopilot = "copilot-json"
-	OutputText    = "text"
+	OutputClaude      = "claude-stream-json"
+	OutputCodex       = "codex-json"
+	OutputCopilot     = "copilot-json"
+	OutputAntigravity = "antigravity-stream-json"
+	OutputText        = "text"
 )
 
 // Stdin behaviours: the prompt is written to the process's standard input, or
@@ -28,8 +29,8 @@ const (
 )
 
 // Spec declares one headless CLI. A preset names a built-in adapter
-// (codex, claude, copilot) whose arguments Inkuna builds itself; without one
-// the argument templates below are used.
+// (codex, claude, copilot, antigravity) whose arguments Inkuna builds itself;
+// without one the argument templates below are used.
 type Spec struct {
 	Name   domain.Runtime
 	Label  string
@@ -69,7 +70,17 @@ func ValidName(name domain.Runtime) bool { return domain.ValidRuntimeName(name) 
 
 // IsPreset reports whether name is one of the built-in adapters.
 func IsPreset(name domain.Runtime) bool {
-	return name == domain.RuntimeCodex || name == domain.RuntimeClaude || name == domain.RuntimeCopilot
+	return name == domain.RuntimeCodex || name == domain.RuntimeClaude || name == domain.RuntimeCopilot || name == domain.RuntimeAntigravity
+}
+
+// DefaultBinary is the executable a built-in adapter runs when inkuna.yaml
+// does not override it. Antigravity's CLI is named agy; the others match
+// their runtime names.
+func DefaultBinary(preset domain.Runtime) string {
+	if preset == domain.RuntimeAntigravity {
+		return "agy"
+	}
+	return string(preset)
 }
 
 // placeholderPattern finds {name} tokens in a template argument.
@@ -102,7 +113,7 @@ func (spec Spec) Validate() error {
 		return fmt.Errorf("runtime name %q is reserved for remote A2A agents", spec.Name)
 	}
 	if spec.Preset != "" && !IsPreset(spec.Preset) {
-		return fmt.Errorf("runtime %q: preset %q is not codex, claude, or copilot", spec.Name, spec.Preset)
+		return fmt.Errorf("runtime %q: preset %q is not codex, claude, copilot, or antigravity", spec.Name, spec.Preset)
 	}
 	if IsPreset(spec.Name) && spec.Preset != "" && spec.Preset != spec.Name {
 		return fmt.Errorf("runtime %q is built in and cannot use the %s preset", spec.Name, spec.Preset)
@@ -121,10 +132,13 @@ func (spec Spec) Validate() error {
 		if len(spec.Args)+len(spec.ReadOnlyArgs)+len(spec.WriteArgs) > 0 || spec.Stdin != "" || spec.Output != "" {
 			return fmt.Errorf("runtime %q uses the %s preset, which builds its own arguments; remove args, stdin, and output or drop the preset", spec.Name, spec.effectivePreset())
 		}
+		if spec.effectivePreset() == domain.RuntimeAntigravity && len(spec.UserMCP) > 0 {
+			return fmt.Errorf("runtime %q: userMcp is not supported on the antigravity adapter yet", spec.Name)
+		}
 		return validateUserMCP(spec.Name, spec.UserMCP)
 	}
 	if spec.UserConfig {
-		return fmt.Errorf("runtime %q: userConfig applies only to the codex, claude, and copilot adapters; a template's own arguments decide what its CLI loads", spec.Name)
+		return fmt.Errorf("runtime %q: userConfig applies only to the built-in adapters; a template's own arguments decide what its CLI loads", spec.Name)
 	}
 	if len(spec.UserMCP) > 0 {
 		return fmt.Errorf("runtime %q: userMcp applies only to the codex, claude, and copilot adapters; an argument template cannot be given MCP servers", spec.Name)
@@ -133,9 +147,9 @@ func (spec Spec) Validate() error {
 		return fmt.Errorf("runtime %q needs a binary", spec.Name)
 	}
 	switch spec.Output {
-	case OutputClaude, OutputCodex, OutputCopilot, OutputText:
+	case OutputClaude, OutputCodex, OutputCopilot, OutputAntigravity, OutputText:
 	default:
-		return fmt.Errorf("runtime %q: output must be %s, %s, %s, or %s", spec.Name, OutputClaude, OutputCodex, OutputCopilot, OutputText)
+		return fmt.Errorf("runtime %q: output must be %s, %s, %s, %s, or %s", spec.Name, OutputClaude, OutputCodex, OutputCopilot, OutputAntigravity, OutputText)
 	}
 	switch spec.Stdin {
 	case StdinPrompt, StdinNone:
@@ -219,6 +233,8 @@ func (spec Spec) Format() domain.Runtime {
 		return domain.RuntimeCodex
 	case OutputCopilot:
 		return domain.RuntimeCopilot
+	case OutputAntigravity:
+		return domain.RuntimeAntigravity
 	default:
 		return ""
 	}
@@ -233,7 +249,7 @@ func New(spec Spec) (AgentRuntime, error) {
 		return nil, err
 	}
 	if strings.TrimSpace(spec.Binary) == "" {
-		spec.Binary = string(spec.effectivePreset())
+		spec.Binary = DefaultBinary(spec.effectivePreset())
 	}
 	if len(spec.VersionArgs) == 0 {
 		spec.VersionArgs = []string{"--version"}

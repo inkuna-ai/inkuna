@@ -22,6 +22,8 @@ func ExtractReads(kind domain.Runtime, payload map[string]any) []domain.FileRead
 		return codexReads(payload)
 	case domain.RuntimeCopilot:
 		return copilotReads(payload)
+	case domain.RuntimeAntigravity:
+		return antigravityReads(payload)
 	}
 	return nil
 }
@@ -106,6 +108,43 @@ func copilotReads(payload map[string]any) []domain.FileRead {
 		return appendRead(reads, name, stringField(arguments, "path"))
 	case "bash":
 		return shellReads(stringField(arguments, "command"), "")
+	}
+	return nil
+}
+
+func antigravityReads(payload map[string]any) []domain.FileRead {
+	if payload["event"] != "step_update" {
+		return nil
+	}
+	update, _ := payload["step_update"].(map[string]any)
+	if update["step_type"] != "tool" || update["state"] != "DONE" {
+		return nil
+	}
+	info, _ := update["tool_info"].(map[string]any)
+	name := stringField(update, "tool_name")
+	if name == "" {
+		name = stringField(info, "name")
+	}
+	parameters, _ := info["parameters"].(map[string]any)
+	switch name {
+	case "read_file", "view_file":
+		for _, key := range []string{"Path", "AbsolutePath", "file_path", "path"} {
+			if target := stringField(parameters, key); target != "" {
+				return appendRead(nil, name, target)
+			}
+		}
+	case "grep_search", "find_by_name":
+		for _, key := range []string{"SearchPath", "SearchDirectory", "Path", "path"} {
+			if target := stringField(parameters, key); target != "" {
+				return appendRead(nil, name, target)
+			}
+		}
+	case "run_command":
+		command := stringField(parameters, "CommandLine")
+		if command == "" {
+			command = stringField(parameters, "command")
+		}
+		return shellReads(command, stringField(parameters, "Cwd"))
 	}
 	return nil
 }
