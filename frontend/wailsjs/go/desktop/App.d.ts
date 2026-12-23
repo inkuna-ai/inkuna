@@ -16,6 +16,8 @@ export function AnswerInput(arg1:desktop.InputAnswer):Promise<engine.Decision>;
 
 export function ApproveReview(arg1:string,arg2:number):Promise<engine.Run>;
 
+export function AuthenticateAntigravity():Promise<engine.ProviderAuthentication>;
+
 export function AuthenticateClaude():Promise<engine.ProviderAuthentication>;
 
 export function AuthenticateGitHub():Promise<engine.ProviderAuthentication>;

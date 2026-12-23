@@ -62,6 +62,16 @@ func (app *App) AuthenticateClaude() (engine.ProviderAuthentication, error) {
 	return signed, forView(err)
 }
 
+// AuthenticateAntigravity signs in to Antigravity through agy.
+func (app *App) AuthenticateAntigravity() (engine.ProviderAuthentication, error) {
+	local, ctx, err := app.engine()
+	if err != nil {
+		return engine.ProviderAuthentication{}, err
+	}
+	signed, err := local.AuthenticateAntigravity(ctx)
+	return signed, forView(err)
+}
+
 // AuthenticateGitHub signs in to GitHub through the GitHub CLI.
 func (app *App) AuthenticateGitHub() (engine.ProviderAuthentication, error) {
 	local, ctx, err := app.engine()

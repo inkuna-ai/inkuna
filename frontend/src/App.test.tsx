@@ -62,6 +62,11 @@ const authentication: AuthenticationStatus = {
     authenticated: false,
     detail: "Not authenticated through Claude Code",
   },
+  antigravity: {
+    provider: "antigravity",
+    authenticated: false,
+    detail: "Not authenticated through agy",
+  },
   linear: {
     provider: "linear",
     authenticated: false,
@@ -3875,6 +3880,7 @@ describe("Inkuna desktop flows", () => {
         authenticated: false,
         detail: "Not authenticated through Claude Code",
       },
+      antigravity: authentication.antigravity,
       linear: {
         provider: "linear",
         authenticated: false,

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  authenticateAntigravity,
   authenticateClaude,
   authenticateGitHub,
   authenticateLinear,
@@ -20,6 +21,11 @@ import {
 const emptyAuthentication: AuthenticationStatus = {
   github: { provider: "github", authenticated: false, detail: "Checking…" },
   claude: { provider: "claude", authenticated: false, detail: "Checking…" },
+  antigravity: {
+    provider: "antigravity",
+    authenticated: false,
+    detail: "Checking…",
+  },
   linear: { provider: "linear", authenticated: false, detail: "Checking…" },
 };
 
@@ -113,7 +119,7 @@ export function ConnectionsView({
   const [status, setStatus] = useState(emptyAuthentication);
   const [linearKey, setLinearKey] = useState("");
   const [busy, setBusy] = useState<
-    "status" | "github" | "claude" | "linear" | ""
+    "status" | "github" | "claude" | "antigravity" | "linear" | ""
   >("status");
   const [error, setError] = useState("");
 
@@ -146,6 +152,20 @@ export function ConnectionsView({
     try {
       const claude = await authenticateClaude();
       setStatus((current) => ({ ...current, claude }));
+      await onAuthenticationChange();
+    } catch (reason) {
+      setError(String(reason));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function connectAntigravity() {
+    setBusy("antigravity");
+    setError("");
+    try {
+      const antigravity = await authenticateAntigravity();
+      setStatus((current) => ({ ...current, antigravity }));
       await onAuthenticationChange();
     } catch (reason) {
       setError(String(reason));
@@ -236,6 +256,30 @@ export function ConnectionsView({
             {busy === "claude"
               ? "Complete sign-in in browser…"
               : "Connect Claude"}
+          </Button>
+        </AuthCard>
+
+        <AuthCard
+          eyebrow="Antigravity CLI"
+          title="Antigravity"
+          authenticated={status.antigravity.authenticated}
+          detail={status.antigravity.detail}
+          account={status.antigravity.account}
+          footnote={
+            <>
+              Inkuna opens agy&apos;s browser login. Authentication remains in
+              Antigravity&apos;s credential store.
+            </>
+          }
+        >
+          <Button
+            variant="primary"
+            disabled={busy !== "" || status.antigravity.authenticated}
+            onClick={() => void connectAntigravity()}
+          >
+            {busy === "antigravity"
+              ? "Complete sign-in in browser…"
+              : "Connect Antigravity"}
           </Button>
         </AuthCard>
 

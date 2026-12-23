@@ -26,6 +26,10 @@ export function ApproveReview(arg1, arg2) {
   return window['go']['desktop']['App']['ApproveReview'](arg1, arg2);
 }
 
+export function AuthenticateAntigravity() {
+  return window['go']['desktop']['App']['AuthenticateAntigravity']();
+}
+
 export function AuthenticateClaude() {
   return window['go']['desktop']['App']['AuthenticateClaude']();
 }

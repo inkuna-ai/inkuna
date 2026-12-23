@@ -19,6 +19,7 @@ import (
 
 	"github.com/inkuna-ai/inkuna/internal/a2a"
 	"github.com/inkuna-ai/inkuna/internal/agent"
+	"github.com/inkuna-ai/inkuna/internal/antigravity"
 	"github.com/inkuna-ai/inkuna/internal/artifact"
 	inkunaclaude "github.com/inkuna-ai/inkuna/internal/claude"
 	"github.com/inkuna-ai/inkuna/internal/clock"
@@ -248,7 +249,7 @@ const (
 
 // connectedPrerequisites are the prerequisites whose sign-in the
 // Connections screen makes.
-var connectedPrerequisites = map[string]bool{"gh": true, "claude": true}
+var connectedPrerequisites = map[string]bool{"gh": true, "claude": true, "antigravity": true}
 
 type Dashboard struct {
 	Projects []ProjectView `json:"projects"`
@@ -317,9 +318,10 @@ type ProviderAuthenticationView struct {
 }
 
 type AuthenticationView struct {
-	GitHub ProviderAuthenticationView `json:"github"`
-	Claude ProviderAuthenticationView `json:"claude"`
-	Linear ProviderAuthenticationView `json:"linear"`
+	GitHub      ProviderAuthenticationView `json:"github"`
+	Claude      ProviderAuthenticationView `json:"claude"`
+	Antigravity ProviderAuthenticationView `json:"antigravity"`
+	Linear      ProviderAuthenticationView `json:"linear"`
 }
 
 // New builds the service for dataDir ("" discovers it) after registering
@@ -718,7 +720,7 @@ func Doctor(service *Service) []HealthCheck {
 		configuration.Action = HealthSetup
 	}
 	result = append(result, configuration)
-	report := prereq.Check(service.context(), prereq.System{}, prereq.OptionsFor(service.config))
+	report := prereq.Check(service.context(), service.prerequisiteProbe(), prereq.OptionsFor(service.config))
 	checked := make(map[string]bool, len(report.Items))
 	for _, item := range report.Items {
 		checked[item.ID] = true
@@ -765,17 +767,44 @@ func Doctor(service *Service) []HealthCheck {
 	return append(result, service.sinkHealth()...)
 }
 
+// prerequisiteProbe is this machine, with agy asked as a worker would run it.
+func (service *Service) prerequisiteProbe() prereq.System {
+	path, err := exec.LookPath(service.binaryFor(domain.RuntimeAntigravity))
+	if err != nil {
+		return prereq.System{}
+	}
+	return prereq.System{Environment: map[string][]string{path: service.antigravityEnvironment()}}
+}
+
+// antigravityEnvironment is what an Antigravity worker is given: no variable
+// of the user's shell, but the secrets the runtime declares, since agy can
+// use a Gemini API key. One that is not set is left out, and agy says so.
+func (service *Service) antigravityEnvironment() []string {
+	environment := agentruntime.BaselineEnvironment()
+	declared := service.config.SecretNames()
+	for _, name := range service.config.RuntimeSecrets[domain.RuntimeAntigravity] {
+		if !slices.Contains(declared, name) {
+			continue
+		}
+		if value, _, err := service.secrets.Resolve(name); err == nil && value != "" {
+			environment = append(environment, name+"="+value)
+		}
+	}
+	return environment
+}
+
 // binaryOverrides say where each prerequisite's program can be pointed
 // elsewhere, for a missing one installed outside PATH.
 var binaryOverrides = map[string]string{
-	"git":     "the " + config.EnvGitBinary + " environment variable",
-	"go":      "the " + config.EnvGoBinary + " environment variable",
-	"node":    "the " + config.EnvNodeBinary + " environment variable",
-	"npm":     "the " + config.EnvNPMBinary + " environment variable",
-	"gh":      "github.binary in inkuna.yaml",
-	"codex":   "runtimes.codex.binary in inkuna.yaml",
-	"claude":  "runtimes.claude.binary in inkuna.yaml",
-	"copilot": "runtimes.copilot.binary in inkuna.yaml",
+	"git":         "the " + config.EnvGitBinary + " environment variable",
+	"go":          "the " + config.EnvGoBinary + " environment variable",
+	"node":        "the " + config.EnvNodeBinary + " environment variable",
+	"npm":         "the " + config.EnvNPMBinary + " environment variable",
+	"gh":          "github.binary in inkuna.yaml",
+	"codex":       "runtimes.codex.binary in inkuna.yaml",
+	"claude":      "runtimes.claude.binary in inkuna.yaml",
+	"copilot":     "runtimes.copilot.binary in inkuna.yaml",
+	"antigravity": "runtimes.antigravity.binary in inkuna.yaml",
 }
 
 // prerequisiteHealth shows one prerequisite as a health row. Signed out
@@ -802,7 +831,7 @@ func prerequisiteHealth(item prereq.Item) HealthCheck {
 	}
 	// Connections signs in to these; another CLI signs in in a terminal,
 	// as its detail says.
-	if item.Status == prereq.SignedOut && connectedPrerequisites[item.ID] {
+	if item.Status == prereq.SignedOut && len(item.SignIn) > 0 && connectedPrerequisites[item.ID] {
 		check.Action = HealthConnections
 	}
 	return check
@@ -888,9 +917,10 @@ func ImportLinearIssueOf(ctx context.Context, service *Service, reference string
 
 func AuthenticationStatusOf(_ context.Context, service *Service) AuthenticationView {
 	return AuthenticationView{
-		GitHub: service.githubAuthenticationStatus(),
-		Claude: service.claudeAuthenticationStatus(),
-		Linear: service.linearAuthenticationStatus(),
+		GitHub:      service.githubAuthenticationStatus(),
+		Claude:      service.claudeAuthenticationStatus(),
+		Antigravity: service.antigravityAuthenticationStatus(),
+		Linear:      service.linearAuthenticationStatus(),
 	}
 }
 
@@ -904,6 +934,19 @@ func AuthenticateClaudeOf(ctx context.Context, service *Service) (ProviderAuthen
 		return ProviderAuthenticationView{}, err
 	}
 	return claudeAuthenticationView(status, nil), nil
+}
+
+// AuthenticateAntigravityOf signs in to Antigravity with agy's own sign-in.
+func AuthenticateAntigravityOf(ctx context.Context, service *Service) (ProviderAuthenticationView, error) {
+	ctx, stop := service.bound(ctx)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, service.config.AuthTimeout)
+	defer cancel()
+	status, err := antigravity.Authenticate(ctx, service.antigravityRunner())
+	if err != nil {
+		return ProviderAuthenticationView{}, err
+	}
+	return antigravityAuthenticationView(status, nil), nil
 }
 
 func AuthenticateGitHubOf(ctx context.Context, service *Service) (ProviderAuthenticationView, error) {
@@ -979,6 +1022,34 @@ func (service *Service) claudeAuthenticationStatus() ProviderAuthenticationView 
 	defer cancel()
 	status, err := inkunaclaude.AuthenticationStatus(ctx, service.claudeAuth)
 	return claudeAuthenticationView(status, err)
+}
+
+func (service *Service) antigravityRunner() antigravity.Runner {
+	return antigravity.CLI{Binary: service.binaryFor(domain.RuntimeAntigravity), Environment: service.antigravityEnvironment()}
+}
+
+func (service *Service) antigravityAuthenticationStatus() ProviderAuthenticationView {
+	ctx, cancel := context.WithTimeout(service.context(), service.config.HealthTimeout)
+	defer cancel()
+	status, err := antigravity.AuthenticationStatus(ctx, service.antigravityRunner())
+	return antigravityAuthenticationView(status, err)
+}
+
+func antigravityAuthenticationView(status antigravity.AuthStatus, err error) ProviderAuthenticationView {
+	view := ProviderAuthenticationView{Provider: "antigravity", Authenticated: status.Authenticated, Account: status.Account}
+	switch {
+	case err != nil:
+		view.Detail = "Antigravity authentication is unavailable: " + err.Error()
+	case status.APIKey:
+		view.Detail = "Using a Gemini API key through agy"
+	case status.Authenticated:
+		view.Detail = "Authenticated through agy"
+	case status.SignedOut():
+		view.Detail = "Not authenticated through agy"
+	default:
+		view.Detail = "Antigravity cannot sign in: " + status.Detail
+	}
+	return view
 }
 
 func claudeAuthenticationView(status inkunaclaude.AuthStatus, err error) ProviderAuthenticationView {

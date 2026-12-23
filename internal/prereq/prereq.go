@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/inkuna-ai/inkuna/internal/antigravity"
 	inkunaclaude "github.com/inkuna-ai/inkuna/internal/claude"
 	"github.com/inkuna-ai/inkuna/internal/config"
 	"github.com/inkuna-ai/inkuna/internal/proc"
@@ -181,7 +182,7 @@ func (item Item) Remedy() string {
 	if item.Status == SignedOut && len(item.SignIn) > 0 {
 		return "sign in with " + CommandLine(item.SignIn)
 	}
-	if item.Status == Present || len(item.Install) == 0 {
+	if item.Status == Present || item.Status == SignedOut || len(item.Install) == 0 {
 		return ""
 	}
 	step := item.Install[0]
@@ -227,14 +228,21 @@ type Probe interface {
 }
 
 // System probes this machine.
-type System struct{}
+type System struct {
+	// Environment, when set for a program's path, is all its commands see
+	// instead of Inkuna's own environment. The app sets it for a CLI whose
+	// answer depends on a secret Inkuna keeps for it.
+	Environment map[string][]string
+}
 
 // LookPath implements Probe with exec.LookPath.
 func (System) LookPath(name string) (string, error) { return exec.LookPath(name) }
 
 // Output implements Probe. The command runs directly, never through a shell.
-func (System) Output(ctx context.Context, path string, args ...string) ([]byte, error) {
-	return proc.Command(ctx, path, args...).CombinedOutput()
+func (system System) Output(ctx context.Context, path string, args ...string) ([]byte, error) {
+	command := proc.Command(ctx, path, args...)
+	command.Env = system.Environment[path]
+	return command.CombinedOutput()
 }
 
 // Options are the inputs a check takes besides the machine itself.
@@ -247,7 +255,7 @@ type Options struct {
 	// Timeout bounds each command; zero is DefaultTimeout.
 	Timeout time.Duration
 	// VersionArgs replace a provider CLI's --version, keyed by its ID
-	// (codex, claude, copilot), for a configured binary that is a wrapper
+	// (codex, claude, copilot, antigravity), for a configured binary that is a wrapper
 	// with its own version command.
 	VersionArgs map[string][]string
 	// GoMinimum is the Go the source to be built needs, from the go
@@ -335,6 +343,7 @@ func withDefaults(binaries config.Binaries) config.Binaries {
 	fill(&binaries.Codex, "codex")
 	fill(&binaries.Claude, "claude")
 	fill(&binaries.Copilot, "copilot")
+	fill(&binaries.Antigravity, "agy")
 	return binaries
 }
 
@@ -359,7 +368,10 @@ type requirement struct {
 	// signInUnchecked is for a CLI with no way to report its sign-in.
 	signInUnchecked bool
 	signIn          []string
-	install         []Step
+	// signInFixes, when set, says whether signIn would help with what
+	// signedIn reported; without it, it always does.
+	signInFixes func(detail string) bool
+	install     []Step
 }
 
 func (requirement requirement) check(ctx context.Context, probe Probe, timeout time.Duration) Item {
@@ -391,6 +403,9 @@ func (requirement requirement) check(ctx context.Context, probe Probe, timeout t
 		signedIn, detail := requirement.signedIn(ctx, limited)
 		if !signedIn {
 			item.Status, item.Detail = SignedOut, detail
+			if requirement.signInFixes != nil && !requirement.signInFixes(detail) {
+				item.SignIn = nil
+			}
 			return item
 		}
 		item.Detail = joinDetail(found.version, "signed in")
@@ -596,6 +611,21 @@ func claudeSignedIn(binary string) func(context.Context, Probe) (bool, string) {
 			return false, "not signed in"
 		}
 		return true, ""
+	}
+}
+
+// antigravitySignedIn reads agy's sign-in as the app's connection does.
+func antigravitySignedIn(binary string) func(context.Context, Probe) (bool, string) {
+	return func(ctx context.Context, probe Probe) (bool, string) {
+		path, err := probe.LookPath(binary)
+		if err != nil {
+			return false, binary + " was not found in PATH"
+		}
+		status, err := antigravity.AuthenticationStatus(ctx, probeRunner{probe: probe, path: path})
+		if err != nil {
+			return false, "could not read the sign-in: " + err.Error()
+		}
+		return status.Authenticated, status.Detail
 	}
 }
 

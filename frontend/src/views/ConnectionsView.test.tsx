@@ -1,5 +1,5 @@
-import { render, screen, within } from "@testing-library/react";
-import type { AuthenticationStatus } from "../types";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import type { AuthenticationStatus, ProviderAuthentication } from "../types";
 import { ConnectionsView } from "./ConnectionsView";
 
 const status: AuthenticationStatus = {
@@ -15,6 +15,11 @@ const status: AuthenticationStatus = {
     },
   },
   claude: { provider: "claude", authenticated: false, detail: "Not signed in" },
+  antigravity: {
+    provider: "antigravity",
+    authenticated: false,
+    detail: "Not authenticated through agy",
+  },
   linear: {
     provider: "linear",
     authenticated: true,
@@ -29,7 +34,9 @@ const status: AuthenticationStatus = {
 };
 
 const getAuthenticationStatus = vi.fn(() => Promise.resolve(status));
+const authenticateAntigravity = vi.fn<() => Promise<ProviderAuthentication>>();
 vi.mock("../bridge", () => ({
+  authenticateAntigravity: () => authenticateAntigravity(),
   getAuthenticationStatus: () => getAuthenticationStatus(),
   authenticateClaude: vi.fn(),
   authenticateGitHub: vi.fn(),
@@ -49,5 +56,27 @@ describe("ConnectionsView", () => {
     expect(github).toHaveTextContent("gh auth refresh -s project");
     expect(within(linear).getByText("read only")).toBeInTheDocument();
     expect(linear).toHaveTextContent("importing issues works");
+  });
+
+  it("signs in to Antigravity, and shows why when it cannot", async () => {
+    const changed = vi.fn(() => Promise.resolve());
+    authenticateAntigravity.mockRejectedValueOnce(new Error("login cancelled"));
+    render(<ConnectionsView onAuthenticationChange={changed} />);
+    await screen.findByText("Not authenticated through agy");
+    const connect = screen.getByRole("button", { name: "Connect Antigravity" });
+    fireEvent.click(connect);
+    expect(await screen.findByText(/login cancelled/)).toBeInTheDocument();
+    expect(changed).not.toHaveBeenCalled();
+
+    authenticateAntigravity.mockResolvedValueOnce({
+      provider: "antigravity",
+      authenticated: true,
+      account: "ada@example.com",
+      detail: "Authenticated through agy",
+    });
+    fireEvent.click(connect);
+    expect(await screen.findByText("ada@example.com")).toBeInTheDocument();
+    expect(changed).toHaveBeenCalledOnce();
+    expect(connect).toBeDisabled();
   });
 });

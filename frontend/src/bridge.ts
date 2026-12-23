@@ -94,6 +94,7 @@ import {
   Agents,
   AnswerInput,
   ApproveReview,
+  AuthenticateAntigravity,
   AuthenticateClaude,
   AuthenticateGitHub,
   AuthenticateLinear,
@@ -381,6 +382,7 @@ declare global {
           TestRuntime?(name: string): Promise<RuntimeTest>;
           AuthenticationStatus?(): Promise<AuthenticationStatus>;
           AuthenticateClaude?(): Promise<ProviderAuthentication>;
+          AuthenticateAntigravity?(): Promise<ProviderAuthentication>;
           AuthenticateGitHub?(): Promise<ProviderAuthentication>;
           AuthenticateLinear?(apiKey: string): Promise<ProviderAuthentication>;
           ForgetLinearAuthentication?(): Promise<ProviderAuthentication>;
@@ -558,6 +560,11 @@ const unavailableAuthentication: AuthenticationStatus = {
     authenticated: false,
     detail: "Authentication is available in the Inkuna desktop app",
   },
+  antigravity: {
+    provider: "antigravity",
+    authenticated: false,
+    detail: "Authentication is available in the Inkuna desktop app",
+  },
   linear: {
     provider: "linear",
     authenticated: false,
@@ -584,6 +591,14 @@ export async function authenticateClaude(): Promise<ProviderAuthentication> {
       "Claude Code authentication is available in the Inkuna desktop app",
     );
   return AuthenticateClaude() as Promise<ProviderAuthentication>;
+}
+
+export async function authenticateAntigravity(): Promise<ProviderAuthentication> {
+  if (!desktop()?.AuthenticateAntigravity)
+    throw new Error(
+      "Antigravity authentication is available in the Inkuna desktop app",
+    );
+  return AuthenticateAntigravity() as Promise<ProviderAuthentication>;
 }
 
 export async function authenticateLinear(

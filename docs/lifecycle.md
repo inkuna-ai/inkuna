@@ -1,6 +1,6 @@
 ---
 title: App lifecycle
-lastUpdated: 2026-12-20
+lastUpdated: 2026-12-23
 author: Brandon Manning
 tags: [architecture, engine, lifecycle]
 status: current
@@ -175,7 +175,7 @@ Inkuna starts provider CLIs (workers, planning, `mcp list`, version probes), che
 - **Windows:** each command runs in a kill-on-close job object, started suspended.
 - **The owner:** a context carries a `proc.Owner` (`proc.WithOwner`). The service's lifetime carries one, so every call derived from `service.context()` has it. A command started under it carries the owner's mark and is counted until it is waited on, so `Shutdown` can wait for it. A rollback that puts back what a cancelled command left half done, such as the index after an interrupted fast-forward, runs under `proc.Cleanup`: it is not cancelled with its caller, and it starts even after `Shutdown` has closed the owner.
 - **The mark:** every process the service starts carries `INKUNA_INSTANCE`, set last so it wins over an inherited one. Workers carry it through their runtime's `Spec.Instance` too, and checks through `service.instance()`. After a crash, the next `initialize` on the same directory ends whatever still carries the mark (`proc.EndLeftOver`): `SIGTERM`, then `SIGKILL` after `leftOverGrace`.
-- **Sign-ins:** `claude auth login`, `gh auth login`, and an MCP server's login (`internal/runtime/usermcp.go`) open the person's browser and wait for them. They start with `proc.Interactive`. The browser may be their child, when it was not already running, so a cancel ends the sign-in alone, they carry no mark, and on Windows they join no job. The browser stays open when Inkuna quits or crashes. A sign-in that a crash left running bills nothing, and waits out its own timeout. `Shutdown` still ends and waits for one in progress.
+- **Sign-ins:** `claude auth login`, `agy login`, `gh auth login`, and an MCP server's login (`internal/runtime/usermcp.go`) open the person's browser and wait for them. They start with `proc.Interactive`. The browser may be their child, when it was not already running, so a cancel ends the sign-in alone, they carry no mark, and on Windows they join no job. The browser stays open when Inkuna quits or crashes. A sign-in that a crash left running bills nothing, and waits out its own timeout. `Shutdown` still ends and waits for one in progress.
 - **Shutdown:** `cancelAllRuns` terminates each run's steps. `closeRuntimes` then closes every adapter a configuration built, including ones a save replaced, because a call outside a run, such as planning, has no run to end it. A runtime given through `WithRuntimes` is its giver's to close. `endProcesses` ends the rest.
 - **MCP servers and listeners:** Inkuna never starts an MCP server itself. A provider CLI starts the servers it was granted, inside that CLI's process group. No non-test code listens on a network port.
 
