@@ -135,6 +135,9 @@ func (spec Spec) Validate() error {
 		if spec.effectivePreset() == domain.RuntimeAntigravity && len(spec.UserMCP) > 0 {
 			return fmt.Errorf("runtime %q: userMcp is not supported on the antigravity adapter yet", spec.Name)
 		}
+		if spec.effectivePreset() == domain.RuntimeAntigravity && spec.UserConfig {
+			return fmt.Errorf("runtime %q: userConfig is not supported on the antigravity adapter: agy would also start every MCP server in your own setup, and has no switch against it", spec.Name)
+		}
 		return validateUserMCP(spec.Name, spec.UserMCP)
 	}
 	if spec.UserConfig {

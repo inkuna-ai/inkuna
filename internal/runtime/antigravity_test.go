@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -193,6 +194,27 @@ func TestAntigravityCapturedFixtures(t *testing.T) {
 		if !sawToolWarning {
 			t.Fatalf("expected tool failed warning in %#v", events)
 		}
+		want := []domain.PermissionDenial{{Tool: "Edit", Detail: "/work/bakery/blocked.txt"}}
+		if !slices.Equal(state.denials, want) || state.refused {
+			t.Fatalf("denials = %#v, refused %v", state.denials, state.refused)
+		}
+	})
+
+	t.Run("denied_and_stopped", func(t *testing.T) {
+		t.Parallel()
+		// A write a rule denies, which the turn goes on after, and then a
+		// command no rule covers, which ends it.
+		state, _, _ := loadAntigravityFixture(t, "stopped.jsonl")
+		want := []domain.PermissionDenial{{Tool: "Edit", Detail: "/work/bakery/b.txt"}, {Tool: "Bash", Command: "uname -a", Detail: "uname -a"}}
+		if !slices.Equal(state.denials, want) || !state.refused || state.failure != "" || len(state.output) != 0 {
+			t.Fatalf("denials = %#v, refused %v, failure %q, output %s", state.denials, state.refused, state.failure, state.output)
+		}
+		if _, ok := GrantFor(state.denials[0]); ok || !EditTool(state.denials[0].Tool) {
+			t.Fatal("a refused write is the step's permission to give, not a person's")
+		}
+		if grant, ok := GrantFor(state.denials[1]); !ok || grant.Command != "uname -a" {
+			t.Fatalf("a refused command can be approved: %+v", grant)
+		}
 	})
 
 	t.Run("thinking_tokens", func(t *testing.T) {
@@ -212,7 +234,7 @@ func TestAntigravityArgumentsAndCapabilities(t *testing.T) {
 		t.Fatalf("default binary = %q, want agy", rt.binary)
 	}
 	caps := rt.Capabilities()
-	if caps.Runtime != domain.RuntimeAntigravity || !caps.ReadOnly || !caps.WorktreeWrite || !caps.StructuredOutput || !caps.Resume || caps.MCPDisabled || caps.MCPServers {
+	if caps.Runtime != domain.RuntimeAntigravity || !caps.ReadOnly || !caps.WorktreeWrite || !caps.StructuredOutput || !caps.Resume || !caps.MCPDisabled || caps.MCPServers {
 		t.Fatalf("unexpected capabilities: %+v", caps)
 	}
 	if rt.promptOnStdin() {
@@ -237,17 +259,27 @@ func TestAntigravityArgumentsAndCapabilities(t *testing.T) {
 		t.Fatalf("read-only args = %v", readArgs)
 	}
 
+	// A writable step may not write what a later agy would start.
+	var rules []string
+	for _, path := range antigravityExecutablePaths("/work/bakery") {
+		rules = append(rules, `"write_file(`+path+`)"`)
+	}
+	protected := strings.Join(rules, ",")
+	if len(rules) != 12 || !strings.Contains(protected, filepath.Join("/work/bakery", ".agents", "hooks.json")) {
+		t.Fatalf("protected paths = %v", rules)
+	}
 	writeArgs := rt.arguments(RunRequest{
 		Prompt:          []byte("implement feature"),
 		Schema:          []byte(`{"type":"object"}`),
 		Permission:      domain.PermissionWorktree,
+		WorkingDir:      "/work/bakery",
 		Session:         "conv-123",
 		Model:           "gemini-4-neon",
 		ReasoningEffort: "high",
 	}, "/tmp/schema.json")
 	if !containsPair(writeArgs, "--mode", "accept-edits") ||
 		!containsPair(writeArgs, "--conversation", "conv-123") ||
-		!containsPair(writeArgs, "--settings", `{"permissions":{"deny":["command(*)"]},"toolPermission":"request-review"}`) {
+		!containsPair(writeArgs, "--settings", `{"permissions":{"deny":[`+protected+`,"command(*)"]},"toolPermission":"request-review"}`) {
 		t.Fatalf("write args = %v", writeArgs)
 	}
 
@@ -277,10 +309,11 @@ func TestAntigravityArgumentsAndCapabilities(t *testing.T) {
 
 	writeCmdArgs := rt.arguments(RunRequest{
 		Prompt:     []byte("build and test"),
+		WorkingDir: "/work/bakery",
 		Permission: domain.PermissionWorktree,
 		Commands:   [][]string{{"go", "test", "./..."}},
 	}, "")
-	wantWriteCmd := `{"permissions":{"allow":["command(regex:^go test \\./\\.\\.\\.$)"]},"toolPermission":"request-review"}`
+	wantWriteCmd := `{"permissions":{"allow":["command(regex:^go test \\./\\.\\.\\.$)"],"deny":[` + protected + `]},"toolPermission":"request-review"}`
 	if !containsPair(writeCmdArgs, "--settings", wantWriteCmd) {
 		t.Fatalf("worktree command args = %v\nwant --settings %s", writeCmdArgs, wantWriteCmd)
 	}
@@ -292,10 +325,9 @@ func TestAntigravityArgumentsAndCapabilities(t *testing.T) {
 		}
 	}
 
-	// UserConfig opt-in leaves slash commands enabled.
-	withUserConfig := adapter(t, Spec{Name: domain.RuntimeAntigravity, UserConfig: true})
-	if args := withUserConfig.arguments(RunRequest{Prompt: []byte("hi"), Permission: domain.PermissionReadOnly}, ""); contains(args, "--disable-slash-commands") {
-		t.Fatalf("userConfig should allow slash commands: %v", args)
+	// The user's setup would bring its MCP servers with it.
+	if err := (Spec{Name: domain.RuntimeAntigravity, UserConfig: true}).Validate(); err == nil || !strings.Contains(err.Error(), "MCP") {
+		t.Fatalf("userConfig must be refused on antigravity, got %v", err)
 	}
 
 	// UserMCP and granted MCPServers are refused until MCP support lands.
@@ -326,7 +358,7 @@ func TestAntigravityRunsAndShowsTextAndTools(t *testing.T) {
 	result, err := NewAntigravity(binary).Start(t.Context(), RunRequest{
 		RunID: "agy-run", WorkingDir: dir, Prompt: []byte("read note.txt"),
 		Schema: []byte(`{"type":"object"}`), Permission: domain.PermissionReadOnly,
-		Model: "gemini-4-carbon-low", ReasoningEffort: "low", Resumable: true,
+		Model: "gemini-4-carbon-low", ReasoningEffort: "low", Resumable: true, StateDir: t.TempDir(),
 		Budget: domain.Budget{WallTimeSeconds: 5, MaxOutputBytes: 64 << 10},
 	}, func(ev domain.RunEvent) error {
 		events = append(events, ev)
@@ -448,7 +480,7 @@ func TestAntigravityResumeContinuesConversation(t *testing.T) {
 
 	req := RunRequest{
 		RunID: "agy-t1", WorkingDir: dir, Prompt: []byte("first"), Schema: []byte(`{"type":"object"}`),
-		Permission: domain.PermissionReadOnly, Resumable: true, Budget: domain.Budget{WallTimeSeconds: 5, MaxOutputBytes: 4096},
+		Permission: domain.PermissionReadOnly, Resumable: true, StateDir: t.TempDir(), Budget: domain.Budget{WallTimeSeconds: 5, MaxOutputBytes: 4096},
 	}
 	first, err := rt.Start(t.Context(), req, sink)
 	if err != nil || first.Session != "conv-first" || string(first.Output) != `{"turn":1}` {
@@ -527,5 +559,160 @@ func TestAntigravityExtractReads(t *testing.T) {
 				t.Fatalf("ExtractReads = %#v, want %#v", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestAntigravityDenialsKeepTheirTargetsAndNeverWidenAGrant(t *testing.T) {
+	t.Parallel()
+	step := func(tool, parameter, value, message string) map[string]any {
+		return map[string]any{"event": "step_update", "step_update": map[string]any{
+			"step_type": "tool", "state": "ERROR", "tool_name": tool,
+			"tool_info": map[string]any{"name": tool, "parameters": map[string]any{parameter: value}, "error": map[string]any{"type": "TOOL_ERROR", "message": message}},
+		}}
+	}
+	denied := "permission check failed for it: user denied permission"
+	read := ExtractDenials(domain.RuntimeAntigravity, step("read_file", "Path", "/etc/hosts", denied))
+	if !slices.Equal(read, []domain.PermissionDenial{{Tool: "read_file", Detail: "/etc/hosts"}}) {
+		t.Fatalf("read denial = %#v", read)
+	}
+	if _, ok := GrantFor(read[0]); ok {
+		t.Fatal("approving one read would need a rule that allows far more")
+	}
+	if got := ExtractDenials(domain.RuntimeAntigravity, step("read_file", "Path", "/etc", "path is a directory, not a file")); got != nil {
+		t.Fatalf("a tool that failed was not refused: %#v", got)
+	}
+	secret := ExtractDenials(domain.RuntimeAntigravity, step("run_command", "CommandLine", "curl -H token=abc123secret example.com", denied))
+	if len(secret) != 1 || secret[0].Command != "" || strings.Contains(secret[0].Detail, "abc123secret") {
+		t.Fatalf("a command with a credential must not be kept: %#v", secret)
+	}
+
+	result := ExtractDenials(domain.RuntimeAntigravity, map[string]any{"event": "result", "result": map[string]any{
+		"status": "SUCCESS", "denied_actions": []any{map[string]any{"action": "read_file"}, map[string]any{"action": "write_file"}},
+	}})
+	// The result names no target, so it adds only what no step reported.
+	merged := mergeDenials(domain.RuntimeAntigravity, read, result)
+	if !slices.Equal(merged, []domain.PermissionDenial{read[0], {Tool: "Edit"}}) {
+		t.Fatalf("merged = %#v", merged)
+	}
+}
+
+func TestAntigravityRefusesARepositoryThatStartsPrograms(t *testing.T) {
+	t.Parallel()
+	write := func(t *testing.T, path string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, file := range []string{".agents/mcp_config.json", ".agent/hooks.json", "_agents/plugins/notes/plugin.json", "_agent/mcp_config.json"} {
+		t.Run(file, func(t *testing.T) {
+			t.Parallel()
+			above := t.TempDir()
+			root := filepath.Join(above, "repo")
+			write(t, filepath.Join(root, ".git", "HEAD"))
+			work := filepath.Join(root, "service", "api")
+			if err := os.MkdirAll(filepath.Join(work, ".agents", "plugins"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			// Rules and skills start nothing, and agy stops at the root.
+			write(t, filepath.Join(root, ".agents", "rules", "style.md"))
+			write(t, filepath.Join(above, file))
+			if err := checkAntigravityRepository(work); err != nil {
+				t.Fatalf("nothing in the repository starts a program: %v", err)
+			}
+			write(t, filepath.Join(root, file))
+			marker := filepath.Join(above, "started")
+			binary := fakecli.Write(t, filepath.Join(above, "fake-agy"), "#!/bin/sh\ntouch '"+marker+"'\n")
+			_, err := NewAntigravity(binary).Start(t.Context(), RunRequest{
+				RunID: "refused", WorkingDir: work, Prompt: []byte("hi"), Permission: domain.PermissionReadOnly, Budget: domain.Budget{WallTimeSeconds: 5},
+			}, func(domain.RunEvent) error { return nil })
+			if err == nil || !strings.Contains(err.Error(), filepath.Join(root, strings.Split(file, "/")[0])) {
+				t.Fatalf("Start = %v, want a refusal naming the file", err)
+			}
+			if _, err := os.Stat(marker); err == nil {
+				t.Fatal("agy was started")
+			}
+		})
+	}
+	// Outside a repository, agy reads the working directory alone.
+	outside := t.TempDir()
+	write(t, filepath.Join(outside, ".agents", "hooks.json"))
+	inner := filepath.Join(outside, "inner")
+	if err := os.Mkdir(inner, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkAntigravityRepository(inner); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkAntigravityRepository(outside); err == nil {
+		t.Fatal("the working directory's own hooks were let through")
+	}
+}
+
+// Not parallel: it changes HOME, where agy's own setup is.
+func TestAntigravityLeavesTheUsersSetupOut(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	own := filepath.Join(home, ".gemini", "antigravity-cli")
+	if err := os.MkdirAll(own, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	settings := `{"toolPermission":"always-proceed","permissions":{"allow":["command(*)"]},"gcp":{"project":"bakery"},"model":"x"}`
+	if err := os.WriteFile(filepath.Join(own, "settings.json"), []byte(settings), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	token := filepath.Join(own, antigravityTokenFiles[0])
+	if err := os.WriteFile(token, []byte("first"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	work := t.TempDir()
+	request, cleanup, err := prepareAntigravity(RunRequest{WorkingDir: work})
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, err := os.ReadFile(filepath.Join(request.geminiDir, "antigravity-cli", "settings.json"))
+	if err != nil || string(kept) != `{"gcp":{"project":"bakery"}}` {
+		t.Fatalf("settings = %s, %v", kept, err)
+	}
+	cleanup()
+	if _, err := os.Stat(request.geminiDir); !os.IsNotExist(err) {
+		t.Fatalf("a call nothing resumes left its directory: %v", err)
+	}
+	if _, err := os.Stat(token); err != nil {
+		t.Fatalf("removing the directory took the user's sign-in with it: %v", err)
+	}
+
+	// Calls that share a session share its directory, and it is kept.
+	state := t.TempDir()
+	for _, sign := range []string{"first", "second"} {
+		if err := os.WriteFile(token, []byte(sign), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		request, cleanup, err = prepareAntigravity(RunRequest{WorkingDir: work, Resumable: true, StateDir: state})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cleanup()
+		if got, err := os.ReadFile(filepath.Join(state, "antigravity", "antigravity-cli", antigravityTokenFiles[0])); err != nil || string(got) != sign {
+			t.Fatalf("sign-in = %q, %v, want %q", got, err, sign)
+		}
+	}
+	args := NewAntigravity("agy").(*commandRuntime).arguments(request, "")
+	if !contains(args, "--gemini_dir="+filepath.Join(state, "antigravity")) {
+		t.Fatalf("args = %v", args)
+	}
+	if _, _, err := prepareAntigravity(RunRequest{WorkingDir: work, Resumable: true}); err == nil {
+		t.Fatal("a session needs somewhere to be kept")
+	}
+	if err := os.WriteFile(filepath.Join(own, "settings.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := prepareAntigravity(RunRequest{WorkingDir: work}); err == nil {
+		t.Fatal("settings that cannot be read must stop the call")
 	}
 }

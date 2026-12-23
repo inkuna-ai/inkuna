@@ -467,6 +467,7 @@ func TestCapabilitiesSayWhetherAnyMCPServerStarts(t *testing.T) {
 		{Spec{Name: domain.RuntimeCopilot}, true},
 		{Spec{Name: domain.RuntimeCopilot, UserConfig: true}, true},
 		{Spec{Name: domain.RuntimeCopilot, UserMCP: []string{"notes"}}, false},
+		{Spec{Name: domain.RuntimeAntigravity}, true},
 		{customSpec(), false},
 	} {
 		if got := adapter(t, check.spec).Capabilities().MCPDisabled; got != check.want {
@@ -729,7 +730,7 @@ func TestGrantsWidenOnlyWhatWasApproved(t *testing.T) {
 	}
 	antigravity := NewAntigravity("fake").(*commandRuntime)
 	args = antigravity.arguments(RunRequest{Prompt: []byte("x"), Permission: domain.PermissionWorktree, Grants: grants}, "")
-	if !containsPair(args, "--settings", `{"permissions":{"allow":["command(regex:^golangci-lint run$)"]},"toolPermission":"request-review"}`) {
+	if settings := strings.Join(args, " "); !strings.Contains(settings, `"allow":["command(regex:^golangci-lint run$)"],"deny":["write_file(`) || strings.Contains(settings, "command(*)") {
 		t.Fatalf("Antigravity did not receive only the approved command: %v", args)
 	}
 }
