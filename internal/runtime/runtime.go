@@ -91,6 +91,15 @@ type RunRequest struct {
 	// The file holds the servers' secrets, so it is readable only by the user
 	// and removed when the call ends.
 	MCPDir string
+	// StateDir is where a CLI that Inkuna gives a home of its own keeps the
+	// sessions of the calls made with it: an absolute directory outside every
+	// working directory, the same for each call that resumes another's
+	// session. Only Antigravity uses it; a call that is neither Resumable nor
+	// resuming needs none.
+	StateDir string
+	// geminiDir is the directory Start gave an Antigravity call in place of
+	// the user's ~/.gemini (prepareAntigravity).
+	geminiDir string
 	// mcpFile is the file Start wrote there for this call.
 	mcpFile string
 	// claudeSettingsFile is where Start wrote a Claude Code call's settings
@@ -139,6 +148,10 @@ type RunResult struct {
 	CacheUntil time.Time
 	// Denials lists tool calls the runtime refused for lack of permission.
 	Denials []domain.PermissionDenial
+	// Refused reports that the runtime ended the call at one of them, before
+	// the worker gave its result, and still called it a success: Antigravity
+	// does when no rule covers a call and there is nobody to ask.
+	Refused bool
 }
 
 type EventSink func(domain.RunEvent) error
@@ -214,6 +227,9 @@ type runState struct {
 	requested, sent time.Time
 	answered        bool
 	denials         []domain.PermissionDenial
+	// refused records that an Antigravity result listed a call that needed
+	// an approval nobody could give, which ends the turn there.
+	refused bool
 	// final is set once the runtime reported its totals for the call; until
 	// then usage is the sum of messages, each message's last report by id.
 	// before is what a resumed session had reported, which the totals
@@ -473,11 +489,12 @@ func (runtime *commandRuntime) Capabilities() Capabilities {
 // config.toml or is told to switch off each server there, and Copilot is
 // told to disable each server it lists, whether or not the user's setup is
 // loaded, so each starts none of the user's servers unless userMcp names
-// them. Antigravity's isolation and MCP controls are tracked separately, and
-// nothing is known about a template.
+// them. Antigravity is given a directory of its own in place of the user's and
+// refuses a repository that declares servers (prepareAntigravity). Nothing is
+// known about a template.
 func (runtime *commandRuntime) mcpDisabled() bool {
 	preset := runtime.spec.effectivePreset()
-	if preset == "" || preset == domain.RuntimeAntigravity {
+	if preset == "" {
 		return false
 	}
 	return len(runtime.spec.UserMCP) == 0
@@ -590,6 +607,14 @@ func (runtime *commandRuntime) Start(parent context.Context, request RunRequest,
 		return RunResult{}, err
 	}
 	defer removeMCP()
+	if runtime.spec.effectivePreset() == domain.RuntimeAntigravity {
+		prepared, removeState, err := prepareAntigravity(request)
+		if err != nil {
+			return RunResult{}, err
+		}
+		defer removeState()
+		request = prepared
+	}
 	args := runtime.arguments(request, schemaPath)
 	if err := checkArgumentSizes(runtime.spec.Name, args); err != nil {
 		return RunResult{}, err
@@ -793,7 +818,7 @@ func (runtime *commandRuntime) Start(parent context.Context, request RunRequest,
 	usage, confidence := state.callUsage(runtime.kind)
 	result := RunResult{
 		Output: output, Usage: usage, Confidence: confidence, UsageSources: state.usageSources(), Model: state.model, AuthMode: state.authMode, Denials: state.denials,
-		Session: state.session, Acted: state.acted,
+		Refused: state.refused && len(output) == 0, Session: state.session, Acted: state.acted,
 	}
 	if state.final {
 		result.SessionUsage = state.usage
@@ -1048,11 +1073,12 @@ func (runtime *commandRuntime) arguments(request RunRequest, schemaPath string) 
 		// also deny file reads, calls with no approved commands deny all
 		// commands, and explicitly approved commands become anchored regex
 		// allow rules.
-		args := []string{"--output-format", "stream-json", "--mode", "accept-edits"}
-		if !runtime.spec.UserConfig {
-			args = append(args, "--disable-slash-commands")
+		// accept-edits also asks before a read outside the workspace, where
+		// auto allows it, and nobody is there to say yes.
+		args := []string{
+			"--gemini_dir=" + request.geminiDir, "--output-format", "stream-json", "--mode", "accept-edits",
+			"--disable-slash-commands", "--settings", antigravitySettings(request),
 		}
-		args = append(args, "--settings", antigravitySettings(request))
 		if len(request.Schema) > 0 && schemaPath != "" {
 			args = append(args, "--json-schema", schemaPath)
 		}
@@ -1376,6 +1402,13 @@ func antigravitySettings(request RunRequest) string {
 	} else {
 		if request.Permission != domain.PermissionWorktree {
 			deny = append(deny, "write_file(*)")
+		} else {
+			// accept-edits lets the worker edit its worktree, and asks for
+			// anywhere else. What a file here would start, the next call
+			// would run outside every rule above.
+			for _, path := range antigravityExecutablePaths(request.WorkingDir) {
+				deny = append(deny, "write_file("+path+")")
+			}
 		}
 		for _, command := range allowedCommands(request) {
 			if strings.ContainsAny(command, "()\r\n") {
@@ -1630,6 +1663,9 @@ func (runtime *commandRuntime) scan(request RunRequest, reader io.Reader, events
 		if state != nil {
 			if runtime.kind == domain.RuntimeAntigravity && payload["event"] == "result" {
 				state.gotResult = true
+				result, _ := payload["result"].(map[string]any)
+				denied, _ := result["denied_actions"].([]any)
+				state.refused = len(denied) > 0
 			}
 			if output, ok := ExtractOutput(runtime.kind, payload); ok {
 				state.output = output
@@ -1657,7 +1693,7 @@ func (runtime *commandRuntime) scan(request RunRequest, reader io.Reader, events
 				emit(coded(event(request.RunID, 0, domain.EventWarning, userServerProblems(runtime.kind, payload, state.given)[name], nil), inkevent.CodeMCPServer))
 			}
 			if denials := ExtractDenials(runtime.kind, payload); len(denials) > 0 {
-				state.denials = denials
+				state.denials = mergeDenials(runtime.kind, state.denials, denials)
 			}
 			if session, ok := ExtractSession(runtime.kind, payload); ok {
 				state.session = session

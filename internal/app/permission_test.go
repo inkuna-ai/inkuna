@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -85,6 +86,59 @@ func TestDeclinedPermissionFinishesWithTheDeniedTurn(t *testing.T) {
 	}
 	if requests := runtime.Started(); len(requests) != 1 {
 		t.Fatalf("declining must not pay for another turn, got %d", len(requests))
+	}
+}
+
+// Antigravity ends the turn at a call no rule covers and calls it a success.
+// A writable step stopped there must not pass for finished.
+func TestATurnTheRuntimeStoppedAtADenialIsNotCompleted(t *testing.T) {
+	t.Parallel()
+	stopped := func(denial domain.PermissionDenial) *fakeruntime.Runtime {
+		runtime := &fakeruntime.Runtime{Resume: true}
+		runtime.Handle = func(_ context.Context, request agentruntime.RunRequest) (agentruntime.RunResult, error) {
+			if len(request.Grants) > 0 {
+				return agentruntime.RunResult{Output: handoffJSON(t, domain.HandoffResult{Status: domain.HandoffCompleted, Summary: "Linted cleanly"})}, nil
+			}
+			return agentruntime.RunResult{Denials: []domain.PermissionDenial{denial}, Refused: true}, nil
+		}
+		return runtime
+	}
+	start := func(t *testing.T, runtime *fakeruntime.Runtime) (*Service, string) {
+		t.Helper()
+		repository := filepath.Join(t.TempDir(), "repository")
+		if err := runGit(repository, "init"); err != nil {
+			t.Fatal(err)
+		}
+		if err := runGit(repository, "commit", "--allow-empty", "-m", "initial"); err != nil {
+			t.Fatal(err)
+		}
+		service := workflowTestService(t, repository, runtime)
+		spec := workflowTestSpec(t, service)
+		step := &spec.Steps[0]
+		step.Agent, step.Permission, step.AllowedPaths = "implementer", domain.PermissionWorktree, []string{"."}
+		return service, startSpec(t, service, savePlanned(t, service, spec)).ID
+	}
+
+	service, run := start(t, stopped(domain.PermissionDenial{Tool: "Edit", Detail: "/etc/hosts"}))
+	failed := waitForWorkflowRun(t, service, run, "failed")
+	if summary := failed.Steps[0].Summary; !strings.Contains(summary, "refused permission to use Edit: /etc/hosts") {
+		t.Fatalf("the step should say what stopped it: %q", summary)
+	}
+
+	// A command can still be approved, and the turn then goes again.
+	runtime := stopped(domain.PermissionDenial{Tool: "Bash", Command: "make lint", Detail: "make lint"})
+	service, run = start(t, runtime)
+	request := waitForInbox(t, service, 1)[0]
+	if _, err := answerAsShown(service, request.ID, permissionAllow); err != nil {
+		t.Fatal(err)
+	}
+	if completed := waitForWorkflowRun(t, service, run, "completed"); completed.Steps[0].Summary != "Linted cleanly" {
+		t.Fatalf("the approved turn did not finish the step: %#v", completed.Steps[0])
+	}
+	// Both turns keep their session in the run's own directory.
+	started := runtime.Started()
+	if len(started) != 2 || !strings.Contains(started[0].StateDir, run) || started[0].StateDir != started[1].StateDir {
+		t.Fatalf("the turns do not share the run's session directory: %#v", started)
 	}
 }
 

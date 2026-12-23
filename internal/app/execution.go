@@ -664,6 +664,12 @@ func (service *Service) runWorker(ctx context.Context, assignment *workerAssignm
 			return domain.HandoffResult{}, nil, fmt.Errorf("locate the run's MCP configuration directory: %w", err)
 		}
 	}
+	if resumable {
+		// Kept with the run, because a later turn or round resumes from it.
+		if request.StateDir, err = filepath.Abs(filepath.Join(service.dataDir, "runs", assignment.executionID, "sessions")); err != nil {
+			return domain.HandoffResult{}, nil, fmt.Errorf("locate the run's session directory: %w", err)
+		}
+	}
 	if assignment.depth > 0 {
 		// A peer answers read-only within ten minutes; its model turns are
 		// bounded only when its definition says so.
@@ -797,6 +803,11 @@ func (service *Service) runWorker(ctx context.Context, assignment *workerAssignm
 		}
 	}
 	handoff := parseStepHandoff(result.Output, request.Permission == domain.PermissionReadOnly)
+	if result.Refused {
+		// The worker was stopped part way, so a writable step must not pass
+		// for finished as one that merely left out its handoff does.
+		handoff.Status, handoff.Summary = domain.HandoffFailed, refusedSummary(result.Denials)
+	}
 	handoff.Usage = result.Usage
 	if handoff.Status == domain.HandoffFailed {
 		call.Outcome = domain.OutcomeFailed
@@ -1307,6 +1318,17 @@ func envelopeData(envelope domain.ContextEnvelope) (map[string]any, error) {
 		return nil, err
 	}
 	return data, nil
+}
+
+// refusedSummary says what ended a turn the runtime stopped at a refused call.
+func refusedSummary(denials []domain.PermissionDenial) string {
+	summary := "The worker was stopped before it finished, because it was refused permission"
+	if len(denials) == 0 {
+		return summary
+	}
+	// The call that ended the turn is the last it was refused.
+	last := denials[len(denials)-1]
+	return summary + " to use " + last.Tool + prefixed(": ", truncateSummary(last.Detail, 200))
 }
 
 // parseStepHandoff decodes a step's handoff (parseHandoff). A step that

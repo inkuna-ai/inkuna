@@ -83,10 +83,14 @@ func ExtractOutput(kind domain.Runtime, payload map[string]any) (json.RawMessage
 }
 
 // ExtractDenials reads the tool calls a runtime refused for lack of
-// permission. Only Claude Code reports them in a structured form: its final
+// permission. Claude Code reports them all at once: its final
 // {"type":"result"} event lists "permission_denials", each with the tool name
 // and the input it was called with. Repeats of one call collapse to one entry.
+// Antigravity reports each as it happens (antigravityDenials).
 func ExtractDenials(kind domain.Runtime, payload map[string]any) []domain.PermissionDenial {
+	if kind == domain.RuntimeAntigravity {
+		return antigravityDenials(payload)
+	}
 	if rawType, _ := payload["type"].(string); kind != domain.RuntimeClaude || rawType != "result" {
 		return nil
 	}
@@ -103,12 +107,7 @@ func ExtractDenials(kind domain.Runtime, payload map[string]any) []domain.Permis
 		if tool == "Bash" {
 			input, _ := entry["tool_input"].(map[string]any)
 			command, _ := input["command"].(string)
-			// The command is kept verbatim so an approval can allow exactly it.
-			// One that carries a credential is left out: it stays a redacted
-			// warning and is never stored or offered for approval.
-			if command = strings.TrimSpace(command); redact(command) == command {
-				denial.Command = command
-			}
+			denial.Command = askableCommand(command)
 		}
 		if !seen[denial] {
 			seen[denial] = true
@@ -116,6 +115,16 @@ func ExtractDenials(kind domain.Runtime, payload map[string]any) []domain.Permis
 		}
 	}
 	return denials
+}
+
+// askableCommand is a refused command kept verbatim, so an approval can allow
+// exactly it. One that carries a credential is left out: it stays a redacted
+// warning and is never stored or offered for approval.
+func askableCommand(command string) string {
+	if command = strings.TrimSpace(command); redact(command) != command {
+		return ""
+	}
+	return command
 }
 
 // GrantFor returns the narrowest grant that would let a denied call through,
@@ -132,7 +141,10 @@ func GrantFor(denial domain.PermissionDenial) (domain.PermissionGrant, bool) {
 		}
 		return domain.PermissionGrant{Command: strings.Join(argv, " ")}, true
 	}
-	if !claudeGrantableTool(denial.Tool) {
+	// Antigravity's own tool names are lower case, unlike Claude Code's. It
+	// has no rule for one tool, and its rule for what the tool does, such as
+	// reading any file, is far wider than the call that was refused.
+	if !claudeGrantableTool(denial.Tool) || denial.Tool[0] >= 'a' && denial.Tool[0] <= 'z' {
 		return domain.PermissionGrant{}, false
 	}
 	return domain.PermissionGrant{Tool: denial.Tool}, true
