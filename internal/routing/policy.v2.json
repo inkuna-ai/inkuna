@@ -29,6 +29,18 @@
       { "minimum": 1, "maximum": 3, "model": "claude-haiku-4.5" },
       { "minimum": 4, "maximum": 7, "model": "claude-sonnet-4.6" },
       { "minimum": 8, "maximum": 10, "model": "gpt-5.3-codex" }
+    ],
+    "antigravity": [
+      { "minimum": 1, "maximum": 1, "model": "gemini-helium", "reasoningEffort": "medium" },
+      { "minimum": 2, "maximum": 2, "model": "gemini-helium", "reasoningEffort": "high" },
+      { "minimum": 3, "maximum": 3, "model": "gemini-helium", "reasoningEffort": "xhigh" },
+      { "minimum": 4, "maximum": 4, "model": "gemini-4-neon", "reasoningEffort": "low" },
+      { "minimum": 5, "maximum": 5, "model": "gemini-4-neon", "reasoningEffort": "medium" },
+      { "minimum": 6, "maximum": 6, "model": "gemini-4-neon", "reasoningEffort": "high" },
+      { "minimum": 7, "maximum": 7, "model": "gemini-4-neon", "reasoningEffort": "xhigh" },
+      { "minimum": 8, "maximum": 8, "model": "gemini-4-carbon", "reasoningEffort": "low" },
+      { "minimum": 9, "maximum": 9, "model": "gemini-4-carbon", "reasoningEffort": "medium" },
+      { "minimum": 10, "maximum": 10, "model": "gemini-4-carbon", "reasoningEffort": "high" }
     ]
   }
 }

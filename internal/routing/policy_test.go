@@ -1,9 +1,11 @@
 package routing
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/inkuna-ai/inkuna/internal/domain"
+	"github.com/inkuna-ai/inkuna/internal/pricing"
 )
 
 func TestPolicyRoutesByComplexityWithinSelectedRuntime(t *testing.T) {
@@ -143,5 +145,40 @@ func TestPolicyRationaleNamesTheModelAndEffortOfASingleScoreBand(t *testing.T) {
 	}
 	if got := workflow.Steps[0].ModelSelection; got.ReasoningEffort != "high" || got.PolicyVersion != 2 {
 		t.Fatalf("score 6 on codex: %#v", got)
+	}
+}
+
+// agy refuses a model at an effort it does not have, so each band must name
+// one of the efforts agy models lists for it, and a priced model.
+func TestAntigravityBandsNameEffortsTheModelsHave(t *testing.T) {
+	t.Parallel()
+	efforts := map[string][]string{
+		"gemini-helium":   {"low", "medium", "high", "xhigh"},
+		"gemini-4-neon":   {"low", "medium", "high", "xhigh"},
+		"gemini-4-carbon": {"low", "medium", "high"},
+	}
+	want := []string{
+		"gemini-helium medium", "gemini-helium high", "gemini-helium xhigh",
+		"gemini-4-neon low", "gemini-4-neon medium", "gemini-4-neon high", "gemini-4-neon xhigh",
+		"gemini-4-carbon low", "gemini-4-carbon medium", "gemini-4-carbon high",
+	}
+	for index, model := range want {
+		score := index + 1
+		workflow := domain.WorkflowSpec{Version: 1, ID: "workflow", TaskID: "task", DefaultRuntime: domain.RuntimeAntigravity, MaxConcurrency: 1, Steps: []domain.WorkflowStep{{
+			ID: "step", Title: "Step", Kind: domain.StepAgent, Permission: domain.PermissionReadOnly, Complexity: &domain.ComplexityAssessment{Score: score, Rationale: "scored"},
+		}}}
+		if err := DefaultPolicy().Apply(&workflow); err != nil {
+			t.Fatal(err)
+		}
+		selected := workflow.Steps[0].ModelSelection
+		if got := selected.Model + " " + selected.ReasoningEffort; got != model {
+			t.Errorf("score %d routes to %s, want %s", score, got, model)
+		}
+		if !slices.Contains(efforts[selected.Model], selected.ReasoningEffort) {
+			t.Errorf("score %d: %s has no %s effort", score, selected.Model, selected.ReasoningEffort)
+		}
+		if _, priced := pricing.Default().Price(selected.Model); !priced {
+			t.Errorf("score %d: %s has no price", score, selected.Model)
+		}
 	}
 }
