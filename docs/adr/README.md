@@ -1,6 +1,6 @@
 ---
 title: Architecture decision records
-lastUpdated: 2026-12-21
+lastUpdated: 2026-12-23
 author: Brandon Manning
 tags: [docs, architecture]
 status: current
@@ -69,6 +69,7 @@ Records are not published on docs.inkuna.ai, which builds only the top level of 
 | [ADR-019](019-sink-delivery.md) | Sinks get records at least once, in order, with dead letters, from a bounded outbox kept for a set time, and an event sink receives the envelope | current |
 | [ADR-020](020-opentelemetry-export.md) | OpenTelemetry export is an extension on the official SDK, built from what sinks receive | current |
 | [ADR-021](021-run-limits.md) | A run stops at its limits for active time, model calls, and estimated cost, set in `inkuna.yaml` for every run or for one project | current |
+| [ADR-022](022-run-manifest.md) | A run's time splits into parts that add up, and a run manifest ties its result to a configuration and a patch | current |
 
 Numbers already set aside for decisions that upcoming work needs, so they keep their order whichever is written first:
 
@@ -81,4 +82,4 @@ Numbers already set aside for decisions that upcoming work needs, so they keep t
 | 008 | Benchmark protocol freeze, safety requirements, and decision thresholds |
 | 016 | Serving an engine: transport, host authentication, and which runs each caller may read (set aside by ADR-002) |
 
-When a set-aside record is written, it moves to the index. The next new number is 019.
+When a set-aside record is written, it moves to the index. The next new number is 023.
