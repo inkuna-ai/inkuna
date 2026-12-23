@@ -27,7 +27,7 @@ type Policy struct {
 // DefaultPolicy chooses a model within the runtime selected by the project or
 // an explicit step override. This keeps provider choice user-controlled while
 // making the complexity-to-model decision reproducible and reviewable. The
-// Claude Code and Codex bands give each score a band of its own: a model
+// Claude Code, Codex, and Antigravity bands give each score a band of its own: a model
 // covers a run of scores and each point inside it raises the reasoning
 // effort, so every point of a planner's score changes what the step spends.
 func DefaultPolicy() Policy {

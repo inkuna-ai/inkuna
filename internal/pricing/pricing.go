@@ -15,16 +15,17 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/domain"
 )
 
-//go:embed prices.v1.json
+//go:embed prices.v2.json
 var builtInJSON []byte
 
 // SourceConfig is the Source of a price that inkuna.yaml gives.
 const SourceConfig = "inkuna.yaml"
 
 // Price is what a model costs, in US dollars per million tokens. CacheWrite
-// is the five-minute cache and LongCacheWrite the one-hour cache. Source is
-// where the price was published, or SourceConfig, and AsOf the day it was
-// read there.
+// is the provider's shorter cache lifetime and LongCacheWrite its longer:
+// five minutes and an hour at Anthropic, 30 minutes and 12 hours at OpenAI.
+// Source is where the price was published, or SourceConfig, and AsOf the day
+// it was read there.
 type Price struct {
 	Provider       string  `json:"provider,omitempty"`
 	Input          float64 `json:"input"`
@@ -72,6 +73,21 @@ func Default() Table {
 // dated is the date stamp some model ids end in, such as
 // claude-haiku-4-5-20251001, which names a snapshot priced like its model.
 var dated = regexp.MustCompile(`-\d{8}$`)
+
+// agyEffort is the reasoning effort that ends the ids agy lists, such as
+// gemini-4-neon-high, which names the model run at that effort.
+var agyEffort = regexp.MustCompile(`-(none|low|medium|high|xhigh|max)$`)
+
+// priceFor finds the price of a model as a runtime names it. Only
+// Antigravity's ids lose an effort: elsewhere the ending is part of the
+// model's name. An id with a price of its own keeps it.
+func (table Table) priceFor(kind domain.Runtime, model string) (Price, bool) {
+	price, ok := table.Price(model)
+	if !ok && kind == domain.RuntimeAntigravity {
+		return table.Price(agyEffort.ReplaceAllString(strings.ToLower(strings.TrimSpace(model)), ""))
+	}
+	return price, ok
+}
 
 // Price finds a model's price. Ids are matched without regard to case, and a
 // dated snapshot takes the price of its model unless it has its own.
@@ -131,7 +147,7 @@ func (table Table) Cost(kind domain.Runtime, model string, usage domain.Usage) d
 	if usage.ReportedMicros == 0 && usage.TotalInputTokens()+usage.OutputTokens == 0 {
 		return cost
 	}
-	if price, ok := table.Price(model); ok {
+	if price, ok := table.priceFor(kind, model); ok {
 		cost.EstimatedMicros, cost.PricingVersion = price.Micros(usage), table.Version
 		cost.Micros, cost.Source = cost.EstimatedMicros, domain.CostEstimated
 	}

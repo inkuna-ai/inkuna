@@ -96,20 +96,20 @@ GitHub synchronization needs an authenticated GitHub CLI (`gh auth login -h gith
 6. **Execution**: each agent step becomes an A2A task. The worker receives a compact context envelope, never other workers' transcripts. Writable steps run in a dedicated worktree and are committed per step on a branch named by the repository's `.inkuna/branching.yaml` ([Branching](docs/branching.md)); a missing configuration is proposed at planning and written on approval. Workers can pause for your input or ask a peer agent for help.
 7. **Verification and review**: deterministic checks run, then the approval gate.
 
-On Codex and Claude Code each score has its own model and reasoning effort: a model covers a run of scores, and each point inside it raises the effort, up to the top model at `xhigh`. Copilot's bands set no effort.
+On Codex, Claude Code, and Antigravity each score has its own model and reasoning effort: a model covers a run of scores, and each point inside it raises the effort, up to the top model at `xhigh`, or at `high` on Gemini Carbon, which has no `xhigh`. Copilot's bands set no effort.
 
-| Score | Codex CLI | Claude Code | GitHub Copilot CLI |
-| --- | --- | --- | --- |
-| 1 | `gpt-6-luna` medium | `haiku` medium | `claude-haiku-4.5` |
-| 2 | `gpt-6-luna` high | `haiku` high | `claude-haiku-4.5` |
-| 3 | `gpt-6-luna` xhigh | `haiku` xhigh | `claude-haiku-4.5` |
-| 4 | `gpt-6.1-terra` low | `sonnet` low | `claude-sonnet-4.6` |
-| 5 | `gpt-6.1-terra` medium | `sonnet` medium | `claude-sonnet-4.6` |
-| 6 | `gpt-6.1-terra` high | `sonnet` high | `claude-sonnet-4.6` |
-| 7 | `gpt-6.1-terra` xhigh | `sonnet` xhigh | `claude-sonnet-4.6` |
-| 8 | `gpt-6.1-sol` medium | `opus` medium | `gpt-5.3-codex` |
-| 9 | `gpt-6.1-sol` high | `opus` high | `gpt-5.3-codex` |
-| 10 | `gpt-6.1-sol` xhigh | `opus` xhigh | `gpt-5.3-codex` |
+| Score | Codex CLI | Claude Code | GitHub Copilot CLI | Antigravity CLI |
+| --- | --- | --- | --- | --- |
+| 1 | `gpt-6-luna` medium | `haiku` medium | `claude-haiku-4.5` | `gemini-helium` medium |
+| 2 | `gpt-6-luna` high | `haiku` high | `claude-haiku-4.5` | `gemini-helium` high |
+| 3 | `gpt-6-luna` xhigh | `haiku` xhigh | `claude-haiku-4.5` | `gemini-helium` xhigh |
+| 4 | `gpt-6.1-terra` low | `sonnet` low | `claude-sonnet-4.6` | `gemini-4-neon` low |
+| 5 | `gpt-6.1-terra` medium | `sonnet` medium | `claude-sonnet-4.6` | `gemini-4-neon` medium |
+| 6 | `gpt-6.1-terra` high | `sonnet` high | `claude-sonnet-4.6` | `gemini-4-neon` high |
+| 7 | `gpt-6.1-terra` xhigh | `sonnet` xhigh | `claude-sonnet-4.6` | `gemini-4-neon` xhigh |
+| 8 | `gpt-6.1-sol` medium | `opus` medium | `gpt-5.3-codex` | `gemini-4-carbon` low |
+| 9 | `gpt-6.1-sol` high | `opus` high | `gpt-5.3-codex` | `gemini-4-carbon` medium |
+| 10 | `gpt-6.1-sol` xhigh | `opus` xhigh | `gpt-5.3-codex` | `gemini-4-carbon` high |
 
 ## Desktop screens
 

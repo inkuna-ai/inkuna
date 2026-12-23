@@ -157,11 +157,11 @@ budgets:                         # optional; bytes of text a worker's context en
 pricing:                         # optional; adds to or replaces the built-in model prices
   models:
     gpt-5.6-sol:                 # US dollars per million tokens
-      input: 4
-      cacheWrite: 5              # five-minute cache; default input
-      longCacheWrite: 5          # one-hour cache; default cacheWrite
-      cacheRead: 0.4             # default input
-      output: 20
+      input: 4.5
+      cacheWrite: 5.625          # the shorter cache lifetime; default input
+      longCacheWrite: 11.25      # the longer one; default cacheWrite
+      cacheRead: 0.45            # default input
+      output: 27
   premiumRequest: 0.04           # US dollars per Copilot premium request
 extensions:                      # optional; one section per extension an embedding binary builds in
   example:                       # the extension's name; the extension decodes the rest
@@ -216,7 +216,7 @@ outbox:                          # optional; bounds what is kept for an embeddin
 | `repositories[].limits.run` | empty | The same keys for one project's runs, each in place of the global one; a key left out keeps the global value. It lives in `inkuna.yaml` on this machine and never in the repository, so a repository cannot raise its own limits. |
 | `checks.logBytes` | `1048576` (1 MB) | Bytes of each evaluation command's output kept as its check log: the first quarter and the last three quarters, with a marker for what was left out between them ([rules.md](rules.md#stages)). `0` or absent keeps the default; a value set must be between 4096 and 67108864 (64 MB). Runs started before a change keep the cap they started with. |
 | `budgets.*` | see above | Caps, in bytes, on what a worker's context envelope carries ([agents.md](agents.md#budgets)). `0` or absent keeps the default; a value set must be at least 1024. Runs started before a change keep the budgets they started with. |
-| `pricing.models.<model>` | built-in [`prices.v1.json`](../internal/pricing/prices.v1.json) | A model's prices in US dollars per million tokens, by the id the runtime reports, in lower case. The entry replaces the model's built-in price or adds one. `input` and `output` are required; `cacheWrite` defaults to `input`, `longCacheWrite` to `cacheWrite`, and `cacheRead` to `input`. Calls are recorded under the built-in table's version. See [Model prices](#model-prices). |
+| `pricing.models.<model>` | built-in [`prices.v2.json`](../internal/pricing/prices.v2.json) | A model's prices in US dollars per million tokens, by the id the runtime reports, in lower case. The entry replaces the model's built-in price or adds one. `input` and `output` are required; `cacheWrite` defaults to `input`, `longCacheWrite` to `cacheWrite`, and `cacheRead` to `input`. Calls are recorded under the built-in table's version. See [Model prices](#model-prices). |
 | `pricing.premiumRequest` | not priced | US dollars per Copilot premium request. Without it Copilot calls have no cost; with it they are estimated from the premium requests Copilot reports. `0` prices them at nothing. |
 | `mcpServers[]` | empty | MCP servers a rule stage or an agent grants its steps by name; see [MCP servers](#mcp-servers). |
 | `approvals.starters` | empty | The principal IDs that may start a run from a plan someone else approved, such as a CI job's or a service's. An approval's own approver may always start it; anyone else's start is refused unless they are listed here, and the policies may still refuse it at `run.start` ([ADR-011](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/011-approvals.md)). |
@@ -248,7 +248,7 @@ A server's secrets resolve, like any secret, from the environment and then the k
 
 ## Model prices
 
-Every model call records a cost and where that figure came from ([architecture.md](architecture.md#cost-accounting)). When the runtime reports no cost, Inkuna estimates one from the call's tokens with a pricing table. The built-in table, [`internal/pricing/prices.v1.json`](../internal/pricing/prices.v1.json), holds Anthropic's and OpenAI's published prices, each with the page it was read from and the day it was read; a model it does not list has no price, and its calls are recorded as unknown rather than free. Prices that change get a new table version.
+Every model call records a cost and where that figure came from ([architecture.md](architecture.md#cost-accounting)). When the runtime reports no cost, Inkuna estimates one from the call's tokens with a pricing table. The built-in table, [`internal/pricing/prices.v2.json`](../internal/pricing/prices.v2.json), holds Anthropic's, OpenAI's, and Google's published prices, each with the page it was read from and the day it was read; a model it does not list has no price, and its calls are recorded as unknown rather than free. Prices that change get a new table version.
 
 `pricing.models` adds models the table lacks, such as a model a template runtime runs, or replaces a built-in price that differs for you. A dated snapshot id (`claude-haiku-4-5-20251001`) takes its model's price unless it has its own. Some built-in prices hold only up to a prompt length (Haiku 5.5 up to 100,000 tokens, OpenAI's models up to 272,000 input tokens); a call is always priced at the shorter tier.
 

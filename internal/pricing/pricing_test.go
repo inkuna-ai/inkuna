@@ -14,7 +14,7 @@ func amount(value float64) *float64 { return &value }
 
 func TestBuiltInPricesCiteTheirSourceAndDate(t *testing.T) {
 	table := Default()
-	if table.Version != 1 || len(table.Models) == 0 {
+	if table.Version != 2 || len(table.Models) == 0 {
 		t.Fatalf("built-in table = version %d with %d models", table.Version, len(table.Models))
 	}
 	for model, price := range table.Models {
@@ -88,7 +88,7 @@ func TestCostOfAKnownModelIsEstimated(t *testing.T) {
 	usage := domain.Usage{InputTokens: 9000, CacheReadTokens: 1_000_000, OutputTokens: 10_000}
 	// gpt-5.6-terra: 9000 x $2 + 1M x $0.20 + 10k x $12 per million.
 	cost := Default().Cost(domain.RuntimeCodex, "gpt-5.6-terra", usage)
-	if cost.Source != domain.CostEstimated || cost.Micros != 338_000 || cost.EstimatedMicros != 338_000 || cost.PricingVersion != 1 {
+	if cost.Source != domain.CostEstimated || cost.Micros != 338_000 || cost.EstimatedMicros != 338_000 || cost.PricingVersion != 2 {
 		t.Fatalf("codex cost = %+v", cost)
 	}
 	// A dated snapshot is priced like its model, and ids ignore case.
@@ -119,7 +119,7 @@ func TestCostOfACallThatMeasuredNothingIsUnknown(t *testing.T) {
 func TestReportedCostWinsAndKeepsTheEstimate(t *testing.T) {
 	usage := domain.Usage{OutputTokens: 1_000_000, ReportedMicros: 26_000_000}
 	cost := Default().Cost(domain.RuntimeClaude, "claude-opus-5-5", usage)
-	if cost.Source != domain.CostReported || cost.Micros != 26_000_000 || cost.EstimatedMicros != 20_000_000 || cost.PricingVersion != 1 {
+	if cost.Source != domain.CostReported || cost.Micros != 26_000_000 || cost.EstimatedMicros != 20_000_000 || cost.PricingVersion != 2 {
 		t.Fatalf("claude cost = %+v", cost)
 	}
 	// Without a price the reported cost still stands, with no estimate.
@@ -155,7 +155,7 @@ func TestConfiguredPriceWins(t *testing.T) {
 		"gpt-5.6-terra": {Input: amount(1), Output: amount(10), CacheRead: amount(0.1)},
 		"house-model":   {Input: amount(0), Output: amount(0)},
 	}})
-	if table.Version != 1 {
+	if table.Version != 2 {
 		t.Fatalf("version = %d: configured prices keep the built-in version", table.Version)
 	}
 	price, _ := table.Price("gpt-5.6-terra")
@@ -217,5 +217,40 @@ func TestJevIsPricedByItsInputTokensAlone(t *testing.T) {
 	// 1,362 x 0.042 µUSD is 57.204, which rounds to 57.
 	if cost.Source != domain.CostEstimated || cost.Micros != 57 {
 		t.Fatalf("cost = %+v", cost)
+	}
+}
+
+// agy names a model alone or with its effort, and either is the same price.
+func TestAntigravityModelsArePricedWithOrWithoutTheirEffort(t *testing.T) {
+	t.Parallel()
+	usage := domain.Usage{InputTokens: 1_000_000, CacheReadTokens: 1_000_000, OutputTokens: 1_000_000}
+	for model, micros := range map[string]int64{
+		"gemini-4-carbon": 24_200_000, "gemini-4-carbon-low": 24_200_000,
+		"gemini-4-neon": 18_150_000, "gemini-4-neon-xhigh": 18_150_000,
+		"gemini-helium": 9_075_000, "gemini-helium-medium": 9_075_000,
+		"gemini-4-hydrogen": 9_075_000, "Gemini-4-Hydrogen-High": 9_075_000,
+		"claude-opus-5-5-high": 24_200_000,
+	} {
+		cost := Default().Cost(domain.RuntimeAntigravity, model, usage)
+		if cost.Source != domain.CostEstimated || cost.Micros != micros {
+			t.Errorf("%s cost = %+v, want %d estimated", model, cost, micros)
+		}
+	}
+	// Google publishes no price for the orchestrators, and a call on agy's
+	// default model names none.
+	for _, model := range []string{"gemini-pro-orchestrator", "gemini-pro-orchestrator-neon", ""} {
+		if cost := Default().Cost(domain.RuntimeAntigravity, model, usage); cost != (domain.Cost{Source: domain.CostUnknown}) {
+			t.Errorf("%q cost = %+v, want unknown", model, cost)
+		}
+	}
+	// Another runtime's id keeps its ending, which can be part of the name.
+	if cost := Default().Cost(domain.RuntimeCodex, "gpt-6-sol-max", usage); cost.Source != domain.CostUnknown {
+		t.Errorf("a Codex model lost its ending: %+v", cost)
+	}
+	// A price given for the id with its effort wins.
+	rate := 1.0
+	table := Default().With(Overrides{Models: map[string]Rates{"gemini-4-neon-high": {Input: &rate, Output: &rate}}})
+	if cost := table.Cost(domain.RuntimeAntigravity, "gemini-4-neon-high", usage); cost.Micros != 3_000_000 {
+		t.Errorf("the configured price was not used: %+v", cost)
 	}
 }

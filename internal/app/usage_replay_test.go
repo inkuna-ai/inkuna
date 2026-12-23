@@ -21,7 +21,7 @@ func replayService(t *testing.T, kind domain.Runtime, script string) (*Service, 
 	t.Helper()
 	binary := fakecli.Write(t, filepath.Join(t.TempDir(), string(kind)), script)
 	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
-	adapters := map[domain.Runtime]func(string) agentruntime.AgentRuntime{domain.RuntimeClaude: agentruntime.NewClaude, domain.RuntimeCodex: agentruntime.NewCodex, domain.RuntimeCopilot: agentruntime.NewCopilot}
+	adapters := map[domain.Runtime]func(string) agentruntime.AgentRuntime{domain.RuntimeClaude: agentruntime.NewClaude, domain.RuntimeCodex: agentruntime.NewCodex, domain.RuntimeCopilot: agentruntime.NewCopilot, domain.RuntimeAntigravity: agentruntime.NewAntigravity}
 	service.runtimes[kind] = adapters[kind](binary)
 	spec := workflowTestSpec(t, service)
 	for index := range spec.Steps {
@@ -63,17 +63,22 @@ func workerCalls(t *testing.T, service *Service, runID string) []domain.UsageRec
 // and add up exactly; storing a row again stores nothing.
 func TestRecordedStreamsAreStoredExactlyOnce(t *testing.T) {
 	t.Parallel()
-	reasoning := 0
+	reasoning, thinking := 0, 271
 	for kind, want := range map[domain.Runtime]struct {
 		usage   domain.Usage
 		sources int
+		// micros is the call's cost, checked when it is not zero.
+		micros int64
 	}{
 		// The result's totals replace its messages, one of them repeated as
 		// Claude Code repeats a message for each of its content blocks.
-		domain.RuntimeClaude: {domain.Usage{InputTokens: 8, CacheWriteTokens: 28325, LongCacheWriteTokens: 28325, CacheReadTokens: 27913, OutputTokens: 192, ReportedMicros: 6041, Turns: 3}, 1},
-		domain.RuntimeCodex:  {domain.Usage{InputTokens: 315, CacheReadTokens: 24448, OutputTokens: 122, ReasoningTokens: &reasoning}, 1},
+		domain.RuntimeClaude: {domain.Usage{InputTokens: 8, CacheWriteTokens: 28325, LongCacheWriteTokens: 28325, CacheReadTokens: 27913, OutputTokens: 192, ReportedMicros: 6041, Turns: 3}, 1, 6041},
+		domain.RuntimeCodex:  {domain.Usage{InputTokens: 315, CacheReadTokens: 24448, OutputTokens: 122, ReasoningTokens: &reasoning}, 1, 0},
 		// Copilot's three messages and the premium requests of its result.
-		domain.RuntimeCopilot: {domain.Usage{OutputTokens: 381, PremiumMilli: 330, Turns: 3}, 4},
+		domain.RuntimeCopilot: {domain.Usage{OutputTokens: 381, PremiumMilli: 330, Turns: 3}, 4, 0},
+		// gemini-4-neon-medium, whose thinking is part of its output:
+		// 15,871 x $3 + 11,238 x $0.15 + 364 x $15 per million.
+		domain.RuntimeAntigravity: {domain.Usage{InputTokens: 15871, CacheReadTokens: 11238, OutputTokens: 364, ReasoningTokens: &thinking, Turns: 1}, 1, 54_759},
 	} {
 		t.Run(string(kind), func(t *testing.T) {
 			t.Parallel()
@@ -84,7 +89,8 @@ func TestRecordedStreamsAreStoredExactlyOnce(t *testing.T) {
 			}
 			stream := writeStream(t, lines...)
 			// Copilot lists its MCP servers first, so the worker starts none.
-			script := "#!/bin/sh\nif [ \"$1\" = mcp ]; then echo '{\"mcpServers\":{}}'; exit 0; fi\ncat >/dev/null\ncat '" + stream + "'\n"
+			// Antigravity is asked whether it is signed in, and is.
+			script := "#!/bin/sh\ncase \"$*\" in *'login --status') exit 0;; esac\nif [ \"$1\" = mcp ]; then echo '{\"mcpServers\":{}}'; exit 0; fi\ncat >/dev/null\ncat '" + stream + "'\n"
 			service, spec := replayService(t, kind, script)
 			run := startSpec(t, service, spec)
 			waitForWorkflowRun(t, service, run.ID, "completed")
@@ -95,6 +101,9 @@ func TestRecordedStreamsAreStoredExactlyOnce(t *testing.T) {
 			call := calls[0]
 			if !sameUsage(call.Usage, want.usage) || call.Confidence != domain.ConfidenceExact || len(call.Sources) != want.sources || call.CallKey == "" {
 				t.Fatalf("%s call = %+v, want %+v, exact, %d sources", kind, call, want.usage, want.sources)
+			}
+			if want.micros != 0 && call.Cost.Micros != want.micros {
+				t.Fatalf("%s cost = %+v, want %d", kind, call.Cost, want.micros)
 			}
 			// Stored again, as a recovery that found it stored would, it is
 			// still one row, and the totals do not move.

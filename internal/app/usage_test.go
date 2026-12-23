@@ -163,7 +163,7 @@ func TestPlanningRecordsTheOrchestratorsUsage(t *testing.T) {
 	}{
 		// Claude Code reported the staffing call's cost and named its model.
 		{"staffing", "orchestrator-" + plan.Task.ID, domain.OutcomeCompleted, "claude-haiku-5-5", domain.AuthSubscription, staffing,
-			domain.Cost{Micros: 22500, Source: domain.CostReported, EstimatedMicros: pricing.Default().Models["claude-haiku-5-5"].Micros(staffing), PricingVersion: 1}},
+			domain.Cost{Micros: 22500, Source: domain.CostReported, EstimatedMicros: pricing.Default().Models["claude-haiku-5-5"].Micros(staffing), PricingVersion: 2}},
 		// The proposal said neither, and haiku, the model asked for, is an
 		// alias the table does not price.
 		{"branching", "branching-" + plan.Task.ID, domain.OutcomeTimedOut, "", "", proposing, domain.Cost{Source: domain.CostUnknown}},
