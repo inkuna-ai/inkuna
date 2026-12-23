@@ -52,7 +52,8 @@ func TestARuntimeAddedThroughTheBindingsStaffsAReadOnlyStage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(runtimes) != 4 || runtimes[3].Name != "fourth" || runtimes[3].Label != "Fourth CLI" || runtimes[3].BuiltIn || runtimes[3].CanWrite || runtimes[3].Binary != binary {
+	addedIndex := len(config.BuiltInRuntimes())
+	if len(runtimes) != addedIndex+1 || runtimes[addedIndex].Name != "fourth" || runtimes[addedIndex].Label != "Fourth CLI" || runtimes[addedIndex].BuiltIn || runtimes[addedIndex].CanWrite || runtimes[addedIndex].Binary != binary {
 		t.Fatalf("Runtimes = %#v", runtimes)
 	}
 	if runtimes[0].Name != domain.RuntimeClaude || !runtimes[0].BuiltIn || !runtimes[0].CanWrite || runtimes[0].Preset != domain.RuntimeClaude {
@@ -127,7 +128,7 @@ func TestARuntimeAddedThroughTheBindingsStaffsAReadOnlyStage(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Removing it takes it out of the registry; a built-in only resets.
-	if runtimes, err = service.DeleteRuntime("fourth"); err != nil || len(runtimes) != 3 {
+	if runtimes, err = service.DeleteRuntime("fourth"); err != nil || len(runtimes) != addedIndex {
 		t.Fatalf("DeleteRuntime = %#v, %v", runtimes, err)
 	}
 	if _, err := service.DeleteRuntime("fourth"); err == nil {
@@ -137,7 +138,7 @@ func TestARuntimeAddedThroughTheBindingsStaffsAReadOnlyStage(t *testing.T) {
 	if runtimes, err = service.SaveRuntime("codex", `{"binary":"/opt/codex"}`); err != nil || !runtimes[1].Customized || runtimes[1].Binary != "/opt/codex" {
 		t.Fatalf("customized built-in = %#v, %v", runtimes, err)
 	}
-	if runtimes, err = service.DeleteRuntime("codex"); err != nil || len(runtimes) != 3 || runtimes[1].Customized || runtimes[1].Binary != "codex" || runtimes[0].Customized {
+	if runtimes, err = service.DeleteRuntime("codex"); err != nil || len(runtimes) != addedIndex || runtimes[1].Customized || runtimes[1].Binary != "codex" || runtimes[0].Customized {
 		t.Fatalf("reset built-in = %#v, %v", runtimes, err)
 	}
 	if _, err := service.SaveRuntime("bypass", `{"binary":"x","stdin":"prompt","output":"text","args":["--yolo"],"readOnlyArgs":["--plan"]}`); err == nil || !strings.Contains(err.Error(), "permission checks") {

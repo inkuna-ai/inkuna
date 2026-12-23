@@ -217,10 +217,12 @@ type runState struct {
 	// final is set once the runtime reported its totals for the call; until
 	// then usage is the sum of messages, each message's last report by id.
 	// before is what a resumed session had reported, which the totals
-	// include.
-	final    bool
-	messages map[string]domain.Usage
-	before   domain.Usage
+	// include. gotResult records that an Antigravity stream ended with its
+	// result event.
+	final     bool
+	gotResult bool
+	messages  map[string]domain.Usage
+	before    domain.Usage
 	// carried counts the events that carried usage, which numbers them
 	// (domain.RunEvent.UsageSource). finalFrom is the event the totals came
 	// from, premiumFrom Copilot's result, and fromMessage each message's
@@ -393,6 +395,14 @@ func toolResult(kind domain.Runtime, payload map[string]any) bool {
 			return false
 		}
 		return rawType == "item.completed"
+	case domain.RuntimeAntigravity:
+		if event, _ := payload["event"].(string); event != "step_update" {
+			return false
+		}
+		update, _ := payload["step_update"].(map[string]any)
+		stepType, _ := update["step_type"].(string)
+		state, _ := update["state"].(string)
+		return stepType == "tool" && (state == "DONE" || state == "ERROR")
 	}
 	return false
 }
@@ -436,9 +446,10 @@ type commandRuntime struct {
 	close   context.CancelFunc
 }
 
-func NewCodex(binary string) AgentRuntime   { return newPreset(domain.RuntimeCodex, binary) }
-func NewClaude(binary string) AgentRuntime  { return newPreset(domain.RuntimeClaude, binary) }
-func NewCopilot(binary string) AgentRuntime { return newPreset(domain.RuntimeCopilot, binary) }
+func NewCodex(binary string) AgentRuntime       { return newPreset(domain.RuntimeCodex, binary) }
+func NewClaude(binary string) AgentRuntime      { return newPreset(domain.RuntimeClaude, binary) }
+func NewCopilot(binary string) AgentRuntime     { return newPreset(domain.RuntimeCopilot, binary) }
+func NewAntigravity(binary string) AgentRuntime { return newPreset(domain.RuntimeAntigravity, binary) }
 
 func newPreset(name domain.Runtime, binary string) AgentRuntime {
 	runtime, err := New(Spec{Name: name, Binary: binary})
@@ -450,10 +461,10 @@ func newPreset(name domain.Runtime, binary string) AgentRuntime {
 }
 
 func (runtime *commandRuntime) Capabilities() Capabilities {
-	preset := runtime.spec.effectivePreset() != ""
+	preset := runtime.spec.effectivePreset()
 	return Capabilities{
 		Runtime: runtime.spec.Name, ReadOnly: true, WorktreeWrite: runtime.spec.CanWrite(), StructuredOutput: true, MCPDisabled: runtime.mcpDisabled(),
-		Resume: preset, MCPServers: preset, UserMCP: append([]string(nil), runtime.spec.UserMCP...),
+		Resume: preset != "", MCPServers: preset != "" && preset != domain.RuntimeAntigravity, UserMCP: append([]string(nil), runtime.spec.UserMCP...),
 	}
 }
 
@@ -462,9 +473,11 @@ func (runtime *commandRuntime) Capabilities() Capabilities {
 // config.toml or is told to switch off each server there, and Copilot is
 // told to disable each server it lists, whether or not the user's setup is
 // loaded, so each starts none of the user's servers unless userMcp names
-// them. Nothing is known about a template.
+// them. Antigravity's isolation and MCP controls are tracked separately, and
+// nothing is known about a template.
 func (runtime *commandRuntime) mcpDisabled() bool {
-	if runtime.spec.effectivePreset() == "" {
+	preset := runtime.spec.effectivePreset()
+	if preset == "" || preset == domain.RuntimeAntigravity {
 		return false
 	}
 	return len(runtime.spec.UserMCP) == 0
@@ -735,6 +748,9 @@ func (runtime *commandRuntime) Start(parent context.Context, request RunRequest,
 			// what Close looks for.
 			_ = command.Wait()
 			drainRuntimeStreams(eventsChannel, errorsChannel)
+			if runtime.kind == domain.RuntimeAntigravity && errors.Is(ctx.Err(), context.DeadlineExceeded) && !state.gotResult {
+				return state.partial(runtime.kind), fmt.Errorf("%s worker timed out without sending a result event: %w", runtime.spec.Name, ctx.Err())
+			}
 			return state.partial(runtime.kind), ctx.Err()
 		}
 	}
@@ -764,6 +780,11 @@ func (runtime *commandRuntime) Start(parent context.Context, request RunRequest,
 	if state.failure != "" {
 		_ = sink(coded(event(request.RunID, sequence, domain.EventError, failure, nil), inkevent.CodeWorkerFailed))
 		return state.partial(runtime.kind), fmt.Errorf("%s worker reported failure: %s", runtime.spec.Name, failure)
+	}
+	if runtime.kind == domain.RuntimeAntigravity && !state.gotResult {
+		message := fmt.Sprintf("%s worker exited without a result event", runtime.spec.Name)
+		_ = sink(coded(event(request.RunID, sequence, domain.EventError, message, nil), inkevent.CodeWorkerFailed))
+		return state.partial(runtime.kind), errors.New(message)
 	}
 	output := state.output
 	if len(output) > 0 {
@@ -920,10 +941,11 @@ func checkArgumentSizes(name domain.Runtime, args []string) error {
 }
 
 // promptOnStdin reports whether the prompt is written to standard input. The
-// Copilot adapter takes it as an argument; a template says which it wants.
+// Copilot and Antigravity adapters take it as a -p argument; a template says
+// which it wants.
 func (runtime *commandRuntime) promptOnStdin() bool {
 	if runtime.spec.effectivePreset() != "" {
-		return runtime.kind != domain.RuntimeCopilot
+		return runtime.kind != domain.RuntimeCopilot && runtime.kind != domain.RuntimeAntigravity
 	}
 	return runtime.spec.Stdin == StdinPrompt
 }
@@ -1018,6 +1040,35 @@ func (runtime *commandRuntime) arguments(request RunRequest, schemaPath string) 
 			args = append(args, "--effort", request.ReasoningEffort)
 		}
 		return args
+	}
+	if runtime.kind == domain.RuntimeAntigravity {
+		// Pin --mode to accept-edits so a CLI default change cannot turn on
+		// auto mode; read-only and no-tool calls deny file writes (and
+		// commands for no-tool calls) via session-only --settings.
+		args := []string{"--output-format", "stream-json", "--mode", "accept-edits"}
+		if !runtime.spec.UserConfig {
+			args = append(args, "--disable-slash-commands")
+		}
+		if request.NoTools {
+			args = append(args, "--settings", `{"permissions":{"deny":["write_file(*)","command(*)"]}}`)
+		} else if request.Permission != domain.PermissionWorktree {
+			args = append(args, "--settings", `{"permissions":{"deny":["write_file(*)"]}}`)
+		}
+		if len(request.Schema) > 0 && schemaPath != "" {
+			args = append(args, "--json-schema", schemaPath)
+		}
+		if request.Session != "" {
+			args = append(args, "--conversation", request.Session)
+		}
+		if request.Model != "" {
+			args = append(args, "--model", request.Model)
+		}
+		if request.ReasoningEffort != "" {
+			args = append(args, "--effort", request.ReasoningEffort)
+		}
+		// Attach the prompt with = so a prompt starting with a dash is never
+		// parsed as a flag and -p never consumes another flag as its value.
+		return append(args, "-p="+string(request.Prompt))
 	}
 	// With no servers granted the configuration is empty, and strict keeps
 	// every other place Claude Code finds servers out. Given the user's own
@@ -1539,6 +1590,9 @@ func (runtime *commandRuntime) scan(request RunRequest, reader io.Reader, events
 		}
 		carried := 0
 		if state != nil {
+			if runtime.kind == domain.RuntimeAntigravity && payload["event"] == "result" {
+				state.gotResult = true
+			}
 			if output, ok := ExtractOutput(runtime.kind, payload); ok {
 				state.output = output
 			}
@@ -1715,8 +1769,13 @@ type classified struct {
 }
 
 func classify(runtime domain.Runtime, payload map[string]any) classified {
-	if runtime == domain.RuntimeClaude {
+	switch runtime {
+	case domain.RuntimeClaude:
 		if result, ok := classifyClaude(payload); ok {
+			return result
+		}
+	case domain.RuntimeAntigravity:
+		if result, ok := classifyAntigravity(payload); ok {
 			return result
 		}
 	}
@@ -1794,6 +1853,113 @@ func claudeToolDetail(raw any) string {
 	return ""
 }
 
+func classifyAntigravity(payload map[string]any) (classified, bool) {
+	eventName, _ := payload["event"].(string)
+	switch eventName {
+	case "init":
+		initData, _ := payload["init"].(map[string]any)
+		summary := "Antigravity session started"
+		if model := strings.TrimSpace(stringField(initData, "model")); model != "" {
+			summary += " (" + redact(model) + ")"
+		}
+		return classified{kind: domain.EventLifecycle, summary: truncate(summary, 500)}, true
+	case "step_update":
+		update, _ := payload["step_update"].(map[string]any)
+		stepType := stringField(update, "step_type")
+		stepState := stringField(update, "state")
+		switch stepType {
+		case "agent_response":
+			if text, _ := update["text_delta"].(string); strings.TrimSpace(text) != "" {
+				return classified{kind: domain.EventMessage, summary: truncate(redact(strings.TrimSpace(text)), 500)}, true
+			}
+			return classified{kind: domain.EventMessage, summary: "antigravity response"}, true
+		case "tool":
+			info, _ := update["tool_info"].(map[string]any)
+			name := redact(firstNonEmptyText(stringField(update, "tool_name"), stringField(info, "name")))
+			kind := domain.EventTool
+			switch name {
+			case "write_file", "write_to_file", "replace_file_content", "multi_replace_file_content", "sed_file", "notebook_edit":
+				kind = domain.EventFile
+			}
+			if stepState == "ERROR" || info["error"] != nil {
+				detail := redact(firstNonEmptyText(antigravityToolError(info["error"]), antigravityToolDetail(info["parameters"])))
+				summary := "Antigravity tool failed"
+				if name != "" {
+					summary += ": " + name
+				}
+				if detail != "" {
+					summary += " — " + detail
+				}
+				return classified{kind: domain.EventWarning, summary: truncate(summary, 500), code: inkevent.CodeToolFailed, tool: name}, true
+			}
+			if stepState == "DONE" {
+				detail := redact(firstNonEmptyText(stringField(info, "output"), antigravityToolDetail(info["parameters"])))
+				summary := "Antigravity tool result"
+				if name != "" {
+					summary += ": " + name
+				}
+				if detail != "" {
+					summary += " — " + detail
+				}
+				return classified{kind: kind, summary: truncate(summary, 500), tool: name}, true
+			}
+			detail := redact(antigravityToolDetail(info["parameters"]))
+			summary := "Antigravity tool"
+			if name != "" {
+				summary += ": " + name
+			}
+			if detail != "" {
+				summary += " — " + detail
+			}
+			return classified{kind: kind, summary: truncate(summary, 500), tool: name}, true
+		case "error_message":
+			detail := redact(firstNonEmptyText(stringField(update, "text_delta"), stringField(update, "error")))
+			if detail == "" {
+				detail = "antigravity error"
+			}
+			return classified{kind: domain.EventError, summary: truncate(detail, 500), code: inkevent.CodeRuntimeError}, true
+		case "user_input", "system_message", "checkpoint", "finish":
+			return classified{kind: domain.EventLifecycle, summary: "antigravity " + stepType}, true
+		}
+	case "result":
+		result, _ := payload["result"].(map[string]any)
+		status := stringField(result, "status")
+		if status != "SUCCESS" {
+			detail := redact(stringField(result, "error"))
+			if detail == "" {
+				if status != "" {
+					detail = "antigravity finished with " + status
+				} else {
+					detail = "antigravity error"
+				}
+			}
+			return classified{kind: domain.EventError, summary: truncate(detail, 500), code: inkevent.CodeRuntimeError}, true
+		}
+		return classified{kind: domain.EventComplete, summary: "antigravity result"}, true
+	}
+	return classified{}, false
+}
+
+func antigravityToolDetail(raw any) string {
+	parameters, _ := raw.(map[string]any)
+	for _, key := range []string{"CommandLine", "command", "Path", "TargetFile", "AbsolutePath", "file_path", "path", "SearchPath", "DirectoryPath", "Query", "query", "Pattern", "pattern"} {
+		if value, _ := parameters[key].(string); strings.TrimSpace(value) != "" {
+			return strings.TrimSpace(value)
+		}
+	}
+	return ""
+}
+
+func antigravityToolError(raw any) string {
+	switch value := raw.(type) {
+	case string:
+		return strings.TrimSpace(value)
+	case map[string]any:
+		return firstNonEmptyText(stringField(value, "message"), stringField(value, "type"))
+	}
+	return ""
+}
+
 func claudeResultDetail(raw any) string {
 	switch value := raw.(type) {
 	case string:
@@ -1857,11 +2023,16 @@ func usageOnly(payload map[string]any) map[string]any {
 			}
 		}
 	}
-	pick(payload, kept, "type", "usage", "total_cost_usd", "num_turns", "session_id")
+	pick(payload, kept, "type", "event", "conversation_id", "usage", "total_cost_usd", "num_turns", "session_id")
 	for _, nested := range []struct {
 		key  string
 		keys []string
-	}{{"message", []string{"id", "model", "usage"}}, {"data", []string{"messageId", "model", "outputTokens"}}} {
+	}{
+		{"message", []string{"id", "model", "usage"}},
+		{"data", []string{"messageId", "model", "outputTokens"}},
+		{"result", []string{"conversation_id", "status", "num_turns", "usage"}},
+		{"step_update", []string{"step_index", "step_type", "state", "usage"}},
+	} {
 		if inner, ok := payload[nested.key].(map[string]any); ok {
 			part := map[string]any{}
 			pick(inner, part, nested.keys...)

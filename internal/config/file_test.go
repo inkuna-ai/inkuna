@@ -375,10 +375,11 @@ func TestEveryFileFieldRoundTrips(t *testing.T) {
 			Jev: JevConfig{Disabled: true, Model: "jev-1.15.0", MinConfidence: floor(0.8)},
 		},
 		Runtimes: RuntimesConfig{
-			domain.RuntimeCodex:   {Binary: "/opt/codex", Secrets: []string{"NPM_TOKEN"}, UserConfig: true},
-			domain.RuntimeClaude:  {Binary: "/opt/claude", UserMCP: []string{"linear-server", "claude.ai Gmail"}},
-			domain.RuntimeCopilot: {Binary: "/opt/copilot", Secrets: []string{"NPM_TOKEN"}},
-			"claude-work":         {Label: "Claude (work)", Preset: domain.RuntimeClaude, Binary: "/opt/claude-work"},
+			domain.RuntimeCodex:       {Binary: "/opt/codex", Secrets: []string{"NPM_TOKEN"}, UserConfig: true},
+			domain.RuntimeClaude:      {Binary: "/opt/claude", UserMCP: []string{"linear-server", "claude.ai Gmail"}},
+			domain.RuntimeCopilot:     {Binary: "/opt/copilot", Secrets: []string{"NPM_TOKEN"}},
+			domain.RuntimeAntigravity: {Binary: "/opt/agy", Secrets: []string{"NPM_TOKEN"}},
+			"claude-work":             {Label: "Claude (work)", Preset: domain.RuntimeClaude, Binary: "/opt/claude-work"},
 			"gemini": {
 				Label: "Gemini CLI", Binary: "gemini", Stdin: "none", Output: "text", Secrets: []string{"NPM_TOKEN"},
 				Args: []string{"--prompt", "{prompt}", "--model", "{model}"}, ReadOnlyArgs: []string{"--approval-mode", "plan"},

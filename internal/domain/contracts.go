@@ -56,9 +56,10 @@ const (
 type Runtime string
 
 const (
-	RuntimeCodex   Runtime = "codex"
-	RuntimeClaude  Runtime = "claude"
-	RuntimeCopilot Runtime = "copilot"
+	RuntimeCodex       Runtime = "codex"
+	RuntimeClaude      Runtime = "claude"
+	RuntimeCopilot     Runtime = "copilot"
+	RuntimeAntigravity Runtime = "antigravity"
 	// RuntimeRemote is the reserved runtime of a step staffed by a remote A2A
 	// agent: no CLI runs, and the agent picks its own model. It cannot be
 	// declared in configuration.

@@ -37,6 +37,7 @@ const (
 	EnvCodexBinary           = "INKUNA_CODEX_BINARY"
 	EnvClaudeBinary          = "INKUNA_CLAUDE_BINARY"
 	EnvCopilotBinary         = "INKUNA_COPILOT_BINARY"
+	EnvAntigravityBinary     = "INKUNA_ANTIGRAVITY_BINARY"
 	EnvGitBinary             = "INKUNA_GIT_BINARY"
 	EnvGitHubBinary          = "INKUNA_GITHUB_BINARY"
 	EnvGitHubHost            = "INKUNA_GITHUB_HOST"
@@ -58,14 +59,15 @@ const (
 )
 
 type Binaries struct {
-	Codex   string
-	Claude  string
-	Copilot string
-	Git     string
-	GitHub  string
-	Go      string
-	Node    string
-	NPM     string
+	Codex       string
+	Claude      string
+	Copilot     string
+	Antigravity string
+	Git         string
+	GitHub      string
+	Go          string
+	Node        string
+	NPM         string
 }
 
 // Config is the effective runtime configuration: defaults, overlaid by
@@ -209,14 +211,15 @@ func FromFileIn(getenv func(string) string, dataDir, path string, exists bool, f
 		GitHubHost:           envOrDefault(getenv, EnvGitHubHost, firstNonEmpty(file.GitHub.Host, "github.com")),
 		GitHubProtocol:       strings.ToLower(envOrDefault(getenv, EnvGitHubGitProtocol, firstNonEmpty(file.GitHub.Protocol, "https"))),
 		Binaries: Binaries{
-			Codex:   envOrDefault(getenv, EnvCodexBinary, firstNonEmpty(file.Runtimes[domain.RuntimeCodex].Binary, defaults.Runtimes[domain.RuntimeCodex].Binary)),
-			Claude:  envOrDefault(getenv, EnvClaudeBinary, firstNonEmpty(file.Runtimes[domain.RuntimeClaude].Binary, defaults.Runtimes[domain.RuntimeClaude].Binary)),
-			Copilot: envOrDefault(getenv, EnvCopilotBinary, firstNonEmpty(file.Runtimes[domain.RuntimeCopilot].Binary, defaults.Runtimes[domain.RuntimeCopilot].Binary)),
-			Git:     envOrDefault(getenv, EnvGitBinary, "git"),
-			GitHub:  envOrDefault(getenv, EnvGitHubBinary, firstNonEmpty(file.GitHub.Binary, "gh")),
-			Go:      envOrDefault(getenv, EnvGoBinary, "go"),
-			Node:    envOrDefault(getenv, EnvNodeBinary, "node"),
-			NPM:     envOrDefault(getenv, EnvNPMBinary, "npm"),
+			Codex:       envOrDefault(getenv, EnvCodexBinary, firstNonEmpty(file.Runtimes[domain.RuntimeCodex].Binary, defaults.Runtimes[domain.RuntimeCodex].Binary)),
+			Claude:      envOrDefault(getenv, EnvClaudeBinary, firstNonEmpty(file.Runtimes[domain.RuntimeClaude].Binary, defaults.Runtimes[domain.RuntimeClaude].Binary)),
+			Copilot:     envOrDefault(getenv, EnvCopilotBinary, firstNonEmpty(file.Runtimes[domain.RuntimeCopilot].Binary, defaults.Runtimes[domain.RuntimeCopilot].Binary)),
+			Antigravity: envOrDefault(getenv, EnvAntigravityBinary, firstNonEmpty(file.Runtimes[domain.RuntimeAntigravity].Binary, defaults.Runtimes[domain.RuntimeAntigravity].Binary)),
+			Git:         envOrDefault(getenv, EnvGitBinary, "git"),
+			GitHub:      envOrDefault(getenv, EnvGitHubBinary, firstNonEmpty(file.GitHub.Binary, "gh")),
+			Go:          envOrDefault(getenv, EnvGoBinary, "go"),
+			Node:        envOrDefault(getenv, EnvNodeBinary, "node"),
+			NPM:         envOrDefault(getenv, EnvNPMBinary, "npm"),
 		},
 		RuntimeSecrets:   make(map[domain.Runtime][]string, len(file.Runtimes)),
 		AgentDirectories: append([]string(nil), file.Agents.Directories...),
@@ -225,7 +228,8 @@ func FromFileIn(getenv func(string) string, dataDir, path string, exists bool, f
 		Outbox:           file.Outbox.Settings(),
 	}
 	builtInBinaries := map[domain.Runtime]string{
-		domain.RuntimeCodex: configuration.Binaries.Codex, domain.RuntimeClaude: configuration.Binaries.Claude, domain.RuntimeCopilot: configuration.Binaries.Copilot,
+		domain.RuntimeCodex: configuration.Binaries.Codex, domain.RuntimeClaude: configuration.Binaries.Claude,
+		domain.RuntimeCopilot: configuration.Binaries.Copilot, domain.RuntimeAntigravity: configuration.Binaries.Antigravity,
 	}
 	for _, name := range file.RuntimeNames() {
 		entry := file.Runtimes[name]
