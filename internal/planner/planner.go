@@ -45,10 +45,10 @@ type Input struct {
 	// built-in policy.
 	Routing routing.Policy
 	// Runtimes names every declared runtime and whether it may run
-	// worktree-write steps. Nil means the three built-in runtimes.
+	// worktree-write steps. Nil means the built-in runtimes.
 	Runtimes map[domain.Runtime]bool
 	// MCPRuntimes names the runtimes a step granted MCP servers may run on;
-	// nil means the three built-in runtimes. MCPServers is the set of
+	// nil means the built-in runtimes. MCPServers is the set of
 	// servers inkuna.yaml declares.
 	MCPRuntimes map[domain.Runtime]bool
 	MCPServers  map[string]bool
@@ -495,7 +495,7 @@ func CheckRuntimes(workflow domain.WorkflowSpec, runtimes map[domain.Runtime]boo
 // so; the agent may serve machines whose runtimes differ. A stage that names
 // servers on such a runtime is refused, since the repository asked for them.
 // Run it after routing, which settles each step's runtime. mcpRuntimes nil
-// means the three built-in runtimes.
+// means the built-in runtimes.
 func DropUnsupportedServers(workflow *domain.WorkflowSpec, mcpRuntimes map[domain.Runtime]bool) ([]string, error) {
 	var notes []string
 	for index := range workflow.Steps {
@@ -549,7 +549,7 @@ func DropExposedServers(workflow *domain.WorkflowSpec, runtimes map[domain.Runti
 // does not declare, or grants one to a step whose runtime cannot be given
 // it. The declaration may change after planning, and approval may change a
 // step's runtime, so it is checked again at start. mcpRuntimes nil means the
-// three built-in runtimes.
+// built-in runtimes.
 func CheckServers(workflow domain.WorkflowSpec, mcpRuntimes map[domain.Runtime]bool, declared map[string]bool) error {
 	for _, step := range workflow.Steps {
 		if len(step.MCPServers) == 0 {
@@ -573,7 +573,7 @@ func CheckServers(workflow domain.WorkflowSpec, mcpRuntimes map[domain.Runtime]b
 // takesServers reports whether a runtime can be given MCP servers.
 func takesServers(mcpRuntimes map[domain.Runtime]bool, runtime domain.Runtime) bool {
 	if mcpRuntimes == nil {
-		return runtime == domain.RuntimeCodex || runtime == domain.RuntimeClaude || runtime == domain.RuntimeCopilot
+		return runtime == domain.RuntimeCodex || runtime == domain.RuntimeClaude || runtime == domain.RuntimeCopilot || runtime == domain.RuntimeAntigravity
 	}
 	return mcpRuntimes[runtime]
 }

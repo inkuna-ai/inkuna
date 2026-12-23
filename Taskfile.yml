@@ -153,13 +153,24 @@ tasks:
         platforms: [darwin, linux]
 
   test:provider:
-    desc: Run the tests that call a provider with real credentials, which task test skips (TYPESAFE_API_KEY from the environment or the keychain)
+    desc: Run the tests that call a provider with real credentials, which task test skips
+    cmds:
+      - task: test:provider:jev
+      - task: test:provider:antigravity
+
+  test:provider:jev:
+    desc: Run the Jev eval against TypeSafe's API (TYPESAFE_API_KEY from the environment or the keychain)
     cmds:
       # The Jev eval asks TypeSafe's API about every fixture and writes its
       # report under .inkuna/out/. TestJevRecordLLM is left out: it re-records
       # the LLM orchestrator's fixture decisions with Claude Code, which is
       # done by hand when they change (internal/orchestrator/jev_eval_test.go).
       - INKUNA_JEV_LIVE=1 go test -count=1 -run '^TestJevEval$' -timeout 30m ./internal/orchestrator/
+
+  test:provider:antigravity:
+    desc: Run one small step through the installed, signed-in Antigravity CLI (or GEMINI_API_KEY, docs/configuration.md)
+    cmds:
+      - INKUNA_AGY_LIVE=1 go test -count=1 -v -run '^TestAntigravityLive$' -timeout 5m ./internal/runtime/
 
   baseline:
     desc: Measure coverage, benchmarks, and the build on CI's pinned Go, and write baseline/ (docs/baseline.md)
