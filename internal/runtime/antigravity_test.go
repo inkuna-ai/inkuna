@@ -232,7 +232,7 @@ func TestAntigravityArgumentsAndCapabilities(t *testing.T) {
 		!containsPair(readArgs, "--json-schema", "/tmp/schema.json") ||
 		!containsPair(readArgs, "--model", "gemini-4-carbon") ||
 		!containsPair(readArgs, "--effort", "low") ||
-		!containsPair(readArgs, "--settings", `{"permissions":{"deny":["write_file(*)"]}}`) ||
+		!containsPair(readArgs, "--settings", `{"permissions":{"deny":["write_file(*)","command(*)"]},"toolPermission":"request-review"}`) ||
 		!contains(readArgs, "-p=- check the repo") {
 		t.Fatalf("read-only args = %v", readArgs)
 	}
@@ -247,7 +247,7 @@ func TestAntigravityArgumentsAndCapabilities(t *testing.T) {
 	}, "/tmp/schema.json")
 	if !containsPair(writeArgs, "--mode", "accept-edits") ||
 		!containsPair(writeArgs, "--conversation", "conv-123") ||
-		contains(writeArgs, "--settings") {
+		!containsPair(writeArgs, "--settings", `{"permissions":{"deny":["command(*)"]},"toolPermission":"request-review"}`) {
 		t.Fatalf("write args = %v", writeArgs)
 	}
 
@@ -257,19 +257,20 @@ func TestAntigravityArgumentsAndCapabilities(t *testing.T) {
 		Commands:   [][]string{{"go", "test", "./..."}},
 		NoTools:    true,
 	}, "/tmp/schema.json")
-	if !containsPair(noToolArgs, "--settings", `{"permissions":{"deny":["write_file(*)","command(*)"]}}`) {
+	if !containsPair(noToolArgs, "--settings", `{"permissions":{"deny":["write_file(*)","command(*)"]},"toolPermission":"request-review"}`) {
 		t.Fatalf("no-tools args = %v", noToolArgs)
 	}
 
 	// Explicitly approved commands and grants become anchored regex allow rules,
-	// with regex metacharacters escaped and read-only write deny preserved.
+	// with toolPermission pinned to request-review, regex metacharacters
+	// escaped, and read-only write deny preserved.
 	readCmdArgs := rt.arguments(RunRequest{
 		Prompt:     []byte("run tests"),
 		Permission: domain.PermissionReadOnly,
 		Commands:   [][]string{{"go", "test", "./..."}},
 		Grants:     []domain.PermissionGrant{{Command: "golangci-lint run"}, {Command: "rm -rf build/*"}},
 	}, "")
-	wantReadCmd := `{"permissions":{"allow":["command(regex:^go test \\./\\.\\.\\.$)","command(regex:^golangci-lint run$)"],"deny":["write_file(*)"]}}`
+	wantReadCmd := `{"permissions":{"allow":["command(regex:^go test \\./\\.\\.\\.$)","command(regex:^golangci-lint run$)"],"deny":["write_file(*)"]},"toolPermission":"request-review"}`
 	if !containsPair(readCmdArgs, "--settings", wantReadCmd) {
 		t.Fatalf("read-only command args = %v\nwant --settings %s", readCmdArgs, wantReadCmd)
 	}
@@ -279,7 +280,7 @@ func TestAntigravityArgumentsAndCapabilities(t *testing.T) {
 		Permission: domain.PermissionWorktree,
 		Commands:   [][]string{{"go", "test", "./..."}},
 	}, "")
-	wantWriteCmd := `{"permissions":{"allow":["command(regex:^go test \\./\\.\\.\\.$)"]}}`
+	wantWriteCmd := `{"permissions":{"allow":["command(regex:^go test \\./\\.\\.\\.$)"]},"toolPermission":"request-review"}`
 	if !containsPair(writeCmdArgs, "--settings", wantWriteCmd) {
 		t.Fatalf("worktree command args = %v\nwant --settings %s", writeCmdArgs, wantWriteCmd)
 	}

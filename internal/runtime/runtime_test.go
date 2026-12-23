@@ -729,7 +729,7 @@ func TestGrantsWidenOnlyWhatWasApproved(t *testing.T) {
 	}
 	antigravity := NewAntigravity("fake").(*commandRuntime)
 	args = antigravity.arguments(RunRequest{Prompt: []byte("x"), Permission: domain.PermissionWorktree, Grants: grants}, "")
-	if !containsPair(args, "--settings", `{"permissions":{"allow":["command(regex:^golangci-lint run$)"]}}`) {
+	if !containsPair(args, "--settings", `{"permissions":{"allow":["command(regex:^golangci-lint run$)"]},"toolPermission":"request-review"}`) {
 		t.Fatalf("Antigravity did not receive only the approved command: %v", args)
 	}
 }

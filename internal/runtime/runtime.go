@@ -1042,17 +1042,16 @@ func (runtime *commandRuntime) arguments(request RunRequest, schemaPath string) 
 		return args
 	}
 	if runtime.kind == domain.RuntimeAntigravity {
-		// Pin --mode to accept-edits so a CLI default change cannot turn on
-		// auto mode; read-only and no-tool calls deny file writes (and
-		// commands for no-tool calls) via session-only --settings, and
-		// explicitly approved commands are allowed as anchored regex rules.
+		// Pin --mode to accept-edits and toolPermission to request-review so a
+		// CLI default or personal always-proceed setting cannot run unapproved
+		// commands. Read-only and no-tool calls deny file writes, calls with
+		// no approved commands deny all commands, and explicitly approved
+		// commands become anchored regex allow rules.
 		args := []string{"--output-format", "stream-json", "--mode", "accept-edits"}
 		if !runtime.spec.UserConfig {
 			args = append(args, "--disable-slash-commands")
 		}
-		if settings := antigravitySettings(request); settings != "" {
-			args = append(args, "--settings", settings)
-		}
+		args = append(args, "--settings", antigravitySettings(request))
 		if len(request.Schema) > 0 && schemaPath != "" {
 			args = append(args, "--json-schema", schemaPath)
 		}
@@ -1363,16 +1362,17 @@ func allowedCommands(request RunRequest) []string {
 }
 
 // antigravitySettings encodes the session-only permission rules passed to
-// agy via --settings. Approved commands become anchored regex rules so dots
-// and other regex metacharacters (such as "./...") match literally and only
-// the exact command line is allowed.
+// agy via --settings. toolPermission is always pinned to request-review so a
+// user's personal always-proceed setting cannot execute unapproved commands;
+// calls without approved commands also deny command(*) outright, and approved
+// commands become anchored regex allow rules so metacharacters match literally.
 func antigravitySettings(request RunRequest) string {
 	var allow, deny []string
 	if request.NoTools {
 		deny = []string{"write_file(*)", "command(*)"}
 	} else {
 		if request.Permission != domain.PermissionWorktree {
-			deny = []string{"write_file(*)"}
+			deny = append(deny, "write_file(*)")
 		}
 		for _, command := range allowedCommands(request) {
 			if strings.ContainsAny(command, "()\r\n") {
@@ -1380,9 +1380,9 @@ func antigravitySettings(request RunRequest) string {
 			}
 			allow = append(allow, "command(regex:^"+regexp.QuoteMeta(command)+"$)")
 		}
-	}
-	if len(allow) == 0 && len(deny) == 0 {
-		return ""
+		if len(allow) == 0 {
+			deny = append(deny, "command(*)")
+		}
 	}
 	permissions := map[string][]string{}
 	if len(allow) > 0 {
@@ -1391,7 +1391,10 @@ func antigravitySettings(request RunRequest) string {
 	if len(deny) > 0 {
 		permissions["deny"] = deny
 	}
-	encoded, _ := json.Marshal(map[string]any{"permissions": permissions})
+	encoded, _ := json.Marshal(map[string]any{
+		"toolPermission": "request-review",
+		"permissions":    permissions,
+	})
 	return string(encoded)
 }
 
