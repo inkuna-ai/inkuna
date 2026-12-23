@@ -9,6 +9,7 @@
 # servers, subprocesses, and the rules and agents that decide them.
 /internal/runtime/ @manning0218
 /internal/claude/ @manning0218
+/internal/antigravity/ @manning0218
 /internal/proc/ @manning0218
 /internal/agent/ @manning0218
 /internal/rules/ @manning0218
