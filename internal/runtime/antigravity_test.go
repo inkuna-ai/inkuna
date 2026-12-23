@@ -257,7 +257,7 @@ func TestAntigravityArgumentsAndCapabilities(t *testing.T) {
 		Commands:   [][]string{{"go", "test", "./..."}},
 		NoTools:    true,
 	}, "/tmp/schema.json")
-	if !containsPair(noToolArgs, "--settings", `{"permissions":{"deny":["write_file(*)","command(*)"]},"toolPermission":"request-review"}`) {
+	if !containsPair(noToolArgs, "--settings", `{"permissions":{"deny":["read_file(*)","write_file(*)","command(*)"]},"toolPermission":"request-review"}`) {
 		t.Fatalf("no-tools args = %v", noToolArgs)
 	}
 

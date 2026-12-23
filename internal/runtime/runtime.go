@@ -1044,9 +1044,10 @@ func (runtime *commandRuntime) arguments(request RunRequest, schemaPath string) 
 	if runtime.kind == domain.RuntimeAntigravity {
 		// Pin --mode to accept-edits and toolPermission to request-review so a
 		// CLI default or personal always-proceed setting cannot run unapproved
-		// commands. Read-only and no-tool calls deny file writes, calls with
-		// no approved commands deny all commands, and explicitly approved
-		// commands become anchored regex allow rules.
+		// commands. Read-only and no-tool calls deny file writes, no-tool calls
+		// also deny file reads, calls with no approved commands deny all
+		// commands, and explicitly approved commands become anchored regex
+		// allow rules.
 		args := []string{"--output-format", "stream-json", "--mode", "accept-edits"}
 		if !runtime.spec.UserConfig {
 			args = append(args, "--disable-slash-commands")
@@ -1366,10 +1367,12 @@ func allowedCommands(request RunRequest) []string {
 // user's personal always-proceed setting cannot execute unapproved commands;
 // calls without approved commands also deny command(*) outright, and approved
 // commands become anchored regex allow rules so metacharacters match literally.
+// agy reads workspace files without asking, so a call with no tools must deny
+// read_file(*) by name; leaving it out would still expose the repository.
 func antigravitySettings(request RunRequest) string {
 	var allow, deny []string
 	if request.NoTools {
-		deny = []string{"write_file(*)", "command(*)"}
+		deny = []string{"read_file(*)", "write_file(*)", "command(*)"}
 	} else {
 		if request.Permission != domain.PermissionWorktree {
 			deny = append(deny, "write_file(*)")
