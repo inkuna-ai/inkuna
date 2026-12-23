@@ -1,6 +1,6 @@
 ---
 title: MCP servers and tracker write-back
-lastUpdated: 2026-12-17
+lastUpdated: 2026-12-23
 author: Brandon Manning
 tags: [mcp, trackers, runtime, engine, design]
 status: current
@@ -8,7 +8,7 @@ status: current
 
 # MCP servers and tracker write-back
 
-Workers can be given MCP servers, and Inkuna can write back to the issue a run came from. A project declares the MCP servers its machine offers, and a rule stage or an agent names the ones its steps get; Inkuna starts exactly those, on Claude Code, Codex, and Copilot alike. A repository says what its runs may change in its issue tracker (Linear or GitHub issues), Inkuna moves the story along as the run progresses, and an agent that wants a change in the tracker describes it in its handoff for Inkuna to make once a person approves the run. No tracker credential ever reaches a worker.
+Workers can be given MCP servers, and Inkuna can write back to the issue a run came from. A project declares the MCP servers its machine offers, and a rule stage or an agent names the ones its steps get; Inkuna starts exactly those, on Claude Code, Codex, Copilot, and Antigravity alike. A repository says what its runs may change in its issue tracker (Linear or GitHub issues), Inkuna moves the story along as the run progresses, and an agent that wants a change in the tracker describes it in its handoff for Inkuna to make once a person approves the run. No tracker credential ever reaches a worker.
 
 Everything this doc describes is built, except where it says otherwise. [architecture.md](architecture.md#mcp-servers-a-step-is-granted) describes how a worker is given its MCP servers as it runs, [Checked against the CLIs](#checked-against-the-clis) records what each CLI was found to do, and [Decisions](#decisions) records the choices the design rests on.
 
@@ -138,6 +138,7 @@ Inkuna writes the granted servers into a configuration file in the run's data di
 | Claude Code | `--strict-mcp-config --mcp-config <file>`, so the user's own servers stay off. With no grant, an empty config (`{"mcpServers":{}}`). | `--allowedTools` gains `mcp__<server>` for a server with no `tools`, or `mcp__<server>__<tool>` for each listed tool. The model still sees a server's other tools, but a call to one is denied and never offered as a grant. |
 | Codex | `-c mcp_servers.<name>.command`, `.args`, `.url`, `.enabled_tools`, `.default_tools_approval_mode="approve"` (exec cannot ask, and refuses an MCP call otherwise), and `.required=true` overrides. `--ignore-user-config` stays, so `config.toml`'s servers stay off. | `enabled_tools` from `tools`, which hides the rest. |
 | Copilot | `--additional-mcp-config @<file>`. The user's servers are each disabled with `--disable-mcp-server`, except one with a granted server's name, which the call's file replaces. | `--available-tools` gains `<server>-<tool>` per tool, or the server's name for all; a tool left off does not exist for the call. `--allow-tool=<server>(<tool>)` is passed too. |
+| Antigravity | `config/mcp_config.json` in the worker's own `--gemini_dir` directory, which replaces the user's `~/.gemini`. It has no flag for a file elsewhere, so this one is in the step's session directory (`<dataDir>/runs/<run>/sessions/<step>/antigravity`), with the same mode, and is removed the same way. | `enabledTools` from `tools`, and an `mcp(<server>/<tool>)` permission rule per tool, or `mcp(<server>/*)` for all. |
 
 A worker's prompt lists its servers with their descriptions under the tools it has, so a model knows what it was given and why.
 
@@ -147,6 +148,7 @@ A server's secret values are in its configuration file or in the server's own en
 
 - **Claude Code and Copilot** read the values from the configuration file, which sits outside every worktree, is readable only by the user, lives only for the call, and is never named to the model. A bare `Read` rule lets Claude Code read any absolute path, so the call also denies Read, Grep, and Glob the file's directory; Copilot's sandbox already refuses its `view` tool there. A Claude Code call given a server with secrets, or the user's own servers, also runs its shell commands in Claude Code's sandbox, and does not start without it, nor when a project settings file would widen its grant ([architecture.md](architecture.md#mcp-servers-a-step-is-granted)).
 - **Codex** gets the value in its own process environment, under the server's variable name or `INKUNA_MCP_<SERVER>_BEARER` for a bearer token, `mcp_servers.<name>.env_vars` or `bearer_token_env_var` passes it to the server, and `shell_environment_policy.exclude` keeps it out of the model's shell, which otherwise sees it.
+- **Antigravity** reads the values from its configuration file, which a `read_file` rule denies the model. Its sandbox does not hold a command the model asks to run outside it, so a step is never given both a server's secrets and commands ([architecture.md](architecture.md#antigravity-secrets-or-commands)).
 
 Each mechanism was checked on every CLI with a stub server and a scripted stub model ([Checked against the CLIs](#checked-against-the-clis)), and `internal/runtime/mcp_cli_test.go` checks Inkuna's side with fake CLIs. Inkuna refuses to give servers to an argument template (`prepareMCP`), which cannot keep a secret from its shell. The runtime replaces a server's secret values in every event Inkuna keeps, so a server that echoes its token leaves it in no log.
 
@@ -430,6 +432,7 @@ The conventions' Safety section (`.inkuna/skills/conventions/SKILL.md`) states t
 ## Checked against the CLIs
 
 - **Declared servers**, checked on 2026-10-29 with stub servers on Claude Code 2.1.312, Codex 0.164.0, and Copilot 1.0.79. Only the granted servers start on each, and a step granted none starts none. Their listed tools are the only MCP tools allowed, and a server's secret never reaches the shell. Copilot's `--available-tools` must name a server's tools: it is the gate, and `--allow-tool` exposes nothing it hides. A command server Copilot starts runs inside its sandbox, so it reaches the network but not `localhost`, and only files in the worktree, `PATH` directories, the temp directory, and build caches. Copilot refuses a server on `localhost`, a URL server included, until the user's Copilot settings allow the local network. A granted server that does not start stops the call. A server declared with `tracker` and no `tools` list is refused.
+- **Declared servers on Antigravity**, checked on 2026-12-23 with stub command and URL servers on `agy` 1.6.3, signed in with a personal Google account on macOS. Only the granted servers start, a tool that is not listed is refused, and a resumed session reads the file again. `agy` waited 45 seconds for a slow server before it sent the prompt. A server that could not start, exited, or answered 401 was reported nowhere, and the model worked without it, so Inkuna looks for the tools `agy` lists for each server. The model could not read the configuration with its file tool, and a denied `command(*)` also covered workflows, scheduled prompts, and subagents. Not checked: Linux, Windows, and a business account.
 - **The user's own servers**, checked on 2026-11-01 with stub servers and the user's own on Claude Code 2.1.312, Codex 0.164.0, and Copilot 1.0.79. Claude Code's `allowedMcpServers`, passed in `--settings` without `--strict-mcp-config`, starts only the servers it lists, the `--mcp-config` ones included; a claude.ai connector or a plugin's HTTP server matches only by `serverUrl`, and connectors connect after the init event. Codex's listing prints a command server's literal `env` values, so they are handed on as declared secrets are. Copilot's listing says nothing of sign-in, and only its stream reports a server that needs it.
 ### Not yet verified
 

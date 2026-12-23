@@ -10,6 +10,7 @@ import (
 
 	"github.com/inkuna-ai/inkuna/internal/config"
 	"github.com/inkuna-ai/inkuna/internal/domain"
+	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
 	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
@@ -179,5 +180,38 @@ func TestASecretAServerUsesIsNotRemovedFromUnderIt(t *testing.T) {
 	}
 	if value, err := service.secretStore.Get("DOCS_TOKEN"); err != nil || value != "docs-secret" {
 		t.Fatalf("the value must stay when the removal is refused: %q, %v", value, err)
+	}
+}
+
+// Not every runtime can keep a server's secret from the step's commands, and
+// a person may move the step to one that cannot, or add the commands, on the
+// approval screen.
+func TestAServersSecretBesideCommandsIsRefusedAtApprovalOnAntigravity(t *testing.T) {
+	t.Parallel()
+	service := mcpTestService(t, &fakeruntime.Runtime{})
+	service.runtimes[domain.RuntimeAntigravity] = agentruntime.NewAntigravity("agy")
+	spec := mcpTestSpec(t, service)
+	spec.Steps[0].Runtime = domain.RuntimeAntigravity
+	if _, err := service.reviseApproval(context.Background(), spec); err != nil && strings.Contains(err.Error(), "could read it") {
+		t.Fatalf("a step with no commands may have the server: %v", err)
+	}
+	spec.Steps[0].Commands = [][]string{{"go", "test", "./..."}}
+	if _, err := service.reviseApproval(context.Background(), spec); err == nil || !strings.Contains(err.Error(), "could read it") {
+		t.Fatalf("approval must refuse the server's secret beside commands: %v", err)
+	}
+}
+
+func TestEachStepKeepsItsSessionsApart(t *testing.T) {
+	t.Parallel()
+	seen := map[string]string{}
+	for _, id := range []string{"work", "a b", "a_b", "../work", "a/b"} {
+		name := stepDirectory(id)
+		if !filepath.IsLocal(name) || strings.ContainsAny(name, `/\`) {
+			t.Errorf("step %q would keep its sessions in %q", id, name)
+		}
+		if other, ok := seen[name]; ok {
+			t.Errorf("steps %q and %q share %q", id, other, name)
+		}
+		seen[name] = id
 	}
 }

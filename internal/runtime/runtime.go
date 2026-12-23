@@ -39,6 +39,10 @@ type Capabilities struct {
 	// is granted (RunRequest.MCPServers): every built-in CLI, never a
 	// template.
 	MCPServers bool `json:"mcpServers"`
+	// ServerSecretsNeedNoCommands reports that the runtime cannot keep a
+	// granted server's secrets from a command the step may run, so a call
+	// is given one or the other, never both. Only planning needs it.
+	ServerSecretsNeedNoCommands bool `json:"-"`
 	// UserMCP names the user's own MCP servers every step on the runtime
 	// is given (Spec.UserMCP); MCPDisabled is false when it names any.
 	UserMCP []string `json:"userMcp,omitempty"`
@@ -258,6 +262,9 @@ type runState struct {
 	stop    func()
 	given   map[string]bool
 	noted   map[string]bool
+	// listed says Antigravity's granted servers were looked for
+	// (antigravityMCPFailure).
+	listed bool
 }
 
 // callUsage is what this call used: the runtime's totals less what the
@@ -480,7 +487,7 @@ func (runtime *commandRuntime) Capabilities() Capabilities {
 	preset := runtime.spec.effectivePreset()
 	return Capabilities{
 		Runtime: runtime.spec.Name, ReadOnly: true, WorktreeWrite: runtime.spec.CanWrite(), StructuredOutput: true, MCPDisabled: runtime.mcpDisabled(),
-		Resume: preset != "", MCPServers: preset != "" && preset != domain.RuntimeAntigravity, UserMCP: append([]string(nil), runtime.spec.UserMCP...),
+		Resume: preset != "", MCPServers: preset != "", ServerSecretsNeedNoCommands: preset == domain.RuntimeAntigravity, UserMCP: append([]string(nil), runtime.spec.UserMCP...),
 	}
 }
 
@@ -1424,6 +1431,12 @@ func antigravitySettings(request RunRequest) string {
 		if len(allow) == 0 {
 			deny = append(deny, "command(*)")
 		}
+		allow = append(allow, antigravityMCPRules(request.MCPServers)...)
+		if len(request.MCPServers) > 0 {
+			// agy already refuses to read outside the workspace; a rule
+			// says so for the servers' secrets whatever its mode does.
+			deny = append(deny, "read_file("+filepath.Join(request.geminiDir, "config")+")")
+		}
 	}
 	permissions := map[string][]string{}
 	if len(allow) > 0 {
@@ -1681,7 +1694,12 @@ func (runtime *commandRuntime) scan(request RunRequest, reader io.Reader, events
 			}
 			// A step granted a server that did not start would work without
 			// it, so the call stops before the model spends anything.
-			if reason, ok := mcpFailure(runtime.kind, payload, state.granted); ok && state.aborted == "" {
+			reason, failed := mcpFailure(runtime.kind, payload, state.granted)
+			if runtime.kind == domain.RuntimeAntigravity && !state.listed && payload["event"] == "step_update" {
+				state.listed = true
+				reason, failed = antigravityMCPFailure(request.geminiDir, payload, state.granted)
+			}
+			if failed && state.aborted == "" {
 				state.aborted = reason
 				if state.stop != nil {
 					state.stop()
@@ -1698,6 +1716,13 @@ func (runtime *commandRuntime) scan(request RunRequest, reader io.Reader, events
 				emit(coded(event(request.RunID, 0, domain.EventWarning, userServerProblems(runtime.kind, payload, state.given)[name], nil), inkevent.CodeMCPServer))
 			}
 			if denials := ExtractDenials(runtime.kind, payload); len(denials) > 0 {
+				if runtime.kind == domain.RuntimeAntigravity && serversHaveSecrets(request.MCPServers) {
+					// Approving the command would change nothing
+					// (prepareMCP), so nobody is asked to.
+					for index := range denials {
+						denials[index].Command = ""
+					}
+				}
 				state.denials = mergeDenials(runtime.kind, state.denials, denials)
 			}
 			if session, ok := ExtractSession(runtime.kind, payload); ok {
@@ -2021,6 +2046,9 @@ func classifyAntigravity(payload map[string]any) (classified, bool) {
 
 func antigravityToolDetail(raw any) string {
 	parameters, _ := raw.(map[string]any)
+	if server, tool := stringField(parameters, "ServerName"), stringField(parameters, "ToolName"); server != "" && tool != "" {
+		return server + "/" + tool // call_mcp_tool, for every MCP server's tools
+	}
 	for _, key := range []string{"CommandLine", "command", "Path", "TargetFile", "AbsolutePath", "file_path", "path", "SearchPath", "DirectoryPath", "Query", "query", "Pattern", "pattern"} {
 		if value, _ := parameters[key].(string); strings.TrimSpace(value) != "" {
 			return strings.TrimSpace(value)

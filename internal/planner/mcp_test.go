@@ -154,3 +154,36 @@ func TestCheckServersRefusesServersWhereNoneCanGo(t *testing.T) {
 		t.Fatalf("a built-in runtime takes declared servers: %v", err)
 	}
 }
+
+func TestAServersSecretNeverJoinsCommandsOnARuntimeThatWouldExposeIt(t *testing.T) {
+	t.Parallel()
+	plan := func(commands [][]string, staged string, runtime domain.Runtime) (domain.WorkflowSpec, []string, error) {
+		step := domain.WorkflowStep{ID: "work", Kind: domain.StepAgent, Runtime: runtime, Commands: commands, MCPServers: []string{"docs-search", "linear"}}
+		if staged != "" {
+			step.Metadata = map[string]string{domain.MetadataStageMCP: staged}
+		}
+		workflow := domain.WorkflowSpec{Steps: []domain.WorkflowStep{step}}
+		notes, err := DropExposedServers(&workflow, map[domain.Runtime]bool{domain.RuntimeAntigravity: true}, map[string]bool{"linear": true})
+		return workflow, notes, err
+	}
+	test := [][]string{{"go", "test", "./..."}}
+	workflow, notes, err := plan(test, "docs-search", domain.RuntimeAntigravity)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := workflow.Steps[0].MCPServers; !slices.Equal(got, []string{"docs-search"}) || len(notes) != 1 || !strings.Contains(notes[0], "without linear") {
+		t.Fatalf("only the server with a secret is left out, with a note: %v, %v", got, notes)
+	}
+	if _, _, err := plan(test, "linear", domain.RuntimeAntigravity); err == nil || !strings.Contains(err.Error(), "choose another runtime") {
+		t.Fatalf("a stage's server must stop planning: %v", err)
+	}
+	for name, kept := range map[string]struct {
+		commands [][]string
+		runtime  domain.Runtime
+	}{"no commands": {nil, domain.RuntimeAntigravity}, "another runtime": {test, domain.RuntimeClaude}} {
+		workflow, notes, err := plan(kept.commands, "linear", kept.runtime)
+		if err != nil || len(notes) != 0 || len(workflow.Steps[0].MCPServers) != 2 {
+			t.Fatalf("%s: every server stays: %v, %v, %v", name, workflow.Steps[0].MCPServers, notes, err)
+		}
+	}
+}

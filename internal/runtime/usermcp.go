@@ -196,7 +196,7 @@ func (runtime *commandRuntime) ListUserServers(ctx context.Context, dir string) 
 		}
 		return runtime.checked(servers), nil
 	case domain.RuntimeAntigravity:
-		return nil, fmt.Errorf("runtime %q does not support user MCP servers yet", runtime.spec.Name)
+		return nil, fmt.Errorf("runtime %q cannot be given your own MCP servers: declare the server under mcpServers in inkuna.yaml and grant it to the steps that need it", runtime.spec.Name)
 	default:
 		return nil, fmt.Errorf("runtime %q is an argument template, which cannot be given MCP servers", runtime.spec.Name)
 	}
@@ -219,7 +219,7 @@ func (runtime *commandRuntime) ResolveUserServers(ctx context.Context, dir strin
 	case domain.RuntimeCopilot:
 		listed, err = runtime.copilotListing(ctx, dir)
 	case domain.RuntimeAntigravity:
-		return nil, fmt.Errorf("runtime %q does not support user MCP servers yet", runtime.spec.Name)
+		return nil, fmt.Errorf("runtime %q cannot be given your own MCP servers: declare the server under mcpServers in inkuna.yaml and grant it to the steps that need it", runtime.spec.Name)
 	default:
 		return nil, fmt.Errorf("runtime %q is an argument template, which cannot be given MCP servers", runtime.spec.Name)
 	}
@@ -260,7 +260,7 @@ func (runtime *commandRuntime) SignInUserServer(ctx context.Context, dir, name s
 	case domain.RuntimeCopilot:
 		return errors.New("there is no sign-in command for a Copilot MCP server: run copilot in a terminal and sign in to it with /mcp")
 	case domain.RuntimeAntigravity:
-		return fmt.Errorf("runtime %q does not support user MCP servers yet", runtime.spec.Name)
+		return fmt.Errorf("runtime %q cannot be given your own MCP servers: declare the server under mcpServers in inkuna.yaml and grant it to the steps that need it", runtime.spec.Name)
 	default:
 		return fmt.Errorf("runtime %q is an argument template, which cannot be given MCP servers", runtime.spec.Name)
 	}
