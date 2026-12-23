@@ -727,6 +727,11 @@ func TestGrantsWidenOnlyWhatWasApproved(t *testing.T) {
 	if !contains(args, "--allow-tool=shell(golangci-lint run)") {
 		t.Fatalf("Copilot did not receive the approved command: %v", args)
 	}
+	antigravity := NewAntigravity("fake").(*commandRuntime)
+	args = antigravity.arguments(RunRequest{Prompt: []byte("x"), Permission: domain.PermissionWorktree, Grants: grants}, "")
+	if !containsPair(args, "--settings", `{"permissions":{"allow":["command(regex:^golangci-lint run$)"]}}`) {
+		t.Fatalf("Antigravity did not receive only the approved command: %v", args)
+	}
 }
 
 // A shell line the CLIs would read as a pattern, or as several commands, is

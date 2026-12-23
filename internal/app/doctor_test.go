@@ -1,10 +1,12 @@
 package app
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/inkuna-ai/inkuna/internal/config"
 	"github.com/inkuna-ai/inkuna/internal/prereq"
+	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
 	"github.com/inkuna-ai/inkuna/internal/testutil/fakeruntime"
 )
 
@@ -83,5 +85,28 @@ func TestDoctorNamesTheScreenThatFixesACheck(t *testing.T) {
 	service.config.ConfigExists = true
 	if check, _ := healthOf(service, "Configuration"); check.Status != "ready" || check.Action != "" {
 		t.Errorf("a ready check has no action: %+v", check)
+	}
+}
+
+// A custom runtime whose name matches a tool prerequisite (such as "node" or
+// "go") still gets its own health check rather than being hidden behind the
+// prerequisite row.
+func TestDoctorChecksCustomRuntimeSharingAPrerequisiteName(t *testing.T) {
+	t.Parallel()
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
+	service.config.Runtimes = append(service.config.Runtimes, agentruntime.Spec{
+		Name:         "node",
+		Label:        "Custom Node Agent",
+		Binary:       "nonexistent-custom-node-agent-binary",
+		Stdin:        agentruntime.StdinPrompt,
+		Output:       agentruntime.OutputText,
+		ReadOnlyArgs: []string{"--read-only"},
+	})
+	check, ok := healthOf(service, "Custom Node Agent")
+	if !ok {
+		t.Fatal("custom runtime sharing prerequisite ID \"node\" was omitted from HealthCheck")
+	}
+	if check.Status != "missing" || !strings.Contains(check.Detail, "runtimes.node.binary") {
+		t.Fatalf("Custom Node Agent check = %+v, want missing referencing runtimes.node.binary", check)
 	}
 }

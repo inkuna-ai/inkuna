@@ -1044,15 +1044,14 @@ func (runtime *commandRuntime) arguments(request RunRequest, schemaPath string) 
 	if runtime.kind == domain.RuntimeAntigravity {
 		// Pin --mode to accept-edits so a CLI default change cannot turn on
 		// auto mode; read-only and no-tool calls deny file writes (and
-		// commands for no-tool calls) via session-only --settings.
+		// commands for no-tool calls) via session-only --settings, and
+		// explicitly approved commands are allowed as anchored regex rules.
 		args := []string{"--output-format", "stream-json", "--mode", "accept-edits"}
 		if !runtime.spec.UserConfig {
 			args = append(args, "--disable-slash-commands")
 		}
-		if request.NoTools {
-			args = append(args, "--settings", `{"permissions":{"deny":["write_file(*)","command(*)"]}}`)
-		} else if request.Permission != domain.PermissionWorktree {
-			args = append(args, "--settings", `{"permissions":{"deny":["write_file(*)"]}}`)
+		if settings := antigravitySettings(request); settings != "" {
+			args = append(args, "--settings", settings)
 		}
 		if len(request.Schema) > 0 && schemaPath != "" {
 			args = append(args, "--json-schema", schemaPath)
@@ -1361,6 +1360,39 @@ func allowedCommands(request RunRequest) []string {
 		}
 	}
 	return commands
+}
+
+// antigravitySettings encodes the session-only permission rules passed to
+// agy via --settings. Approved commands become anchored regex rules so dots
+// and other regex metacharacters (such as "./...") match literally and only
+// the exact command line is allowed.
+func antigravitySettings(request RunRequest) string {
+	var allow, deny []string
+	if request.NoTools {
+		deny = []string{"write_file(*)", "command(*)"}
+	} else {
+		if request.Permission != domain.PermissionWorktree {
+			deny = []string{"write_file(*)"}
+		}
+		for _, command := range allowedCommands(request) {
+			if strings.ContainsAny(command, "()\r\n") {
+				continue
+			}
+			allow = append(allow, "command(regex:^"+regexp.QuoteMeta(command)+"$)")
+		}
+	}
+	if len(allow) == 0 && len(deny) == 0 {
+		return ""
+	}
+	permissions := map[string][]string{}
+	if len(allow) > 0 {
+		permissions["allow"] = allow
+	}
+	if len(deny) > 0 {
+		permissions["deny"] = deny
+	}
+	encoded, _ := json.Marshal(map[string]any{"permissions": permissions})
+	return string(encoded)
 }
 
 func copilotPrompt(request RunRequest) string {

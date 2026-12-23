@@ -725,11 +725,14 @@ func Doctor(service *Service) []HealthCheck {
 		result = append(result, prerequisiteHealth(item))
 	}
 	// Declared runtimes are optional: a task only needs the ones its steps
-	// use. Built-in CLIs already checked as prerequisites above are skipped.
+	// use. Built-in CLIs already checked as prerequisites above are skipped;
+	// custom runtimes are always checked even when they share a prerequisite
+	// ID such as "node" or "go".
 	for _, spec := range service.config.Runtimes {
-		if !checked[string(spec.Name)] {
-			result = append(result, service.runtimeHealth(spec))
+		if slices.Contains(config.BuiltInRuntimes(), spec.Name) && checked[string(spec.Name)] {
+			continue
 		}
+		result = append(result, service.runtimeHealth(spec))
 	}
 	orchestratorStatus := "ready"
 	orchestratorDetail := "orchestrator runs on " + string(service.config.Orchestrator.Runtime)

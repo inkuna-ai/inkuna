@@ -254,14 +254,38 @@ func TestAntigravityArgumentsAndCapabilities(t *testing.T) {
 	noToolArgs := rt.arguments(RunRequest{
 		Prompt:     []byte("plan"),
 		Permission: domain.PermissionReadOnly,
+		Commands:   [][]string{{"go", "test", "./..."}},
 		NoTools:    true,
 	}, "/tmp/schema.json")
 	if !containsPair(noToolArgs, "--settings", `{"permissions":{"deny":["write_file(*)","command(*)"]}}`) {
 		t.Fatalf("no-tools args = %v", noToolArgs)
 	}
 
+	// Explicitly approved commands and grants become anchored regex allow rules,
+	// with regex metacharacters escaped and read-only write deny preserved.
+	readCmdArgs := rt.arguments(RunRequest{
+		Prompt:     []byte("run tests"),
+		Permission: domain.PermissionReadOnly,
+		Commands:   [][]string{{"go", "test", "./..."}},
+		Grants:     []domain.PermissionGrant{{Command: "golangci-lint run"}, {Command: "rm -rf build/*"}},
+	}, "")
+	wantReadCmd := `{"permissions":{"allow":["command(regex:^go test \\./\\.\\.\\.$)","command(regex:^golangci-lint run$)"],"deny":["write_file(*)"]}}`
+	if !containsPair(readCmdArgs, "--settings", wantReadCmd) {
+		t.Fatalf("read-only command args = %v\nwant --settings %s", readCmdArgs, wantReadCmd)
+	}
+
+	writeCmdArgs := rt.arguments(RunRequest{
+		Prompt:     []byte("build and test"),
+		Permission: domain.PermissionWorktree,
+		Commands:   [][]string{{"go", "test", "./..."}},
+	}, "")
+	wantWriteCmd := `{"permissions":{"allow":["command(regex:^go test \\./\\.\\.\\.$)"]}}`
+	if !containsPair(writeCmdArgs, "--settings", wantWriteCmd) {
+		t.Fatalf("worktree command args = %v\nwant --settings %s", writeCmdArgs, wantWriteCmd)
+	}
+
 	// Never emit a permission bypass or auto mode.
-	for _, arg := range append(append(readArgs, writeArgs...), noToolArgs...) {
+	for _, arg := range append(append(append(append(readArgs, writeArgs...), noToolArgs...), readCmdArgs...), writeCmdArgs...) {
 		if strings.EqualFold(arg, "--dangerously-skip-permissions") || strings.EqualFold(arg, "always-proceed") || arg == "auto" {
 			t.Fatalf("unsafe antigravity argument: %q", arg)
 		}
