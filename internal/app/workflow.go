@@ -449,7 +449,8 @@ func (service *Service) planWorkflow(parent context.Context, request WorkflowReq
 	input := planner.Input{
 		Task: task, Repository: profile, Skills: packages, Rules: document, Registry: registry, DefaultRuntime: project.DefaultRuntime,
 		Disabled: service.config.Orchestrator.Disabled, Routing: service.routingPolicy(), Runtimes: service.declaredRuntimes(),
-		MCPRuntimes: service.mcpRuntimes(), MCPServers: service.config.File.MCPServerNames(), TrackerKinds: service.allowedTrackerKinds(project.Repository),
+		MCPRuntimes: service.mcpRuntimes(), MCPServers: service.config.File.MCPServerNames(),
+		SecretServers: service.config.File.SecretMCPServerNames(), NoCommandRuntimes: service.noCommandRuntimes(), TrackerKinds: service.allowedTrackerKinds(project.Repository),
 		RuleName: strings.TrimSpace(request.RuleName), Cache: staffingCache{store: service.store, now: service.now}, BypassCache: request.Restaff,
 		Options: orchestrator.Options{
 			Runtime: service.config.Orchestrator.Runtime, Model: service.config.Orchestrator.Model, ReasoningEffort: service.config.Orchestrator.ReasoningEffort,
@@ -1698,6 +1699,16 @@ func (service *Service) mcpRuntimes() map[domain.Runtime]bool {
 	runtimes := make(map[domain.Runtime]bool, len(adapters))
 	for name, adapter := range adapters {
 		runtimes[name] = adapter.Capabilities().MCPServers
+	}
+	return runtimes
+}
+
+// noCommandRuntimes names the declared runtimes that cannot keep an MCP
+// server's secrets from the commands a step may run.
+func (service *Service) noCommandRuntimes() map[domain.Runtime]bool {
+	runtimes := map[domain.Runtime]bool{}
+	for name, adapter := range service.declaredAdapters() {
+		runtimes[name] = adapter.Capabilities().ServerSecretsNeedNoCommands
 	}
 	return runtimes
 }

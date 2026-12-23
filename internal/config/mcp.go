@@ -67,6 +67,18 @@ func (file File) MCPServerNames() map[string]bool {
 	return names
 }
 
+// SecretMCPServerNames is the set of declared servers given a secret, for
+// planning.
+func (file File) SecretMCPServerNames() map[string]bool {
+	names := make(map[string]bool, len(file.MCPServers))
+	for _, entry := range file.MCPServers {
+		if len(entry.Env) > 0 || entry.Bearer != "" {
+			names[entry.Name] = true
+		}
+	}
+	return names
+}
+
 // mcpServerProblems checks the mcpServers block. Each problem names the
 // list, as the settings view shows it beside the panel.
 func (file File) mcpServerProblems(declaredSecrets map[string]bool) []FieldError {

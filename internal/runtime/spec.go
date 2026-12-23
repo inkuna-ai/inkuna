@@ -133,7 +133,7 @@ func (spec Spec) Validate() error {
 			return fmt.Errorf("runtime %q uses the %s preset, which builds its own arguments; remove args, stdin, and output or drop the preset", spec.Name, spec.effectivePreset())
 		}
 		if spec.effectivePreset() == domain.RuntimeAntigravity && len(spec.UserMCP) > 0 {
-			return fmt.Errorf("runtime %q: userMcp is not supported on the antigravity adapter yet", spec.Name)
+			return fmt.Errorf("runtime %q: userMcp is not supported on the antigravity adapter: declare the server under mcpServers and grant it to the steps that need it", spec.Name)
 		}
 		if spec.effectivePreset() == domain.RuntimeAntigravity && spec.UserConfig {
 			return fmt.Errorf("runtime %q: userConfig is not supported on the antigravity adapter: agy would also start every MCP server in your own setup, and has no switch against it", spec.Name)

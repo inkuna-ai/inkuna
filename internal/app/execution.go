@@ -3,6 +3,8 @@ package app
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -665,8 +667,10 @@ func (service *Service) runWorker(ctx context.Context, assignment *workerAssignm
 		}
 	}
 	if resumable {
-		// Kept with the run, because a later turn or round resumes from it.
-		if request.StateDir, err = filepath.Abs(filepath.Join(service.dataDir, "runs", assignment.executionID, "sessions")); err != nil {
+		// Kept with the run, because a later turn or round resumes from it,
+		// and the step's own: Antigravity reads its MCP servers from there,
+		// and steps that start together may be granted different ones.
+		if request.StateDir, err = filepath.Abs(filepath.Join(service.dataDir, "runs", assignment.executionID, "sessions", stepDirectory(assignment.step.ID))); err != nil {
 			return domain.HandoffResult{}, nil, fmt.Errorf("locate the run's session directory: %w", err)
 		}
 	}
@@ -1223,6 +1227,13 @@ func secretEnvironment(deps runDependencies, runtimeName domain.Runtime, definit
 		}
 	}
 	return environment, nil
+}
+
+// stepDirectory names a directory for a step. A step's id may hold any
+// character, a path separator included, so the name is its digest.
+func stepDirectory(stepID string) string {
+	sum := sha256.Sum256([]byte(stepID))
+	return hex.EncodeToString(sum[:8])
 }
 
 // mcpGrant resolves a step's MCP servers from the run's configuration

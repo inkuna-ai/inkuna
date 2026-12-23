@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -45,13 +46,25 @@ func prepareAntigravity(request RunRequest) (RunRequest, func(), error) {
 		return request, none, err
 	}
 	cleanup := none
+	parent := ""
+	if len(request.MCPServers) > 0 {
+		// Never the temporary directory, which agy may let the model read:
+		// the servers' configuration goes in here, secrets and all.
+		if !filepath.IsAbs(request.MCPDir) {
+			return request, none, errors.New("an absolute directory for the call's MCP configuration is required")
+		}
+		parent = request.MCPDir
+		if err := os.MkdirAll(parent, 0o700); err != nil {
+			return request, none, fmt.Errorf("create the MCP configuration directory: %w", err)
+		}
+	}
 	if request.Resumable || request.Session != "" {
 		if !filepath.IsAbs(request.StateDir) {
 			return request, none, errors.New("an absolute directory for the Antigravity session is required")
 		}
 		request.geminiDir = filepath.Join(request.StateDir, "antigravity")
 	} else {
-		directory, err := os.MkdirTemp("", "inkuna-antigravity-")
+		directory, err := os.MkdirTemp(parent, "inkuna-antigravity-")
 		if err != nil {
 			return request, none, fmt.Errorf("create the Antigravity directory: %w", err)
 		}
@@ -62,7 +75,110 @@ func prepareAntigravity(request RunRequest) (RunRequest, func(), error) {
 		cleanup()
 		return request, none, err
 	}
-	return request, cleanup, nil
+	removeServers, err := writeAntigravityServers(request.geminiDir, request.MCPServers)
+	if err != nil {
+		cleanup()
+		return request, none, err
+	}
+	removeDirectory := cleanup
+	return request, func() { removeServers(); removeDirectory() }, nil
+}
+
+// antigravityServerListing is where agy writes the tools of each server that
+// started, one directory a server, before the model is asked anything.
+func antigravityServerListing(directory string) string {
+	return filepath.Join(directory, "antigravity-cli", "mcp")
+}
+
+// writeAntigravityServers gives a call its servers, and no others, in the
+// file agy reads the user's from, which has no flag to name another. The file
+// holds the servers' secrets, so only the user can read it and the returned
+// function removes it. What an earlier call of the session left is removed
+// first: a file a crash kept would start servers this call was not granted,
+// and an old listing would pass for a server that did not start.
+func writeAntigravityServers(directory string, servers []MCPServer) (func(), error) {
+	none := func() {}
+	target := filepath.Join(directory, "config")
+	path := filepath.Join(target, "mcp_config.json")
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return none, fmt.Errorf("remove the last call's MCP configuration: %w", err)
+	}
+	if err := os.RemoveAll(antigravityServerListing(directory)); err != nil {
+		return none, fmt.Errorf("remove the last call's MCP server listing: %w", err)
+	}
+	if len(servers) == 0 {
+		return none, nil
+	}
+	data, err := json.Marshal(antigravityMCPConfig(servers))
+	if err != nil {
+		return none, fmt.Errorf("encode the MCP configuration: %w", err)
+	}
+	if err := os.MkdirAll(target, 0o700); err != nil {
+		return none, fmt.Errorf("create the MCP configuration directory: %w", err)
+	}
+	if err := replaceIn(target, "mcp_config.json", func(path string) error { return os.WriteFile(path, data, 0o600) }); err != nil {
+		return none, fmt.Errorf("write the MCP configuration: %w", err)
+	}
+	return func() { _ = os.Remove(path) }, nil
+}
+
+// antigravityMCPConfig is the mcp_config.json agy reads. A listed tool is
+// allowed twice, by enabledTools here and by its permission rule
+// (antigravityMCPRules).
+func antigravityMCPConfig(servers []MCPServer) map[string]any {
+	entries := make(map[string]any, len(servers))
+	for _, server := range servers {
+		entry := map[string]any{}
+		if server.URL != "" {
+			entry["serverUrl"] = server.URL
+			if server.Bearer != "" {
+				entry["headers"] = map[string]string{"Authorization": "Bearer " + server.Bearer}
+			}
+		} else {
+			entry["command"], entry["args"] = server.Command[0], append([]string{}, server.Command[1:]...)
+			if len(server.Env) > 0 {
+				entry["env"] = server.Env
+			}
+		}
+		if len(server.Tools) > 0 {
+			entry["enabledTools"] = server.Tools
+		}
+		entries[server.Name] = entry
+	}
+	return map[string]any{"mcpServers": entries}
+}
+
+// antigravityMCPRules are the permission rules that allow the call's servers'
+// tools; agy refuses a call to any other.
+func antigravityMCPRules(servers []MCPServer) []string {
+	rules := make([]string, 0, len(servers))
+	for _, server := range servers {
+		if len(server.Tools) == 0 {
+			rules = append(rules, "mcp("+server.Name+"/*)")
+			continue
+		}
+		for _, tool := range server.Tools {
+			rules = append(rules, "mcp("+server.Name+"/"+tool+")")
+		}
+	}
+	return rules
+}
+
+// antigravityMCPFailure reports a granted server that did not start. agy
+// says nothing of it, in its stream or its log, and lets the model work
+// without the server. It does wait for its servers before it sends the
+// prompt, which is the first step it reports, so a server it has listed no
+// tools of by then has none to give.
+func antigravityMCPFailure(directory string, payload map[string]any, granted map[string]bool) (string, bool) {
+	if payload["event"] != "step_update" {
+		return "", false
+	}
+	for _, name := range slices.Sorted(maps.Keys(granted)) {
+		if entries, err := os.ReadDir(filepath.Join(antigravityServerListing(directory), name)); err != nil || len(entries) == 0 {
+			return fmt.Sprintf("MCP server %q did not start, or offers no tools. Antigravity does not say why: check that its command or URL works and that its secrets are right", name), true
+		}
+	}
+	return "", false
 }
 
 // antigravitySignInTimeout bounds the check before a call. agy answers in
@@ -124,7 +240,7 @@ func fillAntigravityDir(directory string) error {
 }
 
 // replaceIn makes a file beside the one named and renames it into place,
-// because steps of one run share the directory and may start together.
+// so a call that reads the file never finds half of it.
 func replaceIn(directory, name string, create func(path string) error) error {
 	scratch, err := os.MkdirTemp(directory, ".new-")
 	if err != nil {

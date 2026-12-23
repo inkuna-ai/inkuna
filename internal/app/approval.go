@@ -183,6 +183,9 @@ func (service *Service) reviseFrom(ctx context.Context, planned, edited domain.W
 	if _, err := planner.DropUnsupportedServers(&revised, mcpRuntimes); err != nil {
 		return approvalRevision{}, refusing(RefusedInvalid, err)
 	}
+	if _, err := planner.DropExposedServers(&revised, service.noCommandRuntimes(), service.config.File.SecretMCPServerNames()); err != nil {
+		return approvalRevision{}, refusing(RefusedInvalid, err)
+	}
 	if err := planner.CheckServers(revised, mcpRuntimes, servers); err != nil {
 		return approvalRevision{}, refusing(RefusedInvalid, err)
 	}

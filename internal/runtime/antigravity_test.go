@@ -234,7 +234,7 @@ func TestAntigravityArgumentsAndCapabilities(t *testing.T) {
 		t.Fatalf("default binary = %q, want agy", rt.binary)
 	}
 	caps := rt.Capabilities()
-	if caps.Runtime != domain.RuntimeAntigravity || !caps.ReadOnly || !caps.WorktreeWrite || !caps.StructuredOutput || !caps.Resume || !caps.MCPDisabled || caps.MCPServers {
+	if caps.Runtime != domain.RuntimeAntigravity || !caps.ReadOnly || !caps.WorktreeWrite || !caps.StructuredOutput || !caps.Resume || !caps.MCPDisabled || !caps.MCPServers || !caps.ServerSecretsNeedNoCommands {
 		t.Fatalf("unexpected capabilities: %+v", caps)
 	}
 	if rt.promptOnStdin() {
@@ -337,15 +337,9 @@ func TestAntigravityArgumentsAndCapabilities(t *testing.T) {
 		t.Fatalf("userConfig must be refused on antigravity, got %v", err)
 	}
 
-	// UserMCP and granted MCPServers are refused until MCP support lands.
+	// The user's own servers live in the setup a worker never loads.
 	if err := (Spec{Name: domain.RuntimeAntigravity, UserMCP: []string{"notes"}}).Validate(); err == nil {
-		t.Fatal("userMcp must be refused on antigravity until supported")
-	}
-	if _, err := rt.Start(t.Context(), RunRequest{
-		RunID: "mcp-run", WorkingDir: t.TempDir(), Prompt: []byte("hi"), Permission: domain.PermissionReadOnly,
-		Budget: domain.Budget{WallTimeSeconds: 5}, MCPServers: []MCPServer{{Name: "docs", URL: "https://example.com/mcp"}},
-	}, func(domain.RunEvent) error { return nil }); err == nil || !strings.Contains(err.Error(), "MCP") {
-		t.Fatalf("expected MCP refusal, got %v", err)
+		t.Fatal("userMcp must be refused on antigravity")
 	}
 }
 

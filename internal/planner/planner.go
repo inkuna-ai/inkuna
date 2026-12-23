@@ -52,6 +52,11 @@ type Input struct {
 	// servers inkuna.yaml declares.
 	MCPRuntimes map[domain.Runtime]bool
 	MCPServers  map[string]bool
+	// SecretServers are the declared servers given a secret, and
+	// NoCommandRuntimes the runtimes that cannot keep one from a command the
+	// step may run (DropExposedServers).
+	SecretServers     map[string]bool
+	NoCommandRuntimes map[domain.Runtime]bool
 	// TrackerKinds are the kinds of tracker change the project lets agents
 	// ask for: its tracker.yaml, as this machine's inkuna.yaml narrows it.
 	// None leaves every step without any.
@@ -243,6 +248,10 @@ func Build(ctx context.Context, input Input) (Result, error) {
 	}
 	dropped, err := DropUnsupportedServers(&workflow, input.MCPRuntimes)
 	if err != nil {
+		return fail(err)
+	}
+	result.Notes = append(result.Notes, dropped...)
+	if dropped, err = DropExposedServers(&workflow, input.NoCommandRuntimes, input.SecretServers); err != nil {
 		return fail(err)
 	}
 	result.Notes = append(result.Notes, dropped...)
@@ -499,6 +508,39 @@ func DropUnsupportedServers(workflow *domain.WorkflowSpec, mcpRuntimes map[domai
 		}
 		notes = append(notes, fmt.Sprintf("Step %q runs on runtime %q, which cannot be given MCP servers, so it runs without %s, which its agent names.", step.ID, step.Runtime, strings.Join(step.MCPServers, ", ")))
 		step.MCPServers = nil
+	}
+	return notes, nil
+}
+
+// DropExposedServers leaves an agent's MCP servers that are given a secret off
+// a step that may run commands on a runtime that could not keep the secret
+// from them, and says so. A stage that names such a server is refused, since
+// the repository asked for it. The runtime refuses the pair too, but only
+// once the run has started. Run it after routing, like DropUnsupportedServers.
+func DropExposedServers(workflow *domain.WorkflowSpec, runtimes map[domain.Runtime]bool, secret map[string]bool) ([]string, error) {
+	var notes []string
+	for index := range workflow.Steps {
+		step := &workflow.Steps[index]
+		if step.Kind != domain.StepAgent || !runtimes[step.Runtime] || len(step.Commands) == 0 {
+			continue
+		}
+		staged := domain.StageServers(*step)
+		var kept, dropped []string
+		for _, server := range step.MCPServers {
+			switch {
+			case !secret[server]:
+				kept = append(kept, server)
+			case slices.Contains(staged, server):
+				return nil, fmt.Errorf("stage %q names MCP server %q, which is given a secret, and lists commands, which on runtime %q could read it; choose another runtime, or take the server or the commands off the stage", step.ID, server, step.Runtime)
+			default:
+				dropped = append(dropped, server)
+			}
+		}
+		if len(dropped) == 0 {
+			continue
+		}
+		notes = append(notes, fmt.Sprintf("Step %q may run commands, which on runtime %q could read an MCP server's secrets, so it runs without %s, which its agent names.", step.ID, step.Runtime, strings.Join(dropped, ", ")))
+		step.MCPServers = kept
 	}
 	return notes, nil
 }
