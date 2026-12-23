@@ -443,7 +443,7 @@ func TestAntigravityNonSuccessOrMissingResultFails(t *testing.T) {
 func TestAntigravityHangWithoutResultTimesOutClearly(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	script := "#!/bin/sh\n" +
+	script := "#!/bin/sh\ncase \"$*\" in *'login --status') exit 0;; esac\n" +
 		`printf '%s\n' '{"event":"init","conversation_id":"c-hang","init":{"model":"gemini-4-carbon-low"}}' '{"event":"step_update","step_update":{"conversation_id":"c-hang","step_index":1,"state":"DONE","step_type":"agent_response","text_delta":"partial answer","usage":{"input_tokens":100,"output_tokens":20,"thinking_tokens":5}}}'` + "\n" +
 		"exec sleep 30\n"
 	binary := fakecli.Write(t, filepath.Join(dir, "fake-agy-hang"), script)
@@ -714,5 +714,44 @@ func TestAntigravityLeavesTheUsersSetupOut(t *testing.T) {
 	}
 	if _, _, err := prepareAntigravity(RunRequest{WorkingDir: work}); err == nil {
 		t.Fatal("settings that cannot be read must stop the call")
+	}
+}
+
+// Signed out, agy would wait a minute for a browser before it failed.
+func TestAntigravityCallSignedOutStopsBeforeTheWorkerStarts(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		says string
+		want []string
+	}{
+		"signed out":  {"Error: not signed in; run agy login to sign in", []string{"not signed in", "Connections", "agy login"}},
+		"key missing": {"Error: the GEMINI_API_KEY environment variable is not set.", []string{"GEMINI_API_KEY"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			marker, seen := filepath.Join(dir, "started"), filepath.Join(dir, "seen")
+			binary := fakecli.Write(t, filepath.Join(dir, "fake-agy"), "#!/bin/sh\n"+
+				"case \"$*\" in --gemini_dir=*' login --status') printf '%s' \"$GEMINI_API_KEY\" > '"+seen+"'; echo '"+test.says+"' >&2; exit 1;; esac\n"+
+				"touch '"+marker+"'\n")
+			_, err := NewAntigravity(binary).Start(t.Context(), RunRequest{
+				RunID: "signed-out", WorkingDir: dir, Prompt: []byte("hi"), Permission: domain.PermissionReadOnly,
+				Environment: []string{"GEMINI_API_KEY=declared-key"}, Budget: domain.Budget{WallTimeSeconds: 10},
+			}, func(domain.RunEvent) error { return nil })
+			if err == nil {
+				t.Fatal("a signed-out call started")
+			}
+			for _, want := range test.want {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error %q does not say %q", err, want)
+				}
+			}
+			if _, err := os.Stat(marker); err == nil {
+				t.Error("the worker was started")
+			}
+			if key, err := os.ReadFile(seen); err != nil || string(key) != "declared-key" {
+				t.Errorf("the check saw key %q (%v), want the call's own", key, err)
+			}
+		})
 	}
 }

@@ -1,6 +1,6 @@
 ---
 title: Configuration
-lastUpdated: 2026-12-22
+lastUpdated: 2026-12-23
 author: Brandon Manning
 tags: [config]
 status: current
@@ -292,6 +292,17 @@ A worker starts from the CLI's own system prompt plus Inkuna's prompt and the re
 - **Antigravity** loads nothing from the user's `~/.gemini` but the sign-in and the `gcp` and `modelProvider` settings. It does not take `userConfig` or `userMcp`. A worker does not start in a repository whose `.agents` folder (or `.agent`, `_agents`, `_agent`) holds an `mcp_config.json`, a `hooks.json`, or a plugin, because `agy` would start what they name outside the step's permissions; the error names the file.
 
 Set `userConfig: true` on a runtime whose workers need that setup, for example a Codex provider or a team's hooks. Some limits apply whatever the setting: Inkuna still picks the tools, workers get no subagents or web access, and workers start only the MCP servers their step is granted and those `userMcp` names. Codex is told to switch off every other server in `config.toml`, and Copilot every other server it lists. With `userConfig`, an orchestrator that has no `orchestrator.model` uses the model in the CLI's own configuration; without it, Codex uses its built-in default. See [architecture.md](architecture.md#what-a-workers-cli-loads) for the flags and the token savings.
+
+### Signing in to Antigravity
+
+Connections shows whether `agy` is signed in, and signs in with `agy login`, which opens the browser. On a machine with no browser, run `agy login --no-browser` in a terminal: it prints a URL and takes the code back. Inkuna checks the sign-in before each Antigravity worker starts, because a signed-out `agy` waits a minute for a browser before it fails. The step fails at once and says how to sign in.
+
+A Gemini API key works in place of an account, for a machine where nobody can sign in. It takes both of these:
+
+- `"modelProvider": "gemini"` in your own `~/.gemini/antigravity-cli/settings.json`. Without it `agy` ignores the key.
+- `GEMINI_API_KEY` in `secrets`, and listed under `runtimes.antigravity.secrets`. A key set only in your shell does not reach a worker.
+
+`agy` checks only that a key is there, so a wrong one shows as signed in and fails on the first call, with Google's reason.
 
 ### Your own MCP servers
 

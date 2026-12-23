@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -8,7 +9,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/inkuna-ai/inkuna/internal/antigravity"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 )
 
@@ -60,6 +63,31 @@ func prepareAntigravity(request RunRequest) (RunRequest, func(), error) {
 		return request, none, err
 	}
 	return request, cleanup, nil
+}
+
+// antigravitySignInTimeout bounds the check before a call. agy answers in
+// well under a second.
+const antigravitySignInTimeout = 15 * time.Second
+
+// checkAntigravitySignIn stops a call agy could not make. Signed out, agy
+// waits a minute for somebody to finish signing in before it fails. It is
+// asked with the call's own directory and environment, so a sign-in that did
+// not reach the worker is found too.
+func (runtime *commandRuntime) checkAntigravitySignIn(ctx context.Context, request RunRequest, environment []string) error {
+	ctx, cancel := context.WithTimeout(ctx, antigravitySignInTimeout)
+	defer cancel()
+	status, err := antigravity.AuthenticationStatus(ctx, antigravity.CLI{
+		Binary: runtime.binary, Flags: []string{"--gemini_dir=" + request.geminiDir}, Directory: request.WorkingDir, Environment: environment,
+	})
+	switch {
+	case err != nil:
+		return fmt.Errorf("check the %s sign-in: %w", runtime.spec.Name, err)
+	case status.Authenticated:
+		return nil
+	case status.SignedOut():
+		return fmt.Errorf("%s is not signed in: sign in to Antigravity from Connections, or run agy login in a terminal", runtime.spec.Name)
+	}
+	return fmt.Errorf("%s cannot sign in: %s", runtime.spec.Name, redact(status.Detail))
 }
 
 // fillAntigravityDir puts in a worker's directory the little of the user's

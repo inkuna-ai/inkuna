@@ -620,6 +620,11 @@ func (runtime *commandRuntime) Start(parent context.Context, request RunRequest,
 		return RunResult{}, err
 	}
 	environment := runtime.environment(request)
+	if runtime.spec.effectivePreset() == domain.RuntimeAntigravity {
+		if err := runtime.checkAntigravitySignIn(ctx, request, environment); err != nil {
+			return RunResult{}, err
+		}
+	}
 	granted := grantedServers(request)
 	scrub := secretScrubber(request.MCPServers, request.Environment)
 	var disabled []string

@@ -661,6 +661,7 @@ export namespace engine {
 	export class Authentication {
 	    github: ProviderAuthentication;
 	    claude: ProviderAuthentication;
+	    antigravity: ProviderAuthentication;
 	    linear: ProviderAuthentication;
 	
 	    static createFrom(source: any = {}) {
@@ -671,6 +672,7 @@ export namespace engine {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.github = this.convertValues(source["github"], ProviderAuthentication);
 	        this.claude = this.convertValues(source["claude"], ProviderAuthentication);
+	        this.antigravity = this.convertValues(source["antigravity"], ProviderAuthentication);
 	        this.linear = this.convertValues(source["linear"], ProviderAuthentication);
 	    }
 	

@@ -1,6 +1,6 @@
 ---
 title: Installing Inkuna
-lastUpdated: 2026-12-18
+lastUpdated: 2026-12-23
 author: Brandon Manning
 tags: [install, update, release, inkunactl, config]
 status: current
@@ -68,6 +68,7 @@ The wizard is safe to run again. Each step checks what is already done and skips
 | Codex CLI, signed in | all | | `codex --version`, then `codex login status` |
 | Claude Code, signed in | all | | `claude --version`, then `claude auth status` |
 | GitHub Copilot CLI | all | | `copilot --version` |
+| Antigravity CLI, signed in | all | | `agy --version`, then `agy login --status` |
 
 These are minimums. CI builds with exact versions of Go, Node.js, and Task, which [building.md](building.md#the-toolchain) lists with the provider CLI versions Inkuna was last checked against. When one of the three is installed, the report names CI's version beside it, as `present     Go: 1.27.3 (CI uses 1.26.12)`, so a bug report shows whether the toolchain differs from CI's. When `inkunactl update` builds a source that needs a newer Go than this build knew, that source pins its own, so the Go item names none.
 
@@ -92,10 +93,13 @@ The programs are the ones configuration chooses: `INKUNA_GIT_BINARY`, `INKUNA_GO
 | Codex CLI | `npm install -g @openai/codex` | same | same |
 | Claude Code | `npm install -g @anthropic-ai/claude-code` | same | same |
 | GitHub Copilot CLI | `npm install -g @github/copilot` | same | same |
+| Antigravity CLI | `brew install --cask antigravity-cli` | Google's [install script](https://antigravity.google/docs/getting-started?tab=cli), which you run yourself | same as Windows |
 
 Every winget command also passes `--exact --source winget`. On Linux the wizard uses the first package manager it finds, in this order: `apt-get` (Debian, Ubuntu), `dnf` (Fedora), `pacman` (Arch). Its commands need `sudo`, so the wizard shows them for you to run. With none of the three, it names the packages to install instead. `go install` puts `task` in `$(go env GOPATH)/bin`, which must be on `PATH`.
 
-Some commands wait on others. A provider CLI installs with npm, which comes with Node.js. Task on Linux installs with Go. A macOS command needs Homebrew ([brew.sh](https://brew.sh)), and a Windows one needs winget, which comes with App Installer from the Microsoft Store. Until that program is there, the wizard says what the command is waiting for and does not offer it.
+Antigravity's own installer is a script piped into a shell. Inkuna runs no command through a shell, so where Homebrew does not have it the wizard shows the command and does not offer to run it.
+
+Some commands wait on others. Every other provider CLI installs with npm, which comes with Node.js. Task on Linux installs with Go. A macOS command needs Homebrew ([brew.sh](https://brew.sh)), and a Windows one needs winget, which comes with App Installer from the Microsoft Store. Until that program is there, the wizard says what the command is waiting for and does not offer it.
 
 Node.js and npm install with the same command, so the wizard offers it once, for Node.js, and says so under npm.
 
@@ -112,6 +116,7 @@ A program an Intel process starts runs as Intel where it can, so an `inkunactl` 
 | Codex CLI | `codex login` |
 | Claude Code | `claude auth login` |
 | GitHub Copilot CLI | `copilot login` |
+| Antigravity CLI | `agy login`, or `agy login --no-browser` on a machine with no browser |
 
 ## How the wizard proceeds
 
@@ -317,7 +322,7 @@ Anything done since the upgrade, such as runs and answers, is in the replaced da
 
 ## Shared with doctor and the app
 
-`inkunactl doctor` and the app's **Dependency health** on the Projects screen read the same `prereq.Report` (`Service.Doctor` in `internal/app/service.go`), so all three agree on what is installed and how to install it. Each item becomes one health row: present is `ready`, missing or signed out is `missing`, and too old or an unreadable version is `error`. The row's detail carries the version or the problem, the version CI uses for a found Go, Node.js, or Task (`1.27.3; CI uses 1.26.12`), the remedy, and, for a missing program, the setting that points Inkuna at one installed elsewhere. The view shows every row's detail. A row that one of the app's screens fixes names it in `action`, and the view offers only that button: **Connections** for a signed-out GitHub CLI or Claude Code, and a missing Linear credential; **Setup** for a missing configuration or a secret that is not set. A CLI that signs in in a terminal, as Codex does, has no action, and its detail gives the command. Runtimes declared beyond the built-in three are still checked with their own version command.
+`inkunactl doctor` and the app's **Dependency health** on the Projects screen read the same `prereq.Report` (`Service.Doctor` in `internal/app/service.go`), so all three agree on what is installed and how to install it. `inkunactl install` can differ on one sign-in: the other two check Antigravity with the secrets its workers get, so they see a `GEMINI_API_KEY` kept in the keychain, and the wizard sees only the one in your shell. Each item becomes one health row: present is `ready`, missing or signed out is `missing`, and too old or an unreadable version is `error`. The row's detail carries the version or the problem, the version CI uses for a found Go, Node.js, or Task (`1.27.3; CI uses 1.26.12`), the remedy, and, for a missing program, the setting that points Inkuna at one installed elsewhere. The view shows every row's detail. A row that one of the app's screens fixes names it in `action`, and the view offers only that button: **Connections** for a signed-out GitHub CLI or Claude Code, and a missing Linear credential; **Setup** for a missing configuration or a secret that is not set. A CLI that signs in in a terminal, as Codex does, has no action, and its detail gives the command. Runtimes declared beyond the built-in three are still checked with their own version command.
 
 ```mermaid
 flowchart LR

@@ -89,7 +89,8 @@ func everything(goos string) *fakeProbe {
 		install("gh", map[string]string{"gh --version": "gh version 2.62.0 (2024-11-14)", "gh auth status": "Logged in"}).
 		install("codex", map[string]string{"codex --version": "codex-cli 0.46.0", "codex login status": "Logged in using ChatGPT"}).
 		install("claude", map[string]string{"claude --version": "2.0.14 (Claude Code)", "claude auth status": signedInClaude}).
-		install("copilot", map[string]string{"copilot --version": "GitHub Copilot CLI 1.0.105."})
+		install("copilot", map[string]string{"copilot --version": "GitHub Copilot CLI 1.0.105."}).
+		install("agy", map[string]string{"agy --version": "1.6.2", "agy login --status": "Signed in as ada@example.com (Google OAuth)."})
 	switch goos {
 	case "darwin":
 		fake.install("brew", nil).install("xcode-select", map[string]string{"xcode-select -p": "/Library/Developer/CommandLineTools"})
@@ -144,7 +145,7 @@ func ids(report Report) []string {
 
 func TestEveryPlatformListsItsOwnDesktopDependencies(t *testing.T) {
 	common := []string{"git", "go", "node", "npm", "task"}
-	tail := []string{"gh", "codex", "claude", "copilot"}
+	tail := []string{"gh", "codex", "claude", "copilot", "antigravity"}
 	for goos, desktop := range map[string][]string{
 		"darwin":  {"xcode"},
 		"linux":   {"cc", "gtk", "webkitgtk"},
@@ -170,7 +171,7 @@ func TestAMachineWithEverythingIsReady(t *testing.T) {
 		}
 	}
 	report := check(everything("windows"), "windows")
-	for id, version := range map[string]string{"go": "1.26.5", "node": "22.11.0", "task": "3.40.0", "gh": "2.62.0", "claude": "2.0.14", "copilot": "1.0.105", "webview2": "131.0.2903.70"} {
+	for id, version := range map[string]string{"go": "1.26.5", "node": "22.11.0", "task": "3.40.0", "gh": "2.62.0", "claude": "2.0.14", "copilot": "1.0.105", "antigravity": "1.6.2", "webview2": "131.0.2903.70"} {
 		if got := byID(t, report, id).Version; got != version {
 			t.Errorf("%s version = %q, want %q", id, got, version)
 		}
@@ -188,6 +189,7 @@ func TestMissingItemsShowThePlatformsInstallCommand(t *testing.T) {
 		{"darwin", "go", Step{Command: []string{"brew", "install", "go"}}},
 		{"darwin", "task", Step{Command: []string{"brew", "install", "go-task"}}},
 		{"darwin", "gh", Step{Command: []string{"brew", "install", "gh"}}},
+		{"darwin", "antigravity", Step{Command: []string{"brew", "install", "--cask", "antigravity-cli"}}},
 		{"darwin", "xcode", Step{Command: []string{"xcode-select", "--install"}}},
 		{"windows", "go", Step{Command: []string{"winget", "install", "--id", "GoLang.Go", "--exact", "--source", "winget"}}},
 		{"windows", "node", Step{Command: []string{"winget", "install", "--id", "OpenJS.NodeJS.LTS", "--exact", "--source", "winget"}}},
@@ -224,7 +226,7 @@ func TestMissingItemsShowThePlatformsInstallCommand(t *testing.T) {
 		}
 	}
 	missing := reports["darwin"].Missing()
-	if want := "a signed-in provider CLI: Codex CLI, Claude Code, or GitHub Copilot CLI"; missing[len(missing)-1] != want {
+	if want := "a signed-in provider CLI: Codex CLI, Claude Code, GitHub Copilot CLI, or Antigravity CLI"; missing[len(missing)-1] != want {
 		t.Errorf("last missing = %q, want %q", missing[len(missing)-1], want)
 	}
 }
@@ -332,8 +334,8 @@ func TestSignedOutCLIsOfferTheirSignIn(t *testing.T) {
 	fake.failures["gh auth status"] = "You are not logged into any GitHub hosts."
 	delete(fake.outputs, "codex login status")
 	fake.outputs["claude auth status"] = `{"loggedIn": false}`
-	report := check(fake, "linux")
-	for id, signIn := range map[string][]string{"gh": {"gh", "auth", "login"}, "codex": {"codex", "login"}, "claude": {"claude", "auth", "login"}} {
+	report := check(antigravityProbe{fake, "Error: not signed in; run 'agy login' to sign in"}, "linux")
+	for id, signIn := range map[string][]string{"gh": {"gh", "auth", "login"}, "codex": {"codex", "login"}, "claude": {"claude", "auth", "login"}, "antigravity": {"agy", "login"}} {
 		item := byID(t, report, id)
 		if item.Status != SignedOut || !reflect.DeepEqual(item.SignIn, signIn) {
 			t.Errorf("%s = %+v, want signed out with %v", id, item, signIn)
@@ -359,12 +361,13 @@ func TestAProviderMustBeInstalledAndSignedIn(t *testing.T) {
 	fake := everything("darwin")
 	fake.programs["copilot"] = false
 	fake.programs["codex"] = false
+	fake.programs["agy"] = false
 	fake.outputs["claude auth status"] = `{"loggedIn": false}`
 	report := check(fake, "darwin")
 	if report.Ready() || report.ProviderUsable() {
 		t.Fatalf("a signed-out Claude Code alone must not be enough: %v", report.Missing())
 	}
-	if got := report.Missing(); !reflect.DeepEqual(got, []string{"a signed-in provider CLI: Codex CLI, Claude Code, or GitHub Copilot CLI"}) {
+	if got := report.Missing(); !reflect.DeepEqual(got, []string{"a signed-in provider CLI: Codex CLI, Claude Code, GitHub Copilot CLI, or Antigravity CLI"}) {
 		t.Fatalf("missing = %v", got)
 	}
 	fake.outputs["claude auth status"] = signedInClaude
@@ -607,5 +610,47 @@ func TestACanceledCheckIsNotTriedAgain(t *testing.T) {
 	}
 	if count != 1 {
 		t.Errorf("node --version ran %d times, want 1", count)
+	}
+}
+
+// exited is a command that ended with an exit code, as exec.ExitError is.
+type exited int
+
+func (code exited) Error() string { return "exit status" }
+func (code exited) ExitCode() int { return int(code) }
+
+// antigravityProbe is a machine whose agy says it is not signed in.
+type antigravityProbe struct {
+	*fakeProbe
+	says string
+}
+
+func (probe antigravityProbe) Output(ctx context.Context, path string, args ...string) ([]byte, error) {
+	if strings.HasSuffix(path, "agy") && args[0] == "login" {
+		return []byte(probe.says), exited(1)
+	}
+	return probe.fakeProbe.Output(ctx, path, args...)
+}
+
+func TestAntigravityReportsEachState(t *testing.T) {
+	t.Parallel()
+	signedOut := check(antigravityProbe{everything("darwin"), "Error: not signed in; run 'agy login' to sign in"}, "darwin")
+	if item := byID(t, signedOut, "antigravity"); item.Status != SignedOut || item.Detail != "not signed in" || item.Remedy() != "sign in with agy login" {
+		t.Errorf("signed out = %+v, remedy %q", item, item.Remedy())
+	}
+	noKey := check(antigravityProbe{everything("darwin"), "Error: the GEMINI_API_KEY environment variable is not set."}, "darwin")
+	if item := byID(t, noKey, "antigravity"); item.Status != SignedOut || !strings.Contains(item.Detail, "GEMINI_API_KEY") || len(item.SignIn) != 0 || item.Remedy() != "" {
+		t.Errorf("no key = %+v, remedy %q; signing in would not help", item, item.Remedy())
+	}
+	if item := byID(t, check(everything("linux"), "linux"), "antigravity"); item.Status != Present || item.Detail != "1.6.2, signed in" {
+		t.Errorf("signed in = %+v", item)
+	}
+	// The official installer is a script piped into a shell, which is shown
+	// and never run.
+	for _, goos := range []string{"linux", "windows"} {
+		item := byID(t, check(nothing(goos), goos), "antigravity")
+		if item.Status != Missing || len(item.Install) != 1 || item.Install[0].Runnable() || !strings.Contains(item.Install[0].Note, "https://antigravity.google/cli/install.") {
+			t.Errorf("%s missing = %+v", goos, item)
+		}
 	}
 }

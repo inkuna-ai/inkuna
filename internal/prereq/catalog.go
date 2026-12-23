@@ -3,6 +3,7 @@ package prereq
 import (
 	"strings"
 
+	"github.com/inkuna-ai/inkuna/internal/antigravity"
 	"github.com/inkuna-ai/inkuna/internal/config"
 )
 
@@ -120,6 +121,10 @@ func catalog(on platform, binaries config.Binaries, versionArgs map[string][]str
 		requirement{id: "copilot", name: "GitHub Copilot CLI", group: GroupProvider,
 			detect: tool(binaries.Copilot, providerVersion("copilot")...), install: npmInstall(binaries, "@github/copilot"),
 			signInUnchecked: true, signIn: []string{binaries.Copilot, "login"}},
+		requirement{id: "antigravity", name: "Antigravity CLI", group: GroupProvider,
+			detect: tool(binaries.Antigravity, providerVersion("antigravity")...), install: antigravityInstall(on),
+			signedIn: antigravitySignedIn(binaries.Antigravity), signIn: []string{binaries.Antigravity, "login"},
+			signInFixes: antigravity.SignInFixes},
 	)
 	return requirements
 }
@@ -218,6 +223,19 @@ func npmInstall(binaries config.Binaries, pkg string) []Step {
 	return []Step{user("npm", binaries.NPM, "install", "-g", pkg)}
 }
 
+// antigravityInstall names Google's own installer where no package manager
+// has agy. It is a script piped into a shell, so Inkuna shows it and never
+// runs it.
+func antigravityInstall(on platform) []Step {
+	switch on.os {
+	case "darwin":
+		return []Step{brew(on, "--cask", "antigravity-cli")}
+	case "windows":
+		return []Step{{Note: "Install Antigravity CLI by running its installer in PowerShell yourself: irm https://antigravity.google/cli/install.ps1 | iex"}}
+	}
+	return []Step{{Note: "Install Antigravity CLI by running its installer yourself: curl -fsSL https://antigravity.google/cli/install.sh | bash. It puts agy in ~/.local/bin, which must be on PATH."}}
+}
+
 // linuxPackages is the install command for the package manager found, or a
 // note naming what to install when there is none Inkuna knows.
 func linuxPackages(on platform, what string, apt, dnf, pacman []string) []Step {
@@ -232,11 +250,13 @@ func linuxPackages(on platform, what string, apt, dnf, pacman []string) []Step {
 	return []Step{{Note: "Install " + what + " with your distribution's package manager."}}
 }
 
-func brew(on platform, formula string) Step {
+// brew installs what the arguments name: a formula, or a cask after --cask.
+func brew(on platform, args ...string) Step {
+	command := append([]string{"brew", "install"}, args...)
 	if on.armHomebrew {
-		return user("brew", "arch", "-arm64", "brew", "install", formula)
+		command = append([]string{"arch", "-arm64"}, command...)
 	}
-	return user("brew", "brew", "install", formula)
+	return user("brew", command...)
 }
 
 func winget(id string) Step {

@@ -7,7 +7,7 @@ import (
 )
 
 // The providers an engine works with on this machine: whether it is signed
-// in to Claude, GitHub, and Linear, whether a runtime's CLI is there, and
+// in to Claude, Antigravity, GitHub, and Linear, whether a runtime's CLI is there, and
 // the MCP servers a person set up in a runtime's own CLI. They are on
 // *Local: the sign-ins and the CLIs are this machine's
 // (docs/adr/014-desktop-engine-migration.md). No method here returns a
@@ -16,9 +16,10 @@ import (
 // Authentication is whether the engine can act as the person on each
 // provider.
 type Authentication struct {
-	GitHub ProviderAuthentication `json:"github"`
-	Claude ProviderAuthentication `json:"claude"`
-	Linear ProviderAuthentication `json:"linear"`
+	GitHub      ProviderAuthentication `json:"github"`
+	Claude      ProviderAuthentication `json:"claude"`
+	Antigravity ProviderAuthentication `json:"antigravity"`
+	Linear      ProviderAuthentication `json:"linear"`
 }
 
 // ProviderAuthentication is one provider's sign-in.
@@ -75,7 +76,7 @@ func (local *Local) Authentication(ctx context.Context) (Authentication, error) 
 	}
 	defer release()
 	view := app.AuthenticationStatusOf(ctx, service)
-	return Authentication{GitHub: providerOf(view.GitHub), Claude: providerOf(view.Claude), Linear: providerOf(view.Linear)}, nil
+	return Authentication{GitHub: providerOf(view.GitHub), Claude: providerOf(view.Claude), Antigravity: providerOf(view.Antigravity), Linear: providerOf(view.Linear)}, nil
 }
 
 // AuthenticateClaude signs in to Claude through Claude Code's own sign-in,
@@ -83,6 +84,14 @@ func (local *Local) Authentication(ctx context.Context) (Authentication, error) 
 func (local *Local) AuthenticateClaude(ctx context.Context) (ProviderAuthentication, error) {
 	return local.authenticate(func(service *app.Service) (app.ProviderAuthenticationView, error) {
 		return app.AuthenticateClaudeOf(ctx, service)
+	})
+}
+
+// AuthenticateAntigravity signs in to Antigravity through agy's own sign-in,
+// which may open the person's browser.
+func (local *Local) AuthenticateAntigravity(ctx context.Context) (ProviderAuthentication, error) {
+	return local.authenticate(func(service *app.Service) (app.ProviderAuthenticationView, error) {
+		return app.AuthenticateAntigravityOf(ctx, service)
 	})
 }
 
