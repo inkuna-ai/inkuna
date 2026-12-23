@@ -261,11 +261,18 @@ func TestAntigravityArgumentsAndCapabilities(t *testing.T) {
 
 	// A writable step may not write what a later agy would start.
 	var rules []string
-	for _, path := range antigravityExecutablePaths("/work/bakery") {
-		rules = append(rules, `"write_file(`+path+`)"`)
+	paths := antigravityExecutablePaths("/work/bakery")
+	for _, path := range paths {
+		// Encoded as the settings are: JSON escapes a Windows path's
+		// backslashes.
+		rule, err := json.Marshal("write_file(" + path + ")")
+		if err != nil {
+			t.Fatal(err)
+		}
+		rules = append(rules, string(rule))
 	}
 	protected := strings.Join(rules, ",")
-	if len(rules) != 12 || !strings.Contains(protected, filepath.Join("/work/bakery", ".agents", "hooks.json")) {
+	if len(paths) != 12 || !slices.Contains(paths, filepath.Join("/work/bakery", ".agents", "hooks.json")) {
 		t.Fatalf("protected paths = %v", rules)
 	}
 	writeArgs := rt.arguments(RunRequest{
