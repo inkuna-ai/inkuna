@@ -25,6 +25,7 @@ type Run struct {
 const (
 	stateWaiting   = "waiting"
 	stateReviewing = "reviewing"
+	stateQueued    = "queued"
 	stateRunning   = "running"
 	stateCancel    = "cancelling"
 )
@@ -47,6 +48,10 @@ type Change struct {
 	// order, as the move makes them. run.started is the backend's to add,
 	// once per round, when the run is running.
 	Opening []event.Kind
+	// Queued says the run began to wait for a task slot, and Dequeued that
+	// it got one. They are logged after the gates are decided, since a
+	// review's answer is what queues its run again, and before run.started.
+	Queued, Dequeued bool
 	// Outcome is set when the move ends the run: run.finished.
 	Outcome event.Outcome
 }
@@ -63,6 +68,8 @@ func Moved(from, to RunState) Change {
 	if to.State == stateCancel && from.State != stateCancel {
 		change.Opening = append(change.Opening, event.KindRunCancelling)
 	}
+	change.Queued = to.State == stateQueued && from.State != stateQueued
+	change.Dequeued = from.State == stateQueued && Running(to.State)
 	if Ended(to.State) && (!from.Exists || !Ended(from.State)) {
 		change.Outcome = outcomes[to.State]
 	}

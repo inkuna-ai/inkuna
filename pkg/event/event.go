@@ -79,6 +79,9 @@ type Event struct {
 	// Check is the check a KindStageResult or KindStageError of an
 	// evaluation stage reports, set only on those.
 	Check *Check `json:"check,omitempty"`
+	// Cause is why the round started, set on KindRunStarted. Rounds that
+	// started before Inkuna recorded it have none.
+	Cause Cause `json:"cause,omitempty"`
 	// Limit is the limit a KindRunLimited run reached, set only on it.
 	Limit *Limit `json:"limit,omitempty"`
 	// Correlation ties the event to other records, when there are any.
@@ -90,7 +93,12 @@ type Event struct {
 type Kind string
 
 const (
-	KindRunCreated    Kind = "run.created"
+	KindRunCreated Kind = "run.created"
+	// KindRunQueued is the run beginning to wait for a task slot, and
+	// KindRunDequeued the run getting one, each time it does: when it is
+	// created, continued, or approved at a review.
+	KindRunQueued     Kind = "run.queued"
+	KindRunDequeued   Kind = "run.dequeued"
 	KindRunStarted    Kind = "run.started"
 	KindRunWaiting    Kind = "run.waiting"
 	KindRunDecided    Kind = "run.decided"
@@ -127,12 +135,29 @@ const (
 // version may add to it, and a reader accepts a kind it does not know.
 func Kinds() []Kind {
 	return []Kind{
-		KindRunCreated, KindRunStarted, KindRunWaiting, KindRunDecided, KindRunResumed, KindRunCancelling, KindRunLimited, KindRunFinished,
+		KindRunCreated, KindRunQueued, KindRunDequeued, KindRunStarted, KindRunWaiting, KindRunDecided, KindRunResumed, KindRunCancelling, KindRunLimited, KindRunFinished,
 		KindStageStarted, KindStageMessage, KindStageTool, KindStageFile, KindStageUsage, KindStageWarning, KindStageError,
 		KindStageResult, KindStageFinished, KindStageOther,
 		KindTrackerWrite,
 	}
 }
+
+// Cause is why a round of a run started. It is an open set: a later version
+// may add to it, and a reader accepts a cause it does not know.
+type Cause string
+
+const (
+	// CauseStart: the run started.
+	CauseStart Cause = "start"
+	// CauseChecks: checks failed and were sent back to a stage.
+	CauseChecks Cause = "checks"
+	// CauseChanges: a person requested changes.
+	CauseChanges Cause = "changes"
+	// CauseCheckRerun: a person asked for the checks to be run again.
+	CauseCheckRerun Cause = "check-rerun"
+	// CauseResume: a person resumed a stopped run.
+	CauseResume Cause = "resume"
+)
 
 // Outcome is how an attempt or a run ended. It is a closed set.
 type Outcome string

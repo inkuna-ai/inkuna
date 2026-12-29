@@ -198,6 +198,14 @@ A token field is null when any call did not report it, as Copilot does not repor
 
 The desktop app does not show it. That is a later issue, if anyone needs it.
 
+### As built
+
+What #241 settled that the text above leaves open:
+
+- **A second run from the same plan has `planApprovalMs` null too.** The time since the plan was saved holds the first run, so counting it would add that run's time to the second. A rerun counts from when its own plan was made.
+- **A call asked again after a sign-in is not a retry.** The start before it stopped before the model ran, and ADR-021 counts the two as one call.
+- **A clock set back does not undo the log's order.** An event logged after another is never earlier than it in the split, so no part is below zero.
+
 ## Consequences
 
 - **A benchmark needs one command per run.** The runner fills in the null fields it owns, and grades the patch the manifest names.

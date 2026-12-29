@@ -88,10 +88,8 @@ func olderDatabase(t *testing.T, path string) {
 	if _, err := store.db.Exec(`DELETE FROM schema_migrations WHERE version = ?`, LatestMigration()); err != nil {
 		t.Fatal(err)
 	}
-	for _, statement := range beforeRunLimitUse {
-		if _, err := store.db.Exec(statement); err != nil {
-			t.Fatal(err)
-		}
+	if _, err := store.db.Exec(`ALTER TABLE run_events DROP COLUMN cause`); err != nil {
+		t.Fatal(err)
 	}
 	if err := store.Close(); err != nil {
 		t.Fatal(err)

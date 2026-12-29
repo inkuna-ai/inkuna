@@ -261,6 +261,11 @@ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			return fmt.Errorf("write the event's active time: %w", err)
 		}
 	}
+	if facts.Cause != "" {
+		if _, err := q.ExecContext(ctx, `UPDATE run_events SET cause=? WHERE run_id=? AND sequence=?`, facts.Cause, facts.Run, facts.Sequence); err != nil {
+			return fmt.Errorf("write the event's cause: %w", err)
+		}
+	}
 	if limit := facts.Limit; limit != nil {
 		unpriced := sql.NullInt64{Int64: int64(limit.Unpriced), Valid: limit.Unpriced > 0}
 		if _, err := q.ExecContext(ctx, `UPDATE run_events SET limit_name=?, limit_max=?, limit_used=?, limit_unpriced=? WHERE run_id=? AND sequence=?`,
@@ -317,7 +322,7 @@ func (store *Store) RunEvents(ctx context.Context, run string, after int64, limi
 func readRunEvents(ctx context.Context, q querier, installation, run, where string, args ...any) ([]event.Event, error) {
 	rows, err := q.QueryContext(ctx, `SELECT sequence,time,kind,project_id,task_id,round,stage,attempt,attempt_number,attempt_sequence,runtime,model,parent,outcome,duration_ms,error_code,tool,
   input_tokens,cache_write_tokens,cache_read_tokens,output_tokens,turns,cost_micros,cost_source,premium_requests,tracker,tracker_action,tracker_issue,tracker_outcome,gate_kind,gate_stage,gate_id,gate_verdict,
-  check_position,check_duration_ms,check_exit_code,active_ms,COALESCE(limit_name,''),COALESCE(limit_max,0),COALESCE(limit_used,0),COALESCE(limit_unpriced,0)
+  check_position,check_duration_ms,check_exit_code,active_ms,COALESCE(limit_name,''),COALESCE(limit_max,0),COALESCE(limit_used,0),COALESCE(limit_unpriced,0),COALESCE(cause,'')
 FROM run_events WHERE run_id=? AND `+where, append([]any{run}, args...)...)
 	if err != nil {
 		return nil, fmt.Errorf("read the events of run %s: %w", run, err)
@@ -337,7 +342,7 @@ FROM run_events WHERE run_id=? AND `+where, append([]any{run}, args...)...)
 			&facts.Runtime, &facts.Model, &facts.Parent, &facts.Outcome, &duration, &code, &facts.Tool,
 			&input, &cacheWrite, &cacheRead, &output, &turns, &cost, &costSource, &premium,
 			&tracker.Tracker, &tracker.Action, &tracker.Issue, &tracker.Outcome, &gate.Kind, &gate.Stage, &gate.ID, &gate.Verdict,
-			&checkPosition, &checkDuration, &checkExit, &active, &limit.Name, &limit.Max, &limit.Used, &limit.Unpriced); err != nil {
+			&checkPosition, &checkDuration, &checkExit, &active, &limit.Name, &limit.Max, &limit.Used, &limit.Unpriced, &facts.Cause); err != nil {
 			return nil, fmt.Errorf("read the events of run %s: %w", run, err)
 		}
 		if duration.Valid {

@@ -79,13 +79,27 @@ func (store *Store) recordMove(ctx context.Context, q querier, run string, from 
 	if err := store.decideGates(ctx, q, info, from, to, at); err != nil {
 		return err
 	}
+	if change.Queued {
+		if err := store.appendFacts(ctx, q, eventlog.RunFacts(info, event.KindRunQueued, to.Round, at)); err != nil {
+			return err
+		}
+	}
+	if change.Dequeued {
+		if err := store.appendFacts(ctx, q, eventlog.RunFacts(info, event.KindRunDequeued, to.Round, at)); err != nil {
+			return err
+		}
+	}
 	if eventlog.Running(to.State) {
 		started, err := countRunEvents(ctx, q, run, `kind=? AND round=?`, event.KindRunStarted, to.Round)
 		if err != nil {
 			return err
 		}
 		if started == 0 {
-			if err := store.appendFacts(ctx, q, eventlog.RunFacts(info, event.KindRunStarted, to.Round, at)); err != nil {
+			facts := eventlog.RunFacts(info, event.KindRunStarted, to.Round, at)
+			if facts.Cause, err = roundCause(ctx, q, run, to.Round); err != nil {
+				return err
+			}
+			if err := store.appendFacts(ctx, q, facts); err != nil {
 				return err
 			}
 		}
@@ -120,6 +134,32 @@ func (store *Store) recordMove(ctx context.Context, q querier, run string, from 
 	}
 	finished.ActiveMs = &active
 	return store.appendFacts(ctx, q, finished)
+}
+
+// roundCause is why a run's round started, from what started it recorded in
+// the same transaction as the round: a resume, or the feedback it sends
+// back. A round after the first with neither runs the checks again, which
+// sends nothing back.
+func roundCause(ctx context.Context, q querier, run string, round int) (event.Cause, error) {
+	if round <= 1 {
+		return event.CauseStart, nil
+	}
+	var resumed, checks, changes bool
+	if err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM resumes WHERE execution_id=?1 AND round=?2),
+  EXISTS (SELECT 1 FROM feedback WHERE execution_id=?1 AND round=?2 AND author=?3),
+  EXISTS (SELECT 1 FROM feedback WHERE execution_id=?1 AND round=?2 AND author=?4)`, run, round, FeedbackFromCheck, FeedbackFromHuman).Scan(&resumed, &checks, &changes); err != nil {
+		return "", fmt.Errorf("read why round %d of run %s started: %w", round, run, err)
+	}
+	switch {
+	// First, since a resume carries the feedback its round never finished.
+	case resumed:
+		return event.CauseResume, nil
+	case changes:
+		return event.CauseChanges, nil
+	case checks:
+		return event.CauseChecks, nil
+	}
+	return event.CauseCheckRerun, nil
 }
 
 // accrueActive adds to run's active time the stretch it was active in up
