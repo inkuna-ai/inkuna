@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/inkuna-ai/inkuna/internal/domain"
 )
@@ -22,6 +23,10 @@ type Planning struct {
 	// StaffingReused is when the decision this plan reused was made, in RFC
 	// 3339; empty when none was reused.
 	StaffingReused string `json:"staffingReused,omitempty"`
+	// StartedAt is when the plan was asked for, and FinishedAt when it was
+	// saved; nil for a plan made before they were kept.
+	StartedAt  *time.Time `json:"startedAt,omitempty"`
+	FinishedAt *time.Time `json:"finishedAt,omitempty"`
 }
 
 // SavePlanning keeps what planning decided with the plan workflowID.

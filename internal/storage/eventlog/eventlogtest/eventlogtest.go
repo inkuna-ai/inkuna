@@ -543,11 +543,15 @@ func logsARunsLife(t *testing.T, backend Backend) {
 	move(t, backend, "completed", 2)
 	want := []string{
 		"run.created r1",
+		"run.queued r1",
+		"run.dequeued r1",
 		"run.started r1",
 		"run.waiting r1 permission input-permission",
 		"run.decided r1 permission input-permission granted",
 		"run.waiting r1 review input-review",
 		"run.decided r2 review input-review changes-requested",
+		"run.queued r2",
+		"run.dequeued r2",
 		"run.started r2",
 		"run.finished r2 succeeded",
 	}
@@ -603,6 +607,8 @@ func logsGatesWhileWaiting(t *testing.T, backend Backend) {
 	move(t, backend, "failed", 1)
 	want := []string{
 		"run.created r1",
+		"run.queued r1",
+		"run.dequeued r1",
 		"run.started r1",
 		"run.waiting r1 input input-question",
 		"run.waiting r1 sign-in input-sign-in",
@@ -632,12 +638,19 @@ func logsAResumeACancelAndAnApproval(t *testing.T, backend Backend) {
 	move(t, backend, "cancelled", 2)
 	want := []string{
 		"run.created r1",
+		"run.queued r1",
+		"run.dequeued r1",
 		"run.started r1",
 		"run.finished r1 interrupted",
 		"run.resumed r2",
+		"run.queued r2",
+		"run.dequeued r2",
 		"run.started r2",
 		"run.waiting r2 review input-review",
 		"run.decided r2 review input-review approved",
+		// Approved: the run waits for a slot again, in the same round.
+		"run.queued r2",
+		"run.dequeued r2",
 		"run.cancelling r2",
 		"run.finished r2 cancelled",
 	}
@@ -661,13 +674,18 @@ func decidesOnlyTheReviewItLeaves(t *testing.T, backend Backend) {
 	move(t, backend, "queued", 3)
 	want := []string{
 		"run.created r1",
+		"run.queued r1",
+		"run.dequeued r1",
 		"run.started r1",
 		"run.waiting r1 review input-review-1",
 		"run.finished r1 cancelled",
 		"run.resumed r2",
+		"run.queued r2",
+		"run.dequeued r2",
 		"run.started r2",
 		"run.waiting r2 review input-review-2",
 		"run.decided r3 review input-review-2 changes-requested",
+		"run.queued r3",
 	}
 	if got := runLife(t, backend); !slices.Equal(got, want) {
 		t.Fatalf("the run's life is\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

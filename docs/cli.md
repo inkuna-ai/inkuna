@@ -1,6 +1,6 @@
 ---
 title: CLI workflow output, exit codes, and noninteractive mode
-lastUpdated: 2026-12-21
+lastUpdated: 2026-12-23
 author: Brandon Manning
 tags: [inkunactl, engine, cli, security]
 status: draft
@@ -323,7 +323,9 @@ Under `--jsonl`, stdout emits one compact JSON object per line, flushed after ea
 
 ```json
 {"schemaVersion":1,"installation":"inst_01J...","run":"run_01J...","sequence":1,"time":"2026-12-18T21:00:00.123456Z","kind":"run.created","project":"proj_01J...","task":"task_01J...","round":1}
-{"schemaVersion":1,"installation":"inst_01J...","run":"run_01J...","sequence":2,"time":"2026-12-18T21:00:00.234567Z","kind":"run.started","project":"proj_01J...","task":"task_01J...","round":1}
+{"schemaVersion":1,"installation":"inst_01J...","run":"run_01J...","sequence":2,"time":"2026-12-18T21:00:00.123456Z","kind":"run.queued","project":"proj_01J...","task":"task_01J...","round":1}
+{"schemaVersion":1,"installation":"inst_01J...","run":"run_01J...","sequence":3,"time":"2026-12-18T21:00:00.234567Z","kind":"run.dequeued","project":"proj_01J...","task":"task_01J...","round":1}
+{"schemaVersion":1,"installation":"inst_01J...","run":"run_01J...","sequence":4,"time":"2026-12-18T21:00:00.234567Z","kind":"run.started","project":"proj_01J...","task":"task_01J...","round":1,"cause":"start"}
 {"schemaVersion":1,"installation":"inst_01J...","run":"run_01J...","sequence":9,"time":"2026-12-18T21:02:15.000000Z","kind":"run.waiting","project":"proj_01J...","task":"task_01J...","round":1,"gate":{"kind":"review","stage":"review","id":"dec_01J..."}}
 ```
 

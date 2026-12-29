@@ -386,6 +386,7 @@ func (service *Service) planWorkflow(parent context.Context, request WorkflowReq
 	if request.SourceKind != "request" && request.SourceKind != "github" && request.SourceKind != "linear" {
 		return WorkflowPlanView{}, refuse(RefusedInvalid, "unsupported task source %q", request.SourceKind)
 	}
+	started := service.now()
 	ctx, cancel := context.WithTimeout(parent, service.config.PlanningTimeout)
 	defer cancel()
 	// Asked before anything is spent: a task is created for someone, and
@@ -547,6 +548,7 @@ func (service *Service) planWorkflow(parent context.Context, request WorkflowReq
 	if err := service.store.SaveWorkflow(ctx, "planned", result.Workflow); err != nil {
 		return WorkflowPlanView{}, fmt.Errorf("save workflow: %w", err)
 	}
+	finished := service.now()
 	if decision, err := json.Marshal(result.Decision); err == nil && len(result.Decision.Assignments) > 0 {
 		_, _ = service.storeArtifact(ctx, task.ID, "", "plan", agent.Orchestrator, "decision", "orchestrator-decision.json", "application/json", strings.NewReader(string(decision)))
 	}
@@ -575,7 +577,9 @@ func (service *Service) planWorkflow(parent context.Context, request WorkflowReq
 	}
 	// Kept with the plan, for its approval screen to be read again from the
 	// store (PlanScreenOf); the plan stands without them.
-	if err := service.store.SavePlanning(ctx, result.Workflow.ID, planningOf(view.Decision, view.Events, view.StaffingReused)); err != nil {
+	planning := planningOf(view.Decision, view.Events, view.StaffingReused)
+	planning.StartedAt, planning.FinishedAt = &started, &finished
+	if err := service.store.SavePlanning(ctx, result.Workflow.ID, planning); err != nil {
 		log.Printf("inkuna: %v", err)
 	}
 	return view, nil
@@ -1225,6 +1229,16 @@ func (service *Service) executeWorkflowStep(ctx context.Context, executionID str
 		}
 		run.worktreeMu.Unlock()
 	}
+	// Stages that write take turns, so each commit holds one stage's work. A
+	// stage's attempt starts only once it has its turn, so its wait for one
+	// is never counted as its work (ADR-022).
+	if step.Kind == domain.StepAgent && step.Permission == domain.PermissionWorktree {
+		run.writeMu.Lock()
+		defer run.writeMu.Unlock()
+		if err := ctx.Err(); err != nil {
+			return domain.HandoffResult{}, err
+		}
+	}
 	service.runsMu.RLock()
 	round := run.round
 	service.runsMu.RUnlock()
@@ -1248,13 +1262,7 @@ func (service *Service) executeWorkflowStep(ctx context.Context, executionID str
 	var runErr error
 	switch step.Kind {
 	case domain.StepAgent:
-		if step.Permission == domain.PermissionWorktree {
-			run.writeMu.Lock()
-			result, runErr = service.executeAgentStep(ctx, run, stepRunID, workingDirectory, step, runtimeName)
-			run.writeMu.Unlock()
-		} else {
-			result, runErr = service.executeAgentStep(ctx, run, stepRunID, workingDirectory, step, runtimeName)
-		}
+		result, runErr = service.executeAgentStep(ctx, run, stepRunID, workingDirectory, step, runtimeName)
 	case domain.StepScript:
 		result, runErr = service.executeProfileStep(ctx, executionID, stepRunID, project.Repository)
 	case domain.StepEvaluation:
