@@ -321,3 +321,23 @@ func TestThePartsAlwaysAddUp(t *testing.T) {
 		}
 	}
 }
+
+func TestEveryCallMadeAgainIsCounted(t *testing.T) {
+	t.Parallel()
+	log := &record{}
+	log.begin()
+	log.start(1, "implement", 1)
+	log.start(1, "docs", 1)
+	log.end(9, 1, event.OutcomeSucceeded)
+	var calls []Call
+	for index, id := range []string{"implement-1", "implement-1", "implement-1", "implement-2", "docs-1", "docs-1"} {
+		stage := "implement"
+		if index > 3 {
+			stage = "docs"
+		}
+		calls = append(calls, Call{Stage: stage, ID: id, StartedAt: at(float64(index + 1)), Finished: at(float64(index + 2))})
+	}
+	if split := Of(Input{Events: log.events, Calls: calls}); split.CallsAgain != 3 {
+		t.Fatalf("%d calls were made again, want 2 of implement and 1 of docs", split.CallsAgain)
+	}
+}

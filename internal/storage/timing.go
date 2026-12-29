@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -50,9 +51,15 @@ func (store *Store) RunTime(ctx context.Context, runID string) (timing.Split, er
 // counts only from when that plan was made.
 func (store *Store) planned(ctx context.Context, execution Execution) (started, finished time.Time, err error) {
 	if execution.RerunOf != "" {
+		// The plan its approval approved, since a stopped run can have
+		// several rerun plans. An approval that later resumed this run in
+		// place names it too, as the run it reruns.
 		var made string
-		err := store.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(created_at), '') FROM rerun_plans WHERE run_id=? AND created_at<=?`,
-			execution.RerunOf, timestamp(execution.StartedAt)).Scan(&made)
+		err := store.db.QueryRowContext(ctx, `SELECT p.created_at FROM plan_approvals a JOIN rerun_plans p ON p.id=a.rerun_plan WHERE a.run_id=? AND a.rerun_of=?`,
+			execution.ID, execution.RerunOf).Scan(&made)
+		if errors.Is(err, sql.ErrNoRows) {
+			return started, finished, nil
+		}
 		if err != nil {
 			return started, finished, fmt.Errorf("read when the plan of run %s was made: %w", execution.ID, err)
 		}

@@ -166,7 +166,9 @@ func Of(input Input) Split {
 	read := readLog(input)
 	split := Split{Rounds: read.rounds, Stages: read.stages(input.DependsOn)}
 	again := read.again(input.Calls)
-	split.CallsAgain = len(again)
+	for _, calls := range again {
+		split.CallsAgain += len(calls)
+	}
 	if !read.complete {
 		return split
 	}
