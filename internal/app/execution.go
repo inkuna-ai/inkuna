@@ -1095,7 +1095,7 @@ func (service *Service) raiseInput(input storage.InputRequest) error {
 // pushes; the commit exists so the user can inspect work step by step.
 func (service *Service) commitStep(ctx context.Context, run *liveExecution, step domain.WorkflowStep, stepRunID string, handoff *domain.HandoffResult) {
 	service.runsMu.RLock()
-	path, round := run.view.Worktree, run.round
+	path, base, round := run.view.Worktree, run.view.BaseCommit, run.round
 	service.runsMu.RUnlock()
 	if path == "" {
 		return
@@ -1116,7 +1116,14 @@ func (service *Service) commitStep(ctx context.Context, run *liveExecution, step
 	}
 	view := &CommitView{Hash: commit.Hash, ShortHash: commit.ShortHash, Author: commit.Author, Date: commit.Date, Subject: commit.Subject, Body: commit.Body, Stat: commit.Stat, StepID: step.ID}
 	service.updateRun(run.view.ID, func(current *WorkflowRunView) { current.LastCommit = view })
-	_ = service.store.SaveCommit(context.Background(), storage.CommitRecord{ExecutionID: run.view.ID, StepID: step.ID, Round: round, Agent: step.Agent, Hash: commit.Hash, Subject: commit.Subject, Stat: commit.Stat})
+	record := storage.CommitRecord{ExecutionID: run.view.ID, StepID: step.ID, Round: round, Agent: step.Agent, Hash: commit.Hash, Subject: commit.Subject, Stat: commit.Stat}
+	// Stored before its patch is hashed, which can take a while for a large
+	// one, so a crash meanwhile loses only the hash.
+	_ = service.store.SaveCommit(context.Background(), record)
+	if patch := service.digestPatch(ctx, run.view.ID, path, base, commit.Hash); patch.SHA256 != "" {
+		record.PatchSHA256, record.Tree = patch.SHA256, patch.Tree
+		_ = service.store.SaveCommit(context.Background(), record)
+	}
 	if commit.Diff != "" {
 		if ref, err := service.storeArtifact(ctx, run.task.ID, run.view.ID, step.ID, step.Agent, "diff", step.ID+".diff", "text/x-diff", strings.NewReader(commit.Diff)); err == nil {
 			handoff.Artifacts = append(handoff.Artifacts, ref)

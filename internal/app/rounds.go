@@ -430,14 +430,20 @@ func (service *Service) launchRound(reservation *runReservation, execution stora
 	service.runsMu.Unlock()
 	service.timelineMu.Unlock()
 	service.persistRun(execution.ID)
+	versionsStored := func() {}
+	if len(scope.Restart) > 0 {
+		versionsStored = service.recordConfiguration(runContext, execution.ID, round, resumed.configuration, plan, run.deps)
+	}
 	reservation.launch(func() {
 		defer close(run.done)
+		defer versionsStored()
 		// An approval at the last gate leaves nothing to run, and finishing
 		// the run need not wait for a slot.
 		if len(scope.Restart) > 0 {
 			if runContext.Err() != nil {
 				// The checkout was claimed before the round queued, and only
 				// executeWorkflow would release it.
+				service.recordUncommitted(execution.ID)
 				service.releaseCheckout(execution.ID)
 				service.finishRun(execution.ID, "cancelled", "")
 				service.reportStory(execution.ID)
@@ -449,6 +455,7 @@ func (service *Service) launchRound(reservation *runReservation, execution stora
 			case <-runContext.Done():
 				// The checkout was claimed before the round queued, and only
 				// executeWorkflow would release it.
+				service.recordUncommitted(execution.ID)
 				service.releaseCheckout(execution.ID)
 				service.finishRun(execution.ID, "cancelled", "")
 				service.reportStory(execution.ID)

@@ -1,6 +1,6 @@
 ---
 title: Inkuna architecture
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-28
 author: Brandon Manning
 tags: [architecture]
 status: current
@@ -309,6 +309,8 @@ flowchart LR
   - `run.finished` with its outcome, its elapsed time since `run.created` (`durationMs`), and its active time (`activeMs`) when the run ends.
 - **Active time.** The same writes keep a run's active time (`executions.active_ms`), the time it is `running` or `cancelling`, across all its rounds ([ADR-021](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/021-run-limits.md)). Each write adds the stretch since the last one while the run was active (`active_since`), and starts a new stretch when it still is, so a run is never active while it is queued, waits on a person, or is paused at a review. Marking runs interrupted at startup closes the stretch at the last write before Inkuna stopped, so the time Inkuna was not running is never active and a crash loses at most the time since that write. `storage.Execution.Active` adds the open stretch up to a moment; the run view, `pkg/engine.Run` (`elapsedMs`, `activeMs`), and `run.finished` report it. The same row holds the limits the run took from `inkuna.yaml` when it last started or resumed (`limit_*`), the model calls started for it (`calls`), which `Store.CountCall` checks against the call limit and counts in one statement and a save never writes, and the limit it stopped at in its last round (`limited_*`), which a resume clears. [budgets.md](budgets.md#run-limits) says where each limit is checked and what it stops.
 - **How a run's time divides.** `Store.RunTime` splits a run's time into parts that never overlap and add up ([ADR-022](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/022-run-manifest.md)): planning, the plan's approval, queueing, execution, checks, remediation, retries, waiting for a person, stopped, and the rest. `internal/timing` computes it from the log, the run's calls, and when its plan was asked for and saved (`storage.Planning`), and stores nothing, so a past run's split can be corrected. A run created before `run.queued` was logged has no split. Stages that write take turns, and a stage's attempt starts only once it has its turn, so its wait is not counted as its work.
+- **What a run ran under.** Each time a run starts or is continued with something left to run, `run_configurations` gets a row with its round, Inkuna's version, and the configuration hash with the digest of each of its parts ([ADR-022](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/022-run-manifest.md#the-configuration-hash)). `internal/app/run_configuration.go` computes it from the same configuration the round takes. Known secret values, the repository's path, and the data directory's are replaced before anything is hashed. A configuration that cannot be read leaves the hash `NULL`, and the run goes on. Go then asks each runtime the plan uses for its version, beside the run, for at most the health timeout, and adds the answers to the row.
+- **What a run produced.** `commits` keeps, with each commit, the SHA-256 of the patch from the run's base commit to it, and its git tree. `worktree.WritePatch` runs one fixed `git diff` in an empty temporary repository that borrows the project's objects, so no git configuration or attributes file changes its bytes. `executions.uncommitted` says whether the workspace had uncommitted changes when the run last stopped or paused at a review. It is `NULL` while the run works, and for a run without a workspace.
 - **Gates.** A gate names its inbox item, never what it asked or was answered. Its kind is `review`, `sign-in` (`inputs.sign_in`), `permission`, `check` (a check pause), or `input`. A review is decided when the run leaves review for anything but an end: `changes-requested` when the round moved on, `approved` otherwise. Any other gate is decided when its item is answered (`FinishDelivery`), even while another keeps the run waiting: a permission or a sign-in `granted` or `refused` by `storage.PermissionAllow` and `storage.SignInAccept`, anything else `answered`. An item asked while the run already waits opens its gate when it is saved. A run that ends at a gate is not decided there. `run.decided` names its `run.waiting` as its parent, and an attempt's `stage.started` names its round's `run.started` or `run.resumed`.
 - **Not logged.** A planning call's events, which belong to no run. Runs from before the run's own events existed have only their stage events.
 - **Reading it.** `inkunactl run events [--after N] RUN_ID` prints a run's events as JSON lines, from the database opened read-only, so it runs beside the app. Deleting a run's history deletes its log too.
@@ -761,6 +763,7 @@ erDiagram
     workflows ||--o{ executions : "run headers"
     executions ||--o{ inputs : "questions"
     executions ||--o{ commits : "a commit per step and round"
+    executions ||--o{ run_configurations : "a configuration each time it goes on"
     executions ||--o{ feedback : "what each round was sent back with"
     tasks ||--o{ task_artifacts : "indexed blobs"
     tasks ||--o{ a2a_tasks : "contextId = task id"
@@ -893,6 +896,18 @@ erDiagram
         text hash
         text subject
         text stat
+        text patch_sha256
+        text tree
+    }
+    run_configurations {
+        int id PK
+        text execution_id FK
+        int round
+        text inkuna_version
+        text hash
+        text parts
+        text runtimes
+        text recorded_at
     }
     feedback {
         text execution_id PK

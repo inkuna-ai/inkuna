@@ -103,6 +103,8 @@ VALUES(?,NULL,'plan',?,1,'orchestrator','orchestrator','claude','claude-opus-5-5
 			History: []a2a.Message{{MessageID: run + "-question-1", Role: a2a.RoleAgent, ContextID: task, Parts: []a2a.Part{a2a.TextPart("Which?")}}}}))
 		check(store.RecordArtifact(ctx, ArtifactRecord{Digest: digestOf(run), TaskID: task, ExecutionID: run, StepID: "implement", Kind: "diff", Name: "implement.diff", Size: 20}))
 		check(store.SaveCommit(ctx, CommitRecord{ExecutionID: run, StepID: "implement", Round: 1, Hash: run + "-commit", Subject: "Implement", Stat: ""}))
+		_, err := store.SaveRunConfiguration(ctx, RunConfiguration{ExecutionID: run, Round: 1, Hash: "hash", Parts: map[string]string{"rules": "digest"}})
+		check(err)
 		exec(`INSERT INTO doc_reads(task_id,step_id,run_id,project_id,agent,runtime,docs_dir,doc_path,tool,opened_at) VALUES(?,'implement',?,'project','implementer','claude','docs','docs/a.md','Read',?)`, task, run, now)
 		exec(`INSERT INTO usage(task_id,execution_id,step_id,call_id,turn,kind,agent,runtime,model,input_tokens,cache_write_tokens,cache_read_tokens,output_tokens,turns,prompt_bytes,outcome,started_at,finished_at)
 VALUES(?,?,'implement',?,1,'worker','implementer','claude','claude-opus-5-5',1,0,0,1,1,1,'completed',?,?)`, task, run, run+"-call", now, now)

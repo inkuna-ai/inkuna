@@ -178,15 +178,15 @@ func TestEventsStoredBeforeTheLogAreBackfilledOnce(t *testing.T) {
 		}
 	}
 	// Back to the schema before the log, as an older build left it.
-	for _, statement := range []string{
+	for _, statement := range append([]string{
 		`DROP TABLE run_event_refs`, `DROP TABLE run_events`, `ALTER TABLE executions DROP COLUMN event_sequence`,
 		`ALTER TABLE inputs DROP COLUMN sign_in`,
 		`ALTER TABLE executions DROP COLUMN limit_active_ms`, `ALTER TABLE executions DROP COLUMN limit_calls`, `ALTER TABLE executions DROP COLUMN limit_cost_micros`,
 		`ALTER TABLE executions DROP COLUMN active_ms`, `ALTER TABLE executions DROP COLUMN active_since`,
 		`ALTER TABLE executions DROP COLUMN calls`, `ALTER TABLE executions DROP COLUMN limited_name`, `ALTER TABLE executions DROP COLUMN limited_max`,
 		`ALTER TABLE executions DROP COLUMN limited_used`, `ALTER TABLE executions DROP COLUMN limited_unpriced`,
-		`DELETE FROM schema_migrations WHERE version IN ('036_run_event_log.sql', '037_run_transitions.sql', '049_run_event_checks.sql', '051_run_limits.sql', '052_run_limit_use.sql', '053_run_queue_and_causes.sql')`,
-	} {
+		`DELETE FROM schema_migrations WHERE version IN ('036_run_event_log.sql', '037_run_transitions.sql', '049_run_event_checks.sql', '051_run_limits.sql', '052_run_limit_use.sql', '053_run_queue_and_causes.sql', '054_run_configurations.sql')`,
+	}, beforeRunConfigurations...) {
 		if _, err := store.db.ExecContext(ctx, statement); err != nil {
 			t.Fatalf("%s: %v", statement, err)
 		}
