@@ -52,10 +52,27 @@ func TestPlanHistoryFollowsReruns(t *testing.T) {
 	// Resumed in place, which names the run itself as the one it reruns.
 	used("edited-again-resume", "plan-2", "edited-again", "edited-again", "", "digest")
 
-	used("revised", "plan-3", "revised", "", "", "digest")
 	operated("revision", operation.KindRevise, "plan-3", "")
-	used("rerun-revised", "plan-1", "rerun-revised", "as-made", "revised-plan", "digest")
+	used("revised", "plan-3", "revised", "", "", "digest")
 	operated("rerun-revision", operation.KindRevise, "revised-plan", "")
+	used("rerun-revised", "plan-1", "rerun-revised", "as-made", "revised-plan", "digest")
+
+	// What happens to a plan once a run was started from it is not that
+	// run's history, nor that of a run that reruns it.
+	used("before-revision", "plan-1", "before-revision", "as-made", "later-plan", "digest")
+	operated("late-revision", operation.KindRevise, "later-plan", "")
+	used("after-revision", "plan-1", "after-revision", "before-revision", "", "digest")
+
+	// A run resumed under an edited plan after another took its plan: the
+	// other has it as it was, even when it was approved only later.
+	used("origin", "plan-5", "origin", "", "", "digest")
+	used("took-before", "plan-5", "took-before", "origin", "", "digest")
+	if err := store.SaveRerunPlan(ctx, RerunPlan{ID: "taken", Run: "origin", Task: "task"}); err != nil {
+		t.Fatal(err)
+	}
+	used("origin-resume", "plan-5", "origin", "origin", "", "another")
+	used("approved-after", "plan-5", "approved-after", "origin", "taken", "digest")
+	used("took-after", "plan-5", "took-after", "origin", "", "digest")
 
 	used("of-unknown", "plan-4", "of-unknown", "before-approvals", "", "digest")
 
@@ -68,6 +85,12 @@ func TestPlanHistoryFollowsReruns(t *testing.T) {
 		"edited-again":     {Approvals: 2, Edited: &yes},
 		"revised":          {Approvals: 1, Edited: &yes},
 		"rerun-revised":    {Approvals: 1, Edited: &yes},
+		"before-revision":  {Approvals: 1, Edited: &no},
+		"after-revision":   {Approvals: 1, Edited: &no},
+		"origin":           {Approvals: 2, Edited: &yes},
+		"took-before":      {Approvals: 1, Edited: &no},
+		"approved-after":   {Approvals: 1, Edited: &no},
+		"took-after":       {Approvals: 1, Edited: &yes},
 		"of-unknown":       {Approvals: 1},
 		"before-approvals": {},
 	} {

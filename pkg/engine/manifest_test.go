@@ -430,6 +430,43 @@ func TestAManifestSaysWhetherAPersonEditedThePlan(t *testing.T) {
 	}
 }
 
+// A rerun plan can be revised once the run started from it has stopped,
+// which does not change the plan that run ran.
+func TestARevisionAfterTheRunIsNotItsHistory(t *testing.T) {
+	t.Parallel()
+	offline, local := offlineEngine(t)
+	ctx := context.Background()
+	run := stopped(t, offline, local, "revised-late")
+	plan, err := local.Plan(ctx, PlanRequest{OperationID: "cli:rerun", From: run.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	approved, err := local.Approve(ctx, ApproveRequest{OperationID: "cli:approve", Plan: plan.ID, Digest: plan.Digest})
+	if err != nil {
+		t.Fatal(err)
+	}
+	over, err := local.Start(ctx, StartRequest{OperationID: "cli:start", Approval: approved.ID, Resume: &ResumeFrom{Round: 1, StartOver: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitForRound(t, offline, local, over.ID, 1)
+	// Refused while a run of the plan is active.
+	if _, err := local.Cancel(ctx, CancelRequest{OperationID: "cli:cancel", Run: over.ID}); err != nil {
+		t.Fatal(err)
+	}
+	waitForState(t, local, over.ID, RunCancelled)
+	if _, err := local.Revise(ctx, ReviseRequest{OperationID: "cli:revise", Plan: plan.ID, Digest: plan.Digest, Document: staffed(t, plan.Document, "security", "reviewer")}); err != nil {
+		t.Fatal(err)
+	}
+	manifest, err := local.Manifest(ctx, over.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if manifest.Plan.Revised == nil || *manifest.Plan.Revised {
+		t.Fatalf("revised = %v, want false: the plan was revised only after the run", manifest.Plan.Revised)
+	}
+}
+
 func gitIn(t *testing.T, directory string, args ...string) string {
 	t.Helper()
 	command := exec.Command("git", args...)

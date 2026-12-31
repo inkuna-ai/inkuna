@@ -220,7 +220,7 @@ What #243 settled:
 
 - **`usage` has the total, the run's own calls, and the planning calls,** each with sums over the calls that reported a figure and counts of those that did not. A call with no input at all is one whose runtime did not report it, since every prompt has tokens.
 - **`limited` is a key of its own:** the limit the run stopped at.
-- **`plan.revised` follows reruns.** A rerun runs the plan of the run it reruns, so an edit made for that one counts. It is null when an approval on the way was not recorded.
+- **`plan.revised` follows reruns.** A rerun runs the plan of the run it reruns, so an edit made for that one counts, when it was made before the rerun took the plan. A revision made after a run's approval is not that run's. It is null when an approval on the way was not recorded.
 - **`runtime_version` and `model_id` cover peers' calls too,** and not planning's, which the plan's own fields describe.
 - **`approval_count` counts each approval of the plan,** so a run resumed in place under an approved rerun plan has two.
 - **A run that committed nothing has no `patch.tree`.** Its files are its base's, and the manifest reads only the database.
