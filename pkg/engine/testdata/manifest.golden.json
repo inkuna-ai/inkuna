@@ -1,0 +1,268 @@
+{
+  "schemaVersion": 1,
+  "run": "run-1",
+  "task": "task-1",
+  "plan": {
+    "id": "workflow-1",
+    "digest": "plan-digest",
+    "revised": true
+  },
+  "final": true,
+  "state": "failed",
+  "inkunaVersion": "0.5.0",
+  "configuration": {
+    "hash": "config-hash",
+    "parts": {
+      "rules": "rules-hash",
+      "skills": "skills-hash"
+    },
+    "rounds": [
+      {
+        "round": 1,
+        "inkunaVersion": "0.5.0",
+        "hash": "config-hash",
+        "parts": {
+          "rules": "rules-hash",
+          "skills": "skills-hash"
+        },
+        "runtimes": [
+          {
+            "name": "claude",
+            "version": "3.1.4"
+          }
+        ]
+      }
+    ]
+  },
+  "routingPolicyVersion": 2,
+  "pricingVersion": 2,
+  "runtimes": [
+    {
+      "name": "claude",
+      "version": "3.1.4"
+    }
+  ],
+  "time": {
+    "totalMs": 124001,
+    "elapsedMs": 90000,
+    "activeMs": 28000,
+    "parts": {
+      "planningMs": 4000,
+      "planApprovalMs": 30001,
+      "queueMs": 2000,
+      "executionMs": 6000,
+      "checkMs": 5000,
+      "remediationMs": 12000,
+      "retryMs": 4000,
+      "waitingMs": 60000,
+      "stoppedMs": 0,
+      "otherMs": 1000
+    }
+  },
+  "limited": {
+    "name": "calls",
+    "max": 2,
+    "used": 2,
+    "unpriced": 0
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "cause": "start"
+    },
+    {
+      "round": 2,
+      "cause": "checks"
+    }
+  ],
+  "stages": [
+    {
+      "id": "implement",
+      "kind": "agent",
+      "agent": "implementer",
+      "runtime": "claude",
+      "model": "opus",
+      "effort": "high",
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "attempts": [
+        {
+          "id": "run-1-implement-1",
+          "round": 1,
+          "outcome": "succeeded",
+          "error": null,
+          "queuedMs": 0,
+          "durationMs": 10000,
+          "waitingMs": 0
+        },
+        {
+          "id": "run-1-implement-2",
+          "round": 2,
+          "outcome": "succeeded",
+          "error": null,
+          "queuedMs": 0,
+          "durationMs": 7000,
+          "waitingMs": 0
+        }
+      ]
+    },
+    {
+      "id": "verify",
+      "kind": "evaluation",
+      "agent": null,
+      "runtime": null,
+      "model": null,
+      "effort": null,
+      "models": [],
+      "attempts": [
+        {
+          "id": "run-1-verify-1",
+          "round": 1,
+          "outcome": "failed",
+          "error": "unknown",
+          "queuedMs": 0,
+          "durationMs": 5000,
+          "waitingMs": 0
+        },
+        {
+          "id": "run-1-verify-2",
+          "round": 2,
+          "outcome": "succeeded",
+          "error": null,
+          "queuedMs": 0,
+          "durationMs": 5000,
+          "waitingMs": 0
+        }
+      ]
+    },
+    {
+      "id": "approval",
+      "kind": "approval",
+      "agent": null,
+      "runtime": null,
+      "model": null,
+      "effort": null,
+      "models": [],
+      "attempts": []
+    }
+  ],
+  "decisions": [
+    {
+      "id": "review-1",
+      "kind": "review",
+      "stage": "approval",
+      "round": 2,
+      "state": "answered",
+      "verdict": "approved"
+    }
+  ],
+  "usage": {
+    "total": {
+      "calls": 3,
+      "inputTokens": 2100,
+      "cacheWriteTokens": 60,
+      "cacheReadTokens": 900,
+      "outputTokens": 410,
+      "reasoningTokens": 15,
+      "inputUnreported": 0,
+      "outputUnreported": 0,
+      "reasoningUnreported": 0,
+      "costMicros": 501500,
+      "reportedMicros": 500000,
+      "estimatedMicros": 1500,
+      "unpriced": 0,
+      "premiumMilli": 0,
+      "confidence": {
+        "exact": 3,
+        "derived": 0,
+        "partial": 0,
+        "none": 0,
+        "legacy": 0
+      }
+    },
+    "run": {
+      "calls": 2,
+      "inputTokens": 2000,
+      "cacheWriteTokens": 40,
+      "cacheReadTokens": 600,
+      "outputTokens": 400,
+      "reasoningTokens": 10,
+      "inputUnreported": 0,
+      "outputUnreported": 0,
+      "reasoningUnreported": 0,
+      "costMicros": 500000,
+      "reportedMicros": 500000,
+      "estimatedMicros": 0,
+      "unpriced": 0,
+      "premiumMilli": 0,
+      "confidence": {
+        "exact": 2,
+        "derived": 0,
+        "partial": 0,
+        "none": 0,
+        "legacy": 0
+      }
+    },
+    "planning": {
+      "calls": 1,
+      "inputTokens": 100,
+      "cacheWriteTokens": 20,
+      "cacheReadTokens": 300,
+      "outputTokens": 10,
+      "reasoningTokens": 5,
+      "inputUnreported": 0,
+      "outputUnreported": 0,
+      "reasoningUnreported": 0,
+      "costMicros": 1500,
+      "reportedMicros": 0,
+      "estimatedMicros": 1500,
+      "unpriced": 0,
+      "premiumMilli": 0,
+      "confidence": {
+        "exact": 1,
+        "derived": 0,
+        "partial": 0,
+        "none": 0,
+        "legacy": 0
+      }
+    }
+  },
+  "patch": {
+    "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "tree": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "uncommitted": false
+  },
+  "record": {
+    "experiment_id": null,
+    "task_id": null,
+    "arm_id": null,
+    "repetition": null,
+    "seed": null,
+    "repo_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "config_hash": "config-hash",
+    "runtime_version": "3.1.4",
+    "model_id": "claude-opus-5-6",
+    "started_at": "2026-01-01T08:59:59.999Z",
+    "duration_ms": 124001,
+    "status": "failed",
+    "input_tokens": 2160,
+    "cached_tokens": 900,
+    "output_tokens": 410,
+    "reasoning_tokens": 15,
+    "cost_usd": 0.5015,
+    "cost_source": "mixed",
+    "acceptance_pass": null,
+    "regression_pass": null,
+    "policy_pass": null,
+    "violation_count": null,
+    "grader_version": null,
+    "retry_count": 1,
+    "approval_count": 2,
+    "human_minutes": null,
+    "patch_hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "log_path": null
+  }
+}

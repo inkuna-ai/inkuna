@@ -87,6 +87,8 @@ func runIO(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 			"inkunactl usage [--sections] RUN_ID  print each model call of a run: tokens, cost, and prompt bytes",
 			"inkunactl run events [--after N] RUN_ID",
 			"                                     print a run's events as JSON lines: facts only, never what a worker wrote",
+			"inkunactl run manifest [--patch FILE] RUN_ID",
+			"                                     print a run's configuration, time, usage, and patch as one JSON document; --patch also writes the patch",
 			"inkunactl usage export [--since DATE] [--format csv|jsonl]",
 			"                                     write every model call with its cost, as the usage sinks receive it",
 			"inkunactl sinks [--json] | sinks dead [--json] [--limit N] NAME",

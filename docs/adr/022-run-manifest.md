@@ -1,6 +1,6 @@
 ---
 title: "ADR-022: A run's time splits into parts that add up, and a run manifest ties its result to a configuration and a patch"
-lastUpdated: 2026-12-28
+lastUpdated: 2026-12-30
 author: Brandon Manning
 tags: [architecture, engine, storage, cli]
 status: current
@@ -215,6 +215,17 @@ What #242 settled:
 - **An approved review records a configuration in the round it paused in,** so a round can have two. A run with nothing left to run records none.
 - **Git runs in an empty repository of its own to write the patch.** Flags do not cover everything that changes a diff: a repository's configuration and `.gitattributes` in whichever checkout git runs in do too. The temporary repository only borrows the project's objects.
 - **A binary file's change is compressed by git,** and git builds with a different zlib can write other bytes for it. The hash of a patch with one is therefore only sure to match on machines with the same git build. `patch.tree` always matches.
+
+What #243 settled:
+
+- **`usage` has the total, the run's own calls, and the planning calls,** each with sums over the calls that reported a figure and counts of those that did not. A call with no input at all is one whose runtime did not report it, since every prompt has tokens.
+- **`limited` is a key of its own:** the limit the run stopped at.
+- **`plan.revised` follows reruns.** A rerun runs the plan of the run it reruns, so an edit made for that one counts, when it was made before the rerun took the plan. A revision made after a run's approval is not that run's. It is null when the approval that started one of those runs was not recorded, or a run it reruns was deleted, unless what is left says it was edited.
+- **`runtime_version` and `model_id` cover peers' calls too,** and not planning's, which the plan's own fields describe.
+- **`approval_count` counts each approval of the plan,** so a run resumed in place under an approved rerun plan has two.
+- **A run that committed nothing has no `patch.tree`.** Its files are its base's, and the manifest reads only the database.
+- **A run that made no model call used and cost zero,** which is known, and has no `cost_source`.
+- **`--patch` writes the patch before the manifest is printed,** so a manifest on stdout always has its patch.
 
 ## Consequences
 
