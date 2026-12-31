@@ -15,7 +15,9 @@ type PlanHistory struct {
 	// run from before approvals were recorded.
 	Approvals int
 	// Edited is whether a person edited the plan since planning made it,
-	// before the run or in a run it reruns; nil when that is not known.
+	// before the run or in a run it reruns; nil when that is not known: when
+	// the approval that started one of them was not recorded, or one it
+	// reruns was deleted, with what its resumes said.
 	Edited *bool
 }
 
@@ -29,7 +31,9 @@ type PlanHistory struct {
 // took its plan. Neither changes a plan already taken: a revision counts up
 // to the approval it was made for, and what was done to a run that is rerun
 // up to when its plan was taken (until), which is when the rerun plan was
-// made, or the approval when the app made none.
+// made, or the approval when the app made none. The operation that made a
+// rerun plan says when: it is kept while the task is, and the rerun plan
+// goes with the run it reruns.
 func (store *Store) PlanHistory(ctx context.Context, runID string) (PlanHistory, error) {
 	var history PlanHistory
 	var edited, unknown bool
@@ -37,7 +41,8 @@ func (store *Store) PlanHistory(ctx context.Context, runID string) (PlanHistory,
 chain(id, until) AS (
   SELECT ?1, NULL
   UNION
-  SELECT a.rerun_of, COALESCE((SELECT p.created_at FROM rerun_plans p WHERE p.id=a.rerun_plan), a.approved_at)
+  SELECT a.rerun_of, CASE a.rerun_plan WHEN '' THEN a.approved_at
+    ELSE COALESCE((SELECT o.created_at FROM operations o WHERE o.object=a.rerun_plan AND o.task_id=a.task_id AND o.kind=?4 AND o.refusal_json=''), '') END
   FROM plan_approvals a JOIN chain ON a.run_id=chain.id
   WHERE a.state=?2 AND a.rerun_of NOT IN ('', a.run_id)
 ),
@@ -48,12 +53,12 @@ given AS (
 SELECT
   (SELECT COUNT(*) FROM given WHERE run_id=?1),
   EXISTS (SELECT 1 FROM given WHERE digest<>base_digest)
-    OR EXISTS (SELECT 1 FROM operations o JOIN given ON o.object=CASE WHEN given.rerun_of='' THEN given.workflow_id ELSE NULLIF(given.rerun_plan,'') END
+    OR EXISTS (SELECT 1 FROM operations o JOIN given ON o.task_id=given.task_id AND o.object=CASE WHEN given.rerun_of='' THEN given.workflow_id ELSE NULLIF(given.rerun_plan,'') END
       WHERE o.kind=?3 AND o.refusal_json='' AND o.created_at<=given.approved_at)
     OR EXISTS (SELECT 1 FROM resumes r JOIN chain ON r.execution_id=chain.id
       WHERE r.edited_steps NOT IN ('','[]') AND (chain.until IS NULL OR r.created_at<=chain.until)),
-  EXISTS (SELECT 1 FROM chain WHERE id NOT IN (SELECT run_id FROM given))`,
-		runID, approval.Used, operation.KindRevise).Scan(&history.Approvals, &edited, &unknown)
+  EXISTS (SELECT 1 FROM chain WHERE id NOT IN (SELECT run_id FROM given WHERE rerun_of<>run_id) OR id NOT IN (SELECT id FROM executions))`,
+		runID, approval.Used, operation.KindRevise, operation.KindPlan).Scan(&history.Approvals, &edited, &unknown)
 	if err != nil {
 		return PlanHistory{}, fmt.Errorf("read the approvals of the plan of run %s: %w", runID, err)
 	}

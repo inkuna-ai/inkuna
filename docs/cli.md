@@ -455,7 +455,7 @@ The document holds facts only: IDs, names of stages, agents, runtimes, and model
 | Field | What it holds |
 | --- | --- |
 | `schemaVersion` | `1`. A new field, or a new value in an open set, keeps it |
-| `run`, `task`, `plan` | Their IDs, the plan's `digest`, and whether a person edited it, for this run or one it reruns (`revised`) |
+| `run`, `task`, `plan` | Their IDs, the plan's `digest`, and whether a person edited it, for this run or one it reruns (`revised`), `null` when an approval was not recorded or a rerun run was deleted |
 | `final`, `state` | `final` is `false` for a run that has not ended, whose figures are up to now. An ended run that is continued later has another manifest |
 | `inkunaVersion`, `runtimes` | The build that ran the run last, and the version each runtime its plan uses answered with, `null` for one that did not answer |
 | `configuration` | The configuration `hash` the run last took and the digest of each of its `parts`. `rounds` has each one the run took, with its Inkuna and runtime versions. Hashes compare only between runs of one Inkuna version |

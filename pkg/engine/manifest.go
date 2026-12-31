@@ -62,7 +62,7 @@ type ManifestPlan struct {
 	// Digest is null for a run from before plans were kept.
 	Digest *string `json:"digest"`
 	// Revised is whether a person edited the plan, for this run or for one
-	// it reruns.
+	// it reruns; null when that is not known, as when one was deleted.
 	Revised *bool `json:"revised"`
 }
 
