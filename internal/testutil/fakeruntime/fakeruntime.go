@@ -37,6 +37,8 @@ type Runtime struct {
 	Resume bool
 	// Kind is the runtime the capabilities name; empty is Codex.
 	Kind domain.Runtime
+	// Version is what Probe answers.
+	Version string
 	// Clock is what a Reply's Delay advances and its CacheFor counts from.
 	// Without one a delay takes no time at all.
 	Clock *fakeclock.Clock
@@ -137,7 +139,9 @@ func (runtime *Runtime) Calls(stepID string) int {
 
 // Probe reports the runtime's capabilities.
 func (runtime *Runtime) Probe(context.Context) (agentruntime.Capabilities, error) {
-	return runtime.Capabilities(), nil
+	capabilities := runtime.Capabilities()
+	capabilities.Version = runtime.Version
+	return capabilities, nil
 }
 
 // Start answers a call. It sends a lifecycle event when the call starts and

@@ -275,6 +275,9 @@ type resumption struct {
 	// round takes (ADR-021). They are read here, where a resume still holds
 	// configMu, so a Settings save cannot change them halfway.
 	limits *RunLimitsView
+	// configuration is what the round runs under (ADR-022), read here for
+	// the same reason. A run with nothing left to run takes none.
+	configuration runConfiguration
 }
 
 // resumable checks that what a paused or ended run is about to run can run,
@@ -306,6 +309,7 @@ func (service *Service) resumable(ctx context.Context, execution storage.Executi
 	if err := service.checkRunnable(execution, plan, restart, resumed); err != nil {
 		return resumption{}, err
 	}
+	resumed.configuration = service.runConfigurationFor(resumed.project, resumed.registry, resumed.packages)
 	// With worktrees off the round writes in the checkout, which only one run
 	// may do at a time; claimed before the run changes so a refusal changes
 	// nothing.

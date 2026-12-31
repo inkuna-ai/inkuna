@@ -307,6 +307,8 @@ type runDependencies struct {
 	// mcpServers are the MCP servers inkuna.yaml declared when the run
 	// started, by name.
 	mcpServers map[string]config.MCPServerConfig
+	// versionTimeout bounds how long a runtime is given to say its version.
+	versionTimeout time.Duration
 }
 
 // snapshotDependencies copies the current configuration-derived state.
@@ -320,10 +322,14 @@ func (service *Service) snapshotDependencies() runDependencies {
 		remoteAgents:   remoteAgentsByName(service.config.File),
 		budgets:        service.config.File.Budgets.WithDefaults(),
 		checkLogBytes:  service.config.CheckLogBytes,
+		versionTimeout: service.config.HealthTimeout,
 		mcpServers:     make(map[string]config.MCPServerConfig, len(service.config.File.MCPServers)),
 	}
 	for _, entry := range service.config.File.MCPServers {
 		deps.mcpServers[entry.Name] = entry
+	}
+	if deps.versionTimeout <= 0 {
+		deps.versionTimeout = defaultVersionTimeout
 	}
 	if deps.checkLogBytes <= 0 {
 		deps.checkLogBytes = config.DefaultCheckLogBytes
@@ -764,6 +770,9 @@ func (service *Service) startApproved(ctx context.Context, given approval.Approv
 			}
 		}
 	}
+	// Taken under configMu, like the dependencies below, so the hash is of
+	// what the run runs under.
+	configuration := service.runConfigurationFor(project, registry, revision.packages)
 	skills := make(map[string]string, len(revision.packages))
 	descriptions := make(map[string]string, len(revision.packages))
 	briefs := make(map[string]skillBrief, len(revision.packages))
@@ -857,8 +866,10 @@ func (service *Service) startApproved(ctx context.Context, given approval.Approv
 		return WorkflowRunView{}, fmt.Errorf("record execution: %w", err)
 	}
 	service.auditDecision("run.start", starter, record, "Started the run", map[string]string{"workflow": spec.ID, "rule": spec.RuleName, "rerunOf": rerunOf, "approval": given.ID, "approver": given.Approver})
+	versionsStored := service.recordConfiguration(runContext, runID, 1, configuration, spec, run.deps)
 	reservation.launch(func() {
 		defer close(run.done)
+		defer versionsStored()
 		if runContext.Err() != nil {
 			service.finishRun(runID, "cancelled", "")
 			return
@@ -1101,6 +1112,11 @@ func (service *Service) executeWorkflow(ctx context.Context, runID string, proje
 	service.outdateComments(runID, max(current, 1))
 	var paused *workflowengine.PausedError
 	if errors.As(err, &paused) && ctx.Err() == nil && limited == nil {
+		// Measured before the run pauses: once it has, a person can approve
+		// it, and another run may use the checkout.
+		if len(round.Restart) > 0 {
+			service.recordUncommitted(runID)
+		}
 		if err = service.pauseForReview(ctx, runID, spec, paused.Gates); err == nil {
 			// A paused run writes nothing, so the checkout is free until
 			// the person answers.
@@ -1127,6 +1143,9 @@ func (service *Service) executeWorkflow(ctx context.Context, runID string, proje
 	// are never the next run's files.
 	if state == "completed" {
 		service.cleanOut(runID, project)
+	}
+	if len(round.Restart) > 0 {
+		service.recordUncommitted(runID)
 	}
 	// The checkout is free before the run reports finished, so a run started
 	// the moment this one ends can claim it.

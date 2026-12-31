@@ -18,6 +18,12 @@ import (
 
 // olderDatabase is a database at path as the build before this one's last
 // migration left it, with a project in it.
+// beforeRunConfigurations undoes migration 054.
+var beforeRunConfigurations = []string{
+	`DROP TABLE run_configurations`, `ALTER TABLE commits DROP COLUMN patch_sha256`, `ALTER TABLE commits DROP COLUMN tree`,
+	`ALTER TABLE executions DROP COLUMN uncommitted`,
+}
+
 // beforeRunLimitUse puts back the executions and run_events tables as
 // migration 052 found them, without the calls a run started, the limit it
 // stopped at, and run.limited's figures.
@@ -88,8 +94,10 @@ func olderDatabase(t *testing.T, path string) {
 	if _, err := store.db.Exec(`DELETE FROM schema_migrations WHERE version = ?`, LatestMigration()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.db.Exec(`ALTER TABLE run_events DROP COLUMN cause`); err != nil {
-		t.Fatal(err)
+	for _, statement := range beforeRunConfigurations {
+		if _, err := store.db.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := store.Close(); err != nil {
 		t.Fatal(err)

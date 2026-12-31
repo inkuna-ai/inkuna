@@ -1,6 +1,6 @@
 ---
 title: "ADR-022: A run's time splits into parts that add up, and a run manifest ties its result to a configuration and a patch"
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-28
 author: Brandon Manning
 tags: [architecture, engine, storage, cli]
 status: current
@@ -205,6 +205,16 @@ What #241 settled that the text above leaves open:
 - **A second run from the same plan has `planApprovalMs` null too.** The time since the plan was saved holds the first run, so counting it would add that run's time to the second. A rerun counts from when its own plan was made.
 - **A call asked again after a sign-in is not a retry.** The start before it stopped before the model ran, and ADR-021 counts the two as one call.
 - **A clock set back does not undo the log's order.** An event logged after another is never earlier than it in the split, so no part is below zero.
+
+What #242 settled:
+
+- **The hash also covers the remote advisors planning may use and how much of a check's log is kept,** which `inkuna.yaml` sets and which change what a run does. Of the shared stages, only those the rules use count, so an unrelated one on one machine changes nothing.
+- **A secret a person wrote into a file is hidden too.** Before anything is hashed, the value of each declared secret is replaced wherever it appears, and so are the paths of the repository and the data directory. Only secrets Inkuna can read are known: one pasted in without being declared cannot be.
+- **A runtime's program counts by its file's name,** not by where it is.
+- **Inkuna's version is recorded with each configuration,** since a run can be continued by a later build than the one that started it.
+- **An approved review records a configuration in the round it paused in,** so a round can have two. A run with nothing left to run records none.
+- **Git runs in an empty repository of its own to write the patch.** Flags do not cover everything that changes a diff: a repository's configuration and `.gitattributes` in whichever checkout git runs in do too. The temporary repository only borrows the project's objects.
+- **A binary file's change is compressed by git,** and git builds with a different zlib can write other bytes for it. The hash of a patch with one is therefore only sure to match on machines with the same git build. `patch.tree` always matches.
 
 ## Consequences
 

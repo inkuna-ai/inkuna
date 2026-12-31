@@ -158,6 +158,11 @@ type CommitRecord struct {
 	Subject   string    `json:"subject"`
 	Stat      string    `json:"stat"`
 	CreatedAt time.Time `json:"createdAt"`
+	// PatchSHA256 is the hash of the patch from the run's base commit to
+	// this one, and Tree this commit's git tree (ADR-022). Both are empty
+	// when they are not known.
+	PatchSHA256 string `json:"patchSha256,omitempty"`
+	Tree        string `json:"tree,omitempty"`
 }
 
 const (
@@ -896,14 +901,14 @@ func (store *Store) SaveCommit(ctx context.Context, record CommitRecord) error {
 		record.CreatedAt = store.now()
 	}
 	record.Round = max(record.Round, 1)
-	_, err := store.db.ExecContext(ctx, `INSERT INTO commits(execution_id,step_id,round,agent,hash,subject,stat,created_at) VALUES(?,?,?,?,?,?,?,?)
-ON CONFLICT(execution_id,step_id,round) DO UPDATE SET agent=excluded.agent, hash=excluded.hash, subject=excluded.subject, stat=excluded.stat, created_at=excluded.created_at`,
-		record.ExecutionID, record.StepID, record.Round, record.Agent, record.Hash, record.Subject, record.Stat, timestamp(record.CreatedAt))
+	_, err := store.db.ExecContext(ctx, `INSERT INTO commits(execution_id,step_id,round,agent,hash,subject,stat,created_at,patch_sha256,tree) VALUES(?,?,?,?,?,?,?,?,NULLIF(?,''),NULLIF(?,''))
+ON CONFLICT(execution_id,step_id,round) DO UPDATE SET agent=excluded.agent, hash=excluded.hash, subject=excluded.subject, stat=excluded.stat, created_at=excluded.created_at, patch_sha256=excluded.patch_sha256, tree=excluded.tree`,
+		record.ExecutionID, record.StepID, record.Round, record.Agent, record.Hash, record.Subject, record.Stat, timestamp(record.CreatedAt), record.PatchSHA256, record.Tree)
 	return err
 }
 
 func (store *Store) Commits(ctx context.Context, executionID string) ([]CommitRecord, error) {
-	rows, err := store.db.QueryContext(ctx, `SELECT execution_id,step_id,round,agent,hash,subject,stat,created_at FROM commits WHERE execution_id=? ORDER BY created_at ASC`, executionID)
+	rows, err := store.db.QueryContext(ctx, `SELECT execution_id,step_id,round,agent,hash,subject,stat,created_at,COALESCE(patch_sha256,''),COALESCE(tree,'') FROM commits WHERE execution_id=? ORDER BY created_at ASC`, executionID)
 	if err != nil {
 		return nil, err
 	}
@@ -912,7 +917,7 @@ func (store *Store) Commits(ctx context.Context, executionID string) ([]CommitRe
 	for rows.Next() {
 		var record CommitRecord
 		var created string
-		if err := rows.Scan(&record.ExecutionID, &record.StepID, &record.Round, &record.Agent, &record.Hash, &record.Subject, &record.Stat, &created); err != nil {
+		if err := rows.Scan(&record.ExecutionID, &record.StepID, &record.Round, &record.Agent, &record.Hash, &record.Subject, &record.Stat, &created, &record.PatchSHA256, &record.Tree); err != nil {
 			return nil, err
 		}
 		record.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
