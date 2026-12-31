@@ -212,11 +212,7 @@ export function Projects({
         ))}
       </div>
       {adding && (
-        <AddProjectDialog
-          defaultRuntime={data.defaults.orchestrator ?? "codex"}
-          onAdded={added}
-          onClose={() => setAdding(false)}
-        />
+        <AddProjectDialog onAdded={added} onClose={() => setAdding(false)} />
       )}
       {removing && (
         <RemoveProjectDialog

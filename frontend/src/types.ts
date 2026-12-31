@@ -120,6 +120,13 @@ export interface Project {
   /** When the project was removed; absent while it is connected. */
   removedAt?: string;
 }
+/** The default runtime a new project takes. */
+export interface RuntimeChoice {
+  /** Empty when none was set and no provider CLI is signed in. */
+  runtime: Runtime | "";
+  /** How to sign in, when runtime is empty. */
+  help?: string;
+}
 /** What connecting a folder would connect, worked out by Go before saving. */
 export interface RepositoryCandidate {
   /** The repository's root, which the chosen folder is in. */
@@ -1777,7 +1784,7 @@ export interface JevStatus {
   defaultModel: string;
   defaultMinConfidence: number;
   /** The orchestrator runtime that staffs the stages Jev is unsure about. */
-  escalation: Runtime;
+  escalation: Runtime | "";
   /** When TypeSafe gave the answer behind a rejected, unreachable, or refused state. */
   checkedAt?: string;
 }
@@ -1816,7 +1823,7 @@ export interface ConfigFieldError {
 }
 export const emptyConfigFile: ConfigFile = {
   version: 1,
-  orchestrator: { runtime: "claude" },
+  orchestrator: { runtime: "" },
   runtimes: {
     codex: { binary: "codex" },
     claude: { binary: "claude" },

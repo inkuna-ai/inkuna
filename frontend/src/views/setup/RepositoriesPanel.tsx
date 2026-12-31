@@ -120,9 +120,7 @@ export function RepositoriesPanel({
                     </span>
                   </td>
                   <td className={tdClass}>
-                    <Chip>
-                      {repository.defaultRuntime || "orchestrator runtime"}
-                    </Chip>
+                    <Chip>{repository.defaultRuntime || "automatic"}</Chip>
                   </td>
                   <td className={tdClass}>
                     <span className="font-mono wrap-anywhere text-muted">
@@ -196,7 +194,7 @@ export function RepositoriesPanel({
             })
           }
         >
-          <option value="">inherit</option>
+          <option value="">automatic</option>
           <RuntimeOptions runtimes={runtimes} value={repo.defaultRuntime} />
         </select>
         <input

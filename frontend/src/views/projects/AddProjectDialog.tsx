@@ -1,6 +1,16 @@
-import { useRef, useState } from "react";
-import { addProject, chooseDirectory, inspectRepository } from "../../bridge";
-import type { Project, RepositoryCandidate, Runtime } from "../../types";
+import { useEffect, useRef, useState } from "react";
+import {
+  addProject,
+  chooseDirectory,
+  chooseRuntime,
+  inspectRepository,
+} from "../../bridge";
+import type {
+  Project,
+  RepositoryCandidate,
+  Runtime,
+  RuntimeChoice,
+} from "../../types";
 import { Alert, Button, Field, Modal, inputClass } from "../common";
 import { RuntimeOptions } from "../runtimes/RuntimeOptions";
 import { useRuntimes } from "../runtimes/useRuntimes";
@@ -8,15 +18,14 @@ import { useRuntimes } from "../runtimes/useRuntimes";
 /**
  * Connects a repository as a project. Go works out what a folder would
  * connect (its repository's root, a suggested name, or why it cannot), and
- * saves the project into inkuna.yaml; the form only shows what Go said.
+ * saves the project into inkuna.yaml; the form only shows what Go said. Go
+ * also names the runtime the form starts on: the orchestrator's when one is
+ * set, else a provider CLI that is signed in.
  */
 export function AddProjectDialog({
-  defaultRuntime,
   onAdded,
   onClose,
 }: {
-  /** The runtime the form starts on: the orchestrator's. */
-  defaultRuntime: Runtime;
   onAdded(project: Project): void;
   onClose(): void;
 }) {
@@ -30,9 +39,24 @@ export function AddProjectDialog({
   // Only the newest inspection may fill the form. Editing the folder starts
   // a new one, so an answer for an earlier folder is dropped.
   const inspection = useRef(0);
-  const [runtime, setRuntime] = useState<Runtime>(defaultRuntime);
+  // What Go chose; null while it asks the CLIs.
+  const [choice, setChoice] = useState<RuntimeChoice | null>(null);
+  // What the person picked, which Go's choice never replaces.
+  const [picked, setPicked] = useState<Runtime | "">("");
+  const runtime = picked || choice?.runtime || "";
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    chooseRuntime().then(
+      (chosen) => active && setChoice(chosen),
+      (reason) => active && setChoice({ runtime: "", help: String(reason) }),
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function inspect(path: string) {
     const request = ++inspection.current;
@@ -128,13 +152,23 @@ export function AddProjectDialog({
         </Field>
         <Field label="Default runtime">
           <select
+            // Submitted while the CLIs are still being asked, Go chooses.
+            required={choice !== null}
             className={inputClass}
             value={runtime}
-            onChange={(event) => setRuntime(event.target.value as Runtime)}
+            onChange={(event) => setPicked(event.target.value as Runtime)}
           >
+            {!runtime && (
+              <option value="">
+                {choice
+                  ? "Choose a runtime"
+                  : "Checking which CLIs are signed in…"}
+              </option>
+            )}
             <RuntimeOptions runtimes={runtimes} value={runtime} />
           </select>
         </Field>
+        {choice?.help && !picked && <Alert>{choice.help}</Alert>}
         <div className="mt-6 flex justify-end gap-2">
           <Button onClick={onClose}>Cancel</Button>
           <Button

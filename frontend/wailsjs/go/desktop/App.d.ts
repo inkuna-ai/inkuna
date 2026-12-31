@@ -40,6 +40,8 @@ export function CheckRules(arg1:string,arg2:string):Promise<any>;
 
 export function ChooseDirectory(arg1:string):Promise<string>;
 
+export function ChooseRuntime():Promise<engine.RuntimeChoice>;
+
 export function CommentTarget(arg1:string,arg2:string,arg3:string,arg4:number):Promise<string>;
 
 export function Configuration():Promise<any>;

@@ -65,8 +65,8 @@ export function OrchestratorPanel({
             })
           }
         >
-          {/* inkuna.yaml may omit the runtime; Go then defaults to Claude. */}
-          <option value="">Default (Claude Code)</option>
+          {/* The runtime left out of inkuna.yaml. */}
+          <option value="">Automatic (each project&apos;s runtime)</option>
           <RuntimeOptions runtimes={runtimes} value={orchestrator.runtime} />
         </select>
       </Setting>
@@ -76,6 +76,11 @@ export function OrchestratorPanel({
         field="orchestrator.model"
         value={orchestrator.model}
         placeholder="blank keeps policy routing"
+        hint={
+          orchestrator.model && !orchestrator.runtime
+            ? "Not used until a runtime is chosen: a model belongs to one CLI"
+            : undefined
+        }
         onChange={(value) =>
           update((draft) => {
             draft.orchestrator.model = value;
@@ -256,7 +261,7 @@ function JevStatusLine({
 }) {
   const escalation =
     runtimes.find((runtime) => runtime.name === status.escalation)?.label ??
-    status.escalation;
+    (status.escalation || "each project's default runtime");
   const source = status.keySource
     ? `Key from ${sourceText[status.keySource] ?? status.keySource}.`
     : "";

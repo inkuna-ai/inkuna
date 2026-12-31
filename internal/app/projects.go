@@ -97,7 +97,8 @@ func repositoryName(ctx context.Context, root string) string {
 // AddProjectOf connects the repository a folder is in as a project: it adds
 // the repository to inkuna.yaml, through the same checks and atomic write a
 // settings save makes, and the project follows from the file. A blank name
-// takes the suggested one, and a blank runtime the orchestrator's.
+// takes the suggested one, and a blank runtime the one RuntimeChoiceOf
+// names, refused when that is none.
 // Connecting a removed project's repository brings it back, history and
 // all.
 func AddProjectOf(ctx context.Context, service *Service, name, repository, runtimeName string) (ProjectView, error) {
@@ -115,7 +116,14 @@ func AddProjectOf(ctx context.Context, service *Service, name, repository, runti
 	}
 	runtime := domain.Runtime(strings.TrimSpace(runtimeName))
 	if runtime == "" {
-		runtime = service.config.Orchestrator.Runtime
+		choice, err := RuntimeChoiceOf(ctx, service)
+		if err != nil {
+			return ProjectView{}, err
+		}
+		if choice.Runtime == "" {
+			return ProjectView{}, errors.New(choice.Help)
+		}
+		runtime = choice.Runtime
 	}
 	if _, err := service.runtimeFor(runtime); err != nil {
 		return ProjectView{}, fmt.Errorf("invalid runtime %q", runtime)
@@ -377,10 +385,10 @@ func (service *Service) refuseDroppedProjects(ctx context.Context, file config.F
 
 // reconcileProjects brings the projects in line with file's repositories:
 // each one listed is connected, created or brought back, and takes the
-// entry's name and runtime; each connected project that was listed before
-// and is no longer is removed, keeping its history. A project the file has
-// never listed, from before the file held the list, is left connected and
-// returned, for startup to write into the file.
+// entry's name and runtime (entryRuntime); each connected project that was
+// listed before and is no longer is removed, keeping its history. A project
+// the file has never listed, from before the file held the list, is left
+// connected and returned, for startup to write into the file.
 func (service *Service) reconcileProjects(ctx context.Context, file config.File) ([]storage.Project, error) {
 	projects, err := service.store.AllProjects(ctx)
 	if err != nil {
@@ -388,17 +396,13 @@ func (service *Service) reconcileProjects(ctx context.Context, file config.File)
 	}
 	now := service.now()
 	for _, entry := range file.Repositories {
-		runtime := entry.DefaultRuntime
-		if runtime == "" {
-			runtime = service.config.Orchestrator.Runtime
-		}
 		project := storage.Project{ID: service.newID("project"), CreatedAt: now}
 		if index := slices.IndexFunc(projects, func(project storage.Project) bool { return samePath(project.Repository, entry.Path) }); index >= 0 {
 			project = projects[index]
 		} else {
 			project.Repository = entry.Path
 		}
-		project.Name, project.DefaultRuntime, project.RemovedAt, project.Listed = entry.Name, runtime, time.Time{}, true
+		project.Name, project.DefaultRuntime, project.RemovedAt, project.Listed = entry.Name, service.entryRuntime(ctx, entry, project.DefaultRuntime), time.Time{}, true
 		if err := service.store.UpsertProject(ctx, project); err != nil {
 			return nil, fmt.Errorf("connect %s: %w", entry.Path, err)
 		}
@@ -423,6 +427,27 @@ func (service *Service) reconcileProjects(ctx context.Context, file config.File)
 		}
 	}
 	return unlisted, nil
+}
+
+// entryRuntime is the default runtime of a project inkuna.yaml lists: the
+// entry's, else the orchestrator's, else the one the project has (current).
+// Only a new project without any is chosen one, so the CLIs are not checked
+// each time the file is read. A file cannot be refused for want of a signed
+// in CLI as the form can, so with none the project takes Claude, and doctor
+// says what to sign in to. The caller holds configMu.
+func (service *Service) entryRuntime(ctx context.Context, entry config.RepositoryConfig, current domain.Runtime) domain.Runtime {
+	switch {
+	case entry.DefaultRuntime != "":
+		return entry.DefaultRuntime
+	case service.config.Orchestrator.Runtime != "":
+		return service.config.Orchestrator.Runtime
+	case current != "":
+		return current
+	}
+	if choice := service.chooseRuntime(ctx, service.config); choice.Runtime != "" {
+		return choice.Runtime
+	}
+	return domain.RuntimeClaude
 }
 
 // adoptProjects runs at startup, once the store is open: it applies

@@ -106,7 +106,10 @@ type ApprovalsConfig struct {
 }
 
 type OrchestratorConfig struct {
-	Runtime         domain.Runtime `yaml:"runtime" json:"runtime"`
+	// Runtime is the runtime a person chose, or empty for automatic: each
+	// project is planned on its own default runtime (For), and a new
+	// project's is a CLI that is signed in (prereq.Report.Runtime).
+	Runtime         domain.Runtime `yaml:"runtime,omitempty" json:"runtime"`
 	Model           string         `yaml:"model,omitempty" json:"model,omitempty"`
 	ReasoningEffort string         `yaml:"reasoningEffort,omitempty" json:"reasoningEffort,omitempty"`
 	// MaxTurns bounds the planning call's model turns; zero or absent means
@@ -122,6 +125,17 @@ type OrchestratorConfig struct {
 	// Jev configures staffing with Jev, TypeSafe's judgment model, which
 	// staffs first whenever TYPESAFE_API_KEY resolves.
 	Jev JevConfig `yaml:"jev,omitempty" json:"jev,omitzero"`
+}
+
+// For is what plans a project whose default runtime is runtime: the
+// orchestrator as configured, or on that runtime when none was chosen. A
+// model belongs to one CLI, so one set without a runtime is left out rather
+// than sent to a CLI that may not know it.
+func (orchestrator OrchestratorConfig) For(runtime domain.Runtime) OrchestratorConfig {
+	if orchestrator.Runtime == "" {
+		orchestrator.Runtime, orchestrator.Model = runtime, ""
+	}
+	return orchestrator
 }
 
 // JevConfig configures Jev. Every field may be left out.
@@ -390,8 +404,7 @@ func (file File) RemoteDefinitions() []agent.Definition {
 // DefaultFile returns the configuration the setup wizard starts from.
 func DefaultFile() File {
 	return File{
-		Version:      FileVersion,
-		Orchestrator: OrchestratorConfig{Runtime: domain.RuntimeClaude},
+		Version: FileVersion,
 		Runtimes: RuntimesConfig{
 			domain.RuntimeCodex:       {Binary: "codex"},
 			domain.RuntimeClaude:      {Binary: "claude"},

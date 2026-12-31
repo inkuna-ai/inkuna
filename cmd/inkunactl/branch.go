@@ -13,6 +13,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/branching"
 	"github.com/inkuna-ai/inkuna/internal/config"
 	"github.com/inkuna-ai/inkuna/internal/orchestrator"
+	"github.com/inkuna-ai/inkuna/internal/prereq"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
 	"github.com/inkuna-ai/inkuna/internal/worktree"
 )
@@ -205,8 +206,16 @@ func proposeWithOrchestrator(ctx context.Context, root string, missing []string,
 	if configuration.Orchestrator.Disabled {
 		return branching.Proposal{}, errors.New("the orchestrator is disabled in inkuna.yaml")
 	}
+	settings := configuration.Orchestrator
+	if settings.Runtime == "" {
+		report := prereq.CheckProviders(ctx, prereq.System{}, prereq.OptionsFor(configuration))
+		if report.Runtime() == "" {
+			return branching.Proposal{}, errors.New(report.SignInHelp())
+		}
+		settings = settings.For(report.Runtime())
+	}
 	for _, spec := range configuration.Runtimes {
-		if spec.Name != configuration.Orchestrator.Runtime {
+		if spec.Name != settings.Runtime {
 			continue
 		}
 		adapter, err := agentruntime.New(spec)
@@ -215,12 +224,12 @@ func proposeWithOrchestrator(ctx context.Context, root string, missing []string,
 		}
 		// No task exists yet, so this call's usage has nowhere to be recorded.
 		proposal, _, err := orchestrator.RuntimeRemote{Runtime: adapter}.ProposeBranching(ctx, orchestrator.BranchingRequest{Missing: missing, Evidence: evidence}, orchestrator.Options{
-			Model: configuration.Orchestrator.Model, ReasoningEffort: configuration.Orchestrator.ReasoningEffort, MaxTurns: configuration.Orchestrator.MaxTurns,
+			Model: settings.Model, ReasoningEffort: settings.ReasoningEffort, MaxTurns: settings.MaxTurns,
 			WallTimeSeconds: int(configuration.PlanningTimeout.Seconds()), WorkingDir: root, RunID: "branching-cli",
 		}, nil)
 		return proposal, err
 	}
-	return branching.Proposal{}, fmt.Errorf("orchestrator runtime %q is not declared", configuration.Orchestrator.Runtime)
+	return branching.Proposal{}, fmt.Errorf("orchestrator runtime %q is not declared", settings.Runtime)
 }
 
 // repositoryRoot resolves the main checkout of the repository named by the

@@ -107,6 +107,9 @@ type Service struct {
 	// givenRuntimes are the adapters New was given (WithRuntimes), which
 	// stand in for the declared ones of the same name across saves.
 	givenRuntimes map[domain.Runtime]agentruntime.AgentRuntime
+	// probe stands in for this machine when the prerequisites are checked
+	// (WithProbe); nil is this machine.
+	probe prereq.Probe
 	// built is every adapter a configuration installed, the ones a save
 	// replaced included, since a call that started under one may still be
 	// running. Shutdown closes them all.
@@ -366,6 +369,7 @@ func New(dataDir string, product extension.Product, extensions []extension.Exten
 		clock:         chosen.clock,
 		givenRuntimes: chosen.runtimes,
 		environ:       chosen.environ,
+		probe:         chosen.probe,
 		emitter:       chosen.emitter,
 		backupFailure: chosen.backupFailure,
 	}
@@ -740,6 +744,16 @@ func Doctor(service *Service) []HealthCheck {
 	orchestratorDetail := "orchestrator runs on " + string(service.config.Orchestrator.Runtime)
 	if service.config.Orchestrator.Disabled {
 		orchestratorStatus, orchestratorDetail = "missing", "orchestrator disabled; deterministic staffing is used"
+	} else if service.config.Orchestrator.Runtime == "" {
+		orchestratorDetail = "automatic: each project is planned on its own default runtime"
+		if runtime := report.Runtime(); runtime != "" {
+			orchestratorDetail += ", and a new project takes " + string(runtime)
+		} else {
+			orchestratorStatus, orchestratorDetail = "missing", report.SignInHelp()
+		}
+		if service.config.Orchestrator.Model != "" {
+			orchestratorDetail += "; the model " + service.config.Orchestrator.Model + " is not used until an orchestrator runtime is chosen"
+		}
 	} else if _, err := service.runtimeFor(service.config.Orchestrator.Runtime); err != nil {
 		orchestratorStatus, orchestratorDetail = "error", err.Error()
 	} else if _, lookErr := exec.LookPath(service.binaryFor(service.config.Orchestrator.Runtime)); lookErr != nil {
@@ -768,7 +782,10 @@ func Doctor(service *Service) []HealthCheck {
 }
 
 // prerequisiteProbe is this machine, with agy asked as a worker would run it.
-func (service *Service) prerequisiteProbe() prereq.System {
+func (service *Service) prerequisiteProbe() prereq.Probe {
+	if service.probe != nil {
+		return service.probe
+	}
 	path, err := exec.LookPath(service.binaryFor(domain.RuntimeAntigravity))
 	if err != nil {
 		return prereq.System{}

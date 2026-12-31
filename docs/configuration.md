@@ -1,6 +1,6 @@
 ---
 title: Configuration
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-31
 author: Brandon Manning
 tags: [config]
 status: current
@@ -29,7 +29,7 @@ Saving a different `dataDir` in Settings follows the same layout: the configurat
 version: 1
 dataDir: ""                      # optional override of the data directory
 orchestrator:
-  runtime: claude                # codex | claude | copilot | antigravity
+  runtime: claude                # codex | claude | copilot | antigravity; left out = automatic
   model: ""                      # explicit model; blank uses the routing policy
   reasoningEffort: ""            # low | medium | high | xhigh (runtime-specific)
   maxTurns: 0                    # 0 or absent = unlimited within the planning timeout
@@ -183,8 +183,8 @@ outbox:                          # optional; bounds what is kept for an embeddin
 | --- | --- | --- |
 | `version` | `1` | Must be `1`. |
 | `dataDir` | empty | Used only when `INKUNA_DATA_DIR` and `INKUNA_CONFIG` are unset. |
-| `orchestrator.runtime` | `claude` | Which headless CLI plans and staffs `auto` stages. |
-| `orchestrator.model` | empty | Pins the orchestrator model; otherwise the routing policy band applies. |
+| `orchestrator.runtime` | automatic | Which headless CLI plans and staffs `auto` stages. Left out, each project is planned on its own default runtime, and a new project's is a CLI that is signed in ([The default runtime](#the-default-runtime)). |
+| `orchestrator.model` | empty | Pins the orchestrator model; otherwise the routing policy band applies. A model belongs to one CLI, so it is used only when `orchestrator.runtime` or its variable is set. |
 | `orchestrator.reasoningEffort` | empty | Passed to the runtime when set. |
 | `orchestrator.maxTurns` | unlimited | Model turn budget for the planning call; `0` or absent leaves it to the planning timeout. |
 | `orchestrator.readTools` | `false` | Lets the staffing call read the repository: it runs in the repository with read-only tools, and every plan calls it, since its decision depends on files and is never reused. Without it the call has no tools and runs in an empty directory under the data directory ([agents.md](agents.md#how-the-orchestrator-chooses)). |
@@ -205,7 +205,7 @@ outbox:                          # optional; bounds what is kept for an embeddin
 | `notifications.desktop` | `true` | Native notifications for input requests and run completion. |
 | `secrets[].name` | | Upper-case environment-variable style name. Declared twice is an error. |
 | `secrets[].description`, `required` | | Informational. |
-| `repositories[]` | empty | The connected projects ([Projects](#projects)). `name` and `path` are required, and no two entries share a name; `defaultRuntime` falls back to the orchestrator runtime. `rules` overrides `.inkuna/rules.yaml`. `docs` is the documentation root indexed for the project (see [docs-index.md](docs-index.md)); it must be relative to the repository and stay inside it. |
+| `repositories[]` | empty | The connected projects ([Projects](#projects)). `name` and `path` are required, and no two entries share a name; `defaultRuntime` falls back to the orchestrator runtime, or is chosen when that is not set ([The default runtime](#the-default-runtime)). `rules` overrides `.inkuna/rules.yaml`. `docs` is the documentation root indexed for the project (see [docs-index.md](docs-index.md)); it must be relative to the repository and stay inside it. |
 | `repositories[].tracker` | empty | Lowers, on this machine, what the repository's `.inkuna/tracker.yaml` lets Inkuna write to its tracker; it can switch a kind or update off, never on. `writes` keeps only the kinds it lists (`status`, `comment`, `edit`, `create`), and `[]` allows none; `updates.start`, `.result`, and `.done` set to `false` turn that update off. A key left out keeps the repository's setting. The Settings view edits it from the repository's row, beside what the repository allows and what is left on this machine. See [mcp-and-trackers.md](mcp-and-trackers.md#the-machines-override). |
 | `agents.directories` | `<data dir>/agents` | Extra global agent directories, searched after built-ins and before the repository. |
 | `stages.directories` | `<data dir>/stages` | Global stage library directories. Each `*.yaml` file directly in one holds `version: 2`, `stages:`, and `groups:` in the rules schema, and no rules; every registered repository's rules can use what they define. A definition there replaces a built-in one with the same name, and a repository's own replaces it ([rules.md](rules.md#where-definitions-come-from)). A directory that does not exist adds nothing. A blank entry is refused. A file that does not parse, a definition that fails its checks, or a name two files define is shown in Settings under **Stage library** and by `inkunactl stages list`, but never blocks a save: the files are edited outside `inkuna.yaml`, and a plan that uses a broken definition is refused instead. The files are read again for every plan, approval, and rules edit, so an edit applies without a restart. |
@@ -355,7 +355,7 @@ A field that an environment variable currently overrides carries an `overridden 
 
 The Orchestrator panel's **Jev** section is the one place to see whether Jev staffs plans and to set it up. Its status comes from Go with the configuration:
 
-- **Active**: "Jev staffs first; unsure stages go to" the orchestrator runtime, and whether the key comes from the environment or the keychain.
+- **Active**: "Jev staffs first; unsure stages go to" the orchestrator runtime, or each project's default runtime when none is set, and whether the key comes from the environment or the keychain.
 - **Off**: `orchestrator.jev.disabled` (the **Use Jev when a TypeSafe key is available** checkbox) or `orchestrator.disabled` is set.
 - **Not set up**: no `TYPESAFE_API_KEY` resolves. Its link goes to the key field.
 - **Key rejected**, **Unreachable**, or **Request refused**: what TypeSafe answered the last time the doctor check or a plan asked it with the key in use, and when. A later answer clears it, and so does a different key. A request is refused when TypeSafe turns it down for something other than the key, such as a model it does not have.
@@ -442,7 +442,7 @@ Rules that follow from this:
 go run ./cmd/inkunactl setup
 ```
 
-The wizard asks for the data directory, orchestrator runtime and model, an optional TypeSafe API key for Jev, maximum concurrent tasks, desktop notifications, repositories to register, and secrets to store. Secret values are read with terminal echo disabled where a TTY is available and go straight to the keychain; the wizard then writes `inkuna.yaml`. The TypeSafe question defaults to no, and offers to replace a key already in the keychain; the key it stores is not declared in `inkuna.yaml`, as in Settings.
+The wizard asks for the data directory, orchestrator runtime (or `automatic`) and model, an optional TypeSafe API key for Jev, maximum concurrent tasks, desktop notifications, repositories to register, and secrets to store. Secret values are read with terminal echo disabled where a TTY is available and go straight to the keychain; the wizard then writes `inkuna.yaml`. The TypeSafe question defaults to no, and offers to replace a key already in the keychain; the key it stores is not declared in `inkuna.yaml`, as in Settings.
 
 Other commands:
 
@@ -500,6 +500,23 @@ The packaged app also carries a release version, which the operating system show
 - A project added to the database before `inkuna.yaml` held the list, which no entry has ever named, is written into the file at startup rather than removed (`projects.listed`, migration 032).
 
 **Projects → Add project** connects a repository. **Choose folder…** opens the native picker, or a path can be typed. Go works out what the folder connects (`InspectRepository`): the main checkout of the git repository the folder is in, which may be a subdirectory or a worktree, and a name, origin's repository name or else the folder's. It refuses a path that is not absolute, not a folder, or not in a git repository, one already connected, naming its project, and a name another entry has. A removed project's repository brings that project back, with its history. `AddProject` then saves the new entry through the same validation and atomic write as a Settings save.
+
+### The default runtime
+
+A project's default runtime runs every step that names none, and plans the project when `orchestrator.runtime` is not set. A runtime set in `inkuna.yaml` or the environment is never replaced. For a project connected without one, Inkuna takes the orchestrator's runtime, and when that is not set either, asks each provider CLI whether it is signed in and takes the first that is:
+
+1. Claude Code
+2. Codex CLI
+3. Antigravity CLI
+4. GitHub Copilot CLI, last because it cannot report whether it is signed in, so being installed is enough
+
+The checks are the ones `inkunactl doctor` runs (`prereq.CheckProviders`), and they run when a project is connected, not each time the configuration is read. What was chosen is saved as the entry's `defaultRuntime`.
+
+- **In the app**, the Add project form starts on the choice (`ChooseRuntime`), and any runtime can be picked instead. With none signed in, the form chooses none and says what to sign in to.
+- **`inkunactl setup`** offers the choice for each repository it registers. With none signed in it says so, and a runtime left blank is chosen when Inkuna next opens.
+- **An entry added to the file by hand** without `defaultRuntime` is chosen one when its project is created, and the project keeps it. With none signed in it takes Claude, since there is no form to refuse, and `doctor` says what to sign in to.
+
+Before this, Inkuna saved `orchestrator.runtime: claude` whether or not anyone chose it. A file that says so keeps Claude; choose **Automatic** in Settings → Orchestrator, or delete the line, to follow each project.
 
 **Remove…** on a project card opens what removal would do (`PreviewRemoveProject`): the project's tasks and runs, and the worktrees of its runs still on disk. `RemoveProject(projectID, deleteHistory)` takes its entry out of `inkuna.yaml` and marks it removed (`projects.removed_at`). It is refused while any of its runs has not ended, in memory or as stored, since a run paused for review outlives the process. Removal holds the configuration lock, which starting a run also takes, so none can start meanwhile.
 

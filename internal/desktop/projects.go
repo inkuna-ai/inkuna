@@ -21,6 +21,17 @@ func (app *App) InspectRepository(folder string) (engine.RepositoryCandidate, er
 	return candidate, forView(err)
 }
 
+// ChooseRuntime is the default runtime a new project takes, or how to sign
+// in to one.
+func (app *App) ChooseRuntime() (engine.RuntimeChoice, error) {
+	local, ctx, err := app.engine()
+	if err != nil {
+		return engine.RuntimeChoice{}, err
+	}
+	choice, err := local.ChooseRuntime(ctx)
+	return choice, forView(err)
+}
+
 // AddProject connects a repository as a project.
 func (app *App) AddProject(name, repository, runtime string) (engine.Project, error) {
 	local, ctx, err := app.engine()

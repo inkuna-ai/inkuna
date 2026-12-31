@@ -15,6 +15,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/app"
 	"github.com/inkuna-ai/inkuna/internal/artifact"
 	"github.com/inkuna-ai/inkuna/internal/engine"
+	"github.com/inkuna-ai/inkuna/internal/prereq"
 	"github.com/inkuna-ai/inkuna/internal/proc"
 	"github.com/inkuna-ai/inkuna/internal/secrets"
 	"github.com/inkuna-ai/inkuna/internal/skill"
@@ -114,7 +115,7 @@ func runIO(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	case "update":
 		return runUpdate(args[1:], stdin, stdout)
 	case "setup":
-		return runSetup(stdin, stdout, keychain)
+		return runSetup(stdin, stdout, keychain, prereq.System{})
 	case "init":
 		return runInit(args[1:], stdout)
 	case "config":

@@ -445,7 +445,8 @@ func (service *Service) planWorkflow(parent context.Context, request WorkflowReq
 		Metadata:           map[string]string{"created": service.now().Format(time.RFC3339Nano)},
 	}
 	workingDir := profile.Root
-	if !service.config.Orchestrator.ReadTools {
+	settings := service.config.Orchestrator.For(project.DefaultRuntime)
+	if !settings.ReadTools {
 		if workingDir, err = service.orchestratorDir(); err != nil {
 			return WorkflowPlanView{}, err
 		}
@@ -455,14 +456,14 @@ func (service *Service) planWorkflow(parent context.Context, request WorkflowReq
 	var jevNote string
 	input := planner.Input{
 		Task: task, Repository: profile, Skills: packages, Rules: document, Registry: registry, DefaultRuntime: project.DefaultRuntime,
-		Disabled: service.config.Orchestrator.Disabled, Routing: service.routingPolicy(), Runtimes: service.declaredRuntimes(),
+		Disabled: settings.Disabled, Routing: service.routingPolicy(), Runtimes: service.declaredRuntimes(),
 		MCPRuntimes: service.mcpRuntimes(), MCPServers: service.config.File.MCPServerNames(),
 		SecretServers: service.config.File.SecretMCPServerNames(), NoCommandRuntimes: service.noCommandRuntimes(), TrackerKinds: service.allowedTrackerKinds(project.Repository),
 		RuleName: strings.TrimSpace(request.RuleName), Cache: staffingCache{store: service.store, now: service.now}, BypassCache: request.Restaff,
 		Options: orchestrator.Options{
-			Runtime: service.config.Orchestrator.Runtime, Model: service.config.Orchestrator.Model, ReasoningEffort: service.config.Orchestrator.ReasoningEffort,
-			MaxTurns: service.config.Orchestrator.MaxTurns, WallTimeSeconds: int(service.config.PlanningTimeout / time.Second),
-			WorkingDir: workingDir, RunID: "orchestrator-" + task.ID, ReadTools: service.config.Orchestrator.ReadTools,
+			Runtime: settings.Runtime, Model: settings.Model, ReasoningEffort: settings.ReasoningEffort,
+			MaxTurns: settings.MaxTurns, WallTimeSeconds: int(service.config.PlanningTimeout / time.Second),
+			WorkingDir: workingDir, RunID: "orchestrator-" + task.ID, ReadTools: settings.ReadTools,
 			Clock: service.clock,
 		},
 		Sink: func(event domain.RunEvent) error {
@@ -475,8 +476,8 @@ func (service *Service) planWorkflow(parent context.Context, request WorkflowReq
 			return nil
 		},
 	}
-	if !service.config.Orchestrator.Disabled {
-		if runtime, err := service.runtimeFor(service.config.Orchestrator.Runtime); err == nil {
+	if !settings.Disabled {
+		if runtime, err := service.runtimeFor(settings.Runtime); err == nil {
 			input.Orchestrator = orchestrator.RuntimeRemote{Runtime: runtime}
 		}
 	}

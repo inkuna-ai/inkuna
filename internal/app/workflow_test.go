@@ -454,6 +454,9 @@ func TestVerificationCommandHelper(t *testing.T) {
 	}
 }
 
+// noOrchestrator names a runtime no test declares.
+const noOrchestrator domain.Runtime = "none"
+
 func workflowTestService(t *testing.T, repositoryPath string, runtime agentruntime.AgentRuntime) *Service {
 	t.Helper()
 	store, err := storage.Open(filepath.Join(t.TempDir(), "inkuna.db"))
@@ -470,7 +473,10 @@ func workflowTestService(t *testing.T, repositoryPath string, runtime agentrunti
 	}
 	service := &Service{
 		dataDir: dataDir, store: store, artifacts: artifacts, runtimes: map[domain.Runtime]agentruntime.AgentRuntime{domain.RuntimeCodex: runtime, domain.RuntimeClaude: runtime}, runs: make(map[string]*liveExecution),
-		config:      config.Config{MaxConcurrency: 2, MaxTasks: 2, PlanningTimeout: time.Minute, WorkerTimeout: time.Minute, VerifierTimeout: time.Minute, ApprovalTimeout: time.Minute, File: config.DefaultFile()},
+		config: config.Config{MaxConcurrency: 2, MaxTasks: 2, PlanningTimeout: time.Minute, WorkerTimeout: time.Minute, VerifierTimeout: time.Minute, ApprovalTimeout: time.Minute, File: config.DefaultFile(),
+			// Planned without a model, so a scripted runtime has only its
+			// steps' calls: a test that wants the orchestrator names one.
+			Orchestrator: config.OrchestratorConfig{Runtime: noOrchestrator}},
 		secretStore: secrets.NewMemory(), notifier: &notify.Recorder{},
 	}
 	service.secrets = secrets.NewResolver(service.secretStore)

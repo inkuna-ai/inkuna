@@ -2469,6 +2469,20 @@ export namespace engine {
 	}
 	
 	
+	export class RuntimeChoice {
+	    runtime: string;
+	    help?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RuntimeChoice(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.runtime = source["runtime"];
+	        this.help = source["help"];
+	    }
+	}
 	export class RuntimeTest {
 	    available: boolean;
 	    path?: string;

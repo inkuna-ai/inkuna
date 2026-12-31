@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 	inkuna "github.com/inkuna-ai/inkuna/internal/app"
 	"github.com/inkuna-ai/inkuna/internal/config"
 	"github.com/inkuna-ai/inkuna/internal/domain"
+	"github.com/inkuna-ai/inkuna/internal/prereq"
 	"github.com/inkuna-ai/inkuna/internal/rules"
 	"github.com/inkuna-ai/inkuna/internal/secrets"
 	"github.com/inkuna-ai/inkuna/internal/typesafe"
@@ -23,7 +25,7 @@ import (
 // runSetup is the interactive wizard. It writes inkuna.yaml and stores any
 // secret values in the OS keychain; values are read from the terminal and
 // never echoed back or written to disk.
-func runSetup(stdin io.Reader, stdout io.Writer, store secrets.Store) error {
+func runSetup(stdin io.Reader, stdout io.Writer, store secrets.Store, probe prereq.Probe) error {
 	reader := bufio.NewReader(stdin)
 	ask := func(prompt, fallback string) (string, error) {
 		if fallback != "" {
@@ -60,11 +62,36 @@ func runSetup(stdin io.Reader, stdout io.Writer, store secrets.Store) error {
 	if exists {
 		_, _ = fmt.Fprintf(stdout, "Updating existing configuration at %s\n", path)
 	}
-	runtime, err := ask("Orchestrator runtime (codex, claude, copilot, antigravity)", string(file.Orchestrator.Runtime))
+	current := string(file.Orchestrator.Runtime)
+	if current == "" {
+		current = automaticRuntime
+	}
+	runtime, err := ask("Orchestrator runtime (codex, claude, copilot, antigravity, or automatic: each project's own)", current)
 	if err != nil {
 		return err
 	}
+	if runtime == automaticRuntime {
+		runtime = ""
+	}
 	file.Orchestrator.Runtime = domain.Runtime(runtime)
+	// A new project's runtime, worked out once, when the first repository
+	// is registered: it asks each provider CLI.
+	var workerRuntime func() (domain.Runtime, error)
+	workerRuntime = func() (domain.Runtime, error) {
+		configuration, err := config.FromFileIn(os.Getenv, dataDir, path, exists, file)
+		if err != nil {
+			return "", err
+		}
+		chosen := configuration.Orchestrator.Runtime
+		if chosen == "" {
+			report := prereq.CheckProviders(context.Background(), probe, prereq.OptionsFor(configuration))
+			if chosen = report.Runtime(); chosen == "" {
+				_, _ = fmt.Fprintf(stdout, "%s Or name a runtime. Left blank, Inkuna chooses one when it next opens.\n", report.SignInHelp())
+			}
+		}
+		workerRuntime = func() (domain.Runtime, error) { return chosen, nil }
+		return chosen, nil
+	}
 	if model, err := ask("Orchestrator model override (blank keeps policy routing)", file.Orchestrator.Model); err == nil {
 		file.Orchestrator.Model = model
 	}
@@ -95,7 +122,11 @@ func runSetup(stdin io.Reader, stdout io.Writer, store secrets.Store) error {
 		if err != nil {
 			return err
 		}
-		defaultRuntime, err := ask("Default worker runtime for "+name, string(file.Orchestrator.Runtime))
+		chosen, err := workerRuntime()
+		if err != nil {
+			return err
+		}
+		defaultRuntime, err := ask("Default worker runtime for "+name, string(chosen))
 		if err != nil {
 			return err
 		}
@@ -403,6 +434,9 @@ func runAgentValidate(path string, stdout io.Writer) error {
 	}
 	return writeJSON(stdout, definition)
 }
+
+// automaticRuntime is the wizard's answer for leaving orchestrator.runtime out.
+const automaticRuntime = "automatic"
 
 // renderExampleConfig prints a starter inkuna.yaml.
 func renderExampleConfig(stdout io.Writer) error {

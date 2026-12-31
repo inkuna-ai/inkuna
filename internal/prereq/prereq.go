@@ -307,6 +307,15 @@ func OptionsFor(configuration config.Config) Options {
 // Check looks for every prerequisite of the platform. Items are checked
 // concurrently, so the probe must be safe for concurrent use.
 func Check(ctx context.Context, probe Probe, options Options) Report {
+	return checkWhere(ctx, probe, options, func(requirement) bool { return true })
+}
+
+// CheckProviders is Check for the provider CLIs alone.
+func CheckProviders(ctx context.Context, probe Probe, options Options) Report {
+	return checkWhere(ctx, probe, options, func(wanted requirement) bool { return wanted.group == GroupProvider })
+}
+
+func checkWhere(ctx context.Context, probe Probe, options Options, wanted func(requirement) bool) Report {
 	if options.OS == "" {
 		options.OS = runtime.GOOS
 	}
@@ -315,7 +324,7 @@ func Check(ctx context.Context, probe Probe, options Options) Report {
 	}
 	options.Binaries = withDefaults(options.Binaries)
 	platform := detectPlatform(probe, options.OS, options.Translated)
-	requirements := catalog(platform, options.Binaries, options.VersionArgs, options.goMinimum())
+	requirements := slices.DeleteFunc(catalog(platform, options.Binaries, options.VersionArgs, options.goMinimum()), func(found requirement) bool { return !wanted(found) })
 	items := make([]Item, len(requirements))
 	var wait sync.WaitGroup
 	for index, requirement := range requirements {

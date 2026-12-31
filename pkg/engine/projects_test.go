@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/inkuna-ai/inkuna/internal/app"
@@ -72,6 +73,14 @@ func TestProjectsAndBranchesGoThroughLocal(t *testing.T) {
 	}
 	if still, err := local.InspectRepository(ctx, repository); err != nil || still.Refused != "" || still.Restores != "" {
 		t.Fatalf("the repository after a cancelled connect = %+v %v, want it still unconnected", still, err)
+	}
+	// The fixture's machine has no CLI, so there is none to choose.
+	choice, err := local.ChooseRuntime(ctx)
+	if err != nil || choice.Runtime != "" || !strings.Contains(choice.Help, "No provider CLI is installed") {
+		t.Fatalf("the runtime chosen with no CLI installed = %+v %v", choice, err)
+	}
+	if _, err := local.AddProject(ctx, "Other", candidate.Path, ""); err == nil || !strings.Contains(err.Error(), choice.Help) {
+		t.Fatalf("connecting without a runtime = %v, want refused with how to sign in", err)
 	}
 	added, err := local.AddProject(ctx, "Other", candidate.Path, "codex")
 	if err != nil || added.ID == "" || added.Name != "Other" {

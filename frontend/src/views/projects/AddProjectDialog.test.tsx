@@ -11,6 +11,7 @@ import { AddProjectDialog } from "./AddProjectDialog";
 const bridge = vi.hoisted(() => ({
   addProject: vi.fn(),
   chooseDirectory: vi.fn(),
+  chooseRuntime: vi.fn(),
   inspectRepository: vi.fn(),
   listRuntimes: vi.fn(),
 }));
@@ -25,7 +26,10 @@ const project: Project = {
 };
 
 describe("AddProjectDialog", () => {
-  beforeEach(() => bridge.listRuntimes.mockResolvedValue([]));
+  beforeEach(() => {
+    bridge.listRuntimes.mockResolvedValue([]);
+    bridge.chooseRuntime.mockResolvedValue({ runtime: "claude" });
+  });
   afterEach(() => {
     // Unmount before the mocks reset, so an effect still pending when a test
     // ends never calls a reset mock or counts toward the next test.
@@ -41,13 +45,7 @@ describe("AddProjectDialog", () => {
     });
     bridge.addProject.mockResolvedValue(project);
     const onAdded = vi.fn();
-    render(
-      <AddProjectDialog
-        defaultRuntime="claude"
-        onAdded={onAdded}
-        onClose={() => {}}
-      />,
-    );
+    render(<AddProjectDialog onAdded={onAdded} onClose={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Choose folder…" }));
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Connects /src/bakery.",
@@ -66,19 +64,43 @@ describe("AddProjectDialog", () => {
     );
   });
 
+  it("says how to sign in when no CLI is, and leaves the choice to the person", async () => {
+    bridge.chooseRuntime.mockResolvedValue({
+      runtime: "",
+      help: "No provider CLI is signed in. Codex CLI: sign in with codex login.",
+    });
+    render(<AddProjectDialog onAdded={() => {}} onClose={() => {}} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("codex login");
+    const runtime = screen.getByLabelText("Default runtime");
+    expect(runtime).toHaveValue("");
+    expect(runtime).toBeRequired();
+    fireEvent.change(runtime, { target: { value: "codex" } });
+    expect(runtime).toHaveValue("codex");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps a runtime picked while Go was still asking the CLIs", async () => {
+    let answer: (choice: { runtime: string }) => void = () => {};
+    bridge.chooseRuntime.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    render(<AddProjectDialog onAdded={() => {}} onClose={() => {}} />);
+    const runtime = screen.getByLabelText("Default runtime");
+    expect(runtime).toHaveDisplayValue("Checking which CLIs are signed in…");
+    fireEvent.change(runtime, { target: { value: "copilot" } });
+    await act(async () => answer({ runtime: "claude" }));
+    expect(runtime).toHaveValue("copilot");
+  });
+
   it("shows Go's reason a folder cannot be connected and keeps the add off", async () => {
     bridge.inspectRepository.mockResolvedValue({
       path: "/src/bakery",
       name: "bakery",
       refused: "/src/bakery is already connected as bakery.",
     });
-    render(
-      <AddProjectDialog
-        defaultRuntime="codex"
-        onAdded={() => {}}
-        onClose={() => {}}
-      />,
-    );
+    render(<AddProjectDialog onAdded={() => {}} onClose={() => {}} />);
     const folder = screen.getByLabelText("Repository folder");
     fireEvent.change(folder, { target: { value: "/src/bakery" } });
     fireEvent.blur(folder);
@@ -95,13 +117,7 @@ describe("AddProjectDialog", () => {
       name: "bakery",
       restores: "bakery",
     });
-    render(
-      <AddProjectDialog
-        defaultRuntime="codex"
-        onAdded={() => {}}
-        onClose={() => {}}
-      />,
-    );
+    render(<AddProjectDialog onAdded={() => {}} onClose={() => {}} />);
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "Bakery app" },
     });
@@ -123,13 +139,7 @@ describe("AddProjectDialog", () => {
       "a project is already named bakery; choose another name",
     );
     const onAdded = vi.fn();
-    render(
-      <AddProjectDialog
-        defaultRuntime="codex"
-        onAdded={onAdded}
-        onClose={() => {}}
-      />,
-    );
+    render(<AddProjectDialog onAdded={onAdded} onClose={() => {}} />);
     const folder = screen.getByLabelText("Repository folder");
     fireEvent.change(folder, { target: { value: "/src/bakery" } });
     fireEvent.blur(folder);
@@ -150,13 +160,7 @@ describe("AddProjectDialog", () => {
         }),
       )
       .mockResolvedValueOnce({ path: "/src/bakery", name: "bakery" });
-    render(
-      <AddProjectDialog
-        defaultRuntime="codex"
-        onAdded={() => {}}
-        onClose={() => {}}
-      />,
-    );
+    render(<AddProjectDialog onAdded={() => {}} onClose={() => {}} />);
     const folder = screen.getByLabelText("Repository folder");
     fireEvent.change(folder, { target: { value: "/src/taken" } });
     fireEvent.blur(folder);
@@ -188,13 +192,7 @@ describe("AddProjectDialog", () => {
         answer = resolve;
       }),
     );
-    render(
-      <AddProjectDialog
-        defaultRuntime="codex"
-        onAdded={() => {}}
-        onClose={() => {}}
-      />,
-    );
+    render(<AddProjectDialog onAdded={() => {}} onClose={() => {}} />);
     const folder = screen.getByLabelText("Repository folder");
     fireEvent.change(folder, { target: { value: "/src/bakery" } });
     fireEvent.blur(folder);

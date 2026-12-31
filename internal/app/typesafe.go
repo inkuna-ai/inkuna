@@ -153,7 +153,7 @@ type JevStatusView struct {
 	DefaultModel         string  `json:"defaultModel"`
 	DefaultMinConfidence float64 `json:"defaultMinConfidence"`
 	// Escalation is the runtime of the LLM orchestrator, which staffs the
-	// stages Jev is unsure about.
+	// stages Jev is unsure about; empty when it is each project's own.
 	Escalation domain.Runtime `json:"escalation"`
 	// CheckedAt is when TypeSafe gave the answer Detail describes, for a
 	// rejected, unreachable, or refused state.
