@@ -1,6 +1,6 @@
 ---
 title: Inkuna architecture
-lastUpdated: 2026-12-28
+lastUpdated: 2026-12-30
 author: Brandon Manning
 tags: [architecture]
 status: current
@@ -314,6 +314,7 @@ flowchart LR
 - **Gates.** A gate names its inbox item, never what it asked or was answered. Its kind is `review`, `sign-in` (`inputs.sign_in`), `permission`, `check` (a check pause), or `input`. A review is decided when the run leaves review for anything but an end: `changes-requested` when the round moved on, `approved` otherwise. Any other gate is decided when its item is answered (`FinishDelivery`), even while another keeps the run waiting: a permission or a sign-in `granted` or `refused` by `storage.PermissionAllow` and `storage.SignInAccept`, anything else `answered`. An item asked while the run already waits opens its gate when it is saved. A run that ends at a gate is not decided there. `run.decided` names its `run.waiting` as its parent, and an attempt's `stage.started` names its round's `run.started` or `run.resumed`.
 - **Not logged.** A planning call's events, which belong to no run. Runs from before the run's own events existed have only their stage events.
 - **Reading it.** `inkunactl run events [--after N] RUN_ID` prints a run's events as JSON lines, from the database opened read-only, so it runs beside the app. Deleting a run's history deletes its log too.
+- **The run manifest.** `inkunactl run manifest RUN_ID` puts how the run's time divides, what it ran under, and what it produced in one JSON document, with its stages, decisions, and usage ([cli.md](cli.md#the-run-manifest)). `pkg/engine/manifest_read.go` builds it for `*Local` and `*Reader` alike from what is stored, and stores nothing.
 
 ## Usage accounting
 

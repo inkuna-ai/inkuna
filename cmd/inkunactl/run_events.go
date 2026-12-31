@@ -11,17 +11,26 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/domain"
 )
 
-const runEventsUsage = "usage: inkunactl run events [--after N] RUN_ID"
+const (
+	runEventsUsage = "usage: inkunactl run events [--after N] RUN_ID"
+	runUsageText   = runEventsUsage + "\n       inkunactl run manifest [--patch FILE] RUN_ID"
+)
 
 // runEventsPage is how many events are read from the database at a time.
 const runEventsPage = 500
 
 // runRun dispatches the run subcommands.
 func runRun(args []string, stdout io.Writer) error {
-	if len(args) == 0 || args[0] != "events" {
-		return errors.New(runEventsUsage)
+	if len(args) == 0 {
+		return errors.New(runUsageText)
 	}
-	return runRunEvents(args[1:], stdout)
+	switch args[0] {
+	case "events":
+		return runRunEvents(args[1:], stdout)
+	case "manifest":
+		return runRunManifest(args[1:], stdout)
+	}
+	return errors.New(runUsageText)
 }
 
 // runRunEvents prints a run's events from the run event log, one envelope

@@ -66,13 +66,9 @@ func (store *Store) planned(ctx context.Context, execution Execution) (started, 
 		finished, _ = time.Parse(time.RFC3339Nano, made)
 		return started, finished, nil
 	}
-	var earlier bool
-	if err := store.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM executions e JOIN executions r ON r.id=?1 WHERE e.workflow_id=r.workflow_id AND e.id<>r.id AND e.rerun_of='' AND (e.started_at<r.started_at OR (e.started_at=r.started_at AND e.id<r.id)))`,
-		execution.ID).Scan(&earlier); err != nil {
-		return started, finished, fmt.Errorf("read the runs of the plan of run %s: %w", execution.ID, err)
-	}
-	if earlier {
-		return started, finished, nil
+	counts, err := store.CountsPlanning(ctx, execution)
+	if err != nil || !counts {
+		return started, finished, err
 	}
 	planning, err := store.Planning(ctx, execution.WorkflowID)
 	if err != nil && !errors.Is(err, domain.ErrNotFound) {
@@ -82,4 +78,19 @@ func (store *Store) planned(ctx context.Context, execution Execution) (started, 
 		return *planning.StartedAt, *planning.FinishedAt, nil
 	}
 	return started, finished, nil
+}
+
+// CountsPlanning is whether a run counts the planning of its plan, its time
+// and its calls: the first run started from the plan does, and no other run
+// and no rerun, so adding up runs never counts planning twice.
+func (store *Store) CountsPlanning(ctx context.Context, execution Execution) (bool, error) {
+	if execution.RerunOf != "" {
+		return false, nil
+	}
+	var earlier bool
+	if err := store.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM executions e JOIN executions r ON r.id=?1 WHERE e.workflow_id=r.workflow_id AND e.id<>r.id AND e.rerun_of='' AND (e.started_at<r.started_at OR (e.started_at=r.started_at AND e.id<r.id)))`,
+		execution.ID).Scan(&earlier); err != nil {
+		return false, fmt.Errorf("read the runs of the plan of run %s: %w", execution.ID, err)
+	}
+	return !earlier, nil
 }

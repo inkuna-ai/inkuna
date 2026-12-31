@@ -48,6 +48,10 @@ type Split struct {
 	Stages []Stage
 	// CallsAgain is how many calls were made again for the same turn.
 	CallsAgain int
+	// RetriedAttempts is how many attempts were a stage run again as a
+	// retry, not as remediation. Without Parts it means nothing: why the
+	// rounds started was not recorded.
+	RetriedAttempts int
 }
 
 // Parts are whole milliseconds, each moment of the run in exactly one.
@@ -171,6 +175,11 @@ func Of(input Input) Split {
 	}
 	if !read.complete {
 		return split
+	}
+	for _, current := range read.attempts {
+		if current.work == retry {
+			split.RetriedAttempts++
+		}
 	}
 	parts := read.parts(again)
 	planned := func(at time.Time) int64 { return min(offset(read.created, at), 0) }

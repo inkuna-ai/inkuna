@@ -341,3 +341,24 @@ func TestEveryCallMadeAgainIsCounted(t *testing.T) {
 		t.Fatalf("%d calls were made again, want 2 of implement and 1 of docs", split.CallsAgain)
 	}
 }
+
+// A stage run again counts as a retry only when it is not remediation, and
+// one a later round reaches first does not count at all.
+func TestRetriedAttemptsLeaveOutRemediation(t *testing.T) {
+	t.Parallel()
+	for cause, want := range map[event.Cause]int{event.CauseChecks: 0, event.CauseChanges: 0, event.CauseCheckRerun: 1, event.CauseResume: 1} {
+		log := &record{}
+		log.begin()
+		log.start(1, "implement", 1)
+		log.finish(2, "implement", 1, event.OutcomeSucceeded)
+		log.round(2, 2, cause)
+		log.start(2, "implement", 2)
+		log.finish(3, "implement", 2, event.OutcomeSucceeded)
+		log.start(3, "verify", 2)
+		log.finish(4, "verify", 2, event.OutcomeSucceeded)
+		log.end(4, 2, event.OutcomeSucceeded)
+		if got := Of(Input{Events: log.events, Now: at(4)}).RetriedAttempts; got != want {
+			t.Errorf("a round started by %s has %d attempts retried, want %d", cause, got, want)
+		}
+	}
+}

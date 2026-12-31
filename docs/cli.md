@@ -1,6 +1,6 @@
 ---
 title: CLI workflow output, exit codes, and noninteractive mode
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-30
 author: Brandon Manning
 tags: [inkunactl, engine, cli, security]
 status: draft
@@ -443,6 +443,43 @@ answers:
 2. **Decode-time ambiguity check.** Before opening the engine, Go rejects with exit code `2` any two entries whose match keys (`stage`, `kind`, `round`, `question`, and for `permission` the `asks` set) could match the same decision (for example, one with `round: 0` and another with `round: 1` for the same `stage`, `kind`, and overlapping `question`). A repeated prompt needs distinct `round` or `question` values.
 3. **Single use.** Once an entry answers a decision, it is consumed and cannot match another decision in the same CLI invocation.
 4. **Unmatched mid-step decision.** Because mid-step decisions cannot outlive the engine ([ADR-002](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/002-foreground-cli-runs.md)), Go cancels the run, closes the engine, and exits `5` (`needs_input`, `awaiting: "decision"`), reporting the cancelled `Run` in `result` and the unanswered decision(s) as stored (state `"cancelled"`) in `pending`.
+
+## The run manifest
+
+`inkunactl run manifest [--patch FILE] RUN_ID` prints one JSON document that ties a run's result to the configuration it ran under and the patch it produced, for a benchmark or for comparing two runs ([ADR-022](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/022-run-manifest.md)). It reads the database read-only, so it works beside the desktop app. Like `inkunactl run events`, it is not a `workflow` command: it has no `--json` envelope, and it exits `0`, or `1` with the reason on stderr.
+
+`--patch FILE` also writes the run's patch, made again from the project's repository, so it works after the run's worktree is removed. The file is written only when the patch has the hash the run recorded. Otherwise the command fails, prints no manifest, and leaves any file already at that path as it was.
+
+The document holds facts only: IDs, names of stages, agents, runtimes, and models, versions, digests, counts, times, and codes. It never holds a title, a prompt, an answer, an error message, a branch, or a path. Every key is always present, and a measurement Inkuna does not have is `null`, never zero.
+
+| Field | What it holds |
+| --- | --- |
+| `schemaVersion` | `1`. A new field, or a new value in an open set, keeps it |
+| `run`, `task`, `plan` | Their IDs, the plan's `digest`, and whether a person edited it, for this run or one it reruns (`revised`) |
+| `final`, `state` | `final` is `false` for a run that has not ended, whose figures are up to now. An ended run that is continued later has another manifest |
+| `inkunaVersion`, `runtimes` | The build that ran the run last, and the version each runtime its plan uses answered with, `null` for one that did not answer |
+| `configuration` | The configuration `hash` the run last took and the digest of each of its `parts`. `rounds` has each one the run took, with its Inkuna and runtime versions. Hashes compare only between runs of one Inkuna version |
+| `routingPolicyVersion`, `pricingVersion` | The routing policy the plan was made with, and the pricing table that priced the calls, `null` when none or more than one did |
+| `time` | `totalMs`, `elapsedMs` since the run was created, `activeMs`, and `parts`, which never overlap and add up to `totalMs`. `parts` is `null` for a run created before Inkuna recorded when it queued |
+| `limited` | The limit the run stopped at, or `null` |
+| `rounds` | Each round and why it started: `start`, `checks`, `changes`, `check-rerun`, or `resume` |
+| `stages` | Each stage's kind, agent, runtime, model, and effort as planned, the `models` its calls used, and its `attempts`, with their outcome, error code, and times. Attempts overlap between stages, so they do not add up |
+| `decisions` | What the run waited on a person for: its kind, stage, round, state, and verdict |
+| `usage` | The model calls of the `run`, of its `planning`, and their `total`: tokens, cost in millionths of a US dollar, and premium requests in thousandths. A sum covers the calls that reported it, and the counts beside it (`inputUnreported`, `unpriced`, and so on) say how many it leaves out. `planning` is `null` when an earlier run from the same plan counts it |
+| `patch` | The commit the run started from (`base`), its last commit (`head`) and that commit's `tree`, the patch's `sha256`, and whether the workspace had `uncommitted` changes, which are not in the patch. `null` for a run that never had a workspace |
+| `record` | The benchmark's run record |
+
+`record` uses the benchmark's names. These need no explanation beyond the fields above: `repo_sha`, `config_hash`, `runtime_version`, `model_id`, `started_at`, `duration_ms`, `status`, and `patch_hash`. `config_hash`, `runtime_version`, and `model_id` are `null` when the run had more than one. The rest:
+
+| Field | Value |
+| --- | --- |
+| `input_tokens`, `cached_tokens`, `output_tokens`, `reasoning_tokens` | Fresh input and cache writes, cache reads, output, and the part of output that was reasoning, planning included. Each is `null` when any call did not report it, as Copilot does not report input |
+| `cost_usd`, `cost_source` | The cost, and `reported`, `estimated`, or `mixed`. When any call has no known cost they are `null` and `unknown`. A run that made no call cost `0`, with no source |
+| `retry_count` | Model calls started again, and stages run again other than to fix failed checks or requested changes |
+| `approval_count` | The plan's approvals, and each review, permission, and sign-in a person decided |
+| `human_minutes` | Always `null`: Inkuna knows how long the run waited (`time.parts.waitingMs`), not how long a person worked |
+| `experiment_id`, `task_id`, `arm_id`, `repetition`, `seed`, `log_path` | Always `null`, for the benchmark's runner to fill in. Inkuna's own task ID is `task` |
+| `acceptance_pass`, `regression_pass`, `policy_pass`, `violation_count`, `grader_version` | Always `null`, for the grader |
 
 ## Secret redaction
 

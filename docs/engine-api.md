@@ -1,6 +1,6 @@
 ---
 title: The engine API
-lastUpdated: 2026-12-18
+lastUpdated: 2026-12-30
 author: Brandon Manning
 tags: [architecture, engine, api]
 status: draft
@@ -68,6 +68,8 @@ sequenceDiagram
 `inkunactl workflow status`, `events`, and `decisions` only read, so they do not open an engine, which would take the data directory's lock ([ADR-002](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/002-foreground-cli-runs.md)). They open an `engine.Reader` with `engine.OpenReader`. It opens the database read-only (SQLite's `mode=ro`), takes no lock, and migrates nothing, so it works beside the desktop app or an engine in another process. It refuses a database whose migrations are not exactly this build's.
 
 A `Reader` has `Engine`'s reads, `Run`, `Runs`, `Decisions`, and `RunEvents`, and returns what `*Local` returns for the same directory, because both map the store through the same code. Its `RunEvents` follows a live run by looking for the events its owner stores. Like the engine's, it refuses a cursor past the run's last event as invalid, since no stream of that run gave it. A run whose engine crashed stays live in the database until the next engine on the directory marks it interrupted, so a caller following one bounds the wait with its context. `Close` ends the reader's streams with `ErrClosed` and closes the database.
+
+A `Reader` and a `*Local` also have `Manifest` and `Patch`, which are not part of `Engine` ([ADR-022](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/022-run-manifest.md)). `Manifest` returns the document `inkunactl run manifest` prints ([cli.md](cli.md#the-run-manifest)). `Patch` makes the run's patch again from the project's repository and writes it only when its hash is the one the run recorded. Otherwise it writes nothing and returns `ErrPatchUnavailable`, wrapped with why.
 
 ## The desktop
 
