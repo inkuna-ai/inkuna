@@ -295,9 +295,9 @@ func (cmd workflowCommand) runWorkflowApprove(args []string) error {
 		return streams.fail(command, err)
 	}
 	if planForm {
-		approval, err := local.Approve(ctx, pkgengine.ApproveRequest{SchemaVersion: pkgengine.SchemaVersion, OperationID: pkgengine.OperationID(options.key + ":approve"), Plan: pkgengine.PlanID(plan), Digest: digest})
+		approval, err := local.Approve(stop.ctx, pkgengine.ApproveRequest{SchemaVersion: pkgengine.SchemaVersion, OperationID: pkgengine.OperationID(options.key + ":approve"), Plan: pkgengine.PlanID(plan), Digest: digest})
 		if err != nil {
-			return streams.fail(command, err)
+			return streams.fail(command, stop.because(err))
 		}
 		if streams.mode == outputHuman {
 			// A rerun plan's approval starts only with the round its run
@@ -347,8 +347,8 @@ func (cmd workflowCommand) runWorkflowApprove(args []string) error {
 	if err := stop.stopped(); err != nil {
 		return streams.fail(command, err)
 	}
-	if _, err := local.Decide(ctx, request); err != nil {
-		return streams.fail(command, err)
+	if _, err := local.Decide(stop.ctx, request); err != nil {
+		return streams.fail(command, stop.because(err))
 	}
 	// The answered gate is not asked again when its waiting event is read.
 	d.asked[request.Decision] = true
@@ -453,9 +453,9 @@ func (cmd workflowCommand) runWorkflowRun(args []string) error {
 		return streams.fail(command, err)
 	}
 	if approvalID == "" {
-		approval, err := local.Approve(ctx, pkgengine.ApproveRequest{SchemaVersion: pkgengine.SchemaVersion, OperationID: d.operation("approve"), Plan: pkgengine.PlanID(plan), Digest: digest})
+		approval, err := local.Approve(stop.ctx, pkgengine.ApproveRequest{SchemaVersion: pkgengine.SchemaVersion, OperationID: d.operation("approve"), Plan: pkgengine.PlanID(plan), Digest: digest})
 		if err != nil {
-			return streams.fail(command, err)
+			return streams.fail(command, stop.because(err))
 		}
 		approvalID = string(approval.ID)
 	}
@@ -483,9 +483,9 @@ func (cmd workflowCommand) runWorkflowRun(args []string) error {
 	if err := stop.stopped(); err != nil {
 		return streams.fail(command, err)
 	}
-	run, err := local.Start(ctx, start)
+	run, err := local.Start(stop.ctx, start)
 	if err != nil {
-		return streams.fail(command, err)
+		return streams.fail(command, stop.because(err))
 	}
 	return d.follow(ctx, run, after)
 }
@@ -575,9 +575,9 @@ func (cmd workflowCommand) runWorkflowResume(args []string) error {
 	if err := stop.stopped(); err != nil {
 		return streams.fail(command, err)
 	}
-	run, err := local.Resume(ctx, pkgengine.ResumeRequest{SchemaVersion: pkgengine.SchemaVersion, OperationID: d.operation("resume"), Run: before.ID, Round: round, Discard: discard, Changes: changes})
+	run, err := local.Resume(stop.ctx, pkgengine.ResumeRequest{SchemaVersion: pkgengine.SchemaVersion, OperationID: d.operation("resume"), Run: before.ID, Round: round, Discard: discard, Changes: changes})
 	if err != nil {
-		return streams.fail(command, err)
+		return streams.fail(command, stop.because(err))
 	}
 	return d.follow(ctx, run, before.LastEvent)
 }
@@ -603,7 +603,6 @@ func (cmd workflowCommand) runWorkflowCancel(args []string) error {
 	if err := positiveTimeouts(parsed.set, map[string]time.Duration{"timeout": timeout}); err != nil {
 		return streams.fail(command, err)
 	}
-	ctx := context.Background()
 	stop := cmd.listen(streams, timeout)
 	defer stop.release()
 	local, err := stop.open(cmd)
@@ -614,9 +613,9 @@ func (cmd workflowCommand) runWorkflowCancel(args []string) error {
 	if err := stop.stopped(); err != nil {
 		return streams.fail(command, err)
 	}
-	run, err := local.Cancel(ctx, pkgengine.CancelRequest{SchemaVersion: pkgengine.SchemaVersion, OperationID: pkgengine.OperationID(operationKey(operationID) + ":cancel"), Run: pkgengine.RunID(parsed.args[0])})
+	run, err := local.Cancel(stop.ctx, pkgengine.CancelRequest{SchemaVersion: pkgengine.SchemaVersion, OperationID: pkgengine.OperationID(operationKey(operationID) + ":cancel"), Run: pkgengine.RunID(parsed.args[0])})
 	if err != nil {
-		return streams.fail(command, err)
+		return streams.fail(command, stop.because(err))
 	}
 	return reportResult(streams, workflowOK(command, run))
 }

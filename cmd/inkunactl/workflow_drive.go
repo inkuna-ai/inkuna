@@ -453,7 +453,7 @@ func (d *driver) answer(ctx context.Context, decision pkgengine.Decision) bool {
 		}
 		request = matched
 	}
-	if _, err := d.local.Decide(ctx, request); err != nil {
+	if _, err := d.local.Decide(d.stopper.ctx, request); err != nil {
 		d.failure = err
 		return false
 	}
@@ -676,7 +676,12 @@ func (d *driver) askReview(ctx context.Context, review pkgengine.Decision) (bool
 	default:
 		return false, nil
 	}
-	if _, err := d.local.Decide(ctx, request); err != nil {
+	if _, err := d.local.Decide(d.stopper.ctx, request); err != nil {
+		if d.stopper.cutShort(err) {
+			// Stopped before the answer was recorded: the run is still at
+			// its gate.
+			return false, nil
+		}
 		return false, err
 	}
 	return true, nil

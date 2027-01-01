@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"io"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -12,6 +14,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/testutil/fixture"
 	pkgengine "github.com/inkuna-ai/inkuna/pkg/engine"
 	"github.com/inkuna-ai/inkuna/pkg/event"
+	"github.com/inkuna-ai/inkuna/pkg/extension"
 )
 
 // planned plans a task on the fixture, for a command to run.
@@ -291,4 +294,120 @@ func TestASignalAtTheGateAgreesWithWhatIsReported(t *testing.T) {
 		}
 		stop.release()
 	}
+}
+
+// slowPolicy never decides about point: it says it was asked, and waits
+// until nobody is waiting for it.
+type slowPolicy struct {
+	point string
+	asked chan struct{}
+}
+
+func (slowPolicy) Name() string { return "slow" }
+
+func (policy slowPolicy) Register(registrar extension.Registrar) error {
+	registrar.Policy(policy)
+	return nil
+}
+
+func (policy slowPolicy) Check(ctx context.Context, decision extension.Decision) (extension.Verdict, error) {
+	if decision.Point != policy.point {
+		return extension.Verdict{}, nil
+	}
+	policy.asked <- struct{}{}
+	<-ctx.Done()
+	return extension.Verdict{}, ctx.Err()
+}
+
+// A policy slow to decide does not hold up stopping the command, which
+// reports why it stopped and not that the policy refused. What it was asked
+// about has not happened: nothing starts, and a run stays at its gate.
+func TestStoppingDoesNotWaitForAPolicy(t *testing.T) {
+	t.Parallel()
+	for _, point := range []string{extension.PointPlanApprove, extension.PointRunStart, extension.PointReviewApprove} {
+		for _, test := range []struct {
+			name string
+			code int
+		}{{"a signal", exitCancelled}, {"the limit", exitTimedOut}} {
+			t.Run(point+" "+test.name, func(t *testing.T) {
+				t.Parallel()
+				offline := stopped(t, fixture.Options{})
+				var args []string
+				var paused pkgengine.Run
+				if point == extension.PointReviewApprove {
+					review, run := pausedByScript(t, cli{offline: offline}, offline)
+					paused = run
+					args = []string{"approve", "--json", "--run", string(run.ID), "--decision", string(review.ID), "--stage", review.Stage, "--round", "1", "--approve"}
+				} else {
+					plan := planned(t, offline)
+					args = []string{"run", "--json", "--plan", string(plan.ID), "--digest", plan.Digest}
+				}
+				policy := slowPolicy{point: point, asked: make(chan struct{}, 1)}
+				limit, relay := newLimits(), make(chan os.Signal, 1)
+				script := cli{
+					offline: offline, after: limit.after, extensions: []extension.Extension{policy},
+					signals: func() (<-chan os.Signal, func()) { return relay, func() {} },
+				}
+				go func() {
+					<-policy.asked
+					if test.code == exitCancelled {
+						relay <- os.Interrupt
+					} else {
+						limit.timeout <- time.Time{}
+					}
+				}()
+				began := time.Now()
+				outcome := within(t, func() workflowOutcome { return script.run(limit.args(args...)...) })
+				if envelope := outcome.envelope(t); outcome.code != test.code || envelope.Error == nil || envelope.Error.Policy != "" {
+					t.Fatalf("%v = %d after %s: %q", args, outcome.code, time.Since(began), outcome.stderr)
+				}
+				var page pkgengine.RunPage
+				cli{offline: offline}.run("status", "--json").envelope(t).result(t, &page)
+				switch {
+				case paused.ID == "" && len(page.Runs) != 0:
+					t.Fatalf("a run started: %+v", page.Runs)
+				case paused.ID != "" && (len(page.Runs) != 1 || page.Runs[0].State != pkgengine.RunReviewing):
+					t.Fatalf("the run did not stay at its gate: %+v", page.Runs)
+				}
+			})
+		}
+	}
+}
+
+// stuckAt is a stderr that blocks once the command writes text, until free
+// is closed.
+type stuckAt struct {
+	text string
+	free chan struct{}
+}
+
+func (stuck stuckAt) Write(data []byte) (int, error) {
+	if strings.Contains(string(data), stuck.text) {
+		<-stuck.free
+	}
+	return len(data), nil
+}
+
+// Signals are given back before the forced close begins, so a third ends
+// the process however long closing takes.
+func TestAThirdSignalIsNotHeldUpByTheForcedClose(t *testing.T) {
+	t.Parallel()
+	relay, givenBack := make(chan os.Signal, 2), make(chan struct{})
+	cmd := workflowCommand{signals: func() (<-chan os.Signal, func()) {
+		return relay, sync.OnceFunc(func() { close(givenBack) })
+	}}
+	// Forcing says so first, so blocking there stands for a close that
+	// hangs.
+	stderr := stuckAt{text: "ending the workers now", free: make(chan struct{})}
+	stop := cmd.listen(newWorkflowStreams(outputJSON, io.Discard, stderr, nil), 0)
+	relay <- os.Interrupt
+	<-stop.stopping
+	relay <- os.Interrupt
+	select {
+	case <-givenBack:
+	case <-time.After(fixture.Wait):
+		t.Error("the signals were not given back while the forced close waited")
+	}
+	close(stderr.free)
+	stop.release()
 }

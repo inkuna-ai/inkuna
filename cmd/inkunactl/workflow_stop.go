@@ -40,8 +40,9 @@ const (
 type stopper struct {
 	streams *workflowStreams
 	timeout time.Duration
-	// ctx ends when the command is stopped, for work that leaves nothing
-	// behind when it is cut short: opening the engine, and planning.
+	// ctx ends when the command is stopped, for opening the engine and for
+	// its operations, each of which then either made nothing or completes
+	// and is answered.
 	ctx    context.Context
 	cancel context.CancelFunc
 	// stopping is closed when the command is stopped.
@@ -73,8 +74,9 @@ func (cmd workflowCommand) listen(streams *workflowStreams, timeout time.Duratio
 				if s.stop(stoppedBySignal) {
 					continue
 				}
-				// Returning gives the signals back, so one more ends this
-				// process, should closing the engine itself hang.
+				// Given back before the engine closes, so one more signal
+				// ends this process should closing it hang.
+				stopSignals()
 				s.force()
 				return
 			case <-expired:
@@ -183,19 +185,22 @@ func (s *stopper) stopped() error {
 	}
 }
 
-// because is err, or why the command was stopped when that is what err
-// comes from. A refusal is the engine's answer either way.
+// because is err, or why the command was stopped when that cut short what
+// failed.
 func (s *stopper) because(err error) error {
-	var refusal *pkgengine.Refusal
-	if err == nil || errors.As(err, &refusal) {
-		return err
-	}
-	if errors.Is(err, context.Canceled) || errors.Is(err, pkgengine.ErrClosed) || s.wasForced() {
-		if stopped := s.stopped(); stopped != nil {
-			return stopped
-		}
+	if s.cutShort(err) {
+		return s.stopped()
 	}
 	return err
+}
+
+// cutShort reports whether err comes of the command being stopped. Any
+// failure then does, whatever it says, since a git or a database call ended
+// by its context words that its own way; a refusal is the engine's answer
+// either way.
+func (s *stopper) cutShort(err error) bool {
+	var refusal *pkgengine.Refusal
+	return err != nil && s.why() != notStopped && !errors.As(err, &refusal)
 }
 
 // defineTimeout adds --timeout, which every command that waits takes.

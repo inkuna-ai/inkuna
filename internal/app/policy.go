@@ -118,6 +118,7 @@ func askPolicy(ctx context.Context, registered registeredPolicy, decision extens
 	default:
 		return policyUndecided(registered.name, "policy %q is still deciding %d earlier requests, so this is refused; try again", registered.name, cap(registered.running))
 	}
+	caller := ctx
 	ctx, cancel := context.WithTimeout(ctx, registered.timeout)
 	defer cancel()
 	type answer struct {
@@ -172,6 +173,11 @@ func askPolicy(ctx context.Context, registered registeredPolicy, decision extens
 	// both ready, select may take either, and an answer that came too late
 	// must not allow anything.
 	if err := ctx.Err(); err != nil {
+		// The caller stopped waiting, such as at Ctrl-C: nothing goes ahead,
+		// and it is not the policy that refused.
+		if stopped := caller.Err(); stopped != nil {
+			return fmt.Errorf("ask policy %q: %w", registered.name, stopped)
+		}
 		if errors.Is(err, context.DeadlineExceeded) {
 			return policyUndecided(registered.name, "policy %q did not decide within %s, so this is refused; try again", registered.name, registered.timeout)
 		}

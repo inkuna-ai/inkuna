@@ -19,23 +19,24 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/testutil/fixture"
 	pkgengine "github.com/inkuna-ai/inkuna/pkg/engine"
 	"github.com/inkuna-ai/inkuna/pkg/event"
+	"github.com/inkuna-ai/inkuna/pkg/extension"
 )
 
 // fixtureEngines opens each command's engine on the fixture's data
 // directory with its fake runtimes, through the real startup path: the
 // lock, ending what a crash left running, and marking live runs
 // interrupted.
-func fixtureEngines(offline *fixture.Fixture) openEngineFunc {
+func fixtureEngines(offline *fixture.Fixture, extensions ...extension.Extension) openEngineFunc {
 	return func(ctx context.Context, dataDir string) (*pkgengine.Local, error) {
 		options, err := offline.AppOptions()
 		if err != nil {
 			return nil, err
 		}
-		built, err := internalengine.New(internalengine.Options{DataDir: dataDir, App: options})
+		built, err := internalengine.New(internalengine.Options{DataDir: dataDir, App: options, Extensions: extensions})
 		if err != nil {
 			return nil, err
 		}
-		local, err := pkgengine.Open(internalengine.WithPrepared(ctx, built), pkgengine.Options{DataDir: dataDir})
+		local, err := pkgengine.Open(internalengine.WithPrepared(ctx, built), pkgengine.Options{DataDir: dataDir, Extensions: extensions})
 		if err != nil {
 			_ = built.Close(ctx)
 			return nil, err
@@ -58,6 +59,7 @@ type cli struct {
 	interactive bool
 	signals     func() (<-chan os.Signal, func())
 	after       func(time.Duration) <-chan time.Time
+	extensions  []extension.Extension
 }
 
 func (c cli) run(args ...string) workflowOutcome {
@@ -73,7 +75,7 @@ func (c cli) run(args ...string) workflowOutcome {
 	}
 	cmd := workflowCommand{
 		stdin: input, stdout: &stdout, stderr: errors, loadRedactor: staticRedactor(),
-		dataDir: c.offline.DataDir, engineOpener: fixtureEngines(c.offline), interactive: &interactive, signals: c.signals, after: c.after,
+		dataDir: c.offline.DataDir, engineOpener: fixtureEngines(c.offline, c.extensions...), interactive: &interactive, signals: c.signals, after: c.after,
 	}
 	return outcomeOf(cmd.run(args), &stdout, &stderr)
 }

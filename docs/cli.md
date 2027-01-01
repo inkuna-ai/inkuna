@@ -56,6 +56,7 @@ Every command that changes state (`plan`, `approve`, `run`, `resume`, and `cance
 | --- | --- | --- |
 | Planning | The planning calls end, and no plan is saved. | `3` |
 | `workflow run` asks whether to approve the plan | Nothing starts. The plan stays saved, `result` holds it, and stderr shows the command that starts it. | `3` |
+| Approving, starting, resuming, or answering, before the engine has recorded it | It does not happen: nothing starts, and a run at its gate stays there. Once recorded, it counts as a run that is going. | `3` |
 | A run is going, or the CLI asks about one | The run is cancelled, with its finished stages kept, and stderr shows how to resume it. | `3` |
 
 A run that finished or failed before the signal reached it is reported as it ended. Workers get a few seconds to stop on their own. A second signal ends them at once; the run is still stored as cancelled, and can be resumed. A third ends `inkunactl` itself, should closing the engine hang; the next Inkuna to open the data directory then ends what was left running and marks the run interrupted. The read commands hold nothing open, so a signal simply ends them.
@@ -75,6 +76,7 @@ What a limit does depends on what it found the command doing:
 | --- | --- | --- |
 | Planning | The planning calls end, and no plan is saved. | `6` |
 | Asking whether to approve a plan | The plan stays saved and unapproved, as if the answer were no. | `4` |
+| Approving, starting, resuming, or answering, before the engine has recorded it | It does not happen, as with Ctrl-C. | `6` |
 | A run is going | The run is cancelled and can be resumed, as with Ctrl-C. | `6` |
 | Asking about a review | The run stays paused at its gate, which outlives the command. | `4` |
 | Asking a mid-step question | The run is cancelled and can be resumed: a question cannot outlive the engine. | `6` |

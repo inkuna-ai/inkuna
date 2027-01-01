@@ -9,7 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/inkuna-ai/inkuna/internal/app"
 	"github.com/inkuna-ai/inkuna/internal/plandoc"
+	"github.com/inkuna-ai/inkuna/internal/storage/operation"
 	"github.com/inkuna-ai/inkuna/internal/testutil/fixture"
 	"github.com/inkuna-ai/inkuna/pkg/event"
 )
@@ -327,6 +329,33 @@ func TestTwoStartsAtOnceStartOneRun(t *testing.T) {
 		t.Fatalf("two starts answered %s and %s, want one run", first.ID, second.ID)
 	}
 	waitForRound(t, offline, local, first.ID, 1)
+}
+
+// A caller whose context ends just as its run is recorded is still told of
+// the run, which goes on: an error would read as a run that never started.
+func TestAStartThatWasMadeIsAnsweredThoughItsCallerStopped(t *testing.T) {
+	t.Parallel()
+	offline, local := offlineEngine(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	plan, err := local.Plan(ctx, planRequest(offline, "cli:plan", "Add a flag"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	approved, err := local.Approve(ctx, ApproveRequest{OperationID: "cli:approve", Plan: plan.ID, Digest: plan.Digest})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := StartRequest{OperationID: "cli:start", Approval: approved.ID}
+	run, err := operate(ctx, local, request.OperationID, 0, operation.KindStart, "", request, func(ctx context.Context) (string, error) {
+		started, err := app.EngineStart(ctx, local.engine.Service(), string(request.Approval), nil)
+		cancel()
+		return started.ID, err
+	}, readRun)
+	if err != nil || run.ID == "" {
+		t.Fatalf("the start = %+v, %v; want the run it made", run, err)
+	}
+	waitForRound(t, offline, local, run.ID, 1)
 }
 
 // A repeated Plan is answered with the notes the first was given: they are
