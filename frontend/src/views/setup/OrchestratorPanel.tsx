@@ -77,7 +77,7 @@ export function OrchestratorPanel({
         value={orchestrator.model}
         placeholder="blank keeps policy routing"
         hint={
-          orchestrator.model && !orchestrator.runtime
+          orchestrator.model && !orchestrator.runtime && !runtimeOverride
             ? "Not used until a runtime is chosen: a model belongs to one CLI"
             : undefined
         }

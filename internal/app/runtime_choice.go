@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 
-	"github.com/inkuna-ai/inkuna/internal/config"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/prereq"
 )
@@ -26,20 +25,25 @@ func RuntimeChoiceOf(ctx context.Context, service *Service) (RuntimeChoice, erro
 		return RuntimeChoice{}, err
 	}
 	service.configMu.RLock()
-	configuration := service.config
+	choose := service.runtimeChooser()
 	service.configMu.RUnlock()
-	return service.chooseRuntime(ctx, configuration), nil
+	return choose(ctx), nil
 }
 
-// chooseRuntime takes the configuration rather than reading it, since a
-// caller may hold configMu.
-func (service *Service) chooseRuntime(ctx context.Context, configuration config.Config) RuntimeChoice {
-	if configuration.Orchestrator.Runtime != "" {
-		return RuntimeChoice{Runtime: configuration.Orchestrator.Runtime}
+// runtimeChooser is the choice under the configuration in force now. The
+// caller holds configMu, so a save cannot land between what is read here,
+// and may release it before choosing: asking the CLIs takes seconds and
+// reads nothing a save replaces.
+func (service *Service) runtimeChooser() func(context.Context) RuntimeChoice {
+	if runtime := service.config.Orchestrator.Runtime; runtime != "" {
+		return func(context.Context) RuntimeChoice { return RuntimeChoice{Runtime: runtime} }
 	}
-	report := prereq.CheckProviders(ctx, service.prerequisiteProbe(), prereq.OptionsFor(configuration))
-	if runtime := report.Runtime(); runtime != "" {
-		return RuntimeChoice{Runtime: runtime}
+	probe, options := service.prerequisiteProbe(), prereq.OptionsFor(service.config)
+	return func(ctx context.Context) RuntimeChoice {
+		report := prereq.CheckProviders(ctx, probe, options)
+		if runtime := report.Runtime(); runtime != "" {
+			return RuntimeChoice{Runtime: runtime}
+		}
+		return RuntimeChoice{Help: report.SignInHelp()}
 	}
-	return RuntimeChoice{Help: report.SignInHelp()}
 }

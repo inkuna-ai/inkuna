@@ -510,7 +510,7 @@ A project's default runtime runs every step that names none, and plans the proje
 3. Antigravity CLI
 4. GitHub Copilot CLI, last because it cannot report whether it is signed in, so being installed is enough
 
-The checks are the ones `inkunactl doctor` runs (`prereq.CheckProviders`), and they run when a project is connected, not each time the configuration is read. What was chosen is saved as the entry's `defaultRuntime`.
+The checks are the ones `inkunactl doctor` runs (`prereq.CheckProviders`), and they run when a project is connected, not each time the configuration is read. The project keeps what was chosen in the database. **Add project** and `inkunactl setup` also write it to the entry as `defaultRuntime`; an entry added by hand is left as written, so the same file on another machine is chosen a runtime there.
 
 - **In the app**, the Add project form starts on the choice (`ChooseRuntime`), and any runtime can be picked instead. With none signed in, the form chooses none and says what to sign in to.
 - **`inkunactl setup`** offers the choice for each repository it registers. With none signed in it says so, and a runtime left blank is chosen when Inkuna next opens.

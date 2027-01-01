@@ -144,3 +144,30 @@ func TestDoctorSaysWhichRuntimeIsAutomatic(t *testing.T) {
 		}
 	}
 }
+
+// The form can ask for a runtime while Settings saves, so the choice reads
+// one configuration, under the lock a save holds. The race detector is what
+// fails this when it does not.
+func TestARuntimeIsChosenWhileTheConfigurationIsSaved(t *testing.T) {
+	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
+	service.config.Orchestrator.Runtime = ""
+	configuration := service.config
+	// This machine as it is probed, with no CLI on it to run.
+	t.Setenv("PATH", t.TempDir())
+	saved := make(chan struct{})
+	go func() {
+		defer close(saved)
+		for range 50 {
+			service.configMu.Lock()
+			service.applyConfig(configuration)
+			service.configMu.Unlock()
+		}
+	}()
+	for range 50 {
+		if choice, err := RuntimeChoiceOf(context.Background(), service); err != nil || choice.Runtime != "" || choice.Help == "" {
+			t.Errorf("with no CLI installed the choice is %+v %v", choice, err)
+			break
+		}
+	}
+	<-saved
+}

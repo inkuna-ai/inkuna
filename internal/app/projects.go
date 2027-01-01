@@ -444,7 +444,7 @@ func (service *Service) entryRuntime(ctx context.Context, entry config.Repositor
 	case current != "":
 		return current
 	}
-	if choice := service.chooseRuntime(ctx, service.config); choice.Runtime != "" {
+	if choice := service.runtimeChooser()(ctx); choice.Runtime != "" {
 		return choice.Runtime
 	}
 	return domain.RuntimeClaude
