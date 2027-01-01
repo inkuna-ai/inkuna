@@ -85,7 +85,7 @@ func systemInstall(shellPath string) installSystem {
 		output:     commandOutput,
 		loadConfig: config.Load,
 		setup: func(stdin io.Reader, stdout io.Writer) error {
-			return runSetup(stdin, stdout, secrets.Keyring{})
+			return runSetup(stdin, stdout, secrets.Keyring{}, prereq.System{})
 		},
 		userPath: install.SystemUserPath(),
 		open:     openApp,

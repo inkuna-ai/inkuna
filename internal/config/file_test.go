@@ -147,7 +147,7 @@ func TestMissingFileYieldsDefaults(t *testing.T) {
 	if err != nil || exists {
 		t.Fatalf("expected defaults without error, got exists=%v err=%v", exists, err)
 	}
-	if file.Orchestrator.Runtime != domain.RuntimeClaude || !file.Notifications.Desktop {
+	if file.Orchestrator.Runtime != "" || !file.Notifications.Desktop {
 		t.Fatalf("unexpected defaults %#v", file)
 	}
 }
@@ -259,7 +259,7 @@ func TestMultipleDocumentsAndEmptyFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	file, exists, err := ReadFile(path)
-	if err != nil || !exists || file.Orchestrator.Runtime != domain.RuntimeClaude {
+	if err != nil || !exists || file.Orchestrator.Runtime != "" {
 		t.Fatalf("an empty file must yield defaults: exists=%v err=%v", exists, err)
 	}
 }
@@ -764,5 +764,57 @@ func TestLoadDataDirReadsItsOwnConfigWhenPresent(t *testing.T) {
 	}
 	if loaded.ConfigPath != configPath || !loaded.ConfigExists || !loaded.Orchestrator.Disabled {
 		t.Fatalf("LoadDataDir = %+v, want %s loaded with orchestrator disabled", loaded, configPath)
+	}
+}
+
+// A runtime nobody chose is never written as if someone had, and one set in
+// the file or the environment is what everything uses.
+func TestTheOrchestratorRuntimeIsOnlyWhatWasChosen(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "inkuna.yaml")
+	if err := WriteFile(path, DefaultFile()); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(saved), "runtime:") {
+		t.Fatalf("a save wrote a runtime nobody chose:\n%s", saved)
+	}
+	automatic, _, err := ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chosen := automatic
+	chosen.Orchestrator.Runtime, chosen.Orchestrator.Model = domain.RuntimeCodex, "a-model"
+	modelOnly := automatic
+	modelOnly.Orchestrator.Model = "a-model"
+	for name, test := range map[string]struct {
+		file        File
+		environment string
+		effective   domain.Runtime
+		runtime     domain.Runtime
+		model       string
+	}{
+		"automatic":               {file: automatic, runtime: domain.RuntimeCopilot},
+		"a model without its CLI": {file: modelOnly, runtime: domain.RuntimeCopilot},
+		"the file":                {file: chosen, effective: domain.RuntimeCodex, runtime: domain.RuntimeCodex, model: "a-model"},
+		"the environment":         {file: chosen, environment: "claude", effective: domain.RuntimeClaude, runtime: domain.RuntimeClaude, model: "a-model"},
+	} {
+		getenv := func(variable string) string {
+			if variable == EnvOrchestratorRuntime {
+				return test.environment
+			}
+			return ""
+		}
+		configuration, err := FromFileIn(getenv, t.TempDir(), path, true, test.file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		planning := configuration.Orchestrator.For(domain.RuntimeCopilot)
+		if configuration.Orchestrator.Runtime != test.effective || planning.Runtime != test.runtime || planning.Model != test.model {
+			t.Errorf("%s: configured %q, plans a Copilot project on %q with model %q", name, configuration.Orchestrator.Runtime, planning.Runtime, planning.Model)
+		}
 	}
 }

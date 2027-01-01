@@ -74,6 +74,10 @@ export function ChooseDirectory(arg1) {
   return window['go']['desktop']['App']['ChooseDirectory'](arg1);
 }
 
+export function ChooseRuntime() {
+  return window['go']['desktop']['App']['ChooseRuntime']();
+}
+
 export function CommentTarget(arg1, arg2, arg3, arg4) {
   return window['go']['desktop']['App']['CommentTarget'](arg1, arg2, arg3, arg4);
 }

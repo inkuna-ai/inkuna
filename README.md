@@ -63,7 +63,7 @@ The same file can be edited in the desktop **Settings** screen. When the wizard 
 | --- | --- | --- |
 | `INKUNA_CONFIG` | Path to `inkuna.yaml` | `<data dir>/inkuna.yaml` |
 | `INKUNA_DATA_DIR` | SQLite, artifacts, worktrees, global agents | OS user config directory |
-| `INKUNA_ORCHESTRATOR_RUNTIME` | Runtime that plans and staffs stages | `claude` |
+| `INKUNA_ORCHESTRATOR_RUNTIME` | Runtime that plans and staffs stages | each project's default runtime |
 | `INKUNA_ORCHESTRATOR_MODEL` | Orchestrator model override | policy band |
 | `INKUNA_MAX_TASKS` | Concurrently executing workflows | `3` |
 | `INKUNA_MAX_CONCURRENCY` | Concurrent steps inside one workflow | `2` |

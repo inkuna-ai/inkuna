@@ -2,12 +2,17 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/inkuna-ai/inkuna/internal/config"
+	"github.com/inkuna-ai/inkuna/internal/domain"
+	"github.com/inkuna-ai/inkuna/internal/prereq"
 	"github.com/inkuna-ai/inkuna/internal/secrets"
 	"github.com/inkuna-ai/inkuna/internal/typesafe"
 )
@@ -48,7 +53,7 @@ func TestSetupStoresAnOptionalTypeSafeKeyWithoutDeclaringIt(t *testing.T) {
 				}
 			}
 			var stdout bytes.Buffer
-			if err := runSetup(strings.NewReader(setupAnswers(test.answers...)), &stdout, store); err != nil {
+			if err := runSetup(strings.NewReader(setupAnswers(test.answers...)), &stdout, store, noCLIs{}); err != nil {
 				t.Fatalf("setup: %v\n%s", err, stdout.String())
 			}
 			if !strings.Contains(stdout.String(), test.prompt) {
@@ -70,6 +75,65 @@ func TestSetupStoresAnOptionalTypeSafeKeyWithoutDeclaringIt(t *testing.T) {
 			// Declared secrets reach every check a repository runs.
 			if slices.Contains(file.SecretNames(), typesafe.EnvAPIKey) {
 				t.Error("the key must not be declared in inkuna.yaml")
+			}
+		})
+	}
+}
+
+// noCLIs is a machine with no program Inkuna looks for; codexOnly has Codex,
+// signed in.
+type noCLIs struct{}
+
+func (noCLIs) LookPath(string) (string, error) { return "", errors.New("not found") }
+func (noCLIs) Output(context.Context, string, ...string) ([]byte, error) {
+	return nil, errors.New("not found")
+}
+
+type codexOnly struct{}
+
+func (codexOnly) LookPath(name string) (string, error) {
+	if name == "codex" {
+		return name, nil
+	}
+	return "", errors.New("not found")
+}
+func (codexOnly) Output(context.Context, string, ...string) ([]byte, error) {
+	return []byte("codex 1.2.3"), nil
+}
+
+func TestSetupOffersARuntimeThatIsSignedIn(t *testing.T) {
+	for _, test := range []struct {
+		name                 string
+		probe                prereq.Probe
+		orchestrator, worker string
+		wantOrchestrator     domain.Runtime
+		wantWorker           domain.Runtime
+		says                 string
+	}{
+		{name: "automatic", probe: codexOnly{}, wantWorker: domain.RuntimeCodex, says: "Default worker runtime for repository [codex]"},
+		{name: "none signed in", probe: noCLIs{}, says: "No provider CLI is installed."},
+		{name: "none signed in, one named", probe: noCLIs{}, worker: "copilot", wantWorker: domain.RuntimeCopilot},
+		{name: "one set", probe: codexOnly{}, orchestrator: "claude", wantOrchestrator: domain.RuntimeClaude, wantWorker: domain.RuntimeClaude},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dataDir := t.TempDir()
+			t.Setenv(config.EnvDataDir, dataDir)
+			t.Setenv(config.EnvConfigFile, "")
+			t.Setenv(config.EnvOrchestratorRuntime, "")
+			answers := []string{"", test.orchestrator, "", "", "", "", filepath.Join(t.TempDir(), "repository"), "", test.worker, "", ""}
+			var stdout bytes.Buffer
+			if err := runSetup(strings.NewReader(strings.Join(answers, "\n")+"\n"), &stdout, secrets.NewMemory(), test.probe); err != nil {
+				t.Fatalf("setup: %v\n%s", err, stdout.String())
+			}
+			file, _, err := config.ReadFile(config.DefaultPath(dataDir))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(file.Repositories) != 1 || file.Orchestrator.Runtime != test.wantOrchestrator || file.Repositories[0].DefaultRuntime != test.wantWorker {
+				t.Fatalf("wrote orchestrator %q and %+v", file.Orchestrator.Runtime, file.Repositories)
+			}
+			if !strings.Contains(stdout.String(), test.says) {
+				t.Errorf("the wizard must say %q:\n%s", test.says, stdout.String())
 			}
 		})
 	}

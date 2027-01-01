@@ -40,6 +40,7 @@ import {
   type ProjectRemoval,
   type ProjectRemovalPreview,
   type RepositoryCandidate,
+  type RuntimeChoice,
   type RemoteAgent,
   type RemoteAgentPreview,
   type DeleteOptions,
@@ -127,6 +128,7 @@ import {
   GateArtifacts,
   GlobalDefinitionUsers,
   ImportLinearIssue,
+  ChooseRuntime,
   InspectRepository,
   ListUserMCPServers,
   MarkStoryDone,
@@ -331,6 +333,7 @@ declare global {
             repository: string,
             runtime: Runtime,
           ): Promise<Project>;
+          ChooseRuntime?(): Promise<RuntimeChoice>;
           InspectRepository?(folder: string): Promise<RepositoryCandidate>;
           PreviewRemoveProject?(
             projectID: string,
@@ -494,7 +497,7 @@ export async function getDashboard(): Promise<DashboardData> {
 export async function addProject(
   name: string,
   repository: string,
-  runtime: Runtime,
+  runtime: Runtime | "",
 ): Promise<Project> {
   if (desktop()?.AddProject)
     return AddProject(name, repository, runtime) as Promise<Project>;
@@ -502,9 +505,18 @@ export async function addProject(
     id: `preview-${Date.now()}`,
     name,
     repository,
-    defaultRuntime: runtime,
+    defaultRuntime: runtime || "claude",
     createdAt: new Date().toISOString(),
   };
+}
+
+/**
+ * The default runtime a new project takes, or how to sign in when no
+ * provider CLI is signed in. Go asks each CLI, so it can take seconds.
+ */
+export async function chooseRuntime(): Promise<RuntimeChoice> {
+  if (!desktop()?.ChooseRuntime) return { runtime: "claude" };
+  return ChooseRuntime() as unknown as Promise<RuntimeChoice>;
 }
 
 const projectsUnavailable =

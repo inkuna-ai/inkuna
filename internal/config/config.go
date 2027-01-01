@@ -240,9 +240,6 @@ func FromFileIn(getenv func(string) string, dataDir, path string, exists bool, f
 		configuration.Runtimes = append(configuration.Runtimes, spec)
 		configuration.RuntimeSecrets[name] = append([]string(nil), entry.Secrets...)
 	}
-	if configuration.Orchestrator.Runtime == "" {
-		configuration.Orchestrator.Runtime = domain.RuntimeClaude
-	}
 	if configuration.Orchestrator.MaxTurns < 0 {
 		configuration.Orchestrator.MaxTurns = 0 // unlimited: the planning timeout bounds the call
 	}

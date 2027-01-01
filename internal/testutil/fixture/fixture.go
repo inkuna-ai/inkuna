@@ -184,6 +184,8 @@ func (fixture *Fixture) AppOptions() ([]app.Option, error) {
 		// is read, so nothing they set changes the run, and no call
 		// leaves the machine.
 		app.WithSecrets(secrets.NewMemory()), app.WithEnvironment(noEnvironment),
+		// Nor are the CLIs on it asked whether they are signed in.
+		app.WithProbe(noPrograms{}),
 	}, nil
 }
 
@@ -202,6 +204,15 @@ func (fixture *Fixture) configuration() (config.Config, error) {
 		file.Orchestrator.Disabled = !fixture.orchestrated
 	}
 	return config.FromFileIn(noEnvironment, fixture.DataDir, path, exists, file)
+}
+
+// noPrograms is a machine with nothing Inkuna looks for installed.
+type noPrograms struct{}
+
+func (noPrograms) LookPath(string) (string, error) { return "", exec.ErrNotFound }
+
+func (noPrograms) Output(context.Context, string, ...string) ([]byte, error) {
+	return nil, exec.ErrNotFound
 }
 
 // noEnvironment is an environment with no variables set.

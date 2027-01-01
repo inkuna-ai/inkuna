@@ -3164,7 +3164,7 @@ describe("Inkuna desktop flows", () => {
     expect(
       within(screen.getByLabelText("Orchestrator runtime")).getByRole(
         "option",
-        { name: "Default (Claude Code)" },
+        { name: "Automatic (each project's runtime)" },
       ),
     ).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Max tasks"), {

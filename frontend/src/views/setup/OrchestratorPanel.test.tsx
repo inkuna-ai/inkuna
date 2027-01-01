@@ -254,3 +254,29 @@ test("an environment override locks the tuning fields and says so", () => {
     screen.getByText("overridden by $INKUNA_TEST_FLOOR=0.9"),
   ).toBeInTheDocument();
 });
+
+test("the model is said to be unused only when no runtime is set anywhere", () => {
+  const initial: ConfigFile = {
+    ...emptyConfigFile,
+    orchestrator: { ...emptyConfigFile.orchestrator, model: "a-model" },
+  };
+  const unused = /Not used until a runtime is chosen/;
+  const { unmount } = render(<Harness initial={initial} onChange={vi.fn()} />);
+  expect(screen.getByText(unused)).toBeInTheDocument();
+  unmount();
+
+  render(
+    <Harness
+      initial={initial}
+      overrides={[
+        {
+          field: "orchestrator.runtime",
+          variable: "INKUNA_ORCHESTRATOR_RUNTIME",
+          value: "codex",
+        },
+      ]}
+      onChange={vi.fn()}
+    />,
+  );
+  expect(screen.queryByText(unused)).not.toBeInTheDocument();
+});

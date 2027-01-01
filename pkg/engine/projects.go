@@ -37,6 +37,14 @@ type RepositoryCandidate struct {
 	Restores string `json:"restores,omitempty"`
 }
 
+// RuntimeChoice is the default runtime a new project takes.
+type RuntimeChoice struct {
+	// Runtime is empty when none was set and no provider CLI is signed in.
+	Runtime string `json:"runtime"`
+	// Help says how to sign in, when Runtime is empty.
+	Help string `json:"help,omitempty"`
+}
+
 // ProjectRemovalPreview is what removing a project would do.
 type ProjectRemovalPreview struct {
 	ProjectID  string `json:"projectId"`
@@ -233,8 +241,25 @@ func (local *Local) InspectRepository(ctx context.Context, folder string) (Repos
 	return RepositoryCandidate{Path: candidate.Path, Name: candidate.Name, Refused: candidate.Refused, Restores: candidate.Restores}, nil
 }
 
+// ChooseRuntime is the default runtime a project connected now takes when
+// none is given: the orchestrator's when one is set, else a provider CLI
+// that is installed and signed in. It asks each CLI, so it can take seconds.
+func (local *Local) ChooseRuntime(ctx context.Context) (RuntimeChoice, error) {
+	service, release, err := local.service()
+	if err != nil {
+		return RuntimeChoice{}, err
+	}
+	defer release()
+	choice, err := app.RuntimeChoiceOf(ctx, service)
+	if err != nil {
+		return RuntimeChoice{}, publicError(err)
+	}
+	return RuntimeChoice{Runtime: string(choice.Runtime), Help: choice.Help}, nil
+}
+
 // AddProject connects a repository as a project, or brings back a removed
-// one with its history.
+// one with its history. A blank runtime takes ChooseRuntime's, and is
+// refused when that is none.
 func (local *Local) AddProject(ctx context.Context, name, repository, runtime string) (Project, error) {
 	service, release, err := local.service()
 	if err != nil {

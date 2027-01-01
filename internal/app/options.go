@@ -6,6 +6,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/clock"
 	"github.com/inkuna-ai/inkuna/internal/config"
 	"github.com/inkuna-ai/inkuna/internal/domain"
+	"github.com/inkuna-ai/inkuna/internal/prereq"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
 	"github.com/inkuna-ai/inkuna/internal/secrets"
 )
@@ -24,6 +25,7 @@ type options struct {
 	environ       func(string) string
 	emitter       func(name string, data any)
 	backupFailure func(reason error) bool
+	probe         prereq.Probe
 }
 
 // WithClock makes c the clock that stamps the service's records and IDs, its
@@ -47,6 +49,12 @@ func WithRuntimes(runtimes map[domain.Runtime]agentruntime.AgentRuntime) Option 
 // gave.
 func WithConfiguration(configuration config.Config) Option {
 	return func(options *options) { options.configuration = &configuration }
+}
+
+// WithProbe checks what is installed and signed in through probe rather than
+// on this machine, so a test does not depend on the person's CLIs.
+func WithProbe(probe prereq.Probe) Option {
+	return func(options *options) { options.probe = probe }
 }
 
 // WithSecrets keeps secrets in store rather than the keychain, so a test
