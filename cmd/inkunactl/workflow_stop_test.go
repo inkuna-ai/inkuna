@@ -374,40 +374,102 @@ func TestStoppingDoesNotWaitForAPolicy(t *testing.T) {
 	}
 }
 
-// stuckAt is a stderr that blocks once the command writes text, until free
-// is closed.
-type stuckAt struct {
-	text string
-	free chan struct{}
-}
+// stuckStderr is a stderr nobody reads: a write to it blocks until free is
+// closed.
+type stuckStderr struct{ free chan struct{} }
 
-func (stuck stuckAt) Write(data []byte) (int, error) {
-	if strings.Contains(string(data), stuck.text) {
-		<-stuck.free
-	}
+func (stuck stuckStderr) Write(data []byte) (int, error) {
+	<-stuck.free
 	return len(data), nil
 }
 
-// Signals are given back before the forced close begins, so a third ends
-// the process however long closing takes.
-func TestAThirdSignalIsNotHeldUpByTheForcedClose(t *testing.T) {
+// Neither a stderr nobody reads nor an engine that hangs as it closes keeps
+// signals from working: the first stops the command, the second forces it,
+// and the signals are given back, so a third ends the process.
+func TestNothingStuckHoldsUpTheSignals(t *testing.T) {
 	t.Parallel()
-	relay, givenBack := make(chan os.Signal, 2), make(chan struct{})
+	relay, givenBack, closing := make(chan os.Signal, 2), make(chan struct{}), make(chan struct{})
 	cmd := workflowCommand{signals: func() (<-chan os.Signal, func()) {
 		return relay, sync.OnceFunc(func() { close(givenBack) })
 	}}
-	// Forcing says so first, so blocking there stands for a close that
-	// hangs.
-	stderr := stuckAt{text: "ending the workers now", free: make(chan struct{})}
-	stop := cmd.listen(newWorkflowStreams(outputJSON, io.Discard, stderr, nil), 0)
-	relay <- os.Interrupt
-	<-stop.stopping
-	relay <- os.Interrupt
-	select {
-	case <-givenBack:
-	case <-time.After(fixture.Wait):
-		t.Error("the signals were not given back while the forced close waited")
+	free := make(chan struct{})
+	stop := cmd.listen(newWorkflowStreams(outputJSON, io.Discard, stuckStderr{free: free}, nil), 0)
+	stop.mu.Lock()
+	stop.closeNow = func() {
+		close(closing)
+		<-free
 	}
-	close(stderr.free)
+	stop.mu.Unlock()
+	waitFor := func(what string, happened <-chan struct{}) {
+		t.Helper()
+		select {
+		case <-happened:
+		case <-time.After(fixture.Wait):
+			close(free)
+			t.Fatalf("%s did not happen", what)
+		}
+	}
+	relay <- os.Interrupt
+	waitFor("stopping the command", stop.stopping)
+	waitFor("ending its context", stop.ctx.Done())
+	if stop.why() != stoppedBySignal {
+		t.Fatalf("the command was stopped by %v", stop.why())
+	}
+	relay <- os.Interrupt
+	waitFor("closing the engine at once", closing)
+	waitFor("giving the signals back", givenBack)
+	close(free)
 	stop.release()
+}
+
+// A run is cancelled though stderr takes nothing.
+func TestARunIsCancelledThoughNobodyReadsStderr(t *testing.T) {
+	t.Parallel()
+	offline := stopped(t, fixture.Options{})
+	plan := planned(t, offline)
+	offline.Runtime.On("security", fakeruntime.Reply{Block: true})
+	ctx := context.Background()
+	local, err := fixtureEngines(offline)(ctx, offline.DataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = local.Close(ctx) }()
+	approval, err := local.Approve(ctx, pkgengine.ApproveRequest{OperationID: "test:approve", Plan: plan.ID, Digest: plan.Digest})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := local.Start(ctx, pkgengine.StartRequest{OperationID: "test:start", Approval: approval.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitForCall(t, offline, "security")
+	relay, free := make(chan os.Signal, 1), make(chan struct{})
+	cmd := workflowCommand{stdin: strings.NewReader(""), signals: func() (<-chan os.Signal, func()) { return relay, func() {} }}
+	streams := newWorkflowStreams(outputJSON, io.Discard, stuckStderr{free: free}, nil)
+	d := cmd.newDriver("workflow run", streams, local, driveOptions{key: "test"})
+	done := make(chan error, 1)
+	go func() { done <- d.follow(ctx, run, run.LastEvent) }()
+	relay <- os.Interrupt
+	deadline := time.Now().Add(fixture.Wait)
+	for {
+		now, err := local.Run(ctx, run.ID)
+		if err != nil {
+			t.Error(err)
+			break
+		}
+		if now.State == pkgengine.RunCancelled {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Errorf("the run is %s, want it cancelled", now.State)
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	close(free)
+	var exit exitError
+	if err := <-done; !errors.As(err, &exit) || exit.code != exitCancelled {
+		t.Errorf("follow = %v, want exit %d", err, exitCancelled)
+	}
+	d.stopper.release()
 }

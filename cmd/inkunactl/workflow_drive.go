@@ -141,8 +141,12 @@ func (d *driver) operation(step string) pkgengine.OperationID {
 // cancel cancels the run, once.
 func (d *driver) cancel() {
 	d.cancelOnce.Do(func() {
-		_ = d.streams.diagnostic("inkunactl: cancelling run %s", d.run)
-		if _, err := d.local.Cancel(context.Background(), pkgengine.CancelRequest{SchemaVersion: pkgengine.SchemaVersion, OperationID: d.operation("cancel"), Run: d.run}); err != nil && !d.stopper.wasForced() {
+		// Said only after: a stderr nobody reads must not hold up the cancel.
+		_, err := d.local.Cancel(context.Background(), pkgengine.CancelRequest{SchemaVersion: pkgengine.SchemaVersion, OperationID: d.operation("cancel"), Run: d.run})
+		switch {
+		case err == nil:
+			_ = d.streams.diagnostic("inkunactl: cancelling run %s", d.run)
+		case !d.stopper.wasForced():
 			_ = d.streams.diagnostic("inkunactl: cancel run %s: %v", d.run, err)
 		}
 	})

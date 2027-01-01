@@ -38,7 +38,6 @@ const (
 // from before the engine opens until after it closes, so no part of the
 // command is ended with its workers left running.
 type stopper struct {
-	streams *workflowStreams
 	timeout time.Duration
 	// ctx ends when the command is stopped, for opening the engine and for
 	// its operations, each of which then either made nothing or completes
@@ -49,20 +48,37 @@ type stopper struct {
 	stopping chan struct{}
 	// released ends the listening.
 	released chan struct{}
+	// notices are what say has yet to write, and noticed is closed once all
+	// of them are written.
+	notices chan string
+	noticed chan struct{}
 
 	mu     sync.Mutex
 	reason stopReason
 	forced bool
-	local  *pkgengine.Local
+	// closeNow closes the engine with no time left; nil before it opens.
+	closeNow func()
 }
+
+// noticeGrace is how long a command that is done waits for stderr to take
+// what say has yet to write.
+const noticeGrace = time.Second
 
 // listen starts listening for what stops the command. The caller calls
 // release once the engine is closed.
 func (cmd workflowCommand) listen(streams *workflowStreams, timeout time.Duration) *stopper {
-	s := &stopper{streams: streams, timeout: timeout, stopping: make(chan struct{}), released: make(chan struct{})}
+	s := &stopper{timeout: timeout, stopping: make(chan struct{}), released: make(chan struct{}), notices: make(chan string, 8), noticed: make(chan struct{})}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	relay, stopSignals := cmd.notifySignals()
 	go func() {
+		defer close(s.noticed)
+		for notice := range s.notices {
+			_ = streams.diagnostic("%s", notice)
+		}
+	}()
+	go func() {
+		// The listener alone says anything, so nothing is said after this.
+		defer close(s.notices)
 		defer stopSignals()
 		var expired <-chan time.Time
 		if timeout > 0 {
@@ -97,9 +113,25 @@ func (cmd workflowCommand) expiry(limit time.Duration) <-chan time.Time {
 	return time.After(limit)
 }
 
+// release ends the listening, once what the stopper said is written or
+// stderr has had its chance to take it.
 func (s *stopper) release() {
 	close(s.released)
 	s.cancel()
+	select {
+	case <-s.noticed:
+	case <-time.After(noticeGrace):
+	}
+}
+
+// say writes a line to stderr without waiting for it: a stderr nobody
+// reads, such as a full pipe, must not hold up stopping the command. Only
+// the listener calls it, at most twice, so there is always room.
+func (s *stopper) say(format string, args ...any) {
+	select {
+	case s.notices <- fmt.Sprintf(format, args...):
+	default:
+	}
 }
 
 // stop stops the command for reason, and reports false when it was stopped
@@ -112,9 +144,9 @@ func (s *stopper) stop(reason stopReason) bool {
 	}
 	s.reason = reason
 	if reason == stoppedByTimeout {
-		_ = s.streams.diagnostic("inkunactl: %v; stopping", s.timedOut())
+		s.say("inkunactl: %v; stopping", s.timedOut())
 	} else {
-		_ = s.streams.diagnostic("inkunactl: stopping; press Ctrl-C again to end the workers at once")
+		s.say("inkunactl: stopping; press Ctrl-C again to end the workers at once")
 	}
 	s.cancel()
 	close(s.stopping)
@@ -126,18 +158,12 @@ func (s *stopper) stop(reason stopReason) bool {
 func (s *stopper) force() {
 	s.mu.Lock()
 	s.forced = true
-	local := s.local
+	closeNow := s.closeNow
 	s.mu.Unlock()
-	_ = s.streams.diagnostic("inkunactl: ending the workers now")
-	if local != nil {
-		closeAtOnce(local)
+	s.say("inkunactl: ending the workers now")
+	if closeNow != nil {
+		closeNow()
 	}
-}
-
-func closeAtOnce(local *pkgengine.Local) {
-	expired, cancel := context.WithCancel(context.Background())
-	cancel()
-	_ = local.Close(expired)
 }
 
 // open opens the command's engine, under the stopper.
@@ -146,12 +172,17 @@ func (s *stopper) open(cmd workflowCommand) (*pkgengine.Local, error) {
 	if err != nil {
 		return nil, s.because(err)
 	}
+	closeNow := func() {
+		expired, cancel := context.WithCancel(context.Background())
+		cancel()
+		_ = local.Close(expired)
+	}
 	s.mu.Lock()
-	s.local = local
+	s.closeNow = closeNow
 	forced := s.forced
 	s.mu.Unlock()
 	if forced {
-		closeAtOnce(local)
+		closeNow()
 	}
 	return local, nil
 }
