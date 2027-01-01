@@ -21,6 +21,8 @@ type RerunPlan struct {
 	Task  string
 	Spec  domain.WorkflowSpec
 	Notes []string
+	// ConfigurationHash is the configuration the plan was made under.
+	ConfigurationHash string
 }
 
 // SaveRerunPlan records a new rerun plan, with the engine's Plan operation
@@ -45,8 +47,8 @@ func (store *Store) SaveRerunPlan(ctx context.Context, plan RerunPlan) error {
 		return err
 	}
 	defer func() { _ = transaction.Rollback() }()
-	if _, err := transaction.ExecContext(ctx, `INSERT INTO rerun_plans(id, run_id, task_id, spec_json, notes_json, created_at) VALUES(?,?,?,?,?,?)`,
-		plan.ID, plan.Run, plan.Task, string(spec), string(notes), timestamp(store.now())); err != nil {
+	if _, err := transaction.ExecContext(ctx, `INSERT INTO rerun_plans(id, run_id, task_id, spec_json, notes_json, configuration_hash, created_at) VALUES(?,?,?,?,?,?,?)`,
+		plan.ID, plan.Run, plan.Task, string(spec), string(notes), plan.ConfigurationHash, timestamp(store.now())); err != nil {
 		return fmt.Errorf("save rerun plan %s: %w", plan.ID, err)
 	}
 	if err := store.recordOperation(ctx, transaction, operation.KindPlan, plan.ID, plan.Task); err != nil {
@@ -64,7 +66,7 @@ func (store *Store) RerunPlan(ctx context.Context, id string) (RerunPlan, error)
 func rerunPlanIn(ctx context.Context, q querier, id string) (RerunPlan, error) {
 	var plan RerunPlan
 	var spec, notes string
-	err := q.QueryRowContext(ctx, `SELECT id, run_id, task_id, spec_json, notes_json FROM rerun_plans WHERE id=?`, id).Scan(&plan.ID, &plan.Run, &plan.Task, &spec, &notes)
+	err := q.QueryRowContext(ctx, `SELECT id, run_id, task_id, spec_json, notes_json, configuration_hash FROM rerun_plans WHERE id=?`, id).Scan(&plan.ID, &plan.Run, &plan.Task, &spec, &notes, &plan.ConfigurationHash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return RerunPlan{}, fmt.Errorf("%w: rerun plan %s", domain.ErrNotFound, id)
 	}

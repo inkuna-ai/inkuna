@@ -5,8 +5,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -23,6 +25,7 @@ const (
 	workflowApproveUsage = "usage: inkunactl workflow approve [--json] --plan PLAN_ID --digest SHA256 [--timeout DURATION] [--operation-id KEY]\n" +
 		"       inkunactl workflow approve [--json | --jsonl] --run RUN_ID --decision DECISION_ID --stage STAGE --round N (--approve | --request-changes TEXT [--to STAGE]) [--non-interactive] [--no-wait] [--answers FILE] [--timeout DURATION] [--wait-timeout DURATION] [--operation-id KEY]"
 	workflowRunUsage    = "usage: inkunactl workflow run [--json | --jsonl] (--approval APPROVAL_ID | --plan PLAN_ID --digest SHA256 | [plan flags] OBJECTIVE) [--round N] [--start-over] [--non-interactive] [--no-wait] [--answers FILE] [--timeout DURATION] [--wait-timeout DURATION] [--operation-id KEY]"
+	workflowDryRunUsage = "usage: inkunactl workflow run --dry-run [--json] [--project ID|PATH] [--title TEXT] [--kind KIND] [--criterion TEXT]... [--constraint TEXT]... [--label NAME]... [--rule NAME] [--restaff] [--timeout DURATION] OBJECTIVE"
 	workflowResumeUsage = "usage: inkunactl workflow resume [--json | --jsonl] --round N [--discard] [--change PATH]... [--non-interactive] [--no-wait] [--answers FILE] [--timeout DURATION] [--wait-timeout DURATION] [--operation-id KEY] RUN_ID"
 	workflowCancelUsage = "usage: inkunactl workflow cancel [--json] [--timeout DURATION] [--operation-id KEY] RUN_ID"
 )
@@ -363,10 +366,11 @@ func (cmd workflowCommand) runWorkflowRun(args []string) error {
 	var task taskFlags
 	var approvalID, plan, digest string
 	var round int
-	var startOver bool
+	var startOver, dryRun bool
 	var drive driveFlags
 	parsed, err := cmd.parse(command, workflowRunUsage, args, true, func(set *flag.FlagSet) {
 		task.define(set)
+		set.BoolVar(&dryRun, "dry-run", false, "plan the task and print the plan, saving neither and starting nothing; planning's model calls are made and paid for")
 		set.StringVar(&approvalID, "approval", "", "start from this pending approval")
 		set.StringVar(&plan, "plan", "", "approve and start this plan")
 		set.StringVar(&digest, "digest", "", "the plan's digest as you saw it")
@@ -378,6 +382,9 @@ func (cmd workflowCommand) runWorkflowRun(args []string) error {
 		return err
 	}
 	streams := parsed.streams
+	if dryRun {
+		return cmd.runWorkflowDryRun(command, parsed, task, drive.timeout)
+	}
 	fromPlan := plan != "" || digest != ""
 	describesTask := len(parsed.args) > 0 || task.from != ""
 	switch {
@@ -487,7 +494,62 @@ func (cmd workflowCommand) runWorkflowRun(args []string) error {
 	if err != nil {
 		return streams.fail(command, stop.because(err))
 	}
+	d.announce = true
 	return d.follow(ctx, run, after)
+}
+
+// dryRunFlags are the flags of workflow run a dry run takes: what describes
+// the task, where the result goes, and the limit on planning.
+var dryRunFlags = []string{"dry-run", "json", "project", "title", "kind", "criterion", "constraint", "label", "rule", "restaff", "timeout", "non-interactive"}
+
+// runWorkflowDryRun plans a task as workflow run would and prints the plan,
+// saving neither and starting nothing.
+func (cmd workflowCommand) runWorkflowDryRun(command string, parsed parsedArgs, task taskFlags, timeout time.Duration) error {
+	streams := parsed.streams
+	// Every other flag is about a run or a stored plan, and would be
+	// ignored here while it looked obeyed.
+	given := slices.Sorted(maps.Keys(parsed.set))
+	for _, name := range given {
+		if !slices.Contains(dryRunFlags, name) {
+			return streams.fail(command, usageError{err: fmt.Errorf("--%s does not go with --dry-run, which plans a new task and starts nothing\n%s", name, workflowDryRunUsage)})
+		}
+	}
+	if len(parsed.args) == 0 {
+		return streams.fail(command, usageError{err: errors.New(workflowDryRunUsage)})
+	}
+	if err := task.check(parsed.args); err != nil {
+		return streams.fail(command, err)
+	}
+	if err := positiveTimeouts(parsed.set, map[string]time.Duration{"timeout": timeout}); err != nil {
+		return streams.fail(command, err)
+	}
+	stop := cmd.listen(streams, timeout)
+	defer stop.release()
+	local, err := stop.open(cmd)
+	if err != nil {
+		return streams.fail(command, err)
+	}
+	defer closeEngine(streams, local)
+	request, err := cmd.planRequest(context.Background(), local, task, parsed.args, "")
+	if err != nil {
+		return streams.fail(command, err)
+	}
+	planned, err := local.DryRun(stop.ctx, request)
+	if err != nil {
+		return streams.fail(command, stop.because(err))
+	}
+	return reportResult(streams, workflowOK(command, planned))
+}
+
+// announceRun says on stderr which run started, and under what
+// configuration, before anything else about it: a caller that is killed
+// later still knows what to look for.
+func announceRun(streams *workflowStreams, run pkgengine.Run) {
+	configuration := "its configuration could not be read"
+	if run.ConfigurationHash != "" {
+		configuration = "configuration " + run.ConfigurationHash
+	}
+	_ = streams.diagnostic("inkunactl: run %s started, round %d (%s)", run.ID, run.Round, configuration)
 }
 
 // stoppedRunOf is the stopped run an approval of a rerun plan resumes in
@@ -579,6 +641,7 @@ func (cmd workflowCommand) runWorkflowResume(args []string) error {
 	if err != nil {
 		return streams.fail(command, stop.because(err))
 	}
+	d.announce = true
 	return d.follow(ctx, run, before.LastEvent)
 }
 

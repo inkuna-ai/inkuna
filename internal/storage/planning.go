@@ -27,6 +27,10 @@ type Planning struct {
 	// saved; nil for a plan made before they were kept.
 	StartedAt  *time.Time `json:"startedAt,omitempty"`
 	FinishedAt *time.Time `json:"finishedAt,omitempty"`
+	// ConfigurationHash is the configuration the plan was made under
+	// (ADR-022); empty for a plan made before it was kept, or when it could
+	// not be read.
+	ConfigurationHash string `json:"configurationHash,omitempty"`
 }
 
 // SavePlanning keeps what planning decided with the plan workflowID.

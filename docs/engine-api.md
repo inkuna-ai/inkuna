@@ -17,6 +17,7 @@ status: draft
 | Step | Method | Changes state |
 | --- | --- | --- |
 | Plan a task, or a rerun of a stopped run | `Plan` | yes: it calls the orchestrator |
+| Plan a task without saving the task or the plan | `(*Local).DryRun` | yes: it calls the orchestrator, and every time it is asked, since it keeps no operation |
 | Edit the plan | `Revise` | yes |
 | Approve the plan a person saw, then start a run from the approval | `Approve`, `Start` | yes |
 | Read a run, or list runs | `Run`, `Runs` | no |

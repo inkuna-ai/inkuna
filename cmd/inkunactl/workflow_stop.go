@@ -61,8 +61,9 @@ type stopper struct {
 }
 
 // noticeGrace is how long a command that is done waits for stderr to take
-// what say has yet to write.
-const noticeGrace = time.Second
+// what was said in the background about stopping it. Only a stderr nobody
+// reads takes that long.
+const noticeGrace = 5 * time.Second
 
 // listen starts listening for what stops the command. The caller calls
 // release once the engine is closed.

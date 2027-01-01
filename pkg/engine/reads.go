@@ -122,6 +122,9 @@ func runOf(ctx context.Context, store *storage.Store, execution storage.Executio
 			return Run{}, err
 		}
 	}
+	if run.ConfigurationHash, err = store.RunConfigurationHash(ctx, execution.ID); err != nil {
+		return Run{}, err
+	}
 	waiting, err := store.InputsWhere(ctx, storage.InputFilter{Run: execution.ID, States: []string{storage.InputPending, storage.InputDelivering}})
 	if err != nil {
 		return Run{}, fmt.Errorf("read what run %s waits on: %w", execution.ID, err)

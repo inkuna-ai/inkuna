@@ -479,3 +479,25 @@ func TestARevisionRetitlesThePlansTask(t *testing.T) {
 		t.Fatalf("the run = %+v %v, want it titled as renamed", run, err)
 	}
 }
+
+// A dry run takes a task alone, and a closed engine makes none.
+func TestADryRunRefusesWhatItCannotPlan(t *testing.T) {
+	t.Parallel()
+	offline, local := offlineEngine(t)
+	ctx := context.Background()
+	rerun := PlanRequest{Project: ProjectID(offline.ProjectID), From: "run-1"}
+	newer := planRequest(offline, "", "Add a flag")
+	newer.SchemaVersion = SchemaVersion + 1
+	for name, request := range map[string]PlanRequest{"a rerun": rerun, "no task": {Project: ProjectID(offline.ProjectID)}, "a newer schema": newer} {
+		var refusal *Refusal
+		if _, err := local.DryRun(ctx, request); !errors.As(err, &refusal) || refusal.Code != RefusalInvalid {
+			t.Errorf("a dry run of %s = %v, want it refused as invalid", name, err)
+		}
+	}
+	if err := local.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := local.DryRun(ctx, planRequest(offline, "", "Add a flag")); !errors.Is(err, ErrClosed) {
+		t.Errorf("a dry run on a closed engine = %v, want ErrClosed", err)
+	}
+}

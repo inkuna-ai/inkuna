@@ -369,19 +369,94 @@ const (
 	planningEventLimit       = 200
 )
 
+// builtPlan is a plan as planning made it, before anything of it is saved
+// but what its model calls spent.
+type builtPlan struct {
+	project    storage.Project
+	principal  extension.Principal
+	task       domain.TaskSpec
+	result     planner.Result
+	registry   agent.Registry
+	events     []domain.RunEvent
+	usageNotes []string
+	started    time.Time
+	// configuration is the hash of what it was planned under.
+	configuration string
+}
+
+// planningSpent reads what planning spent, and adds what could not be
+// recorded or read to the plan's notes.
+func (service *Service) planningSpent(ctx context.Context, built *builtPlan) []domain.UsageRecord {
+	usage, err := service.store.PlanningUsage(context.WithoutCancel(ctx), built.task.ID)
+	if err != nil {
+		usage, built.usageNotes = []domain.UsageRecord{}, append(built.usageNotes, "The orchestrator's usage could not be read: "+err.Error())
+	}
+	built.result.Notes = append(built.result.Notes, built.usageNotes...)
+	return usage
+}
+
 // planWorkflow builds and persists a plan (EnginePlan) under parent, which
-// carries the engine's operation to the store. Cancelling it ends planning's calls; once the
-// plan is built and being saved, it no longer stops it.
+// carries the engine's operation to the store. Cancelling it ends
+// planning's calls; once the plan is built and being saved, it no longer
+// stops it.
 func (service *Service) planWorkflow(parent context.Context, request WorkflowRequestView) (WorkflowPlanView, error) {
+	built, err := service.buildPlan(parent, request)
+	if err != nil {
+		return WorkflowPlanView{}, err
+	}
+	ctx := context.WithoutCancel(parent)
+	project, task, result := built.project, built.task, built.result
+	if err := service.store.CreateTask(ctx, project.ID, "planned", built.principal.ID, task); err != nil {
+		return WorkflowPlanView{}, fmt.Errorf("save task: %w", err)
+	}
+	if err := service.store.SaveWorkflow(ctx, "planned", result.Workflow); err != nil {
+		return WorkflowPlanView{}, fmt.Errorf("save workflow: %w", err)
+	}
+	finished := service.now()
+	if decision, err := json.Marshal(result.Decision); err == nil && len(result.Decision.Assignments) > 0 {
+		_, _ = service.storeArtifact(ctx, task.ID, "", "plan", agent.Orchestrator, "decision", "orchestrator-decision.json", "application/json", strings.NewReader(string(decision)))
+	}
+	usage := service.planningSpent(ctx, &built)
+	result.Notes = built.result.Notes
+	// Kept with the plan, for the engine to answer a repeated Plan with;
+	// the plan stands without them.
+	if err := service.store.SavePlanNotes(ctx, result.Workflow.ID, result.Notes); err != nil {
+		log.Printf("inkuna: %v", err)
+	}
+	view := WorkflowPlanView{
+		Project: projectView(project), Task: task, Workflow: result.Workflow, RuleName: result.RuleName, Orchestrated: result.Orchestrated,
+		Decision: result.Decision, Notes: result.Notes, Events: built.events, Candidates: agentCandidates(built.registry), Usage: usage,
+	}
+	if !result.Reused.IsZero() {
+		view.StaffingReused = result.Reused.UTC().Format(time.RFC3339)
+	}
+	for _, entry := range service.config.File.MCPServers {
+		view.MCPServers = append(view.MCPServers, entry.Brief())
+	}
+	// Kept with the plan, for its approval screen to be read again from the
+	// store (PlanScreenOf); the plan stands without them.
+	planning := planningOf(view.Decision, view.Events, view.StaffingReused)
+	planning.StartedAt, planning.FinishedAt = &built.started, &finished
+	planning.ConfigurationHash = built.configuration
+	if err := service.store.SavePlanning(ctx, result.Workflow.ID, planning); err != nil {
+		log.Printf("inkuna: %v", err)
+	}
+	return view, nil
+}
+
+// buildPlan plans a task without saving the task or the plan. What its
+// model calls spent is recorded as each returns, and a staffing decision is
+// kept for an identical request to reuse.
+func (service *Service) buildPlan(parent context.Context, request WorkflowRequestView) (builtPlan, error) {
 	if strings.TrimSpace(request.ProjectID) == "" {
-		return WorkflowPlanView{}, refuse(RefusedInvalid, "choose a project")
+		return builtPlan{}, refuse(RefusedInvalid, "choose a project")
 	}
 	// A title alone is the task's details too; details alone get a title.
 	if strings.TrimSpace(request.Objective) == "" {
 		request.Objective = request.Title
 	}
 	if strings.TrimSpace(request.Objective) == "" {
-		return WorkflowPlanView{}, refuse(RefusedInvalid, "write a title or the details of the task")
+		return builtPlan{}, refuse(RefusedInvalid, "write a title or the details of the task")
 	}
 	if request.Kind == "" {
 		request.Kind = domain.TaskImplementation
@@ -390,7 +465,7 @@ func (service *Service) planWorkflow(parent context.Context, request WorkflowReq
 		request.SourceKind = "request"
 	}
 	if request.SourceKind != "request" && request.SourceKind != "github" && request.SourceKind != "linear" {
-		return WorkflowPlanView{}, refuse(RefusedInvalid, "unsupported task source %q", request.SourceKind)
+		return builtPlan{}, refuse(RefusedInvalid, "unsupported task source %q", request.SourceKind)
 	}
 	started := service.now()
 	ctx, cancel := context.WithTimeout(parent, service.config.PlanningTimeout)
@@ -399,37 +474,42 @@ func (service *Service) planWorkflow(parent context.Context, request WorkflowReq
 	// the task records who.
 	principal, err := service.principal(ctx)
 	if err != nil {
-		return WorkflowPlanView{}, err
+		return builtPlan{}, err
 	}
 	project, err := service.store.Project(ctx, request.ProjectID)
 	if err != nil {
-		return WorkflowPlanView{}, fmt.Errorf("load project: %w", err)
+		return builtPlan{}, fmt.Errorf("load project: %w", err)
 	}
 	if err := refuseRemoved(project); err != nil {
-		return WorkflowPlanView{}, err
+		return builtPlan{}, err
 	}
 	// Before anything is spent: a definition this build cannot apply as
 	// its source requires refuses every plan in the project.
 	shared, err := service.checkSources(ctx, project)
 	if err != nil {
-		return WorkflowPlanView{}, err
+		return builtPlan{}, err
 	}
 	profile, err := repository.Inspect(ctx, project.Repository)
 	if err != nil {
-		return WorkflowPlanView{}, fmt.Errorf("profile repository: %w", err)
+		return builtPlan{}, fmt.Errorf("profile repository: %w", err)
 	}
 	packages, err := skill.Discover(filepath.Join(profile.Root, ".inkuna", "skills"))
 	if err != nil {
-		return WorkflowPlanView{}, fmt.Errorf("discover skills: %w", err)
+		return builtPlan{}, fmt.Errorf("discover skills: %w", err)
 	}
 	document, _, _, err := service.loadRules(project)
 	if err != nil {
-		return WorkflowPlanView{}, err
+		return builtPlan{}, err
 	}
 	registry, shadowed, err := service.agentRegistry(profile.Root)
 	if err != nil {
-		return WorkflowPlanView{}, fmt.Errorf("load agents: %w", err)
+		return builtPlan{}, fmt.Errorf("load agents: %w", err)
 	}
+	// What the plan is made under, and what a run of it will run under
+	// unless it changes first. Under configMu, as a start takes its own.
+	service.configMu.RLock()
+	configuration := service.runConfigurationFor(project, registry, packages)
+	service.configMu.RUnlock()
 	task := domain.TaskSpec{
 		Version:            domain.ContractVersion,
 		ID:                 service.newID("task"),
@@ -448,7 +528,7 @@ func (service *Service) planWorkflow(parent context.Context, request WorkflowReq
 	settings := service.config.Orchestrator.For(project.DefaultRuntime)
 	if !settings.ReadTools {
 		if workingDir, err = service.orchestratorDir(); err != nil {
-			return WorkflowPlanView{}, err
+			return builtPlan{}, err
 		}
 	}
 	var planningEvents []domain.RunEvent
@@ -490,7 +570,7 @@ func (service *Service) planWorkflow(parent context.Context, request WorkflowReq
 	asked.Title = strings.TrimSpace(request.Title)
 	checked, err := service.requireCurrentCycle(ctx, project.Repository, asked, "")
 	if err != nil {
-		return WorkflowPlanView{}, err
+		return builtPlan{}, err
 	}
 	// The task is saved only once planning succeeds, so its calls name who
 	// they were made for themselves.
@@ -500,10 +580,10 @@ func (service *Service) planWorkflow(parent context.Context, request WorkflowReq
 	titleNotes, titleCall, err := titleTask(ctx, &task, request.Title, titler, input.Options, input.Sink)
 	usageNotes := service.recordPlanningCall(ctx, origin, task.ID, input.Options, "title", titleCall)
 	if err != nil {
-		return WorkflowPlanView{}, err
+		return builtPlan{}, err
 	}
 	if _, err := service.requireCurrentCycle(ctx, project.Repository, task, checked); err != nil {
-		return WorkflowPlanView{}, err
+		return builtPlan{}, err
 	}
 	input.Task = task
 	// Each orchestrator call is recorded as soon as it returns: it was paid
@@ -516,14 +596,14 @@ func (service *Service) planWorkflow(parent context.Context, request WorkflowReq
 	usageNotes = append(usageNotes, service.recordJevCall(ctx, origin, task.ID, input.Options.RunID, result.Jev)...)
 	usageNotes = append(usageNotes, service.recordPlanningCall(ctx, origin, task.ID, input.Options, "staffing", result.Staffing)...)
 	if err != nil {
-		return WorkflowPlanView{}, err
+		return builtPlan{}, err
 	}
 	proposer, _ := input.Orchestrator.(orchestrator.BranchingProposer)
 	var branchingCall *orchestrator.Call
 	result.Workflow.Branching, branchingCall, err = service.planBranching(ctx, profile.Root, task, result.Workflow, proposer, input.Options, input.Sink)
 	usageNotes = append(usageNotes, service.recordPlanningCall(ctx, origin, task.ID, input.Options, "branching", branchingCall)...)
 	if err != nil {
-		return WorkflowPlanView{}, err
+		return builtPlan{}, err
 	}
 	result.Notes = append(titleNotes, result.Notes...)
 	if jevNote != "" {
@@ -535,61 +615,26 @@ func (service *Service) planWorkflow(parent context.Context, request WorkflowReq
 		result.Notes = append(result.Notes, fmt.Sprintf("remote agent %q is not used here: a local agent has the same name", name))
 	}
 	configureWorkflow(&result.Workflow, service.config.MaxConcurrency, profile, service.config.PlanningTimeout, service.config.WorkerTimeout, service.config.VerifierTimeout, service.config.ApprovalTimeout)
-	// Checked once before the plan is saved; after this the save completes
-	// whether or not the caller still waits, so it is whole or absent.
-	if err := ctx.Err(); err != nil {
-		return WorkflowPlanView{}, fmt.Errorf("plan the task: %w", err)
-	}
-	ctx = context.WithoutCancel(ctx)
-	if err := service.store.CreateTask(ctx, project.ID, "planned", principal.ID, task); err != nil {
-		return WorkflowPlanView{}, fmt.Errorf("save task: %w", err)
-	}
-	// The servers the view below shows, and the shared stages and groups the
-	// plan expanded, so approval can tell if one changes.
+	// The servers the approval screen shows, and the shared stages and
+	// groups the plan expanded, so approval can tell if one changes.
 	result.Workflow.MCPServerDigests = mcpServerDigests(service.config.File)
 	if result.Workflow.StageDigests, err = stageDigests(document, result.RuleName); err != nil {
-		return WorkflowPlanView{}, err
+		return builtPlan{}, err
 	}
 	result.Workflow.UserMCP = service.userMCPByRuntime()
 	applyUserServers(&result.Workflow, result.Workflow.UserMCP)
-	if err := service.store.SaveWorkflow(ctx, "planned", result.Workflow); err != nil {
-		return WorkflowPlanView{}, fmt.Errorf("save workflow: %w", err)
-	}
-	finished := service.now()
-	if decision, err := json.Marshal(result.Decision); err == nil && len(result.Decision.Assignments) > 0 {
-		_, _ = service.storeArtifact(ctx, task.ID, "", "plan", agent.Orchestrator, "decision", "orchestrator-decision.json", "application/json", strings.NewReader(string(decision)))
-	}
-	usage, err := service.store.PlanningUsage(context.WithoutCancel(ctx), task.ID)
-	if err != nil {
-		usage, usageNotes = []domain.UsageRecord{}, append(usageNotes, "The orchestrator's usage could not be read: "+err.Error())
-	}
-	result.Notes = append(result.Notes, usageNotes...)
-	// Kept with the plan, for the engine to answer a repeated Plan with;
-	// the plan stands without them.
-	if err := service.store.SavePlanNotes(ctx, result.Workflow.ID, result.Notes); err != nil {
-		log.Printf("inkuna: %v", err)
+	// Checked once before the plan is saved; after this the save completes
+	// whether or not the caller still waits, so it is whole or absent.
+	if err := ctx.Err(); err != nil {
+		return builtPlan{}, fmt.Errorf("plan the task: %w", err)
 	}
 	planningMu.Lock()
 	events := append([]domain.RunEvent(nil), planningEvents...)
 	planningMu.Unlock()
-	view := WorkflowPlanView{
-		Project: projectView(project), Task: task, Workflow: result.Workflow, RuleName: result.RuleName, Orchestrated: result.Orchestrated,
-		Decision: result.Decision, Notes: result.Notes, Events: events, Candidates: agentCandidates(registry), Usage: usage,
-	}
-	if !result.Reused.IsZero() {
-		view.StaffingReused = result.Reused.UTC().Format(time.RFC3339)
-	}
-	for _, entry := range service.config.File.MCPServers {
-		view.MCPServers = append(view.MCPServers, entry.Brief())
-	}
-	// Kept with the plan, for its approval screen to be read again from the
-	// store (PlanScreenOf); the plan stands without them.
-	planning := planningOf(view.Decision, view.Events, view.StaffingReused)
-	planning.StartedAt, planning.FinishedAt = &started, &finished
-	if err := service.store.SavePlanning(ctx, result.Workflow.ID, planning); err != nil {
-		log.Printf("inkuna: %v", err)
-	}
-	return view, nil
+	return builtPlan{
+		project: project, principal: principal, task: task, result: result, registry: registry, events: events, usageNotes: usageNotes,
+		started: started, configuration: configuration.hash,
+	}, nil
 }
 
 // agentCandidates lists every worker the approval screen may assign,

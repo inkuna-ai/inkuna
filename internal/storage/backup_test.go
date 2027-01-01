@@ -18,6 +18,9 @@ import (
 
 // olderDatabase is a database at path as the build before this one's last
 // migration left it, with a project in it.
+// beforeRerunPlanConfiguration undoes migration 055.
+var beforeRerunPlanConfiguration = []string{`ALTER TABLE rerun_plans DROP COLUMN configuration_hash`}
+
 // beforeRunConfigurations undoes migration 054.
 var beforeRunConfigurations = []string{
 	`DROP TABLE run_configurations`, `ALTER TABLE commits DROP COLUMN patch_sha256`, `ALTER TABLE commits DROP COLUMN tree`,
@@ -94,7 +97,7 @@ func olderDatabase(t *testing.T, path string) {
 	if _, err := store.db.Exec(`DELETE FROM schema_migrations WHERE version = ?`, LatestMigration()); err != nil {
 		t.Fatal(err)
 	}
-	for _, statement := range beforeRunConfigurations {
+	for _, statement := range beforeRerunPlanConfiguration {
 		if _, err := store.db.Exec(statement); err != nil {
 			t.Fatal(err)
 		}

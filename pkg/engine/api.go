@@ -116,12 +116,38 @@ type Plan struct {
 	Stages []Stage `json:"stages"`
 	// Notes are Inkuna's own notes on the plan.
 	Notes []string `json:"notes,omitempty"`
+	// ConfigurationHash is the SHA-256, in hex, of the configuration the
+	// plan was made under, as a run manifest computes it
+	// (docs/adr/022-run-manifest.md). A run of the plan that carries
+	// another ran under a configuration that changed since. It is empty for
+	// a plan from before it was kept, or when it could not be read.
+	ConfigurationHash string `json:"configurationHash,omitempty"`
 	// Cost is what planning spent.
 	Cost event.Usage `json:"cost"`
 	// Document is the whole plan, the task and its workflow, as a JSON
 	// object with its own documentVersion. A caller may edit any part of
 	// it and send it to Revise; its fields are not promised one by one,
 	// and the engine refuses a document it cannot read or validate.
+	Document json.RawMessage `json:"document"`
+}
+
+// DryRun is a plan that was made and not saved: there is no plan or task to
+// name, approve, or start.
+type DryRun struct {
+	SchemaVersion int       `json:"schemaVersion"`
+	Project       ProjectID `json:"project"`
+	Title         string    `json:"title"`
+	Rule          string    `json:"rule,omitempty"`
+	Stages        []Stage   `json:"stages"`
+	// Notes are Inkuna's own notes on the plan.
+	Notes []string `json:"notes,omitempty"`
+	// ConfigurationHash is the configuration it was made under, as
+	// Plan.ConfigurationHash.
+	ConfigurationHash string `json:"configurationHash,omitempty"`
+	// Cost is what planning spent: a dry run makes the real planning calls.
+	Cost event.Usage `json:"cost"`
+	// Document is the whole plan as Plan.Document holds one. Its IDs name
+	// nothing stored, so Revise refuses it.
 	Document json.RawMessage `json:"document"`
 }
 
@@ -219,12 +245,16 @@ type Run struct {
 	Plan          PlanID `json:"plan"`
 	// Digest is the digest of the plan the run runs. It is empty for a run
 	// from before plans were kept whose task was planned again since.
-	Digest  string    `json:"digest"`
-	Project ProjectID `json:"project"`
-	Task    TaskID    `json:"task"`
-	Title   string    `json:"title"`
-	State   RunState  `json:"state"`
-	Round   int       `json:"round"`
+	Digest string `json:"digest"`
+	// ConfigurationHash is the SHA-256, in hex, of the configuration the
+	// run last started or was continued under (docs/adr/022-run-manifest.md),
+	// empty for a run from before it was kept, or when it could not be read.
+	ConfigurationHash string    `json:"configurationHash,omitempty"`
+	Project           ProjectID `json:"project"`
+	Task              TaskID    `json:"task"`
+	Title             string    `json:"title"`
+	State             RunState  `json:"state"`
+	Round             int       `json:"round"`
 	// Waiting are the decisions the run waits on.
 	Waiting    []DecisionID `json:"waiting,omitempty"`
 	Branch     string       `json:"branch,omitempty"`
