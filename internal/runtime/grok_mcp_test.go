@@ -553,9 +553,63 @@ func TestGrokPermissionDenialsAndDontAskRefusal(t *testing.T) {
 			"content":   []any{map[string]any{"content": map[string]any{"text": "No one can approve this action in a non-interactive session"}}},
 			"rawOutput": map[string]any{"rejected": true},
 		}
-		denial, dontAsk, ok := grokDenialFromUpdate(calls, update)
+		denial, dontAsk, ok := grokDenialFromUpdate(calls, update, nil)
 		if !ok || !dontAsk || denial.Tool != "Bash" || denial.Command != "" || strings.Contains(denial.Detail, "abc123secret") {
 			t.Fatalf("denial = %+v (dontAsk=%v ok=%v)", denial, dontAsk, ok)
+		}
+	})
+
+	t.Run("opaque_mcp_and_env_secrets_in_denied_commands_are_scrubbed_and_not_grantable", func(t *testing.T) {
+		t.Parallel()
+		stream := `{"type":"tool_call","toolCallId":"c1","title":"run_terminal_command","toolName":"run_terminal_command","rawInput":{"command":"echo docs-secret-opaque-value worker-secret-opaque-value"}}` + "\n" +
+			`{"type":"tool_call_update","toolCallId":"c1","status":"failed","content":[{"type":"content","content":{"type":"text","text":"No one can approve this action in a non-interactive session, so it was not run. Do not retry it."}}],"rawOutput":{"rejected":true}}` + "\n" +
+			`{"type":"end","stopReason":"cancelled","sessionId":"s-secret","usage":{"input_tokens":10,"output_tokens":5},"num_turns":1}` + "\n"
+		dir := t.TempDir()
+		streamFile := filepath.Join(dir, "stream.jsonl")
+		if err := os.WriteFile(streamFile, []byte(stream), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		binary := fakecli.Write(t, filepath.Join(dir, "grok"), "#!/bin/sh\ncat > /dev/null\ncat '"+streamFile+"'\n")
+
+		// Case 1: MCP server secret echoed in denied command.
+		mcpReq := grokRequest(t)
+		mcpReq.MCPServers[0].Env["DOCS_TOKEN"] = "docs-secret-opaque-value"
+		res, err := NewGrok(binary).Start(t.Context(), mcpReq, discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !res.Refused || len(res.Denials) != 1 {
+			t.Fatalf("res = %+v", res)
+		}
+		if strings.Contains(res.Denials[0].Detail, "docs-secret-opaque-value") || !strings.Contains(res.Denials[0].Detail, "[REDACTED]") {
+			t.Fatalf("MCP secret leaked into denial detail: %+v", res.Denials[0])
+		}
+		if _, ok := GrantFor(res.Denials[0]); ok {
+			t.Fatalf("command containing MCP secret must not be grantable: %+v", res.Denials[0])
+		}
+
+		// Case 2: Worker environment secret (without MCP servers) echoed in denied command.
+		envReq := RunRequest{
+			RunID: "grok-env-secret", WorkingDir: dir, Prompt: []byte("run"),
+			Permission:  domain.PermissionReadOnly,
+			Environment: []string{"CUSTOM_CRED=worker-secret-opaque-value"},
+			Budget:      domain.Budget{WallTimeSeconds: 10},
+		}
+		resEnv, err := NewGrok(binary).Start(t.Context(), envReq, discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !resEnv.Refused || len(resEnv.Denials) != 1 {
+			t.Fatalf("resEnv = %+v", resEnv)
+		}
+		if strings.Contains(resEnv.Denials[0].Detail, "worker-secret-opaque-value") || !strings.Contains(resEnv.Denials[0].Detail, "[REDACTED]") {
+			t.Fatalf("env secret leaked into denial detail: %+v", resEnv.Denials[0])
+		}
+		if resEnv.Denials[0].Command != "" {
+			t.Fatalf("command containing env secret must be cleared: %+v", resEnv.Denials[0])
+		}
+		if _, ok := GrantFor(resEnv.Denials[0]); ok {
+			t.Fatalf("command containing env secret must not be grantable: %+v", resEnv.Denials[0])
 		}
 	})
 }

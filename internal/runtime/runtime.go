@@ -1804,6 +1804,7 @@ func (runtime *commandRuntime) scan(request RunRequest, reader io.Reader, events
 		return
 	}
 	over := false
+	scrub := secretScrubber(request.MCPServers, request.Environment)
 	emit := func(entry domain.RunEvent) {
 		if !over {
 			events <- entry
@@ -1857,7 +1858,7 @@ func (runtime *commandRuntime) scan(request RunRequest, reader io.Reader, events
 						}
 					}
 				case "tool_call_update":
-					if denial, dontAskCancel, ok := grokDenialFromUpdate(state.grokCalls, payload); ok {
+					if denial, dontAskCancel, ok := grokDenialFromUpdate(state.grokCalls, payload, scrub); ok {
 						if serversHaveSecrets(request.MCPServers) {
 							// Approving the command would change nothing
 							// (prepareMCP), so nobody is asked to.
@@ -1919,10 +1920,14 @@ func (runtime *commandRuntime) scan(request RunRequest, reader io.Reader, events
 				emit(coded(event(request.RunID, 0, domain.EventWarning, userServerProblems(runtime.kind, payload, state.given)[name], nil), inkevent.CodeMCPServer))
 			}
 			if denials := ExtractDenials(runtime.kind, payload); len(denials) > 0 {
-				if runtime.kind == domain.RuntimeAntigravity && serversHaveSecrets(request.MCPServers) {
-					// Approving the command would change nothing
-					// (prepareMCP), so nobody is asked to.
-					for index := range denials {
+				for index := range denials {
+					denials[index].Detail = scrub(denials[index].Detail)
+					if denials[index].Command != "" && scrub(denials[index].Command) != denials[index].Command {
+						denials[index].Command = ""
+					}
+					if runtime.kind == domain.RuntimeAntigravity && serversHaveSecrets(request.MCPServers) {
+						// Approving the command would change nothing
+						// (prepareMCP), so nobody is asked to.
 						denials[index].Command = ""
 					}
 				}

@@ -398,9 +398,11 @@ func grokHomeDenyRules(grokHome string) []string {
 
 // grokDenialFromUpdate translates a failed Grok tool_call_update into a
 // PermissionDenial by joining it with its pending tool_call via toolCallId.
+// scrub hides the call's known secrets before truncating Detail and prevents
+// any command carrying a known secret from being offered as a grant.
 // dontAskCancel reports that the denial came from dontAsk rejecting an
 // unapproved action in a non-interactive session (which cancels the turn).
-func grokDenialFromUpdate(calls map[string]grokPendingCall, payload map[string]any) (denial domain.PermissionDenial, dontAskCancel bool, ok bool) {
+func grokDenialFromUpdate(calls map[string]grokPendingCall, payload map[string]any, scrub func(string) string) (denial domain.PermissionDenial, dontAskCancel bool, ok bool) {
 	if stringField(payload, "type") != "tool_call_update" || stringField(payload, "status") != "failed" {
 		return domain.PermissionDenial{}, false, false
 	}
@@ -417,12 +419,18 @@ func grokDenialFromUpdate(calls map[string]grokPendingCall, payload map[string]a
 			}
 		}
 	}
+	scrubText := func(text string) string {
+		if scrub != nil {
+			text = scrub(text)
+		}
+		return redact(truncate(text, 300))
+	}
 	callID := stringField(payload, "toolCallId")
 	call, found := calls[callID]
 	if !found {
 		// Still record a denial if the stream started mid-call, without
 		// making it grantable.
-		return domain.PermissionDenial{Tool: "tool", Detail: redact(truncate(detail, 300))}, dontAskCancel, true
+		return domain.PermissionDenial{Tool: "tool", Detail: scrubText(detail)}, dontAskCancel, true
 	}
 	tool := grokDeniedTool(call.tool, call.input)
 	target := grokToolDetail(call.input)
@@ -431,11 +439,13 @@ func grokDenialFromUpdate(calls map[string]grokPendingCall, payload map[string]a
 	}
 	denial = domain.PermissionDenial{
 		Tool:   tool,
-		Detail: redact(truncate(target, 300)),
+		Detail: scrubText(target),
 	}
 	if tool == "Bash" {
 		if command, _ := call.input["command"].(string); command != "" {
-			denial.Command = askableCommand(command)
+			if scrub == nil || scrub(command) == command {
+				denial.Command = askableCommand(command)
+			}
 		}
 	}
 	return denial, dontAskCancel, true
