@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -447,14 +448,17 @@ func blockedRun(t *testing.T) (*fixture.Fixture, *pkgengine.Local, pkgengine.Run
 	return offline, local, run
 }
 
-// A run is cancelled though stderr takes nothing.
+// A run is cancelled, and its result reported, though stderr takes nothing
+// from the first line to the last.
 func TestARunIsCancelledThoughNobodyReadsStderr(t *testing.T) {
 	t.Parallel()
 	_, local, run := blockedRun(t)
 	ctx := context.Background()
 	relay, free := make(chan os.Signal, 1), make(chan struct{})
 	cmd := workflowCommand{stdin: strings.NewReader(""), signals: func() (<-chan os.Signal, func()) { return relay, func() {} }}
-	streams := newWorkflowStreams(outputJSON, io.Discard, stuckStderr{free: free}, nil)
+	defer close(free)
+	var stdout bytes.Buffer
+	streams := newWorkflowStreams(outputJSON, &stdout, stuckStderr{free: free}, nil)
 	d := cmd.newDriver("workflow run", streams, local, driveOptions{key: "test"})
 	d.announce = true
 	done := make(chan error, 1)
@@ -476,12 +480,21 @@ func TestARunIsCancelledThoughNobodyReadsStderr(t *testing.T) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	close(free)
-	var exit exitError
-	if err := <-done; !errors.As(err, &exit) || exit.code != exitCancelled {
-		t.Errorf("follow = %v, want exit %d", err, exitCancelled)
+	select {
+	case err := <-done:
+		var exit exitError
+		if !errors.As(err, &exit) || exit.code != exitCancelled {
+			t.Errorf("follow = %v, want exit %d", err, exitCancelled)
+		}
+	case <-time.After(fixture.Wait):
+		t.Fatal("the run's result was never reported")
 	}
 	d.stopper.release()
+	var reported pkgengine.Run
+	envelope(t, stdout.String(), &reported)
+	if reported.ID != run.ID || reported.State != pkgengine.RunCancelled {
+		t.Errorf("the result is %+v, want the run cancelled", reported)
+	}
 }
 
 // A command is not done while its cancel is still being sent or said, even

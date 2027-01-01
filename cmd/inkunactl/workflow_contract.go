@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/inkuna-ai/inkuna/internal/config"
 	"github.com/inkuna-ai/inkuna/internal/domain"
@@ -1099,8 +1100,12 @@ type workflowStreams struct {
 	stdout      io.Writer
 	humanStdout *redactingWriter
 	stderr      *redactingWriter
-	redactor    *outputRedactor
-	warnOnce    sync.Once
+	// stopping is closed once the command is stopped, after which stderr is
+	// not waited for without end.
+	stopping chan struct{}
+	stopOnce sync.Once
+	redactor *outputRedactor
+	warnOnce sync.Once
 }
 
 func newWorkflowStreams(mode outputMode, stdout, stderr io.Writer, redactor *outputRedactor) *workflowStreams {
@@ -1113,11 +1118,13 @@ func newWorkflowStreams(mode outputMode, stdout, stderr io.Writer, redactor *out
 	if redactor == nil {
 		redactor = newOutputRedactor(nil)
 	}
+	stopping := make(chan struct{})
 	return &workflowStreams{
 		mode:        mode,
 		stdout:      stdout,
 		humanStdout: &redactingWriter{dst: stdout, redactor: redactor},
-		stderr:      &redactingWriter{dst: stderr, redactor: redactor},
+		stderr:      &redactingWriter{dst: &stoppableWriter{dst: stderr, stopping: stopping}, redactor: redactor},
+		stopping:    stopping,
 		redactor:    redactor,
 	}
 }
@@ -1135,6 +1142,52 @@ func (streams *workflowStreams) warnShortSecrets() {
 		}
 		_ = streams.stderr.Flush()
 	})
+}
+
+// stopWaiting says the command was stopped: from now on a write to stderr
+// has noticeGrace to be taken.
+func (streams *workflowStreams) stopWaiting() {
+	streams.stopOnce.Do(func() { close(streams.stopping) })
+}
+
+// stoppableWriter is a stderr that cannot hold up a stopped command. A full
+// pipe nobody reads blocks a write, as it does for any program, until the
+// command is stopped. The write then has noticeGrace more, after which it is
+// left behind and everything after it is dropped, so the command still
+// reports its result and exits. Its caller writes one thing at a time.
+type stoppableWriter struct {
+	dst       io.Writer
+	stopping  <-chan struct{}
+	abandoned bool
+}
+
+func (writer *stoppableWriter) Write(data []byte) (int, error) {
+	if writer.abandoned {
+		return len(data), nil
+	}
+	type outcome struct {
+		written int
+		err     error
+	}
+	done := make(chan outcome, 1)
+	// A copy, since a write left behind outlives this call.
+	kept := bytes.Clone(data)
+	go func() {
+		written, err := writer.dst.Write(kept)
+		done <- outcome{written, err}
+	}()
+	select {
+	case result := <-done:
+		return result.written, result.err
+	case <-writer.stopping:
+	}
+	select {
+	case result := <-done:
+		return result.written, result.err
+	case <-time.After(noticeGrace):
+		writer.abandoned = true
+		return len(data), nil
+	}
 }
 
 // diagnostic writes progress, prompts, warnings, or resume instructions to

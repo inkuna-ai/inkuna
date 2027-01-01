@@ -91,6 +91,8 @@ Every command that changes state (`plan`, `approve`, `run`, `resume`, and `cance
 
 A run that finished or failed before the signal reached it is reported as it ended. Workers get a few seconds to stop on their own. A second signal ends them at once; the run is still stored as cancelled, and can be resumed. A third ends `inkunactl` itself, should closing the engine hang; the next Inkuna to open the data directory then ends what was left running and marks the run interrupted. The read commands hold nothing open, so a signal simply ends them.
 
+A stderr nobody reads, such as a full pipe, does not keep a stopped command from ending. It gives stderr five seconds to take what it says, then drops the rest and still reports the result on stdout.
+
 ### Time limits
 
 Every wait has a limit. Both flags take a duration such as `90s` or `2h`, and zero or less is refused with exit code `2`.
