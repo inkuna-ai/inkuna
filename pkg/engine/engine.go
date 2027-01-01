@@ -109,8 +109,11 @@ func Open(ctx context.Context, options Options) (*Local, error) {
 // Options.ShutdownPolicy, flushes state, and returns once every process the
 // engine started has ended and it has given up the data directory. With
 // ShutdownDrain, if ctx expires before active runs finish, Close cancels what
-// remains, finishes cleanup, and returns ctx.Err(). Calling Close again does
-// nothing.
+// remains, finishes cleanup, and returns ctx.Err(). With ShutdownCancel, the
+// processes still running when ctx expires are ended at once rather than
+// given a few seconds to stop, and Close still returns only once its cleanup
+// is done. Calling Close again waits for the first call, and ends the
+// processes at once if its own ctx expires first.
 func (local *Local) Close(ctx context.Context) error {
 	return local.engine.Close(ctx)
 }

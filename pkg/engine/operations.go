@@ -58,7 +58,7 @@ func operate[T any](ctx context.Context, local *Local, id OperationID, schema in
 	if err != nil {
 		return zero, err
 	}
-	repeat := func(record operation.Record) (T, error) {
+	repeat := func(ctx context.Context, record operation.Record) (T, error) {
 		if record.Hash != hash || record.Kind != kind {
 			return zero, fmt.Errorf("operation %s: %w", id, ErrOperationConflict)
 		}
@@ -70,16 +70,17 @@ func operate[T any](ctx context.Context, local *Local, id OperationID, schema in
 	// repeatStored answers the request stored under id, which got there
 	// while this one ran.
 	repeatStored := func() (T, error) {
+		ctx := context.WithoutCancel(ctx)
 		record, err := store.Operation(ctx, string(id))
 		if err != nil {
 			return zero, err
 		}
-		return repeat(record)
+		return repeat(ctx, record)
 	}
 	record, err := store.Operation(ctx, string(id))
 	switch {
 	case err == nil:
-		return repeat(record)
+		return repeat(ctx, record)
 	case !errors.Is(err, operation.ErrNotFound):
 		return zero, err
 	}
@@ -113,7 +114,9 @@ func operate[T any](ctx context.Context, local *Local, id OperationID, schema in
 	if !pending.Written() {
 		return zero, fmt.Errorf("%s did not record operation %s with what it made", kind, id)
 	}
-	return read(ctx, store, made)
+	// The change is made, so a caller that stopped waiting as it was is
+	// still told: an error here would read as a run that never started.
+	return read(context.WithoutCancel(ctx), store, made)
 }
 
 // requestHash is the SHA-256 of the request's canonical form, without its

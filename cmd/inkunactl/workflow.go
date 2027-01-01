@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/inkuna-ai/inkuna/internal/config"
 	"github.com/inkuna-ai/inkuna/internal/domain"
@@ -91,6 +92,8 @@ type workflowCommand struct {
 	// signals relays the signals that stop a foreground run; nil is the
 	// process's own.
 	signals func() (<-chan os.Signal, func())
+	// after is what the limits on waiting expire by; nil is time.After.
+	after func(time.Duration) <-chan time.Time
 }
 
 // runWorkflow dispatches inkunactl workflow subcommands under ADR-017's output,

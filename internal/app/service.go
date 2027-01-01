@@ -478,7 +478,9 @@ func Shutdown(service *Service) {
 // waits for every child process and background task to finish, flushes state,
 // closes the store, and releases the data-directory lock. beforeClose, if
 // non-nil, runs after active runs and background workers have stopped and
-// before the store closes.
+// before the store closes. Without drain, the processes still running when
+// ctx ends are ended at once (EndProcessesNow) rather than given time to
+// stop, and everything after them is still waited for.
 func ShutdownWithPolicy(service *Service, ctx context.Context, drain bool, beforeClose func()) error {
 	if ctx == nil {
 		ctx = context.Background()
@@ -515,6 +517,10 @@ func ShutdownWithPolicy(service *Service, ctx context.Context, drain bool, befor
 		}
 	} else {
 		service.cancelAllRuns()
+		// After the runs are cancelled, so one whose worker this ends is
+		// stored as cancelled, not as failed.
+		stop := context.AfterFunc(ctx, func() { EndProcessesNow(service) })
+		defer stop()
 		service.closeRuntimes()
 		service.runsWG.Wait()
 	}
@@ -555,6 +561,15 @@ func ShutdownWithPolicy(service *Service, ctx context.Context, drain bool, befor
 		return drainErr
 	}
 	return closeErr
+}
+
+// EndProcessesNow ends at once every process a service that is cancelling
+// its runs still has running, for a person who will not wait for them to
+// stop on their own. One still draining its runs is left to finish them.
+func EndProcessesNow(service *Service) {
+	if service.cancelling.Load() && service.processes != nil {
+		service.processes.Kill()
+	}
 }
 
 // runReservation holds one slot in Service.runsWG reserved before a run,

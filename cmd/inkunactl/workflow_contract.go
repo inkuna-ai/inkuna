@@ -282,6 +282,14 @@ func workflowNeedsInput(command string, run pkgengine.Run, pending []pkgengine.D
 	}
 }
 
+// workflowTimedOut builds the envelope of a run cancelled because a limit
+// on waiting expired: --timeout, or --wait-timeout for a question mid-step.
+func workflowTimedOut(command string, run pkgengine.Run, reason error) workflowResult {
+	result := workflowFromError(command, waitTimeoutError{err: reason})
+	result.Result = run
+	return result
+}
+
 // workflowFromRun classifies the outcome of driving a run to a terminal or
 // review-gate checkpoint state. Pending approvals and review gates never map
 // to exitOK. A RunWaiting run with non-review decisions is not a final outcome

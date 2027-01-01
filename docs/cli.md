@@ -1,6 +1,6 @@
 ---
 title: CLI workflow output, exit codes, and noninteractive mode
-lastUpdated: 2026-12-30
+lastUpdated: 2027-01-01
 author: Brandon Manning
 tags: [inkunactl, engine, cli, security]
 status: draft
@@ -33,7 +33,7 @@ Each command takes its flags before or after its arguments. `INKUNA_DATA_DIR` ch
 | `workflow cancel RUN_ID` | Cancels a run no process is driving, such as one paused at its review gate. It exits `0` with the cancelled run. | `Run` |
 | `workflow status RUN_ID` | Reads one run. It exits `0` whatever the run's state, since it only reports where the run is. | `Run` |
 | `workflow status [--project ID] [--state STATE]... [--limit N] [--after CURSOR]` | Lists runs, newest first, a page at a time. `--after` takes the page's `next`. | `RunPage` |
-| `workflow events [--after CURSOR] [--follow] RUN_ID` | Prints the run's events after the cursor. Without `--follow` it stops at the last event stored when it was asked, even while the run is live. With `--follow` it waits for each event the run's owner stores, and ends when the run does. With `--jsonl` each event is a line on stdout; without it, a line per event gives its number, time, kind, stage, and outcome. | `{"events": [...], "cursor"}` |
+| `workflow events [--after CURSOR] [--follow [--timeout DURATION]] RUN_ID` | Prints the run's events after the cursor. Without `--follow` it stops at the last event stored when it was asked, even while the run is live. With `--follow` it waits for each event the run's owner stores, and ends when the run does, or at `--timeout` ([Time limits](#time-limits)). With `--jsonl` each event is a line on stdout; without it, a line per event gives its number, time, kind, stage, and outcome. | `{"events": [...], "cursor"}` |
 | `workflow decisions [--state pending\|answered\|cancelled]... [--run RUN_ID] [--project ID]` | Lists what runs wait on a person for, and what was decided, oldest first. | `[]Decision` |
 
 A run, state, or cursor the engine does not know is refused with exit code `2` (`not_found` or `invalid`), and so is an `--after` cursor past the run's last event, which no event of the run gave. A data directory with no database fails with exit code `1`, and nothing is created there.
@@ -45,8 +45,44 @@ A run, state, or cursor the engine does not know is refused with exit code `2` (
 - **Progress.** Under `--jsonl` each event is a line on stdout. In human mode each event is a line on stderr, and stdout gets the run's summary when it stops. Under `--json` nothing is written until the one envelope at the end.
 - **Review gates.** With a terminal, the CLI shows the review and asks, one at a time, reading what is pending again after each answer (approving one review resolves all of the run's reviews): approve, request changes (when the review names a stage to send them to), or leave it paused. Without a terminal, or with `--no-wait`, the run stays paused at its gate, the engine closes, and the CLI exits `4`. stderr shows the `workflow approve` command that reopens it. A review counts once the run is at it: the engine records a review's question a moment before it moves the run to `reviewing` and logs its `run.waiting`, and the CLI follows the run to that event, so a paused run is always reported `reviewing`, with `run.waiting` its last event.
 - **Mid-step questions** (`input`, `permission`, `sign-in`, `check`). With a terminal, the CLI asks them. Without one, it answers them from `--answers` ([below](#mid-step-decision-answers---answers-file)). One that no answer names, or that the engine refuses, cancels the run, which exits `5` (`needs_input`) or with the refusal's code.
-- **Signals.** The first `SIGINT`, `SIGTERM`, or `SIGHUP` cancels the run, even while the CLI is asking the person something. The run ends cancelled, with its finished stages kept, the CLI exits `3`, and stderr shows the `workflow resume` command that resumes it in place. A run that ends failed or interrupted gets the same hint.
+- **Signals.** The first `SIGINT`, `SIGTERM`, or `SIGHUP` cancels the run, even while the CLI is asking the person something ([Ctrl-C](#ctrl-c)). The run ends cancelled, with its finished stages kept, the CLI exits `3`, and stderr shows the `workflow resume` command that resumes it in place. A run that ends failed or interrupted gets the same hint.
 - **Operation IDs.** Every request the command sends has an operation ID under one key per invocation, such as `cli-<random>:start`. `--operation-id KEY` names the key, so a retried command sends the same requests and gets back what the first sent got ([engine-api.md](engine-api.md#the-cli)).
+
+### Ctrl-C
+
+Every command that changes state (`plan`, `approve`, `run`, `resume`, and `cancel`) listens for `SIGINT`, `SIGTERM`, and `SIGHUP` from before its engine opens until after it closes, so none of them leaves a worker running:
+
+| When the signal comes | What happens | Exit code |
+| --- | --- | --- |
+| Planning | The planning calls end, and no plan is saved. | `3` |
+| `workflow run` asks whether to approve the plan | Nothing starts. The plan stays saved, `result` holds it, and stderr shows the command that starts it. | `3` |
+| Approving, starting, resuming, or answering, before the engine has recorded it | It does not happen: nothing starts, and a run at its gate stays there. Once recorded, it counts as a run that is going. | `3` |
+| A run is going, or the CLI asks about one | The run is cancelled, with its finished stages kept, and stderr shows how to resume it. | `3` |
+
+A run that finished or failed before the signal reached it is reported as it ended. Workers get a few seconds to stop on their own. A second signal ends them at once; the run is still stored as cancelled, and can be resumed. A third ends `inkunactl` itself, should closing the engine hang; the next Inkuna to open the data directory then ends what was left running and marks the run interrupted. The read commands hold nothing open, so a signal simply ends them.
+
+### Time limits
+
+Every wait has a limit. Both flags take a duration such as `90s` or `2h`, and zero or less is refused with exit code `2`.
+
+| Flag | Commands | Limits | Default |
+| --- | --- | --- | --- |
+| `--timeout` | `plan`, `approve`, `run`, `resume`, `cancel`, and `events --follow` | The whole command | `24h` |
+| `--wait-timeout` | `approve`, `run`, and `resume` | Each prompt, from when it is shown until it is answered | `timeouts.approval` in `inkuna.yaml` ([configuration.md](configuration.md)), which is `15m` unless set |
+
+What a limit does depends on what it found the command doing:
+
+| Limit reached while | What happens | Exit code |
+| --- | --- | --- |
+| Planning | The planning calls end, and no plan is saved. | `6` |
+| Asking whether to approve a plan | The plan stays saved and unapproved, as if the answer were no. | `4` |
+| Approving, starting, resuming, or answering, before the engine has recorded it | It does not happen, as with Ctrl-C. | `6` |
+| A run is going | The run is cancelled and can be resumed, as with Ctrl-C. | `6` |
+| Asking about a review | The run stays paused at its gate, which outlives the command. | `4` |
+| Asking a mid-step question | The run is cancelled and can be resumed: a question cannot outlive the engine. | `6` |
+| `events --follow` | Only the following stops. `result` holds the events read and the cursor to follow on from, and the run goes on. | `6` |
+
+`--timeout` measures this command, not the run: time at a prompt counts, and a resumed run starts a new one. To limit the run's own working time, calls, or cost, set `limits.run` ([budgets.md](budgets.md)).
 
 ## Output streams and modes
 
@@ -121,7 +157,7 @@ Standard `error.code` values map directly from `pkg/engine` errors and CLI condi
 | `internal` | Unexpected engine, storage, or I/O failure | `1` |
 | `cancelled` | Signal cancellation or `engine.RunCancelled` | `3` |
 | `needs_input` | Mid-step decision had no matching noninteractive answer | `5` |
-| `timed_out` | Bounded wait limit exceeded | `6` |
+| `timed_out` | `--timeout` or `--wait-timeout` expired ([Time limits](#time-limits)) | `6` |
 
 `engine.ErrSubscriberBehind` is handled internally by resubscribing from the last cursor and never reaches the caller.
 
@@ -341,9 +377,9 @@ Every `inkunactl workflow` command exits with one of seven cross-platform codes:
 | `1` | `ExitFailed` | `failed` | Execution, runtime, storage, or environment failure (`RunFailed`, `RunInterrupted`, `ErrDataDirInUse`, `ErrClosed`, unexpected I/O or engine error). |
 | `2` | `ExitInvalid` | `invalid` | Validation failure, bad flags or usage, invalid or ambiguous `--answers` file, `*engine.Refusal` (`invalid`, `state`, `policy`, `approval`, `budget`), `ErrPlanChanged`, `ErrNotFound`, `ErrOperationConflict`, or `ErrCursorExpired`. |
 | `3` | `ExitCancelled` | `cancelled` | Foreground run was cancelled by signal (`SIGINT`, `SIGTERM`, or `SIGHUP` on Unix; Ctrl-C, Ctrl-Break, or console close on Windows) or ended in `RunCancelled`. |
-| `4` | `ExitPaused` | `paused` | Stopped at an approval checkpoint: pending plan approval, or a review gate reached in noninteractive mode or with `--no-wait`. |
+| `4` | `ExitPaused` | `paused` | Stopped at an approval checkpoint: pending plan approval, or a review gate reached in noninteractive mode or with `--no-wait`, left paused, or not answered in time. |
 | `5` | `ExitNeedsInput` | `needs_input` | Noninteractive run stopped because a mid-step decision (`input`, `permission`, `sign-in`, `check`) had no matching explicit answer. |
-| `6` | `ExitTimedOut` | `timed_out` | Bounded wait limit exceeded before the run finished. |
+| `6` | `ExitTimedOut` | `timed_out` | `--timeout` expired, or nobody answered a mid-step question within `--wait-timeout` ([Time limits](#time-limits)). |
 
 Note the distinction between driving a run and issuing a cancel command: `inkunactl workflow cancel RUN_ID` exits `0` (`ok`) when it successfully cancels the run, while a foreground `run`, `approve`, or `resume` whose run is cancelled exits `3` (`cancelled`).
 
@@ -385,7 +421,7 @@ sequenceDiagram
 - `workflow approve --plan PLAN_ID --digest SHA256` calls `Engine.Approve` for that exact plan and digest ([ADR-011](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/011-approvals.md)).
 - Without a terminal, `workflow run` starts a run only when given `--approval APPROVAL_ID` or an explicit `--plan PLAN_ID --digest SHA256`.
 - Calling `workflow run` noninteractively with a new task and no explicit approval plans the task and exits `4` (`paused`, `awaiting: "plan_approval"`) with the `Plan` in `result`. stderr shows the `workflow run --plan ... --digest ...` command that starts it.
-- With a terminal, `workflow run` given a new task shows the plan's stages and asks the person to approve that version. Anything but yes leaves it unapproved, and the command exits `4` as above.
+- With a terminal, `workflow run` given a new task shows the plan's stages and asks the person to approve that version. Anything but yes, or no answer within `--wait-timeout`, leaves it unapproved, and the command exits `4` as above.
 
 ### Review gates
 

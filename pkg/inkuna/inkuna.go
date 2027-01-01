@@ -112,6 +112,9 @@ func Run(opts Options) error {
 			setDockIcon(opts.Icon)
 		},
 		OnShutdown: func(ctx context.Context) {
+			// A context that had ended would end the workers at once,
+			// without the time to stop that quitting the app gives them.
+			ctx = context.WithoutCancel(ctx)
 			_ = desktop.Close(adapter, ctx)
 			_ = prepared.Close(ctx)
 		},

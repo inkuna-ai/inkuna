@@ -204,7 +204,7 @@ outbox:                          # optional; bounds what is kept for an embeddin
 | `runtimes.<name>.args`, `readOnlyArgs`, `writeArgs`, `stdin`, `output`, `versionArgs` | | The argument template of a runtime without a preset. |
 | `concurrency.maxTasks` | `3` | Runs beyond this wait in the `queued` state. |
 | `concurrency.maxWorkers` | `2` | Parallel steps within a run (also capped at 2 by the scheduler). |
-| `timeouts.*` | see above | Positive Go durations. `planning` bounds planning, `worker` each call a worker makes, and the rest are stored on their steps but not yet enforced: an evaluation command, a human-input stage, or a review runs until it ends or the run is cancelled ([budgets.md](budgets.md)). |
+| `timeouts.*` | see above | Positive Go durations. `planning` bounds planning, `worker` each call a worker makes, and the rest are stored on their steps but not yet enforced: an evaluation command, a human-input stage, or a review runs until it ends or the run is cancelled ([budgets.md](budgets.md)). `inkunactl` also takes `approval` as how long it waits at each prompt ([cli.md](cli.md#time-limits)). |
 | `notifications.desktop` | `true` | Native notifications for input requests and run completion. |
 | `secrets[].name` | | Upper-case environment-variable style name. Declared twice is an error. |
 | `secrets[].description`, `required` | | Informational. |
