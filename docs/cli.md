@@ -62,6 +62,10 @@ It takes the flags that describe a task, `--json`, and `--timeout`. Any other fl
 
 `result` holds the plan's `project`, `title`, `rule`, `stages`, `notes`, `configurationHash`, `cost`, and `document`. It has no `id`, `digest`, or `task`: nothing was stored for them to name.
 
+### What a plan checks
+
+A plan's `evaluation` stages list the `commands` they will run, in `stages` and in human output: their rule's, or those [found in the repository](rules.md#detected-checks). A run whose plan has an evaluation stage without any names it in `nothingChecked`. The stage completes, and human output and the stderr of a run paused for review say that nothing was checked, so it is not read as a pass.
+
 ### Configuration hash
 
 Plans, dry runs, and runs carry `configurationHash`, a SHA-256 over what was configured: the rules, agents, skills, runtimes, limits, and the rest that [ADR-022](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/022-run-manifest.md#the-configuration-hash) lists. Two with the same hash were made under the same configuration.

@@ -236,6 +236,30 @@ describe("WorkflowView", () => {
     }
   });
 
+  it("says when a check stage has no commands, and nothing when it has", () => {
+    const shown = (commands?: string[][]) => {
+      const planned = plan();
+      planned.workflow.steps.push({
+        id: "verify",
+        title: "Verify",
+        kind: "evaluation",
+        commands,
+      } as WorkflowPlan["workflow"]["steps"][number]);
+      return (
+        <WorkflowView
+          defaults={defaults}
+          plan={planned}
+          onRun={async () => {}}
+        />
+      );
+    };
+    const { unmount } = render(shown());
+    expect(screen.getByText(/nothing will be checked/)).toBeInTheDocument();
+    unmount();
+    render(shown([["npm", "test"]]));
+    expect(screen.queryByText(/nothing will be checked/)).toBeNull();
+  });
+
   it("says what a run of the plan stops at, and nothing without limits", () => {
     const shown = plan();
     shown.limits = { activeTimeMs: 4 * 3_600_000, costMicros: 20_000_000 };

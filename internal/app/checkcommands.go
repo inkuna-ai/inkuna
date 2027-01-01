@@ -1,0 +1,182 @@
+package app
+
+import (
+	"encoding/json"
+	"io"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"sort"
+	"strings"
+
+	"github.com/inkuna-ai/inkuna/internal/repository"
+)
+
+// manifestReadLimit is how much of a manifest is read to choose a check.
+const manifestReadLimit = 1 << 20
+
+// makeTestTarget is a rule in a Makefile with test among its targets, and
+// not an assignment to a variable of that name.
+var makeTestTarget = regexp.MustCompile(`(?m)^(?:[^\s#:=][^#:=\n]*[ \t])?test(?:[ \t]+[^#:=\n]*)?[ \t]*::?(?:[^=:]|$)`)
+
+// verificationCommands are the checks of a verify stage that names none,
+// from what the repository holds (docs/rules.md#detected-checks). A command
+// that would fail whatever the agent did is worse than none, so each is
+// chosen only when the repository says it has tests of that kind. None
+// means nothing is checked, which the plan and the run both say.
+func verificationCommands(profile repository.Profile) [][]string {
+	// A Taskfile is the repository's own word on how it is tested.
+	if directories := manifestDirectories(profile.Manifests, "Taskfile.yml"); len(directories) > 0 {
+		commands := make([][]string, 0, len(directories))
+		for _, directory := range directories {
+			commands = append(commands, inDirectory(directory, []string{"task"}, "--dir", "test"))
+		}
+		return commands
+	}
+	var commands [][]string
+	for _, directory := range manifestDirectories(profile.Manifests, "go.mod") {
+		commands = append(commands, inDirectory(directory, []string{"go"}, "-C", "test", "./..."))
+	}
+	for _, directory := range manifestDirectories(profile.Manifests, "package.json") {
+		if hasNPMTest(readManifest(profile, directory, "package.json")) {
+			commands = append(commands, inDirectory(directory, []string{"npm"}, "--prefix", "test"))
+		}
+	}
+	// A workspace's root tests its members.
+	for _, directory := range outermost(manifestDirectories(profile.Manifests, "pyproject.toml")) {
+		if command := pythonCheck(profile, directory); command != nil {
+			commands = append(commands, command)
+		}
+	}
+	for _, directory := range outermost(manifestDirectories(profile.Manifests, "Cargo.toml")) {
+		command := []string{"cargo", "test", "--workspace"}
+		if directory != "." {
+			command = append(command, "--manifest-path", path.Join(directory, "Cargo.toml"))
+		}
+		commands = append(commands, command)
+	}
+	if len(commands) > 0 {
+		return commands
+	}
+	// A Makefile beside any of those usually wraps the same tests, so it is
+	// asked only when nothing else is known.
+	var tested []string
+	for _, directory := range manifestDirectories(profile.Manifests, "Makefile") {
+		if makeTestTarget.Match(readManifest(profile, directory, "Makefile")) {
+			tested = append(tested, directory)
+		}
+	}
+	for _, directory := range outermost(tested) {
+		commands = append(commands, inDirectory(directory, []string{"make"}, "-C", "test"))
+	}
+	return commands
+}
+
+// inDirectory is a program's command, told to work in directory with flag
+// unless that is the repository's root.
+func inDirectory(directory string, program []string, flag string, arguments ...string) []string {
+	command := append([]string(nil), program...)
+	if directory != "." {
+		command = append(command, flag, directory)
+	}
+	return append(command, arguments...)
+}
+
+// hasNPMTest reports whether a package.json has a test script of its own:
+// not none, which npm refuses to run, and not the one npm init writes,
+// which always fails.
+func hasNPMTest(manifest []byte) bool {
+	var parsed struct {
+		Scripts map[string]string `json:"scripts"`
+	}
+	if json.Unmarshal(manifest, &parsed) != nil {
+		return false
+	}
+	script := strings.TrimSpace(parsed.Scripts["test"])
+	return script != "" && !strings.Contains(script, "no test specified")
+}
+
+// pythonCheck runs pytest the way the project manages its environment, and
+// is nil for a project that does not say it uses pytest.
+func pythonCheck(profile repository.Profile, directory string) []string {
+	usesPytest := strings.Contains(string(readManifest(profile, directory, "pyproject.toml")), "pytest")
+	for _, name := range []string{"pytest.ini", "conftest.py", "tests/conftest.py"} {
+		usesPytest = usesPytest || hasFile(profile, directory, name)
+	}
+	switch {
+	case !usesPytest:
+		return nil
+	case hasFile(profile, directory, "uv.lock"):
+		return inDirectory(directory, []string{"uv"}, "--directory", "run", "pytest")
+	case hasFile(profile, directory, "poetry.lock"):
+		return inDirectory(directory, []string{"poetry"}, "--directory", "run", "pytest")
+	}
+	python := "python3"
+	if runtime.GOOS == "windows" {
+		python = "python"
+	}
+	command := []string{python, "-m", "pytest"}
+	if directory != "." {
+		command = append(command, directory)
+	}
+	return command
+}
+
+func hasFile(profile repository.Profile, directory, name string) bool {
+	info, err := os.Stat(filepath.Join(profile.Root, filepath.FromSlash(directory), filepath.FromSlash(name)))
+	return err == nil && info.Mode().IsRegular()
+}
+
+// readManifest is a manifest's content, or nil when it cannot be read: no
+// check is then chosen from it.
+func readManifest(profile repository.Profile, directory, name string) []byte {
+	if !hasFile(profile, directory, name) {
+		return nil
+	}
+	file, err := os.Open(filepath.Join(profile.Root, filepath.FromSlash(directory), name))
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = file.Close() }()
+	data, err := io.ReadAll(io.LimitReader(file, manifestReadLimit))
+	if err != nil {
+		return nil
+	}
+	return data
+}
+
+// outermost leaves out each directory inside another of the list.
+func outermost(directories []string) []string {
+	var kept []string
+	for _, directory := range directories {
+		inside := false
+		for _, other := range directories {
+			inside = inside || other != directory && (other == "." || strings.HasPrefix(directory, other+"/"))
+		}
+		if !inside {
+			kept = append(kept, directory)
+		}
+	}
+	return kept
+}
+
+// manifestDirectories are the directories holding a manifest of this name,
+// relative to the repository's root and sorted.
+func manifestDirectories(manifests []string, name string) []string {
+	directories := make(map[string]bool)
+	for _, manifest := range manifests {
+		clean := filepath.Clean(filepath.FromSlash(manifest))
+		if filepath.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) || filepath.Base(clean) != name {
+			continue
+		}
+		directories[filepath.ToSlash(filepath.Dir(clean))] = true
+	}
+	result := make([]string, 0, len(directories))
+	for directory := range directories {
+		result = append(result, directory)
+	}
+	sort.Strings(result)
+	return result
+}

@@ -93,17 +93,20 @@ type WorkflowPlanView struct {
 }
 
 type StepRunView struct {
-	ID         string          `json:"id"`
-	Title      string          `json:"title"`
-	Kind       domain.StepKind `json:"kind"`
-	Agent      string          `json:"agent,omitempty"`
-	Runtime    domain.Runtime  `json:"runtime,omitempty"`
-	Model      string          `json:"model,omitempty"`
-	State      string          `json:"state"`
-	A2ATaskID  string          `json:"a2aTaskId,omitempty"`
-	Summary    string          `json:"summary,omitempty"`
-	StartedAt  string          `json:"startedAt,omitempty"`
-	FinishedAt string          `json:"finishedAt,omitempty"`
+	ID      string          `json:"id"`
+	Title   string          `json:"title"`
+	Kind    domain.StepKind `json:"kind"`
+	Agent   string          `json:"agent,omitempty"`
+	Runtime domain.Runtime  `json:"runtime,omitempty"`
+	Model   string          `json:"model,omitempty"`
+	State   string          `json:"state"`
+	// NothingChecked says the step is there to check the work and has no
+	// command, so that it completed says nothing of the work.
+	NothingChecked bool   `json:"nothingChecked,omitempty"`
+	A2ATaskID      string `json:"a2aTaskId,omitempty"`
+	Summary        string `json:"summary,omitempty"`
+	StartedAt      string `json:"startedAt,omitempty"`
+	FinishedAt     string `json:"finishedAt,omitempty"`
 	// Round is the round of the run shown: the run's current round, or an
 	// earlier one whose result a later round kept.
 	Round int `json:"round,omitempty"`
@@ -1947,7 +1950,7 @@ func (service *Service) cancelAllRuns() {
 func stepViews(spec domain.WorkflowSpec, round int) []StepRunView {
 	views := make([]StepRunView, 0, len(spec.Steps))
 	for _, step := range spec.Steps {
-		view := StepRunView{ID: step.ID, Title: step.Title, Kind: step.Kind, Agent: step.Agent, Runtime: step.Runtime, State: "pending", Round: round, From: step.From.Clone(), StaffedBy: step.StaffedBy, StaffedRuntime: step.StaffedRuntime}
+		view := StepRunView{ID: step.ID, Title: step.Title, Kind: step.Kind, Agent: step.Agent, Runtime: step.Runtime, State: "pending", NothingChecked: step.ChecksNothing(), Round: round, From: step.From.Clone(), StaffedBy: step.StaffedBy, StaffedRuntime: step.StaffedRuntime}
 		if step.ModelSelection != nil {
 			view.Model = step.ModelSelection.Model
 		}
@@ -2138,54 +2141,4 @@ func configureWorkflow(spec *domain.WorkflowSpec, maxConcurrency int, profile re
 			step.Budget.WallTimeSeconds = int(approval / time.Second)
 		}
 	}
-}
-
-func verificationCommands(profile repository.Profile) [][]string {
-	taskDirectories := manifestDirectories(profile.Manifests, "Taskfile.yml")
-	if len(taskDirectories) > 0 {
-		commands := make([][]string, 0, len(taskDirectories))
-		for _, directory := range taskDirectories {
-			if directory == "." {
-				commands = append(commands, []string{"task", "test"})
-			} else {
-				commands = append(commands, []string{"task", "--dir", directory, "test"})
-			}
-		}
-		return commands
-	}
-	goDirectories := manifestDirectories(profile.Manifests, "go.mod")
-	packageDirectories := manifestDirectories(profile.Manifests, "package.json")
-	commands := make([][]string, 0, len(goDirectories)+len(packageDirectories))
-	for _, directory := range goDirectories {
-		if directory == "." {
-			commands = append(commands, []string{"go", "test", "./..."})
-		} else {
-			commands = append(commands, []string{"go", "-C", directory, "test", "./..."})
-		}
-	}
-	for _, directory := range packageDirectories {
-		if directory == "." {
-			commands = append(commands, []string{"npm", "test", "--", "--run"})
-		} else {
-			commands = append(commands, []string{"npm", "--prefix", directory, "test", "--", "--run"})
-		}
-	}
-	return commands
-}
-
-func manifestDirectories(manifests []string, name string) []string {
-	directories := make(map[string]bool)
-	for _, manifest := range manifests {
-		clean := filepath.Clean(filepath.FromSlash(manifest))
-		if filepath.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) || filepath.Base(clean) != name {
-			continue
-		}
-		directories[filepath.ToSlash(filepath.Dir(clean))] = true
-	}
-	result := make([]string, 0, len(directories))
-	for directory := range directories {
-		result = append(result, directory)
-	}
-	sort.Strings(result)
-	return result
 }

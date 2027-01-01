@@ -91,6 +91,7 @@ steps[].from.stage
 steps[].id
 steps[].kind
 steps[].model
+steps[].nothingChecked
 steps[].round
 steps[].runtime
 steps[].staffedBy

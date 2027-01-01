@@ -28,7 +28,7 @@ import { StepOriginBadge } from "../StepOrigin";
 import { ArtifactsTab } from "./ArtifactsTab";
 import { RunTaskDetails } from "../TaskDetails";
 import { ChangesTab, type ChangesView } from "./changes/ChangesTab";
-import { checksTone } from "./checks";
+import { checksTone, nothingCheckedBy } from "./checks";
 import { ContextTab } from "./ContextTab";
 import { CostTab } from "./CostTab";
 import { MessagesTab } from "./MessagesTab";
@@ -205,6 +205,9 @@ export function RunDetail({
                 {run.checks.passed} of {run.checks.total} checks passed
               </Chip>
             </button>
+          )}
+          {!run.checks && nothingCheckedBy(run).length > 0 && (
+            <Chip tone="warn">nothing checked</Chip>
           )}
           <StateChip state={run.state} />
           {/* A run paused for review is cancelled from storage, so it can be
@@ -444,7 +447,11 @@ function StepTable({
                 <td className={nowrapCell}>{step.model ?? "—"}</td>
                 <td className={nowrapCell}>
                   <span className="inline-flex flex-wrap items-center gap-1.5">
-                    <StateChip state={step.state} />
+                    {step.nothingChecked && step.state === "completed" ? (
+                      <Chip tone="warn">nothing checked</Chip>
+                    ) : (
+                      <StateChip state={step.state} />
+                    )}
                     {from > 0 && from < round && (
                       <Chip tone="muted">
                         {step.state === "completed" ? "kept from" : "from"}{" "}

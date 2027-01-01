@@ -122,7 +122,7 @@ func (service *Service) executeEvaluationStep(ctx context.Context, executionID, 
 		}
 	}
 	if len(commands) == 0 {
-		summary := "No deterministic verification command was detected"
+		summary := "Nothing checked: this stage has no commands"
 		return domain.HandoffResult{Version: domain.ContractVersion, Status: domain.HandoffCompleted, Summary: summary}, service.recordSyntheticStep(executionID, stepRunID, summary)
 	}
 	deps := service.dependenciesFor(executionID)

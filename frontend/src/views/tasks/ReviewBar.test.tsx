@@ -209,6 +209,41 @@ describe("ReviewBar", () => {
     ).toBeNull();
   });
 
+  it("says beside Approve when nothing was checked", async () => {
+    offer({ approve: true });
+    const unchecked: WorkflowRun = {
+      ...run("reviewing"),
+      steps: [
+        {
+          id: "verify",
+          title: "Verify",
+          kind: "evaluation",
+          state: "completed",
+          nothingChecked: true,
+        },
+      ],
+    };
+    const view = render(<ReviewBar run={unchecked} onChanged={vi.fn()} />);
+    await screen.findByRole("button", { name: "Approve" });
+    expect(
+      screen.getByText(/Nothing was checked: Verify had no commands/),
+    ).toBeInTheDocument();
+
+    view.rerender(
+      <ReviewBar
+        run={{
+          ...unchecked,
+          steps: unchecked.steps?.map((step) => ({
+            ...step,
+            nothingChecked: undefined,
+          })),
+        }}
+        onChanged={vi.fn()}
+      />,
+    );
+    expect(screen.queryByText(/Nothing was checked/)).toBeNull();
+  });
+
   it("offers Approve only at a gate", async () => {
     offer({ approve: true });
     const approved = run("completed");

@@ -249,6 +249,9 @@ func describeRun(run pkgengine.Run) string {
 	if run.Branch != "" {
 		fmt.Fprintf(&text, "  branch:  %s\n", run.Branch)
 	}
+	if len(run.NothingChecked) > 0 {
+		fmt.Fprintf(&text, "  checks:  nothing checked by stage %s, which has no commands\n", strings.Join(run.NothingChecked, ", "))
+	}
 	for _, waiting := range run.Waiting {
 		fmt.Fprintf(&text, "  waiting: decision %s\n", waiting)
 	}

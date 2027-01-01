@@ -11,11 +11,13 @@ import (
 	"os"
 	"os/signal"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
 
+	"github.com/inkuna-ai/inkuna/internal/domain"
 	pkgengine "github.com/inkuna-ai/inkuna/pkg/engine"
 	"github.com/inkuna-ai/inkuna/pkg/event"
 )
@@ -450,6 +452,9 @@ func (d *driver) pausedAt(ctx context.Context, id pkgengine.RunID) (*workflowRes
 		reviews = append(reviews, review)
 		_ = d.streams.diagnostic("inkunactl: run %s is paused for review at stage %s; approve it with:\n  inkunactl workflow approve --run %s --decision %s --stage %s --round %d --approve", run.ID, review.Stage, run.ID, review.ID, review.Stage, review.Round)
 	}
+	if len(reviews) > 0 && len(run.NothingChecked) > 0 {
+		_ = d.streams.diagnostic("inkunactl: nothing was checked: no command was found for stage %s", strings.Join(run.NothingChecked, ", "))
+	}
 	result := workflowPausedDecision(d.command, run, reviews)
 	return &result, nil
 }
@@ -610,10 +615,32 @@ func describeStages(text *strings.Builder, configuration string, stages []pkgeng
 			fmt.Fprintf(text, " after %s", strings.Join(stage.DependsOn, ", "))
 		}
 		text.WriteString("\n")
+		if stage.Kind != string(domain.StepEvaluation) {
+			continue
+		}
+		for _, command := range stage.Commands {
+			fmt.Fprintf(text, "  %-12s runs %s\n", "", commandLine(command))
+		}
+		if len(stage.Commands) == 0 {
+			fmt.Fprintf(text, "  %-12s checks nothing: no command was found for this repository\n", "")
+		}
 	}
 	for _, note := range notes {
 		fmt.Fprintf(text, "  note: %s\n", note)
 	}
+}
+
+// commandLine is an argv on a line, with an argument quoted where it would
+// otherwise read as more than one or as none.
+func commandLine(argv []string) string {
+	words := make([]string, len(argv))
+	for index, word := range argv {
+		if word == "" || strings.ContainsAny(word, " \t\n\"'") {
+			word = strconv.Quote(word)
+		}
+		words[index] = word
+	}
+	return strings.Join(words, " ")
 }
 
 // describeApproval is an approval and how to start a run from it.

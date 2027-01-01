@@ -1,6 +1,6 @@
 ---
 title: Rules engine
-lastUpdated: 2026-12-06
+lastUpdated: 2027-01-01
 author: Brandon Manning
 tags: [rules, planning]
 status: current
@@ -148,7 +148,7 @@ Stage kinds:
 
 - `script`: profiles the repository (root, branch, HEAD, languages, manifests). Its `commands` pass validation and the form edits them, but they are not run.
 - `agent`: runs an agent. `agent` is a definition name or `auto` (orchestrator chooses). `permission` is `read-only` or `worktree-write`; when blank, research and review tasks are read-only and everything else is `worktree-write`. `allowedPaths` (default `.`) is advisory: it is passed to the worker as guidance and checked at approval, but the CLI sandbox covers the whole worktree, so it is not an enforced write boundary. `skills` names Inkuna skills the step must receive. `mcp` names MCP servers `inkuna.yaml` declares ([configuration.md](configuration.md#mcp-servers)) that the step is given besides its agent's; a name the machine does not declare is a planning error, as is naming servers on a stage a remote advisor or an argument-template runtime serves ([architecture.md](architecture.md#mcp-servers-a-step-is-granted)). `tracker` lists the kinds of tracker change (`status`, `comment`, `edit`, `create`) the step may ask for in its handoff besides its agent's; the step gets those the repository's `.inkuna/tracker.yaml` allows, as this machine's `inkuna.yaml` narrows it, and a step that gets any needs a review gate after it, directly or through other stages, where its changes are shown before they are made, or the task does not plan ([mcp-and-trackers.md](mcp-and-trackers.md#the-grant-and-gos-checks)). `runtime` pins a runtime. `prompt` (the rules editor's "Extra instructions") says what this stage does: the worker gets it, under the stage's `title`, right after the task's objective, as instructions from the repository's rules that narrow the objective to this step ([agents.md](agents.md#what-a-worker-receives)), so two stages with the same agent can do different work. A remote advisor gets it as the question to answer (see below). `commands` lists the exact command lines the worker may run without asking (for example `[go, test, ./...]`); anything else it is refused becomes a permission request in the inbox, approved for that run only ([architecture.md](architecture.md#trust-boundaries)).
-- `evaluation`: runs deterministic verification. `commands` overrides the auto-detected commands (Taskfile, `go test`, `npm test`). Each command runs with what a worker is started with, not Inkuna's whole environment: the non-secret baseline (path, home, locale, temp directories, TLS and proxy settings) and the secrets declared in `inkuna.yaml`, plus `INKUNA_HUMAN_INPUTS`, the path of a JSON file holding the answers to the `human-input` stages the evaluation depends on, directly or through other stages, in this run, ordered by when each was answered, oldest first, and `[]` when none is upstream. For example: `[{"stageId": "approver", "prompt": "Who approves this docs change?", "answer": "Ada Lovelace", "answeredAt": "2026-10-17T21:48:13.635949Z"}]`. Inkuna writes the file from its own record of the inbox, read-only, in the run's data directory (`<dataDir>/runs/<run>/human-inputs/`, an absolute path), outside every worktree. It writes the file again before each command, so one command cannot change what the next one reads. A check can therefore compare a change against what the user approved rather than against what an agent wrote about it. For example, a docs check can require each changed doc's `author` to be the name the user gave when asked who approves the change. A failed check's log goes back to the writer, so a variable in your shell, such as an API key, never reaches a check unless `inkuna.yaml` declares it; a check that needs another variable, such as a database URL, gets it declared as a secret. The log hides the declared secrets' values, and those of the variables in Inkuna's environment whose names look like credentials (with `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, or `AUTH`, for example), in case a check reads one from elsewhere.
+- `evaluation`: runs deterministic verification. `commands` replaces the [commands found in the repository](#detected-checks). A stage with none of either checks nothing: it completes, and the run says so instead of showing a pass. Each command runs with what a worker is started with, not Inkuna's whole environment: the non-secret baseline (path, home, locale, temp directories, TLS and proxy settings) and the secrets declared in `inkuna.yaml`, plus `INKUNA_HUMAN_INPUTS`, the path of a JSON file holding the answers to the `human-input` stages the evaluation depends on, directly or through other stages, in this run, ordered by when each was answered, oldest first, and `[]` when none is upstream. For example: `[{"stageId": "approver", "prompt": "Who approves this docs change?", "answer": "Ada Lovelace", "answeredAt": "2026-10-17T21:48:13.635949Z"}]`. Inkuna writes the file from its own record of the inbox, read-only, in the run's data directory (`<dataDir>/runs/<run>/human-inputs/`, an absolute path), outside every worktree. It writes the file again before each command, so one command cannot change what the next one reads. A check can therefore compare a change against what the user approved rather than against what an agent wrote about it. For example, a docs check can require each changed doc's `author` to be the name the user gave when asked who approves the change. A failed check's log goes back to the writer, so a variable in your shell, such as an API key, never reaches a check unless `inkuna.yaml` declares it; a check that needs another variable, such as a database URL, gets it declared as a secret. The log hides the declared secrets' values, and those of the variables in Inkuna's environment whose names look like credentials (with `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, or `AUTH`, for example), in case a check reads one from elsewhere.
 
   Each command is also a **check**, shown in the run's Changes tab under Checks. When the stage starts, every command is recorded as queued; each then runs, passes, fails (with its exit code, or why it could not start), or is cancelled with the run, and a command the stage never reached is skipped. The command also gets `FORCE_COLOR=1` and `CLICOLOR_FORCE=1`, so tools that switch colours off without a terminal keep them for the log. Its stdout and stderr together are kept as a `check` artifact. They are redacted first: the value of every declared secret wherever it falls, even across lines or across the cut of a very long line, and, line by line, the value after any credential-like key (the runtime's redaction). Nothing is left out until the log is over `checks.logBytes` (1 MB by default, [configuration.md](configuration.md)); then it keeps the first quarter and the last three quarters, since a failure's summary comes last, with a marker saying how much was left out between them, and a single line longer than the first quarter still keeps its beginning. While a command runs, its log so far can be read and grows in the view. A failed check's error event and the step's error carry the last 1 KB of its log; the whole kept log is the check's. A run's header and its card in the task list count the checks of each evaluation step's latest attempt, as "k of N checks passed".
 - `human-input`: pauses until the user answers `prompt` in the inbox. The answer is delivered to dependent agent steps as a decision, and to `evaluation` stages downstream of it in the `INKUNA_HUMAN_INPUTS` file.
@@ -412,6 +412,42 @@ flowchart LR
 **Add rule from catalog…**, under the rules, lists the catalog's rules with their description, the task kinds their condition names, and the agents and shared stages they use (`CatalogItems`). A rule the repository's rules already have says so, naming the file, rather than offering to add it again. **Add to repository** first asks Go what the add would do, without writing anything (`PreviewCatalogItem`, `catalog.Preview`): the agents, shared stages, and groups that come with the rule because the repository lacks them, each with the file it goes to, and Go's notes, such as that a repository without a rules file gets the built-in rules written with the rule, so it keeps the flows it had, or that the rule goes first. Adding runs every check again (`AddCatalogItem`), and a refusal, such as a name already taken or rules that do not load, is shown with Go's reason. The view keeps no copy of these checks.
 
 An add writes the rules file, so the editor refuses one to the repository while it has unsaved edits, which a later save would write over it; save or discard them first. After an add the editor reads the rules and agents again. A rule is added only to a repository, never globally; shared stages and groups can be either.
+
+## Detected checks
+
+An `evaluation` stage that names no `commands` gets them from what the repository holds when the task is planned (`verificationCommands` in `internal/app/checkcommands.go`). They are on the plan, where you can edit them for that run before you approve it.
+
+| Found | Runs |
+| --- | --- |
+| `Taskfile.yml` | `task test`, and nothing below |
+| `go.mod` | `go test ./...` |
+| `package.json` with a `test` script, other than the one `npm init` writes | `npm test` |
+| `pyproject.toml`, when it names pytest or there is a `pytest.ini`, a `conftest.py`, or a `tests/conftest.py` | `uv run pytest` with a `uv.lock`, `poetry run pytest` with a `poetry.lock`, and otherwise `python3 -m pytest` (`python` on Windows) |
+| `Cargo.toml` | `cargo test --workspace` |
+| `Makefile` with a `test` target, when none of the above gave a command | `make test` |
+
+One in a subdirectory runs there. For Python, Rust, and Make only the outermost counts, since a workspace's root tests its members. `node_modules`, `vendor`, and `.venv` are not searched.
+
+The commands run in the run's worktree, which has only what Git tracks. A project whose dependencies are installed in an ignored folder, such as `node_modules`, needs a command that installs them first, unless an agent did.
+
+**When nothing is found,** the plan says so, and the stage ends as "nothing checked" in the run view, at the review gate, and in `inkunactl`. The run goes on.
+
+**To use your own commands,** set them for one run on the plan, or for every run on the stage:
+
+- **With no rules file yet.** Open **Rules** for the project, which starts from the built-in rules, add a shared stage named `verify` with your commands, and save. The built-in flows use `verify`, so they all run your commands, and the save writes those flows to `.inkuna/rules.yaml` with it.
+- **With a rules file.** Set `commands` on its `evaluation` stages, or define `verify` under `stages:` when its flows use it:
+
+  ```yaml
+  stages:
+    verify:
+      kind: evaluation
+      commands:
+        - [npm, ci]
+        - [npm, test]
+  ```
+
+  A file written by hand with nothing but this replaces the built-in rules: every task then takes the default flow, and larger features lose their plan and review stages.
+- **For every repository without its own.** Put the same `verify` in the global library ([Where definitions come from](#where-definitions-come-from)).
 
 ## Built-in default rules
 
