@@ -514,7 +514,7 @@ The checks are the ones `inkunactl doctor` runs (`prereq.CheckProviders`), and t
 
 - **In the app**, the Add project form starts on the choice (`ChooseRuntime`), and any runtime can be picked instead. With none signed in, the form chooses none and says what to sign in to.
 - **`inkunactl setup`** offers the choice for each repository it registers. With none signed in it says so, and a runtime left blank is chosen when Inkuna next opens.
-- **An entry added to the file by hand** without `defaultRuntime` is chosen one when its project is created, and the project keeps it. With none signed in it takes Claude, since there is no form to refuse, and `doctor` says what to sign in to.
+- **An entry added to the file by hand** without `defaultRuntime` is chosen one when its project is created, and the project keeps it until that runtime is taken out of the file, when it is chosen another. With none signed in it takes Claude, since there is no form to refuse, and `doctor` says what to sign in to.
 
 Before this, Inkuna saved `orchestrator.runtime: claude` whether or not anyone chose it. A file that says so keeps Claude; choose **Automatic** in Settings → Orchestrator, or delete the line, to follow each project.
 

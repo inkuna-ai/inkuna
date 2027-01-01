@@ -171,3 +171,39 @@ func TestARuntimeIsChosenWhileTheConfigurationIsSaved(t *testing.T) {
 	}
 	<-saved
 }
+
+// A project keeps the runtime it was chosen only while inkuna.yaml declares
+// it: one taken out of the file would refuse every plan of the project.
+func TestAProjectWhoseRuntimeIsGoneIsChosenAnother(t *testing.T) {
+	t.Parallel()
+	for signedIn, want := range map[string]domain.Runtime{"codex": domain.RuntimeCodex, "": domain.RuntimeClaude} {
+		service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
+		service.probe = &signedInCLIs{names: signedIn}
+		file := service.config.File
+		file.Repositories = []config.RepositoryConfig{{Name: "listed", Path: branchingRepository(t, "")}}
+		runtime := func() domain.Runtime {
+			t.Helper()
+			if _, err := service.reconcileProjects(context.Background(), file); err != nil {
+				t.Fatal(err)
+			}
+			project, err := service.projectAt(context.Background(), file.Repositories[0].Path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return project.DefaultRuntime
+		}
+		service.runtimes["custom"] = &fakeruntime.Runtime{}
+		service.config.Orchestrator.Runtime = "custom"
+		if got := runtime(); got != "custom" {
+			t.Fatalf("with an orchestrator runtime set it is %q", got)
+		}
+		service.config.Orchestrator.Runtime = ""
+		if got := runtime(); got != "custom" {
+			t.Fatalf("while it is declared the project keeps it, not %q", got)
+		}
+		delete(service.runtimes, "custom")
+		if got := runtime(); got != want {
+			t.Fatalf("with its runtime gone and %q signed in the project is on %q, want %q", signedIn, got, want)
+		}
+	}
+}

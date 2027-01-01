@@ -430,10 +430,11 @@ func (service *Service) reconcileProjects(ctx context.Context, file config.File)
 }
 
 // entryRuntime is the default runtime of a project inkuna.yaml lists: the
-// entry's, else the orchestrator's, else the one the project has (current).
-// Only a new project without any is chosen one, so the CLIs are not checked
-// each time the file is read. A file cannot be refused for want of a signed
-// in CLI as the form can, so with none the project takes Claude, and doctor
+// entry's, else the orchestrator's, else the one the project has (current)
+// while that is still declared, since a plan on one that is not is refused.
+// Only a project without any is chosen one, so the CLIs are not checked each
+// time the file is read. A file cannot be refused for want of a signed in
+// CLI as the form can, so with none the project takes Claude, and doctor
 // says what to sign in to. The caller holds configMu.
 func (service *Service) entryRuntime(ctx context.Context, entry config.RepositoryConfig, current domain.Runtime) domain.Runtime {
 	switch {
@@ -441,7 +442,8 @@ func (service *Service) entryRuntime(ctx context.Context, entry config.Repositor
 		return entry.DefaultRuntime
 	case service.config.Orchestrator.Runtime != "":
 		return service.config.Orchestrator.Runtime
-	case current != "":
+	}
+	if _, err := service.runtimeFor(current); err == nil {
 		return current
 	}
 	if choice := service.runtimeChooser()(ctx); choice.Runtime != "" {
