@@ -114,7 +114,7 @@ What is already true, and this record keeps:
 | --- | --- |
 | Exact flag names and subcommand UX for `workflow plan`, `run`, `status`, `events`, `decisions`, `approve`, `resume`, and `cancel` | the issue that adds the `inkunactl workflow` commands |
 | Bounded wait flags (`--timeout`, `--wait-timeout`) | settled: [cli.md](../cli.md#time-limits) |
-| `--dry-run` and configuration fingerprint fields | the issue that adds dry-run planning |
+| `--dry-run` and configuration fingerprint fields | settled: [cli.md](../cli.md#dry-runs) |
 | CI workflow examples and end-to-end contract fixtures across every subcommand | the issue that documents CI usage and guards output with contract tests |
 
 ## Consequences

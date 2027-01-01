@@ -243,6 +243,9 @@ func describeRun(run pkgengine.Run) string {
 		fmt.Fprintf(&text, " (digest %s)", run.Digest)
 	}
 	text.WriteString("\n")
+	if run.ConfigurationHash != "" {
+		fmt.Fprintf(&text, "  configuration: %s\n", run.ConfigurationHash)
+	}
 	if run.Branch != "" {
 		fmt.Fprintf(&text, "  branch:  %s\n", run.Branch)
 	}

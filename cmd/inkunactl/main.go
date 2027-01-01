@@ -79,6 +79,8 @@ func runIO(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 			"                                     approve a plan version, or answer a run's review gate and follow the run",
 			"inkunactl workflow run [--json | --jsonl] (--approval ID | --plan PLAN_ID --digest SHA256 | OBJECTIVE) [--non-interactive] [--no-wait] [--answers FILE]",
 			"                                     start a run and follow it until it ends or pauses at a review gate; Ctrl-C or --timeout cancels it",
+			"inkunactl workflow run --dry-run [--json] [--project ID|PATH] OBJECTIVE",
+			"                                     plan a task and print the plan, saving and starting nothing; its model calls are paid for",
 			"inkunactl workflow resume --round N RUN_ID | workflow cancel RUN_ID",
 			"                                     resume a stopped run where it stopped, or cancel one",
 			"inkunactl workflow status [--json] [RUN_ID] | workflow decisions [--json] [--run RUN_ID]",

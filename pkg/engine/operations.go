@@ -231,17 +231,59 @@ func (local *Local) Plan(ctx context.Context, request PlanRequest) (Plan, error)
 		case request.Task == nil:
 			return "", &Refusal{Code: RefusalInvalid, Reason: "a plan needs a task"}
 		}
-		view := app.WorkflowRequestView{
-			ProjectID: string(request.Project), Title: request.Task.Title, Objective: request.Task.Objective,
-			AcceptanceCriteria: request.Task.AcceptanceCriteria, Constraints: request.Task.Constraints, Labels: request.Task.Labels,
-			Kind: domain.TaskKind(request.Task.Kind), RuleName: request.Rule, Restaff: request.Restaff,
-		}
-		if source := request.Task.Source; source != nil {
-			view.SourceKind, view.SourceReference = source.Kind, source.Reference
-		}
-		planned, err := app.EnginePlan(ctx, local.engine.Service(), view)
+		planned, err := app.EnginePlan(ctx, local.engine.Service(), taskView(request))
 		return planned.Workflow.ID, err
 	}, planOf)
+}
+
+// taskView is a request to plan a task as the service takes it.
+func taskView(request PlanRequest) app.WorkflowRequestView {
+	view := app.WorkflowRequestView{
+		ProjectID: string(request.Project), Title: request.Task.Title, Objective: request.Task.Objective,
+		AcceptanceCriteria: request.Task.AcceptanceCriteria, Constraints: request.Task.Constraints, Labels: request.Task.Labels,
+		Kind: domain.TaskKind(request.Task.Kind), RuleName: request.Rule, Restaff: request.Restaff,
+	}
+	if source := request.Task.Source; source != nil {
+		view.SourceKind, view.SourceReference = source.Kind, source.Reference
+	}
+	return view
+}
+
+// DryRun plans a task as Plan does and saves neither the task nor the plan:
+// nothing can be approved or started from it. It makes the real planning
+// calls and records what they spent, and the staffing decision is kept, so
+// planning the same task next can reuse it (docs/agents.md). It keeps no
+// operation, so a repeated request plans again, and the request's
+// OperationID is not read. A rerun is refused: its plan is the one its run
+// ran, which there is nothing to try out.
+//
+// It is on *Local rather than Engine: only inkunactl offers it.
+func (local *Local) DryRun(ctx context.Context, request PlanRequest) (DryRun, error) {
+	switch {
+	case request.SchemaVersion != 0 && request.SchemaVersion != SchemaVersion:
+		return DryRun{}, &Refusal{Code: RefusalInvalid, Reason: fmt.Sprintf("this engine reads requests of schema version %d, not %d", SchemaVersion, request.SchemaVersion)}
+	case request.From != "":
+		return DryRun{}, &Refusal{Code: RefusalInvalid, Reason: "a dry run plans a task; a rerun's plan is the one its run ran"}
+	case request.Task == nil:
+		return DryRun{}, &Refusal{Code: RefusalInvalid, Reason: "a dry run needs a task"}
+	}
+	_, release, err := local.acquireStore()
+	if err != nil {
+		return DryRun{}, err
+	}
+	defer release()
+	planned, err := app.EngineDryPlan(ctx, local.engine.Service(), taskView(request))
+	if err != nil {
+		return DryRun{}, publicError(err)
+	}
+	document, _, err := plandoc.Encode(planned.Task, planned.Workflow)
+	if err != nil {
+		return DryRun{}, err
+	}
+	return DryRun{
+		SchemaVersion: SchemaVersion, Project: ProjectID(planned.ProjectID), Title: planned.Task.Title, Rule: planned.Workflow.RuleName,
+		Stages: stagesOf(planned.Workflow), Notes: planned.Notes, ConfigurationHash: planned.ConfigurationHash, Cost: costOf(planned.Usage, ""), Document: document,
+	}, nil
 }
 
 // Revise replaces a plan with its edited document, if the plan is still at
@@ -466,9 +508,14 @@ func planOf(ctx context.Context, store *storage.Store, id string) (Plan, error) 
 	if err != nil {
 		return Plan{}, err
 	}
+	planning, err := store.Planning(ctx, id)
+	if err != nil {
+		return Plan{}, err
+	}
 	plan := Plan{
 		SchemaVersion: SchemaVersion, ID: PlanID(workflow.ID), Digest: digest, Project: ProjectID(project.ID), Task: TaskID(task.ID),
 		Title: task.Title, Rule: workflow.RuleName, Stages: stagesOf(workflow), Notes: notes, Cost: costOf(calls, ""), Document: document,
+		ConfigurationHash: planning.ConfigurationHash,
 	}
 	return plan, nil
 }
@@ -491,6 +538,7 @@ func rerunPlanOf(ctx context.Context, store *storage.Store, rerun storage.RerunP
 	plan := Plan{
 		SchemaVersion: SchemaVersion, ID: PlanID(rerun.ID), Digest: digest, Project: ProjectID(project.ID), Task: TaskID(task.ID), Title: task.Title,
 		From: RunID(rerun.Run), Rule: rerun.Spec.RuleName, Stages: stagesOf(rerun.Spec), Notes: rerun.Notes, Document: document,
+		ConfigurationHash: rerun.ConfigurationHash,
 	}
 	return plan, nil
 }

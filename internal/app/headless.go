@@ -6,9 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
+	"path/filepath"
 	"strings"
 
 	"github.com/inkuna-ai/inkuna/internal/domain"
+	"github.com/inkuna-ai/inkuna/internal/skill"
 	"github.com/inkuna-ai/inkuna/internal/storage"
 	"github.com/inkuna-ai/inkuna/internal/storage/approval"
 	"github.com/inkuna-ai/inkuna/internal/storage/operation"
@@ -36,6 +39,36 @@ func EnginePlan(ctx context.Context, service *Service, request WorkflowRequestVi
 		return WorkflowPlanView{}, err
 	}
 	return service.planWorkflow(ctx, request)
+}
+
+// DryPlan is a plan that was made and not saved.
+type DryPlan struct {
+	ProjectID string
+	Task      domain.TaskSpec
+	Workflow  domain.WorkflowSpec
+	Notes     []string
+	// Usage is what its planning calls spent, which is recorded.
+	Usage []domain.UsageRecord
+	// ConfigurationHash is the configuration it was made under, empty when
+	// that could not be read.
+	ConfigurationHash string
+}
+
+// EngineDryPlan plans a task as EnginePlan does and saves neither the task
+// nor the plan, so nothing can be started from it.
+func EngineDryPlan(ctx context.Context, service *Service, request WorkflowRequestView) (DryPlan, error) {
+	if err := service.ready(); err != nil {
+		return DryPlan{}, err
+	}
+	built, err := service.buildPlan(ctx, request)
+	if err != nil {
+		return DryPlan{}, err
+	}
+	usage := service.planningSpent(ctx, &built)
+	return DryPlan{
+		ProjectID: built.project.ID, Task: built.task, Workflow: built.result.Workflow, Notes: built.result.Notes, Usage: usage,
+		ConfigurationHash: built.configuration,
+	}, nil
 }
 
 // EngineRevise revises a planned workflow from the digest from, as its
@@ -260,14 +293,34 @@ func EnginePlanRerun(ctx context.Context, service *Service, runID string) (strin
 	if err := refuseRemoved(project); err != nil {
 		return "", err
 	}
+	configuration := service.rerunConfiguration(project)
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
 	id := service.newID("rerun-plan")
-	if err := service.store.SaveRerunPlan(context.WithoutCancel(ctx), storage.RerunPlan{ID: id, Run: runID, Task: execution.TaskID, Spec: plan}); err != nil {
+	if err := service.store.SaveRerunPlan(context.WithoutCancel(ctx), storage.RerunPlan{ID: id, Run: runID, Task: execution.TaskID, Spec: plan, ConfigurationHash: configuration}); err != nil {
 		return "", err
 	}
 	return id, nil
+}
+
+// rerunConfiguration is the hash of the configuration a rerun of a run of
+// project is planned under now, empty when it cannot be read: as for a run,
+// the plan goes on without it.
+func (service *Service) rerunConfiguration(project storage.Project) string {
+	service.configMu.RLock()
+	defer service.configMu.RUnlock()
+	packages, err := skill.Discover(filepath.Join(project.Repository, ".inkuna", "skills"))
+	if err != nil {
+		log.Printf("inkuna: a rerun plan is made without a configuration hash: discover skills: %v", err)
+		return ""
+	}
+	registry, _, err := service.agentRegistry(project.Repository)
+	if err != nil {
+		log.Printf("inkuna: a rerun plan is made without a configuration hash: load agents: %v", err)
+		return ""
+	}
+	return service.runConfigurationFor(project, registry, packages).hash
 }
 
 // reviseRerun revises a rerun plan from the digest from: Go rebuilds it

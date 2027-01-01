@@ -77,6 +77,9 @@ type driver struct {
 	read func(ctx context.Context, run pkgengine.RunID) (pkgengine.Run, error)
 	// run is the run being followed.
 	run pkgengine.RunID
+	// announce is set when this command started or resumed the run, which
+	// follow then says.
+	announce bool
 
 	// asked are the decisions already asked or answered.
 	asked map[pkgengine.DecisionID]bool
@@ -216,9 +219,27 @@ func (d *driver) unrest() {
 // --timeout, cancels the run, which ends with its finished stages kept.
 func (d *driver) follow(ctx context.Context, run pkgengine.Run, after pkgengine.Cursor) error {
 	d.run = run.ID
-	followed := make(chan struct{})
-	defer close(followed)
-	go d.cancelWhenStopped(followed)
+	followed, settled := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(settled)
+		d.cancelWhenStopped(followed)
+	}()
+	// A cancel says so once it is sent, which can be after the run it ended
+	// was followed to its end: the command is not done before that is
+	// written, unless nobody reads stderr.
+	defer func() {
+		close(followed)
+		select {
+		case <-settled:
+		case <-time.After(noticeGrace):
+		}
+	}()
+
+	// Said once the run can be cancelled: a stderr nobody reads must not
+	// hold that up.
+	if d.announce {
+		announceRun(d.streams, run)
+	}
 
 	stream, err := d.local.RunEvents(ctx, run.ID, after)
 	if err != nil {
@@ -524,6 +545,10 @@ func reportResult(streams *workflowStreams, result workflowResult) error {
 			if err := streams.writeHuman("%s", describePlan(payload)); err != nil {
 				return err
 			}
+		case pkgengine.DryRun:
+			if err := streams.writeHuman("%s", describeDryRun(payload)); err != nil {
+				return err
+			}
 		case pkgengine.Approval:
 			if err := streams.writeHuman("%s", describeApproval(payload)); err != nil {
 				return err
@@ -549,23 +574,46 @@ func describePlan(plan pkgengine.Plan) string {
 	if plan.From != "" {
 		fmt.Fprintf(&text, "  reruns: %s\n", plan.From)
 	}
-	for _, stage := range plan.Stages {
-		fmt.Fprintf(&text, "  %-12s %-10s", stage.ID, stage.Kind)
+	describeStages(&text, plan.ConfigurationHash, plan.Stages, plan.Notes)
+	return text.String()
+}
+
+// describeDryRun is a plan that was made and not saved, and what making it
+// spent, which was.
+func describeDryRun(plan pkgengine.DryRun) string {
+	var text strings.Builder
+	text.WriteString("dry run: nothing was saved or started\n")
+	if plan.Title != "" {
+		fmt.Fprintf(&text, "  title: %s\n", plan.Title)
+	}
+	describeStages(&text, plan.ConfigurationHash, plan.Stages, plan.Notes)
+	fmt.Fprintf(&text, "  planning used %d input and %d output tokens in %d turns\n",
+		plan.Cost.InputTokens+plan.Cost.CacheReadTokens+plan.Cost.CacheWriteTokens, plan.Cost.OutputTokens, plan.Cost.Turns)
+	return text.String()
+}
+
+// describeStages is what a plan would do and the configuration it was made
+// under.
+func describeStages(text *strings.Builder, configuration string, stages []pkgengine.Stage, notes []string) {
+	if configuration != "" {
+		fmt.Fprintf(text, "  configuration: %s\n", configuration)
+	}
+	for _, stage := range stages {
+		fmt.Fprintf(text, "  %-12s %-10s", stage.ID, stage.Kind)
 		if stage.Agent != "" {
-			fmt.Fprintf(&text, " %s", stage.Agent)
+			fmt.Fprintf(text, " %s", stage.Agent)
 		}
 		if stage.Permission != "" {
-			fmt.Fprintf(&text, " (%s)", stage.Permission)
+			fmt.Fprintf(text, " (%s)", stage.Permission)
 		}
 		if len(stage.DependsOn) > 0 {
-			fmt.Fprintf(&text, " after %s", strings.Join(stage.DependsOn, ", "))
+			fmt.Fprintf(text, " after %s", strings.Join(stage.DependsOn, ", "))
 		}
 		text.WriteString("\n")
 	}
-	for _, note := range plan.Notes {
-		fmt.Fprintf(&text, "  note: %s\n", note)
+	for _, note := range notes {
+		fmt.Fprintf(text, "  note: %s\n", note)
 	}
-	return text.String()
 }
 
 // describeApproval is an approval and how to start a run from it.

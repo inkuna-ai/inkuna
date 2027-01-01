@@ -27,6 +27,7 @@ Each command takes its flags before or after its arguments. `INKUNA_DATA_DIR` ch
 | `workflow run --approval APPROVAL_ID` | Starts a run from a pending approval and follows it. | `Run` |
 | `workflow run --plan PLAN_ID --digest SHA256` | Approves that version of the plan, starts it, and follows it. With `--approval` or `--plan`, the task flags (`--project`, `--title`, `--kind`, `--criterion`, `--constraint`, `--label`, `--rule`, `--restaff`, `--from`) are refused with exit code `2`: the plan is already made, and they would not change it. | `Run` |
 | `workflow run [plan flags] OBJECTIVE` | Plans the task. With a terminal, it shows the plan and asks whether to approve it and start it. Without one, it exits `4` with the plan ([Plan approvals](#plan-approvals)). | `Run`, or `Plan` when paused |
+| `workflow run --dry-run [plan flags] OBJECTIVE` | Plans the task, prints the plan, and exits `0`. It saves and starts nothing ([Dry runs](#dry-runs)). | `DryRun` |
 | `workflow run --approval ID --round N [--start-over]` | Starts an approved rerun plan: by default it resumes the stopped run in place; with `--start-over` it starts a new run. `N` is the round the run stopped in. | `Run` |
 | `workflow run --from RUN_ID --round N [--start-over]` | Plans a rerun of the stopped run and, once approved, starts it as above. `--round` is required: it is the round you saw the run stop in, so a retry under the same `--operation-id` sends the same requests after the run has moved on. | `Run`, or `Plan` when paused |
 | `workflow resume --round N [--discard [--change PATH]...] RUN_ID` | Resumes a stopped run where it stopped, under its own plan, and follows it. `N` is the round you saw it stop in, so a second resume of the same stop is refused. | `Run` |
@@ -48,6 +49,35 @@ A run, state, or cursor the engine does not know is refused with exit code `2` (
 - **Signals.** The first `SIGINT`, `SIGTERM`, or `SIGHUP` cancels the run, even while the CLI is asking the person something ([Ctrl-C](#ctrl-c)). The run ends cancelled, with its finished stages kept, the CLI exits `3`, and stderr shows the `workflow resume` command that resumes it in place. A run that ends failed or interrupted gets the same hint.
 - **Operation IDs.** Every request the command sends has an operation ID under one key per invocation, such as `cli-<random>:start`. `--operation-id KEY` names the key, so a retried command sends the same requests and gets back what the first sent got ([engine-api.md](engine-api.md#the-cli)).
 
+### Dry runs
+
+`workflow run --dry-run` shows what `workflow run` would plan for a task, without leaving anything to clean up:
+
+- **Nothing to start.** It saves no task and no plan, asks no policy, and makes no approval, run, branch, or worktree. To keep the plan and start it later, use `workflow plan`.
+- **The planning is real.** It makes the same model calls `workflow plan` does, and they cost the same. `cost` says what they used, and each call is recorded in the usage history.
+- **Planning the task next is cheaper.** The staffing decision is kept as any plan's is ([agents.md](agents.md)), so planning the same task again reuses it until something that decides it changes. `--restaff` asks again.
+- **It holds the data directory** while it plans, as every command that plans does, so it is refused while the desktop app is open on the same one.
+
+It takes the flags that describe a task, `--json`, and `--timeout`. Any other flag of `workflow run` is refused with exit code `2` rather than ignored. `--jsonl` is one of them, since there is no run to have events, and so is `--from`, since a rerun's plan is the one its run ran.
+
+`result` holds the plan's `project`, `title`, `rule`, `stages`, `notes`, `configurationHash`, `cost`, and `document`. It has no `id`, `digest`, or `task`: nothing was stored for them to name.
+
+### Configuration hash
+
+Plans, dry runs, and runs carry `configurationHash`, a SHA-256 over what was configured: the rules, agents, skills, runtimes, limits, and the rest that [ADR-022](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/022-run-manifest.md#the-configuration-hash) lists. Two with the same hash were made under the same configuration.
+
+- A plan's is from when it was planned. A run's is from when it last started or was continued, so a resumed run can carry another than it began with. When a run's differs from its plan's, something changed in between.
+- Approving a plan that proposes branching settings writes them to `.inkuna/branching.yaml`, which is such a change.
+- It is left out when the configuration could not be read, and for plans and runs from before it was kept.
+
+`run` and `resume` write the run's ID, round, and hash on stderr as soon as it starts, in every output mode:
+
+```text
+inkunactl: run run_01J... started, round 1 (configuration 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08)
+```
+
+The run manifest lists the digest of each part, to see what changed.
+
 ### Ctrl-C
 
 Every command that changes state (`plan`, `approve`, `run`, `resume`, and `cancel`) listens for `SIGINT`, `SIGTERM`, and `SIGHUP` from before its engine opens until after it closes, so none of them leaves a worker running:
@@ -60,6 +90,8 @@ Every command that changes state (`plan`, `approve`, `run`, `resume`, and `cance
 | A run is going, or the CLI asks about one | The run is cancelled, with its finished stages kept, and stderr shows how to resume it. | `3` |
 
 A run that finished or failed before the signal reached it is reported as it ended. Workers get a few seconds to stop on their own. A second signal ends them at once; the run is still stored as cancelled, and can be resumed. A third ends `inkunactl` itself, should closing the engine hang; the next Inkuna to open the data directory then ends what was left running and marks the run interrupted. The read commands hold nothing open, so a signal simply ends them.
+
+A stderr nobody reads, such as a full pipe, does not keep a stopped command from ending. It gives stderr five seconds to take what it says, then drops the rest and still reports the result on stdout.
 
 ### Time limits
 
@@ -180,6 +212,7 @@ A completed run:
     "id": "run_01J...",
     "plan": "plan_01J...",
     "digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "configurationHash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
     "project": "proj_01J...",
     "task": "task_01J...",
     "title": "Add health check endpoint",
@@ -218,6 +251,7 @@ A run paused at a review gate in noninteractive mode (exit code `4`, never `0`):
     "id": "run_01J...",
     "plan": "plan_01J...",
     "digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "configurationHash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
     "project": "proj_01J...",
     "task": "task_01J...",
     "title": "Add health check endpoint",
@@ -264,6 +298,7 @@ A noninteractive `workflow run` stopped because a mid-step question had no match
     "id": "run_01J...",
     "plan": "plan_01J...",
     "digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "configurationHash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
     "project": "proj_01J...",
     "task": "task_01J...",
     "title": "Add health check endpoint",
@@ -312,6 +347,7 @@ A noninteractive `workflow run` that planned a task without an explicit plan app
     "schemaVersion": 1,
     "id": "plan_01J...",
     "digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "configurationHash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
     "project": "proj_01J...",
     "task": "task_01J...",
     "title": "Add health check endpoint",

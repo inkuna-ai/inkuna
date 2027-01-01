@@ -38,6 +38,7 @@ const (
 // from before the engine opens until after it closes, so no part of the
 // command is ended with its workers left running.
 type stopper struct {
+	streams *workflowStreams
 	timeout time.Duration
 	// ctx ends when the command is stopped, for opening the engine and for
 	// its operations, each of which then either made nothing or completes
@@ -60,14 +61,14 @@ type stopper struct {
 	closeNow func()
 }
 
-// noticeGrace is how long a command that is done waits for stderr to take
-// what say has yet to write.
-const noticeGrace = time.Second
+// noticeGrace is how long a stopped command waits for stderr to take what it
+// says. Only a stderr nobody reads takes that long.
+const noticeGrace = 5 * time.Second
 
 // listen starts listening for what stops the command. The caller calls
 // release once the engine is closed.
 func (cmd workflowCommand) listen(streams *workflowStreams, timeout time.Duration) *stopper {
-	s := &stopper{timeout: timeout, stopping: make(chan struct{}), released: make(chan struct{}), notices: make(chan string, 8), noticed: make(chan struct{})}
+	s := &stopper{streams: streams, timeout: timeout, stopping: make(chan struct{}), released: make(chan struct{}), notices: make(chan string, 8), noticed: make(chan struct{})}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	relay, stopSignals := cmd.notifySignals()
 	go func() {
@@ -150,6 +151,7 @@ func (s *stopper) stop(reason stopReason) bool {
 	}
 	s.cancel()
 	close(s.stopping)
+	s.streams.stopWaiting()
 	return true
 }
 

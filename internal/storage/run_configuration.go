@@ -122,6 +122,20 @@ func (store *Store) RunConfigurations(ctx context.Context, runID string) ([]RunC
 	return taken, rows.Err()
 }
 
+// RunConfigurationHash is the hash of the configuration a run took last,
+// empty when it took none that could be read.
+func (store *Store) RunConfigurationHash(ctx context.Context, runID string) (string, error) {
+	var hash string
+	err := store.db.QueryRowContext(ctx, `SELECT COALESCE(hash,'') FROM run_configurations WHERE execution_id=? ORDER BY id DESC LIMIT 1`, runID).Scan(&hash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("read the configuration of run %s: %w", runID, err)
+	}
+	return hash, nil
+}
+
 // SetUncommitted records whether a run that stopped left uncommitted changes
 // in its workspace, or nil when that is not known.
 func (store *Store) SetUncommitted(ctx context.Context, runID string, uncommitted *bool) error {

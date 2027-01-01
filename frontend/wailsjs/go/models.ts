@@ -2344,6 +2344,7 @@ export namespace engine {
 	    id: string;
 	    plan: string;
 	    digest: string;
+	    configurationHash?: string;
 	    project: string;
 	    task: string;
 	    title: string;
@@ -2373,6 +2374,7 @@ export namespace engine {
 	        this.id = source["id"];
 	        this.plan = source["plan"];
 	        this.digest = source["digest"];
+	        this.configurationHash = source["configurationHash"];
 	        this.project = source["project"];
 	        this.task = source["task"];
 	        this.title = source["title"];

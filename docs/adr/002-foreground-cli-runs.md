@@ -1,6 +1,6 @@
 ---
 title: "ADR-002: A run started from inkunactl is owned by the foreground process, which can pause it at a review gate"
-lastUpdated: 2026-12-18
+lastUpdated: 2027-01-01
 author: Brandon Manning
 tags: [architecture, engine, inkunactl]
 status: current
@@ -70,7 +70,7 @@ What is already true, and this record keeps:
 | --- | --- |
 | The exit code numbers, and the JSON shape of a paused result | [ADR-017](017-cli-output-exit-codes-noninteractive.md) |
 | How noninteractive inputs name the questions and gates they answer | [ADR-017](017-cli-output-exit-codes-noninteractive.md) |
-| Bounded waits, dry runs, and the test that Ctrl-C stops a run as recorded here | the issue that adds dry runs and Ctrl-C handling |
+| Bounded waits, dry runs, and the test that Ctrl-C stops a run as recorded here | settled: [cli.md](../cli.md#ctrl-c) |
 | A persistent service: its transport, install, and authentication | ADR-016 |
 
 ## Consequences
