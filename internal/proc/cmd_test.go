@@ -218,3 +218,43 @@ func TestInteractiveEndsTheSignInButNotWhatItOpened(t *testing.T) {
 		t.Fatal("ending the sign-in ended the browser it opened")
 	}
 }
+
+// Kill ends what is running, and what starts after it, but not a cleanup,
+// which puts back what the others left half done.
+func TestOwnerKillEndsAllButCleanups(t *testing.T) {
+	t.Parallel()
+	owner := NewOwner("inkuna-test")
+	ctx := WithOwner(context.Background(), owner)
+	start := func(ctx context.Context) <-chan struct{} {
+		t.Helper()
+		command := Command(ctx, os.Args[0])
+		command.Env = environment("child", "PROC_TEST_FILE="+filepath.Join(t.TempDir(), "ticks"))
+		if err := command.Start(); err != nil {
+			t.Fatal(err)
+		}
+		ended := make(chan struct{})
+		go func() {
+			_ = command.Wait()
+			close(ended)
+		}()
+		t.Cleanup(func() {
+			_ = Kill(command.Cmd)
+			<-ended
+		})
+		return ended
+	}
+	running, cleanup := start(ctx), start(Cleanup(ctx))
+	owner.Kill()
+	for what, ended := range map[string]<-chan struct{}{"running": running, "started after Kill": start(ctx)} {
+		select {
+		case <-ended:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("the process %s was not ended", what)
+		}
+	}
+	select {
+	case <-cleanup:
+		t.Fatal("Kill ended a cleanup")
+	case <-time.After(100 * time.Millisecond):
+	}
+}

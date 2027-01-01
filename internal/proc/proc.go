@@ -93,6 +93,9 @@ func (command *Cmd) Start() error {
 		command.done()
 		return err
 	}
+	if command.counted && !command.interactive && !command.cleanup {
+		command.owner.started(command)
+	}
 	return nil
 }
 
@@ -151,7 +154,7 @@ func (command *Cmd) CombinedOutput() ([]byte, error) {
 func (command *Cmd) done() {
 	if command.counted {
 		command.counted = false
-		command.owner.remove()
+		command.owner.remove(command)
 	}
 }
 
@@ -204,6 +207,12 @@ type Owner struct {
 	running int
 	closed  bool
 	idle    chan struct{}
+	// live are the running commands Kill may end: not a sign-in, whose
+	// process tree may hold the person's browser, nor a cleanup, which puts
+	// back what the others left half done.
+	live map[*Cmd]struct{}
+	// killed is set by Kill, for a command that starts after it.
+	killed bool
 }
 
 // NewOwner is the owner of the processes that the Inkuna with instance ID
@@ -253,6 +262,34 @@ func (owner *Owner) Close(grace time.Duration) int {
 	}
 }
 
+// Kill ends at once, with no time to stop on their own, the processes still
+// running and any started later, other than sign-ins and cleanups. It is
+// for a caller who will not wait out WaitDelay; the work each was doing
+// still sees it end and records that.
+func (owner *Owner) Kill() {
+	owner.mu.Lock()
+	defer owner.mu.Unlock()
+	owner.killed = true
+	for command := range owner.live {
+		_ = Kill(command.Cmd)
+	}
+}
+
+// started keeps a command that started for Kill, or ends it when Kill has
+// already been called.
+func (owner *Owner) started(command *Cmd) {
+	owner.mu.Lock()
+	defer owner.mu.Unlock()
+	if owner.killed {
+		_ = Kill(command.Cmd)
+		return
+	}
+	if owner.live == nil {
+		owner.live = make(map[*Cmd]struct{})
+	}
+	owner.live[command] = struct{}{}
+}
+
 // add counts one more process, and refuses once the owner has closed
 // unless force is set, for a cleanup.
 func (owner *Owner) add(force bool) bool {
@@ -265,9 +302,10 @@ func (owner *Owner) add(force bool) bool {
 	return true
 }
 
-func (owner *Owner) remove() {
+func (owner *Owner) remove(command *Cmd) {
 	owner.mu.Lock()
 	defer owner.mu.Unlock()
+	delete(owner.live, command)
 	owner.running--
 	if owner.running == 0 && owner.idle != nil {
 		close(owner.idle)

@@ -1,6 +1,6 @@
 ---
 title: "ADR-017: CLI JSON output envelope, JSONL event stream, exit codes, and noninteractive approval inputs"
-lastUpdated: 2026-12-18
+lastUpdated: 2027-01-01
 author: Brandon Manning
 tags: [architecture, inkunactl, engine, security]
 status: current
@@ -113,7 +113,8 @@ What is already true, and this record keeps:
 | Question | Settled by |
 | --- | --- |
 | Exact flag names and subcommand UX for `workflow plan`, `run`, `status`, `events`, `decisions`, `approve`, `resume`, and `cancel` | the issue that adds the `inkunactl workflow` commands |
-| Bounded wait flags (`--timeout`, `--wait-timeout`), `--dry-run`, and configuration fingerprint fields | the issue that adds dry-run planning, bounded waits, and Ctrl-C handling |
+| Bounded wait flags (`--timeout`, `--wait-timeout`) | settled: [cli.md](../cli.md#time-limits) |
+| `--dry-run` and configuration fingerprint fields | the issue that adds dry-run planning |
 | CI workflow examples and end-to-end contract fixtures across every subcommand | the issue that documents CI usage and guards output with contract tests |
 
 ## Consequences

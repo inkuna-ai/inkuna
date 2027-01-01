@@ -1,0 +1,231 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/inkuna-ai/inkuna/internal/config"
+	pkgengine "github.com/inkuna-ai/inkuna/pkg/engine"
+)
+
+// defaultCommandTimeout is --timeout when it is not given: long enough for
+// any run someone means to wait for, so that a hung one still ends.
+const defaultCommandTimeout = 24 * time.Hour
+
+// defaultAnswerTimeout is --wait-timeout when neither it nor inkuna.yaml's
+// timeouts.approval says.
+const defaultAnswerTimeout = 15 * time.Minute
+
+// stopReason is what stopped a command before its work was done.
+type stopReason int
+
+const (
+	notStopped stopReason = iota
+	// stoppedBySignal is Ctrl-C, a CI job's cancellation, or a closed
+	// terminal.
+	stoppedBySignal
+	// stoppedByTimeout is --timeout.
+	stoppedByTimeout
+)
+
+// stopper stops a command that changes state: at the first signal, or when
+// --timeout expires, it asks the work to stop, and at the next signal it
+// ends the workers at once (docs/adr/002-foreground-cli-runs.md). It listens
+// from before the engine opens until after it closes, so no part of the
+// command is ended with its workers left running.
+type stopper struct {
+	streams *workflowStreams
+	timeout time.Duration
+	// ctx ends when the command is stopped, for work that leaves nothing
+	// behind when it is cut short: opening the engine, and planning.
+	ctx    context.Context
+	cancel context.CancelFunc
+	// stopping is closed when the command is stopped.
+	stopping chan struct{}
+	// released ends the listening.
+	released chan struct{}
+
+	mu     sync.Mutex
+	reason stopReason
+	forced bool
+	local  *pkgengine.Local
+}
+
+// listen starts listening for what stops the command. The caller calls
+// release once the engine is closed.
+func (cmd workflowCommand) listen(streams *workflowStreams, timeout time.Duration) *stopper {
+	s := &stopper{streams: streams, timeout: timeout, stopping: make(chan struct{}), released: make(chan struct{})}
+	s.ctx, s.cancel = context.WithCancel(context.Background())
+	relay, stopSignals := cmd.notifySignals()
+	go func() {
+		defer stopSignals()
+		var expired <-chan time.Time
+		if timeout > 0 {
+			expired = cmd.expiry(timeout)
+		}
+		for {
+			select {
+			case <-relay:
+				if s.stop(stoppedBySignal) {
+					continue
+				}
+				// Returning gives the signals back, so one more ends this
+				// process, should closing the engine itself hang.
+				s.force()
+				return
+			case <-expired:
+				s.stop(stoppedByTimeout)
+			case <-s.released:
+				return
+			}
+		}
+	}()
+	return s
+}
+
+// expiry is a channel that gets a value once limit is up.
+func (cmd workflowCommand) expiry(limit time.Duration) <-chan time.Time {
+	if cmd.after != nil {
+		return cmd.after(limit)
+	}
+	return time.After(limit)
+}
+
+func (s *stopper) release() {
+	close(s.released)
+	s.cancel()
+}
+
+// stop stops the command for reason, and reports false when it was stopped
+// already.
+func (s *stopper) stop(reason stopReason) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.reason != notStopped {
+		return false
+	}
+	s.reason = reason
+	if reason == stoppedByTimeout {
+		_ = s.streams.diagnostic("inkunactl: %v; stopping", s.timedOut())
+	} else {
+		_ = s.streams.diagnostic("inkunactl: stopping; press Ctrl-C again to end the workers at once")
+	}
+	s.cancel()
+	close(s.stopping)
+	return true
+}
+
+// force ends the workers at once by closing the engine with no time left.
+// The run each was working on still ends cancelled, and is stored.
+func (s *stopper) force() {
+	s.mu.Lock()
+	s.forced = true
+	local := s.local
+	s.mu.Unlock()
+	_ = s.streams.diagnostic("inkunactl: ending the workers now")
+	if local != nil {
+		closeAtOnce(local)
+	}
+}
+
+func closeAtOnce(local *pkgengine.Local) {
+	expired, cancel := context.WithCancel(context.Background())
+	cancel()
+	_ = local.Close(expired)
+}
+
+// open opens the command's engine, under the stopper.
+func (s *stopper) open(cmd workflowCommand) (*pkgengine.Local, error) {
+	local, err := cmd.openEngine(s.ctx)
+	if err != nil {
+		return nil, s.because(err)
+	}
+	s.mu.Lock()
+	s.local = local
+	forced := s.forced
+	s.mu.Unlock()
+	if forced {
+		closeAtOnce(local)
+	}
+	return local, nil
+}
+
+func (s *stopper) why() stopReason {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.reason
+}
+
+func (s *stopper) wasForced() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.forced
+}
+
+func (s *stopper) timedOut() error {
+	return fmt.Errorf("the command's time limit of %s (--timeout) is up", s.timeout)
+}
+
+// stopped is the error of a command that was stopped, or nil: what a
+// command checks before each step that would start something.
+func (s *stopper) stopped() error {
+	switch s.why() {
+	case stoppedBySignal:
+		return fmt.Errorf("stopped by a signal: %w", context.Canceled)
+	case stoppedByTimeout:
+		return waitTimeoutError{err: s.timedOut()}
+	default:
+		return nil
+	}
+}
+
+// because is err, or why the command was stopped when that is what err
+// comes from. A refusal is the engine's answer either way.
+func (s *stopper) because(err error) error {
+	var refusal *pkgengine.Refusal
+	if err == nil || errors.As(err, &refusal) {
+		return err
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, pkgengine.ErrClosed) || s.wasForced() {
+		if stopped := s.stopped(); stopped != nil {
+			return stopped
+		}
+	}
+	return err
+}
+
+// defineTimeout adds --timeout, which every command that waits takes.
+func defineTimeout(set *flag.FlagSet, timeout *time.Duration) {
+	set.DurationVar(timeout, "timeout", defaultCommandTimeout, "stop the command after this long")
+}
+
+// positiveTimeouts refuses a limit that is not one: every wait has a limit,
+// so zero does not mean none.
+func positiveTimeouts(set map[string]bool, limits map[string]time.Duration) error {
+	for _, name := range []string{"timeout", "wait-timeout"} {
+		if limit, known := limits[name]; known && set[name] && limit <= 0 {
+			return usageError{err: fmt.Errorf("--%s is how long to wait, such as 30m: it must be more than zero", name)}
+		}
+	}
+	return nil
+}
+
+// answerTimeout is how long a person is given to answer each prompt:
+// --wait-timeout, else inkuna.yaml's timeouts.approval.
+func (cmd workflowCommand) answerTimeout(given time.Duration) time.Duration {
+	if given > 0 {
+		return given
+	}
+	// A data directory given by a test has no configuration of the
+	// person's to read.
+	if cmd.dataDir == "" {
+		if configuration, err := config.Load(); err == nil && configuration.ApprovalTimeout > 0 {
+			return configuration.ApprovalTimeout
+		}
+	}
+	return defaultAnswerTimeout
+}

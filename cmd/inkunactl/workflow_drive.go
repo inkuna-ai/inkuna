@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	pkgengine "github.com/inkuna-ai/inkuna/pkg/engine"
 	"github.com/inkuna-ai/inkuna/pkg/event"
@@ -43,7 +44,8 @@ func (cmd workflowCommand) notifySignals() (<-chan os.Signal, func()) {
 	if cmd.signals != nil {
 		return cmd.signals()
 	}
-	relay := make(chan os.Signal, 1)
+	// Two, so a second Ctrl-C that follows the first at once is not lost.
+	relay := make(chan os.Signal, 2)
 	signal.Notify(relay, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	return relay, func() { signal.Stop(relay) }
 }
@@ -68,7 +70,13 @@ type driver struct {
 	answers *answerBook
 	key     string
 	prompt  *prompter
-	signals func() (<-chan os.Signal, func())
+	// stopper stops the command at a signal or --timeout.
+	stopper *stopper
+	// read reads the run from the database once a forced stop has closed
+	// the engine.
+	read func(ctx context.Context, run pkgengine.RunID) (pkgengine.Run, error)
+	// run is the run being followed.
+	run pkgengine.RunID
 
 	// asked are the decisions already asked or answered.
 	asked map[pkgengine.DecisionID]bool
@@ -77,20 +85,40 @@ type driver struct {
 	unanswered []pkgengine.DecisionID
 	// failure is why the driver stopped the run, reported once it ended.
 	failure error
-	// stopping is closed when the driver or a signal stops the run.
-	stopOnce sync.Once
-	stopping chan struct{}
-	// interrupted is set when a signal cancelled the run.
-	interruptedMu sync.Mutex
-	interrupted   bool
+	// stopped is set once the driver stopped the run itself, for what
+	// nothing answered.
+	stopped bool
+	// cancelOnce sends the run's Cancel once, whoever stops it.
+	cancelOnce sync.Once
+	// resting is set while the run is at its review gate with the driver
+	// asking about it or leaving it there. The time limit then leaves it
+	// paused, since its gate outlives the command, rather than cancel it.
+	// Once left is set the CLI has decided to leave the run there, and a
+	// signal leaves it paused too: what is reported is what stays.
+	restingMu sync.Mutex
+	resting   bool
+	left      bool
 }
 
 func (cmd workflowCommand) newDriver(command string, streams *workflowStreams, local *pkgengine.Local, options driveOptions) *driver {
+	if options.stopper == nil {
+		options.stopper = cmd.listen(streams, 0)
+	}
 	return &driver{
 		command: command, streams: streams, local: local, interactive: options.interactive, noWait: options.noWait,
-		answers: options.answers, key: options.key, prompt: newPrompter(cmd.stdin, streams), signals: cmd.notifySignals,
-		asked: map[pkgengine.DecisionID]bool{}, stopping: make(chan struct{}),
+		answers: options.answers, key: options.key, prompt: newPrompter(cmd.stdin, streams, options.waitTimeout, cmd.expiry), stopper: options.stopper,
+		asked: map[pkgengine.DecisionID]bool{}, read: cmd.readRun,
 	}
+}
+
+// readRun reads a run from the database, taking no lock.
+func (cmd workflowCommand) readRun(ctx context.Context, id pkgengine.RunID) (pkgengine.Run, error) {
+	reader, err := cmd.openReader(ctx)
+	if err != nil {
+		return pkgengine.Run{}, err
+	}
+	defer func() { _ = reader.Close() }()
+	return reader.Run(ctx, id)
 }
 
 // driveOptions are the flags every command that drives a run shares.
@@ -99,6 +127,10 @@ type driveOptions struct {
 	noWait      bool
 	answers     *answerBook
 	key         string
+	// waitTimeout is how long a person is given to answer each prompt.
+	waitTimeout time.Duration
+	// stopper is the command's; nil gives the driver one without a limit.
+	stopper *stopper
 }
 
 // operation is the operation ID of one step of this invocation.
@@ -106,42 +138,89 @@ func (d *driver) operation(step string) pkgengine.OperationID {
 	return pkgengine.OperationID(d.key + ":" + step)
 }
 
-// stop cancels the run once, for a signal or for what the driver could not
-// answer.
-func (d *driver) stop(run pkgengine.RunID) {
-	d.stopOnce.Do(func() {
-		close(d.stopping)
-		if _, err := d.local.Cancel(context.Background(), pkgengine.CancelRequest{SchemaVersion: pkgengine.SchemaVersion, OperationID: d.operation("cancel"), Run: run}); err != nil {
-			_ = d.streams.diagnostic("inkunactl: cancel run %s: %v", run, err)
+// cancel cancels the run, once.
+func (d *driver) cancel() {
+	d.cancelOnce.Do(func() {
+		_ = d.streams.diagnostic("inkunactl: cancelling run %s", d.run)
+		if _, err := d.local.Cancel(context.Background(), pkgengine.CancelRequest{SchemaVersion: pkgengine.SchemaVersion, OperationID: d.operation("cancel"), Run: d.run}); err != nil && !d.stopper.wasForced() {
+			_ = d.streams.diagnostic("inkunactl: cancel run %s: %v", d.run, err)
 		}
 	})
 }
 
-// follow follows run from the cursor until it ends or pauses at a review
-// gate, and reports the outcome. The first SIGINT, SIGTERM, or SIGHUP
-// cancels the run, which ends with its finished stages kept.
-func (d *driver) follow(ctx context.Context, run pkgengine.Run, after pkgengine.Cursor) error {
-	stream, err := d.local.RunEvents(ctx, run.ID, after)
-	if err != nil {
-		return d.streams.fail(d.command, err)
-	}
-	defer func() { _ = stream.Close() }()
+// giveUp stops the run for what nothing answered.
+func (d *driver) giveUp() {
+	d.stopped = true
+	d.cancel()
+}
 
-	relay, stopSignals := d.signals()
-	defer stopSignals()
+// cancelWhenStopped cancels the run once the command is stopped, unless the
+// time limit found it at its review gate, or the CLI is leaving it there.
+func (d *driver) cancelWhenStopped(followed <-chan struct{}) {
+	select {
+	case <-d.stopper.stopping:
+	case <-followed:
+		return
+	}
+	d.restingMu.Lock()
+	leave := d.left || d.resting && d.stopper.why() == stoppedByTimeout
+	d.restingMu.Unlock()
+	if !leave {
+		d.cancel()
+	}
+}
+
+// rest says the run is at its review gate and stays there until unrest. It
+// reports false when the command was stopped first, which is cancelling the
+// run.
+func (d *driver) rest() bool {
+	d.restingMu.Lock()
+	defer d.restingMu.Unlock()
+	if d.stopper.why() != notStopped {
+		return false
+	}
+	d.resting = true
+	return true
+}
+
+// leave decides that the run stays paused at its gate. It reports false
+// when a signal came first, which is cancelling the run.
+func (d *driver) leave() bool {
+	d.restingMu.Lock()
+	defer d.restingMu.Unlock()
+	if d.stopper.why() == stoppedBySignal {
+		return false
+	}
+	d.left = true
+	return true
+}
+
+// unrest says the run has gone on from its review gate. A time limit that
+// expired as it was answered left it there, so it is cancelled now.
+func (d *driver) unrest() {
+	d.restingMu.Lock()
+	d.resting = false
+	expired := d.stopper.why() == stoppedByTimeout
+	d.restingMu.Unlock()
+	if expired {
+		d.cancel()
+	}
+}
+
+// follow follows run from the cursor until it ends or pauses at a review
+// gate, and reports the outcome. The first SIGINT, SIGTERM, or SIGHUP, or
+// --timeout, cancels the run, which ends with its finished stages kept.
+func (d *driver) follow(ctx context.Context, run pkgengine.Run, after pkgengine.Cursor) error {
+	d.run = run.ID
 	followed := make(chan struct{})
 	defer close(followed)
-	go func() {
-		select {
-		case <-relay:
-			d.interruptedMu.Lock()
-			d.interrupted = true
-			d.interruptedMu.Unlock()
-			_ = d.streams.diagnostic("inkunactl: cancelling run %s", run.ID)
-			d.stop(run.ID)
-		case <-followed:
-		}
-	}()
+	go d.cancelWhenStopped(followed)
+
+	stream, err := d.local.RunEvents(ctx, run.ID, after)
+	if err != nil {
+		return d.fail(err)
+	}
+	defer func() { _ = stream.Close() }()
 
 	// What the run waits on already, before the cursor: a run started or
 	// resumed in this process may have stored its gate before the caller
@@ -149,7 +228,7 @@ func (d *driver) follow(ctx context.Context, run pkgengine.Run, after pkgengine.
 	// event is never read.
 	paused, err := d.waiting(ctx, run.ID)
 	if err != nil {
-		return err
+		return d.fail(err)
 	}
 	if paused != nil {
 		return d.pause(ctx, stream, *paused)
@@ -160,7 +239,7 @@ func (d *driver) follow(ctx context.Context, run pkgengine.Run, after pkgengine.
 			break
 		}
 		if err != nil {
-			return d.streams.fail(d.command, err)
+			return d.fail(err)
 		}
 		if err := d.progress(next); err != nil {
 			return err
@@ -170,13 +249,32 @@ func (d *driver) follow(ctx context.Context, run pkgengine.Run, after pkgengine.
 		}
 		paused, err := d.waiting(ctx, run.ID)
 		if err != nil {
-			return err
+			return d.fail(err)
 		}
 		if paused != nil {
 			return d.pause(ctx, stream, *paused)
 		}
 	}
-	return d.ended(ctx, run.ID)
+	ended, err := d.local.Run(ctx, run.ID)
+	if err != nil {
+		return d.fail(err)
+	}
+	return d.ended(ctx, ended)
+}
+
+// fail reports err, unless it comes of a second signal closing the engine
+// under the driver: the run is then read once the engine has closed, which
+// is once it has ended and is stored, and reported as it ended.
+func (d *driver) fail(err error) error {
+	if !d.stopper.wasForced() {
+		return d.streams.fail(d.command, err)
+	}
+	closeEngine(d.streams, d.local)
+	run, readErr := d.read(context.Background(), d.run)
+	if readErr != nil {
+		return d.streams.fail(d.command, readErr)
+	}
+	return d.ended(context.Background(), run)
 }
 
 // pause reports a run paused at its review gate once every event up to the
@@ -192,7 +290,7 @@ func (d *driver) pause(ctx context.Context, stream pkgengine.EventStream, paused
 				break
 			}
 			if err != nil {
-				return d.streams.fail(d.command, err)
+				return d.fail(err)
 			}
 			if err := d.progress(next); err != nil {
 				return err
@@ -224,14 +322,12 @@ func (d *driver) progress(next event.Event) error {
 // ends on its own.
 func (d *driver) waiting(ctx context.Context, id pkgengine.RunID) (*workflowResult, error) {
 	for {
-		select {
-		case <-d.stopping:
+		if d.stopped || d.stopper.why() != notStopped {
 			return nil, nil
-		default:
 		}
 		pending, err := d.local.Decisions(ctx, pkgengine.DecisionQuery{Run: id, States: []pkgengine.DecisionState{pkgengine.DecisionPending}})
 		if err != nil {
-			return nil, d.streams.fail(d.command, err)
+			return nil, err
 		}
 		next, found := d.nextDecision(pending)
 		if !found {
@@ -245,7 +341,7 @@ func (d *driver) waiting(ctx context.Context, id pkgengine.RunID) (*workflowResu
 			// again.
 			run, err := d.local.Run(ctx, id)
 			if err != nil {
-				return nil, d.streams.fail(d.command, err)
+				return nil, err
 			}
 			if run.State != pkgengine.RunReviewing {
 				return nil, nil
@@ -256,16 +352,23 @@ func (d *driver) waiting(ctx context.Context, id pkgengine.RunID) (*workflowResu
 			if d.answer(ctx, next) {
 				continue
 			}
-			// A prompt a signal ended is not a question nobody answered:
-			// the signal is cancelling the run, and ended reports that.
-			if d.wasInterrupted() {
+			// A prompt a signal or --timeout ended is not a question nobody
+			// answered: what stopped the command is cancelling the run, and
+			// ended reports that.
+			if d.stopper.why() != notStopped {
 				return nil, nil
 			}
 			d.unanswered = append(d.unanswered, next.ID)
-			d.stop(id)
+			d.giveUp()
+			return nil, nil
+		}
+		if !d.rest() {
 			return nil, nil
 		}
 		if !d.interactive || d.noWait {
+			if !d.leave() {
+				return nil, nil
+			}
 			return d.pausedAt(ctx, id)
 		}
 		answered, err := d.askReview(ctx, next)
@@ -273,11 +376,15 @@ func (d *driver) waiting(ctx context.Context, id pkgengine.RunID) (*workflowResu
 			return nil, nil
 		}
 		if err != nil {
-			return nil, d.streams.fail(d.command, err)
+			return nil, err
 		}
 		if !answered {
+			if !d.leave() {
+				return nil, nil
+			}
 			return d.pausedAt(ctx, id)
 		}
+		d.unrest()
 	}
 }
 
@@ -296,9 +403,7 @@ func (d *driver) nextDecision(pending []pkgengine.Decision) (pkgengine.Decision,
 
 // wasInterrupted reports whether a signal cancelled the run.
 func (d *driver) wasInterrupted() bool {
-	d.interruptedMu.Lock()
-	defer d.interruptedMu.Unlock()
-	return d.interrupted
+	return d.stopper.why() == stoppedBySignal
 }
 
 // pausedAt is the envelope of a run left at its review gates, read as they
@@ -306,11 +411,11 @@ func (d *driver) wasInterrupted() bool {
 func (d *driver) pausedAt(ctx context.Context, id pkgengine.RunID) (*workflowResult, error) {
 	run, err := d.local.Run(ctx, id)
 	if err != nil {
-		return nil, d.streams.fail(d.command, err)
+		return nil, err
 	}
 	pending, err := d.local.Decisions(ctx, pkgengine.DecisionQuery{Run: id, States: []pkgengine.DecisionState{pkgengine.DecisionPending}})
 	if err != nil {
-		return nil, d.streams.fail(d.command, err)
+		return nil, err
 	}
 	var reviews []pkgengine.Decision
 	for _, review := range pending {
@@ -357,33 +462,39 @@ func (d *driver) answer(ctx context.Context, decision pkgengine.Decision) bool {
 
 // ended reports a run that ended: completed, failed, or cancelled, by a
 // signal or because a question had no answer.
-func (d *driver) ended(ctx context.Context, id pkgengine.RunID) error {
-	run, err := d.local.Run(ctx, id)
-	if err != nil {
-		return d.streams.fail(d.command, err)
-	}
-	// A signal is why the run stopped, whatever else failed as it did: an
-	// answer sent as the run was cancelling is refused.
-	interrupted := d.wasInterrupted()
-	if d.failure != nil && !interrupted {
+func (d *driver) ended(ctx context.Context, run pkgengine.Run) error {
+	// What stopped the command is why the run stopped, whatever else failed
+	// as it did: an answer sent as the run was cancelling is refused.
+	stopped := d.stopper.why()
+	if d.failure != nil && stopped == notStopped {
 		_ = d.streams.diagnostic("inkunactl: run %s was cancelled", run.ID)
 		return d.streams.fail(d.command, d.failure)
 	}
-	if len(d.unanswered) > 0 && !interrupted {
-		decisions, err := d.local.Decisions(ctx, pkgengine.DecisionQuery{Run: id})
+	expired := stopped == stoppedByTimeout || stopped == notStopped && d.prompt.expired
+	if len(d.unanswered) > 0 && stopped == notStopped && !expired {
+		decisions, err := d.local.Decisions(ctx, pkgengine.DecisionQuery{Run: run.ID})
 		if err != nil {
 			return d.streams.fail(d.command, err)
 		}
-		var stopped []pkgengine.Decision
+		var cancelled []pkgengine.Decision
 		for _, decision := range decisions {
 			if slices.Contains(d.unanswered, decision.ID) {
-				stopped = append(stopped, decision)
+				cancelled = append(cancelled, decision)
 			}
 		}
-		return d.report(workflowNeedsInput(d.command, run, stopped))
+		return d.report(workflowNeedsInput(d.command, run, cancelled))
 	}
-	if interrupted || run.State == pkgengine.RunCancelled || run.State == pkgengine.RunFailed || run.State == pkgengine.RunInterrupted {
+	if run.State == pkgengine.RunCancelled || run.State == pkgengine.RunFailed || run.State == pkgengine.RunInterrupted {
 		_ = d.streams.diagnostic("inkunactl: run %s is %s; its finished stages are kept. Resume it with:\n  inkunactl workflow resume --round %d %s", run.ID, run.State, run.Round, run.ID)
+	}
+	// A run that finished, or failed, before its cancel reached it is
+	// reported as it ended.
+	if expired && run.State == pkgengine.RunCancelled {
+		reason := d.stopper.timedOut()
+		if stopped == notStopped {
+			reason = fmt.Errorf("nobody answered within %s (--wait-timeout)", d.prompt.limit)
+		}
+		return d.report(workflowTimedOut(d.command, run, reason))
 	}
 	return d.report(workflowFromRun(d.command, run, nil))
 }
@@ -470,17 +581,26 @@ type prompter struct {
 	lines   chan string
 	once    sync.Once
 	input   io.Reader
+	// limit is how long each prompt waits for its answer, and expired is
+	// set once one waited that long.
+	limit   time.Duration
+	expiry  func(time.Duration) <-chan time.Time
+	expired bool
 }
 
-func newPrompter(input io.Reader, streams *workflowStreams) *prompter {
-	return &prompter{streams: streams, input: input, lines: make(chan string)}
+func newPrompter(input io.Reader, streams *workflowStreams, limit time.Duration, expiry func(time.Duration) <-chan time.Time) *prompter {
+	if limit <= 0 {
+		limit = defaultAnswerTimeout
+	}
+	return &prompter{streams: streams, input: input, lines: make(chan string), limit: limit, expiry: expiry}
 }
 
-// errNoAnswer is a prompt that got no answer: stdin ended, or the run was
-// stopped while it waited.
+// errNoAnswer is a prompt that got no answer: stdin ended, the run was
+// stopped while it waited, or nobody answered within the prompter's limit.
 var errNoAnswer = errors.New("no answer")
 
-// ask writes question and waits for a line, or for stop to close.
+// ask writes question and waits for a line, for stop to close, or for the
+// limit.
 func (p *prompter) ask(question string, stop <-chan struct{}) (string, error) {
 	if p.input == nil {
 		return "", errNoAnswer
@@ -505,6 +625,10 @@ func (p *prompter) ask(question string, stop <-chan struct{}) (string, error) {
 		return strings.TrimSpace(line), nil
 	case <-stop:
 		return "", errNoAnswer
+	case <-p.expiry(p.limit):
+		p.expired = true
+		_ = p.streams.diagnostic("inkunactl: no answer within %s", p.limit)
+		return "", errNoAnswer
 	}
 }
 
@@ -526,7 +650,7 @@ func (d *driver) askReview(ctx context.Context, review pkgengine.Decision) (bool
 	if review.Target != "" {
 		choices = "[a]pprove, [r]equest changes, or [l]eave it paused"
 	}
-	answer, err := d.prompt.ask(choices+":", d.stopping)
+	answer, err := d.prompt.ask(choices+":", d.stopper.stopping)
 	if errors.Is(err, errNoAnswer) {
 		return false, nil
 	}
@@ -544,7 +668,7 @@ func (d *driver) askReview(ctx context.Context, review pkgengine.Decision) (bool
 		if review.Target == "" {
 			return false, nil
 		}
-		text, err := d.prompt.ask(fmt.Sprintf("what should stage %s change?", review.Target), d.stopping)
+		text, err := d.prompt.ask(fmt.Sprintf("what should stage %s change?", review.Target), d.stopper.stopping)
 		if err != nil || text == "" {
 			return false, nil
 		}
@@ -575,14 +699,14 @@ func (d *driver) askMidStep(decision pkgengine.Decision, operation pkgengine.Ope
 		if len(decision.Options) > 0 {
 			question += " (" + strings.Join(decision.Options, ", ") + ")"
 		}
-		text, err := d.prompt.ask(question, d.stopping)
+		text, err := d.prompt.ask(question, d.stopper.stopping)
 		if err != nil || text == "" {
 			return request, false
 		}
 		request.Text = text
 	case event.GateCheck:
 		for {
-			text, err := d.prompt.ask(fmt.Sprintf("%s: %s (%s)", asker, decision.Question, strings.Join(decision.Options, ", ")), d.stopping)
+			text, err := d.prompt.ask(fmt.Sprintf("%s: %s (%s)", asker, decision.Question, strings.Join(decision.Options, ", ")), d.stopper.stopping)
 			if err != nil || text == "" {
 				return request, false
 			}
@@ -593,13 +717,13 @@ func (d *driver) askMidStep(decision pkgengine.Decision, operation pkgengine.Ope
 			_ = d.streams.diagnostic("inkunactl: %q is not one of %s", text, strings.Join(decision.Options, ", "))
 		}
 	case event.GatePermission:
-		allow, err := d.prompt.confirm(fmt.Sprintf("%s asks to run: %s\nallow?", asker, strings.Join(decision.Asks, "; ")), d.stopping)
+		allow, err := d.prompt.confirm(fmt.Sprintf("%s asks to run: %s\nallow?", asker, strings.Join(decision.Asks, "; ")), d.stopper.stopping)
 		if err != nil {
 			return request, false
 		}
 		request.Allow = &allow
 	case event.GateSignIn:
-		allow, err := d.prompt.confirm(fmt.Sprintf("%s: %s\nsign in?", asker, decision.Question), d.stopping)
+		allow, err := d.prompt.confirm(fmt.Sprintf("%s: %s\nsign in?", asker, decision.Question), d.stopper.stopping)
 		if err != nil {
 			return request, false
 		}

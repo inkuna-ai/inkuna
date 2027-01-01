@@ -1,6 +1,6 @@
 ---
 title: Where budgets are enforced
-lastUpdated: 2026-12-21
+lastUpdated: 2027-01-01
 author: Brandon Manning
 tags: [runtime, engine, context, cost]
 status: current
@@ -98,7 +98,7 @@ What none of these measure is tokens. Nothing checks a prompt against the model'
 
 These are what the tables mark **Not enforced** or **None** where a limit is expected. None of them is built yet:
 
-- Evaluation commands, the profile step, human input, and the review pause ignore the wall time `timeouts.verifier`, `timeouts.planning`, and `timeouts.approval` put on them. A hung check holds its run until someone cancels it.
+- Evaluation commands, the profile step, human input, and the review pause ignore the wall time `timeouts.verifier`, `timeouts.planning`, and `timeouts.approval` put on them. A hung check holds its run until someone cancels it, or until `inkunactl`'s `--timeout` does for a run it follows ([cli.md](cli.md#time-limits)).
 - A step has no limit as a whole: only each call has a wall time, and the turns of a step are uncapped. A run's limits ([Run limits](#run-limits)) bound the steps of a run together, but only once a person sets them: every limit is unset unless `inkuna.yaml` or the environment configures it.
 - An agent's `maxTurns` does nothing on Codex, Copilot, or a declared template.
 - No cost is reserved before a call: `MaxCostCents` reaches only Claude Code, as its own estimate, and nothing sets it, and a run's `cost` limit is checked against what calls that ended cost, so calls running together can pass it. ADR-005 is to reserve it. A call whose runtime reports no cost and whose model has no price, as on Copilot without a premium request price, is not held to a cost limit at all.

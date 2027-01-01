@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	pkgengine "github.com/inkuna-ai/inkuna/pkg/engine"
 	"github.com/inkuna-ai/inkuna/pkg/event"
@@ -17,7 +18,7 @@ import (
 // another inkunactl (docs/adr/002-foreground-cli-runs.md).
 const (
 	workflowStatusUsage    = "usage: inkunactl workflow status [--json] [--project ID] [--state STATE]... [--limit N] [--after CURSOR] [RUN_ID]"
-	workflowEventsUsage    = "usage: inkunactl workflow events [--json | --jsonl] [--after CURSOR] [--follow] RUN_ID"
+	workflowEventsUsage    = "usage: inkunactl workflow events [--json | --jsonl] [--after CURSOR] [--follow [--timeout DURATION]] RUN_ID"
 	workflowDecisionsUsage = "usage: inkunactl workflow decisions [--json] [--state pending|answered|cancelled]... [--run RUN_ID] [--project ID]"
 )
 
@@ -104,9 +105,11 @@ func (cmd workflowCommand) runWorkflowEvents(args []string) error {
 	const command = "workflow events"
 	var after string
 	var follow bool
+	var timeout time.Duration
 	parsed, err := cmd.parse(command, workflowEventsUsage, args, true, func(flags *flag.FlagSet) {
 		flags.StringVar(&after, "after", "", "print only events after this cursor")
 		flags.BoolVar(&follow, "follow", false, "wait for the run's events until it ends")
+		flags.DurationVar(&timeout, "timeout", defaultCommandTimeout, "with --follow, stop following after this long; the run goes on")
 	})
 	if err != nil {
 		return err
@@ -114,6 +117,12 @@ func (cmd workflowCommand) runWorkflowEvents(args []string) error {
 	streams, positional := parsed.streams, parsed.args
 	if len(positional) != 1 {
 		return streams.fail(command, usageError{err: errors.New(workflowEventsUsage)})
+	}
+	if parsed.set["timeout"] && !follow {
+		return streams.fail(command, usageError{err: errors.New("--timeout limits --follow: without it nothing is waited for")})
+	}
+	if err := positiveTimeouts(parsed.set, map[string]time.Duration{"timeout": timeout}); err != nil {
+		return streams.fail(command, err)
 	}
 	ctx := context.Background()
 	reader, err := cmd.openReader(ctx)
@@ -143,10 +152,23 @@ func (cmd workflowCommand) runWorkflowEvents(args []string) error {
 	}
 
 	result := workflowEventsResult{Events: []event.Event{}, Cursor: stream.Cursor()}
+	waiting := ctx
+	if follow {
+		limited, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		waiting = limited
+	}
 	for follow || stream.Cursor() != run.LastEvent {
-		next, err := stream.Next(ctx)
+		next, err := stream.Next(waiting)
 		if errors.Is(err, io.EOF) {
 			break
+		}
+		if err != nil && waiting.Err() != nil {
+			// What was read until then goes with it, and the cursor to
+			// follow on from.
+			timedOut := workflowFromError(command, waitTimeoutError{err: fmt.Errorf("stopped following run %s after %s (--timeout); it has not ended", id, timeout)})
+			timedOut.Result = result
+			return reportResult(streams, timedOut)
 		}
 		if err != nil {
 			return streams.fail(command, err)

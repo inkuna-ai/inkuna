@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/inkuna-ai/inkuna/internal/config"
 	"github.com/inkuna-ai/inkuna/internal/storage"
@@ -18,12 +19,12 @@ import (
 // or reopen until it ends or pauses at a review gate, then close it
 // (docs/adr/002-foreground-cli-runs.md).
 const (
-	workflowPlanUsage    = "usage: inkunactl workflow plan [--json] [--project ID|PATH] [--title TEXT] [--kind KIND] [--criterion TEXT]... [--constraint TEXT]... [--label NAME]... [--rule NAME] [--restaff] [--operation-id KEY] (OBJECTIVE | --from RUN_ID)"
-	workflowApproveUsage = "usage: inkunactl workflow approve [--json] --plan PLAN_ID --digest SHA256 [--operation-id KEY]\n" +
-		"       inkunactl workflow approve [--json | --jsonl] --run RUN_ID --decision DECISION_ID --stage STAGE --round N (--approve | --request-changes TEXT [--to STAGE]) [--non-interactive] [--no-wait] [--answers FILE] [--operation-id KEY]"
-	workflowRunUsage    = "usage: inkunactl workflow run [--json | --jsonl] (--approval APPROVAL_ID | --plan PLAN_ID --digest SHA256 | [plan flags] OBJECTIVE) [--round N] [--start-over] [--non-interactive] [--no-wait] [--answers FILE] [--operation-id KEY]"
-	workflowResumeUsage = "usage: inkunactl workflow resume [--json | --jsonl] --round N [--discard] [--change PATH]... [--non-interactive] [--no-wait] [--answers FILE] [--operation-id KEY] RUN_ID"
-	workflowCancelUsage = "usage: inkunactl workflow cancel [--json] [--operation-id KEY] RUN_ID"
+	workflowPlanUsage    = "usage: inkunactl workflow plan [--json] [--project ID|PATH] [--title TEXT] [--kind KIND] [--criterion TEXT]... [--constraint TEXT]... [--label NAME]... [--rule NAME] [--restaff] [--timeout DURATION] [--operation-id KEY] (OBJECTIVE | --from RUN_ID)"
+	workflowApproveUsage = "usage: inkunactl workflow approve [--json] --plan PLAN_ID --digest SHA256 [--timeout DURATION] [--operation-id KEY]\n" +
+		"       inkunactl workflow approve [--json | --jsonl] --run RUN_ID --decision DECISION_ID --stage STAGE --round N (--approve | --request-changes TEXT [--to STAGE]) [--non-interactive] [--no-wait] [--answers FILE] [--timeout DURATION] [--wait-timeout DURATION] [--operation-id KEY]"
+	workflowRunUsage    = "usage: inkunactl workflow run [--json | --jsonl] (--approval APPROVAL_ID | --plan PLAN_ID --digest SHA256 | [plan flags] OBJECTIVE) [--round N] [--start-over] [--non-interactive] [--no-wait] [--answers FILE] [--timeout DURATION] [--wait-timeout DURATION] [--operation-id KEY]"
+	workflowResumeUsage = "usage: inkunactl workflow resume [--json | --jsonl] --round N [--discard] [--change PATH]... [--non-interactive] [--no-wait] [--answers FILE] [--timeout DURATION] [--wait-timeout DURATION] [--operation-id KEY] RUN_ID"
+	workflowCancelUsage = "usage: inkunactl workflow cancel [--json] [--timeout DURATION] [--operation-id KEY] RUN_ID"
 )
 
 // driveFlags are the flags of the commands that follow a run.
@@ -31,22 +32,29 @@ type driveFlags struct {
 	noWait      bool
 	answersPath string
 	operationID string
+	timeout     time.Duration
+	waitTimeout time.Duration
 }
 
 func (flags *driveFlags) define(set *flag.FlagSet) {
 	set.BoolVar(&flags.noWait, "no-wait", false, "exit paused at a review gate even with a terminal")
 	set.StringVar(&flags.answersPath, "answers", "", "answer mid-step questions from this YAML or JSON file when not interactive")
+	defineTimeout(set, &flags.timeout)
+	set.DurationVar(&flags.waitTimeout, "wait-timeout", 0, "how long a person is given to answer each prompt (default: inkuna.yaml's timeouts.approval)")
 	set.StringVar(&flags.operationID, "operation-id", "", "the key of this invocation's operation IDs, so a retry sends the same requests")
 }
 
 // options decodes --answers, before any engine is opened, and decides
 // whether the person is asked.
-func (cmd workflowCommand) driveOptions(flags driveFlags, nonInteractive bool) (driveOptions, error) {
-	options := driveOptions{noWait: flags.noWait, key: operationKey(flags.operationID)}
+func (cmd workflowCommand) driveOptions(flags driveFlags, parsed parsedArgs) (driveOptions, error) {
+	if err := positiveTimeouts(parsed.set, map[string]time.Duration{"timeout": flags.timeout, "wait-timeout": flags.waitTimeout}); err != nil {
+		return driveOptions{}, err
+	}
+	options := driveOptions{noWait: flags.noWait, key: operationKey(flags.operationID), waitTimeout: cmd.answerTimeout(flags.waitTimeout)}
 	if cmd.interactive != nil {
-		options.interactive = *cmd.interactive && !nonInteractive
+		options.interactive = *cmd.interactive && !parsed.nonInteractive
 	} else {
-		options.interactive = !isNonInteractive(nonInteractive, cmd.stdin)
+		options.interactive = !isNonInteractive(parsed.nonInteractive, cmd.stdin)
 	}
 	if flags.answersPath != "" {
 		book, err := loadAnswerBook(flags.answersPath)
@@ -191,8 +199,10 @@ func (cmd workflowCommand) runWorkflowPlan(args []string) error {
 	const command = "workflow plan"
 	var task taskFlags
 	var operationID string
+	var timeout time.Duration
 	parsed, err := cmd.parse(command, workflowPlanUsage, args, false, func(set *flag.FlagSet) {
 		task.define(set)
+		defineTimeout(set, &timeout)
 		set.StringVar(&operationID, "operation-id", "", "the key of this invocation's operation IDs, so a retry sends the same requests")
 	})
 	if err != nil {
@@ -202,8 +212,13 @@ func (cmd workflowCommand) runWorkflowPlan(args []string) error {
 	if err := task.check(parsed.args); err != nil {
 		return streams.fail(command, err)
 	}
+	if err := positiveTimeouts(parsed.set, map[string]time.Duration{"timeout": timeout}); err != nil {
+		return streams.fail(command, err)
+	}
 	ctx := context.Background()
-	local, err := cmd.openEngine(ctx)
+	stop := cmd.listen(streams, timeout)
+	defer stop.release()
+	local, err := stop.open(cmd)
 	if err != nil {
 		return streams.fail(command, err)
 	}
@@ -212,9 +227,9 @@ func (cmd workflowCommand) runWorkflowPlan(args []string) error {
 	if err != nil {
 		return streams.fail(command, err)
 	}
-	plan, err := local.Plan(ctx, request)
+	plan, err := local.Plan(stop.ctx, request)
 	if err != nil {
-		return streams.fail(command, err)
+		return streams.fail(command, stop.because(err))
 	}
 	if streams.mode == outputHuman {
 		_ = streams.diagnostic("approve it with:\n  inkunactl workflow approve --plan %s --digest %s", plan.ID, plan.Digest)
@@ -262,17 +277,23 @@ func (cmd workflowCommand) runWorkflowApprove(args []string) error {
 	case gateForm && to != "" && changes == "":
 		return streams.fail(command, usageError{err: errors.New("--to names the stage to make the changes --request-changes sends")})
 	}
-	options, err := cmd.driveOptions(drive, parsed.nonInteractive)
+	options, err := cmd.driveOptions(drive, parsed)
 	if err != nil {
 		return streams.fail(command, err)
 	}
 	ctx := context.Background()
-	local, err := cmd.openEngine(ctx)
+	stop := cmd.listen(streams, drive.timeout)
+	defer stop.release()
+	options.stopper = stop
+	local, err := stop.open(cmd)
 	if err != nil {
 		return streams.fail(command, err)
 	}
 	defer closeEngine(streams, local)
 
+	if err := stop.stopped(); err != nil {
+		return streams.fail(command, err)
+	}
 	if planForm {
 		approval, err := local.Approve(ctx, pkgengine.ApproveRequest{SchemaVersion: pkgengine.SchemaVersion, OperationID: pkgengine.OperationID(options.key + ":approve"), Plan: pkgengine.PlanID(plan), Digest: digest})
 		if err != nil {
@@ -322,6 +343,9 @@ func (cmd workflowCommand) runWorkflowApprove(args []string) error {
 	request := pkgengine.DecideRequest{
 		SchemaVersion: pkgengine.SchemaVersion, OperationID: d.operation("decide:" + decision),
 		Decision: pkgengine.DecisionID(decision), Run: before.ID, Stage: stage, Round: round, Review: review,
+	}
+	if err := stop.stopped(); err != nil {
+		return streams.fail(command, err)
 	}
 	if _, err := local.Decide(ctx, request); err != nil {
 		return streams.fail(command, err)
@@ -381,12 +405,15 @@ func (cmd workflowCommand) runWorkflowRun(args []string) error {
 			return streams.fail(command, err)
 		}
 	}
-	options, err := cmd.driveOptions(drive, parsed.nonInteractive)
+	options, err := cmd.driveOptions(drive, parsed)
 	if err != nil {
 		return streams.fail(command, err)
 	}
 	ctx := context.Background()
-	local, err := cmd.openEngine(ctx)
+	stop := cmd.listen(streams, drive.timeout)
+	defer stop.release()
+	options.stopper = stop
+	local, err := stop.open(cmd)
 	if err != nil {
 		return streams.fail(command, err)
 	}
@@ -398,22 +425,32 @@ func (cmd workflowCommand) runWorkflowRun(args []string) error {
 		if err != nil {
 			return streams.fail(command, err)
 		}
-		planned, err := local.Plan(ctx, request)
+		planned, err := local.Plan(stop.ctx, request)
 		if err != nil {
-			return streams.fail(command, err)
+			return streams.fail(command, stop.because(err))
 		}
 		approved := false
 		if options.interactive {
 			_ = streams.diagnostic("%s", strings.TrimRight(describePlan(planned), "\n"))
-			if approved, err = d.prompt.confirm("approve this plan and start it?", d.stopping); err != nil && !errors.Is(err, errNoAnswer) {
+			if approved, err = d.prompt.confirm("approve this plan and start it?", stop.stopping); err != nil && !errors.Is(err, errNoAnswer) {
 				return streams.fail(command, err)
 			}
 		}
-		if !approved {
+		if !approved || stop.why() != notStopped {
 			_ = streams.diagnostic("inkunactl: plan %s is not approved; run it with:\n  inkunactl workflow run --plan %s --digest %s%s", planned.ID, planned.ID, planned.Digest, rerunFlags(round, startOver))
+			if stop.why() == stoppedBySignal {
+				result := workflowFromError(command, stop.stopped())
+				result.Result = planned
+				return reportResult(streams, result)
+			}
+			// The plan is saved, so a limit that expired leaves it waiting
+			// for its approval, as an answer of no does.
 			return reportResult(streams, workflowPausedPlan(command, planned))
 		}
 		plan, digest = string(planned.ID), planned.Digest
+	}
+	if err := stop.stopped(); err != nil {
+		return streams.fail(command, err)
 	}
 	if approvalID == "" {
 		approval, err := local.Approve(ctx, pkgengine.ApproveRequest{SchemaVersion: pkgengine.SchemaVersion, OperationID: d.operation("approve"), Plan: pkgengine.PlanID(plan), Digest: digest})
@@ -442,6 +479,9 @@ func (cmd workflowCommand) runWorkflowRun(args []string) error {
 			}
 			after = before.LastEvent
 		}
+	}
+	if err := stop.stopped(); err != nil {
+		return streams.fail(command, err)
 	}
 	run, err := local.Start(ctx, start)
 	if err != nil {
@@ -514,12 +554,15 @@ func (cmd workflowCommand) runWorkflowResume(args []string) error {
 	case len(changes) > 0 && !discard:
 		return streams.fail(command, usageError{err: errors.New("--change names what --discard throws away")})
 	}
-	options, err := cmd.driveOptions(drive, parsed.nonInteractive)
+	options, err := cmd.driveOptions(drive, parsed)
 	if err != nil {
 		return streams.fail(command, err)
 	}
 	ctx := context.Background()
-	local, err := cmd.openEngine(ctx)
+	stop := cmd.listen(streams, drive.timeout)
+	defer stop.release()
+	options.stopper = stop
+	local, err := stop.open(cmd)
 	if err != nil {
 		return streams.fail(command, err)
 	}
@@ -529,6 +572,9 @@ func (cmd workflowCommand) runWorkflowResume(args []string) error {
 		return streams.fail(command, err)
 	}
 	d := cmd.newDriver(command, streams, local, options)
+	if err := stop.stopped(); err != nil {
+		return streams.fail(command, err)
+	}
 	run, err := local.Resume(ctx, pkgengine.ResumeRequest{SchemaVersion: pkgengine.SchemaVersion, OperationID: d.operation("resume"), Run: before.ID, Round: round, Discard: discard, Changes: changes})
 	if err != nil {
 		return streams.fail(command, err)
@@ -542,7 +588,9 @@ func (cmd workflowCommand) runWorkflowResume(args []string) error {
 func (cmd workflowCommand) runWorkflowCancel(args []string) error {
 	const command = "workflow cancel"
 	var operationID string
+	var timeout time.Duration
 	parsed, err := cmd.parse(command, workflowCancelUsage, args, false, func(set *flag.FlagSet) {
+		defineTimeout(set, &timeout)
 		set.StringVar(&operationID, "operation-id", "", "the key of this invocation's operation IDs, so a retry sends the same requests")
 	})
 	if err != nil {
@@ -552,12 +600,20 @@ func (cmd workflowCommand) runWorkflowCancel(args []string) error {
 	if len(parsed.args) != 1 {
 		return streams.fail(command, usageError{err: errors.New(workflowCancelUsage)})
 	}
+	if err := positiveTimeouts(parsed.set, map[string]time.Duration{"timeout": timeout}); err != nil {
+		return streams.fail(command, err)
+	}
 	ctx := context.Background()
-	local, err := cmd.openEngine(ctx)
+	stop := cmd.listen(streams, timeout)
+	defer stop.release()
+	local, err := stop.open(cmd)
 	if err != nil {
 		return streams.fail(command, err)
 	}
 	defer closeEngine(streams, local)
+	if err := stop.stopped(); err != nil {
+		return streams.fail(command, err)
+	}
 	run, err := local.Cancel(ctx, pkgengine.CancelRequest{SchemaVersion: pkgengine.SchemaVersion, OperationID: pkgengine.OperationID(operationKey(operationID) + ":cancel"), Run: pkgengine.RunID(parsed.args[0])})
 	if err != nil {
 		return streams.fail(command, err)

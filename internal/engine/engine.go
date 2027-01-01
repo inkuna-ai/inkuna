@@ -209,6 +209,7 @@ func (engine *Engine) Close(ctx context.Context) error {
 		case <-done:
 			return nil
 		case <-ctx.Done():
+			app.EndProcessesNow(engine.service)
 			return ctx.Err()
 		}
 	}

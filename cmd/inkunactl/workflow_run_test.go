@@ -57,6 +57,7 @@ type cli struct {
 	watch       io.Writer
 	interactive bool
 	signals     func() (<-chan os.Signal, func())
+	after       func(time.Duration) <-chan time.Time
 }
 
 func (c cli) run(args ...string) workflowOutcome {
@@ -72,7 +73,7 @@ func (c cli) run(args ...string) workflowOutcome {
 	}
 	cmd := workflowCommand{
 		stdin: input, stdout: &stdout, stderr: errors, loadRedactor: staticRedactor(),
-		dataDir: c.offline.DataDir, engineOpener: fixtureEngines(c.offline), interactive: &interactive, signals: c.signals,
+		dataDir: c.offline.DataDir, engineOpener: fixtureEngines(c.offline), interactive: &interactive, signals: c.signals, after: c.after,
 	}
 	return outcomeOf(cmd.run(args), &stdout, &stderr)
 }
@@ -611,20 +612,32 @@ func (watched *watchedText) Write(data []byte) (int, error) {
 	return watched.text.Write(data)
 }
 
+// written is what the command has written so far.
+func (watched *watchedText) written() string {
+	watched.mu.Lock()
+	defer watched.mu.Unlock()
+	return watched.text.String()
+}
+
 // waitFor waits until the command has written want.
 func (watched *watchedText) waitFor(t *testing.T, want string) {
 	t.Helper()
+	if !watched.wrote(want) {
+		t.Fatalf("the command never wrote %q: %q", want, watched.written())
+	}
+}
+
+// wrote waits until the command has written want, and reports whether it
+// did in time, for a goroutine, which cannot end the test.
+func (watched *watchedText) wrote(want string) bool {
 	deadline := time.Now().Add(fixture.Wait)
 	for time.Now().Before(deadline) {
-		watched.mu.Lock()
-		written := watched.text.String()
-		watched.mu.Unlock()
-		if strings.Contains(written, want) {
-			return
+		if strings.Contains(watched.written(), want) {
+			return true
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	t.Fatalf("the command never wrote %q", want)
+	return false
 }
 
 // A gate whose waiting event is before the cursor the CLI follows from, as
