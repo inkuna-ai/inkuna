@@ -74,10 +74,8 @@ func (runtime *commandRuntime) prepareMCP(request RunRequest) (RunRequest, func(
 	switch {
 	case preset == "":
 		return request, func() {}, fmt.Errorf("runtime %q is an argument template, which cannot be given MCP servers", runtime.spec.Name)
-	case preset == domain.RuntimeAntigravity && len(request.UserServers) > 0:
+	case (preset == domain.RuntimeAntigravity || preset == domain.RuntimeGrok) && len(request.UserServers) > 0:
 		return request, func() {}, fmt.Errorf("runtime %q cannot be given your own MCP servers", runtime.spec.Name)
-	case preset == domain.RuntimeGrok:
-		return request, func() {}, fmt.Errorf("runtime %q does not support MCP servers yet", runtime.spec.Name)
 	case request.NoTools:
 		return request, func() {}, errors.New("a call with no tools cannot be given MCP servers")
 	}
@@ -108,19 +106,24 @@ func (runtime *commandRuntime) prepareMCP(request RunRequest) (RunRequest, func(
 			}
 		}
 	}
-	if preset == domain.RuntimeAntigravity {
+	if preset == domain.RuntimeAntigravity || preset == domain.RuntimeGrok {
 		if serversHaveSecrets(request.MCPServers) {
-			// agy runs an allowed command outside its sandbox whenever the
-			// model asks, whatever the rules deny, and there it can read the
-			// servers' configuration and, with ps, their environment. So a
-			// call given a secret runs no command, not even one a person
-			// approved for the step before.
+			// Neither Antigravity nor Grok (across macOS/Linux/Windows) keeps
+			// an allowed shell command from reading the servers' configuration
+			// file or, with ps, their environment. So a call given a secret
+			// runs no command, not even one a person approved for the step
+			// before.
 			if len(request.Commands) > 0 {
-				return request, func() {}, fmt.Errorf("an Antigravity worker given an MCP server's secrets cannot also run commands, which could read them: take the commands off the step, grant it no server with secrets, or run it on another runtime")
+				label := "an Antigravity"
+				if preset == domain.RuntimeGrok {
+					label = "a Grok"
+				}
+				return request, func() {}, fmt.Errorf("%s worker given an MCP server's secrets cannot also run commands, which could read them: take the commands off the step, grant it no server with secrets, or run it on another runtime", label)
 			}
 			request.Grants = slices.DeleteFunc(slices.Clone(request.Grants), func(grant domain.PermissionGrant) bool { return grant.Command != "" })
 		}
-		// prepareAntigravity writes the servers into the call's directory.
+		// prepareAntigravity / prepareGrok writes the servers into the call's
+		// isolated directory.
 		return request, func() {}, nil
 	}
 	if preset == domain.RuntimeCodex {
