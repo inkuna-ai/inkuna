@@ -265,6 +265,12 @@ type runState struct {
 	// listed says Antigravity's granted servers were looked for
 	// (antigravityMCPFailure).
 	listed bool
+	// grokText accumulates Grok's streamed text chunks across the run so
+	// structured JSON split over token deltas can be parsed when the turn
+	// finishes. grokNeedBreak inserts a separator after a tool call so prose
+	// before and after a tool call stays separated.
+	grokText      strings.Builder
+	grokNeedBreak bool
 }
 
 // callUsage is what this call used: the runtime's totals less what the
@@ -426,6 +432,12 @@ func toolResult(kind domain.Runtime, payload map[string]any) bool {
 		stepType, _ := update["step_type"].(string)
 		state, _ := update["state"].(string)
 		return stepType == "tool" && (state == "DONE" || state == "ERROR")
+	case domain.RuntimeGrok:
+		if rawType != "tool_call_update" {
+			return false
+		}
+		status, _ := payload["status"].(string)
+		return status == "completed" || status == "failed"
 	}
 	return false
 }
@@ -473,6 +485,7 @@ func NewCodex(binary string) AgentRuntime       { return newPreset(domain.Runtim
 func NewClaude(binary string) AgentRuntime      { return newPreset(domain.RuntimeClaude, binary) }
 func NewCopilot(binary string) AgentRuntime     { return newPreset(domain.RuntimeCopilot, binary) }
 func NewAntigravity(binary string) AgentRuntime { return newPreset(domain.RuntimeAntigravity, binary) }
+func NewGrok(binary string) AgentRuntime        { return newPreset(domain.RuntimeGrok, binary) }
 
 func newPreset(name domain.Runtime, binary string) AgentRuntime {
 	runtime, err := New(Spec{Name: name, Binary: binary})
@@ -487,7 +500,7 @@ func (runtime *commandRuntime) Capabilities() Capabilities {
 	preset := runtime.spec.effectivePreset()
 	return Capabilities{
 		Runtime: runtime.spec.Name, ReadOnly: true, WorktreeWrite: runtime.spec.CanWrite(), StructuredOutput: true, MCPDisabled: runtime.mcpDisabled(),
-		Resume: preset != "", MCPServers: preset != "", ServerSecretsNeedNoCommands: preset == domain.RuntimeAntigravity, UserMCP: append([]string(nil), runtime.spec.UserMCP...),
+		Resume: preset != "", MCPServers: preset != "" && preset != domain.RuntimeGrok, ServerSecretsNeedNoCommands: preset == domain.RuntimeAntigravity, UserMCP: append([]string(nil), runtime.spec.UserMCP...),
 	}
 }
 
@@ -497,11 +510,12 @@ func (runtime *commandRuntime) Capabilities() Capabilities {
 // told to disable each server it lists, whether or not the user's setup is
 // loaded, so each starts none of the user's servers unless userMcp names
 // them. Antigravity is given a directory of its own in place of the user's and
-// refuses a repository that declares servers (prepareAntigravity). Nothing is
-// known about a template.
+// refuses a repository that declares servers (prepareAntigravity). Grok's
+// isolation and MCP lockdown are tracked separately, and nothing is known
+// about a template.
 func (runtime *commandRuntime) mcpDisabled() bool {
 	preset := runtime.spec.effectivePreset()
-	if preset == "" {
+	if preset == "" || preset == domain.RuntimeGrok {
 		return false
 	}
 	return len(runtime.spec.UserMCP) == 0
@@ -673,7 +687,13 @@ func (runtime *commandRuntime) Start(parent context.Context, request RunRequest,
 	command := proc.Command(ctx, runtime.binary, args...)
 	command.Dir = request.WorkingDir
 	if runtime.promptOnStdin() {
-		command.Stdin = bytes.NewReader(request.Prompt)
+		stdin := request.Prompt
+		if runtime.kind == domain.RuntimeGrok && len(request.Schema) > 0 {
+			// Grok's --json-schema is rejected on Cursor-managed / OAuth
+			// unified logins, so structured output is asked in the prompt.
+			stdin = []byte(copilotPrompt(request))
+		}
+		command.Stdin = bytes.NewReader(stdin)
 	}
 	command.Env = environment
 	stdout, err := command.StdoutPipe()
@@ -788,6 +808,9 @@ func (runtime *commandRuntime) Start(parent context.Context, request RunRequest,
 			if runtime.kind == domain.RuntimeAntigravity && errors.Is(ctx.Err(), context.DeadlineExceeded) && !state.gotResult {
 				return state.partial(runtime.kind), fmt.Errorf("%s worker timed out without sending a result event: %w", runtime.spec.Name, ctx.Err())
 			}
+			if runtime.kind == domain.RuntimeGrok && errors.Is(ctx.Err(), context.DeadlineExceeded) && !state.gotResult {
+				return state.partial(runtime.kind), fmt.Errorf("%s worker timed out without sending an end event: %w", runtime.spec.Name, ctx.Err())
+			}
 			return state.partial(runtime.kind), ctx.Err()
 		}
 	}
@@ -820,6 +843,11 @@ func (runtime *commandRuntime) Start(parent context.Context, request RunRequest,
 	}
 	if runtime.kind == domain.RuntimeAntigravity && !state.gotResult {
 		message := fmt.Sprintf("%s worker exited without a result event", runtime.spec.Name)
+		_ = sink(coded(event(request.RunID, sequence, domain.EventError, message, nil), inkevent.CodeWorkerFailed))
+		return state.partial(runtime.kind), errors.New(message)
+	}
+	if runtime.kind == domain.RuntimeGrok && !state.gotResult {
+		message := fmt.Sprintf("%s worker exited without an end event", runtime.spec.Name)
 		_ = sink(coded(event(request.RunID, sequence, domain.EventError, message, nil), inkevent.CodeWorkerFailed))
 		return state.partial(runtime.kind), errors.New(message)
 	}
@@ -1106,6 +1134,34 @@ func (runtime *commandRuntime) arguments(request RunRequest, schemaPath string) 
 		// Attach the prompt with = so a prompt starting with a dash is never
 		// parsed as a flag and -p never consumes another flag as its value.
 		return append(args, "-p="+string(request.Prompt))
+	}
+	if runtime.kind == domain.RuntimeGrok {
+		// -p with no prompt reads the prompt from stdin so large context
+		// envelopes never hit OS argument-length limits and leading dashes are
+		// never parsed as flags. --permission-mode dontAsk denies every
+		// unapproved tool call without hanging on a prompt.
+		args := []string{
+			"-p", "--output-format", "streaming-json",
+			"--no-auto-update", "--no-memory", "--no-subagents", "--disable-web-search",
+			"--permission-mode", "dontAsk",
+		}
+		if request.WorkingDir != "" {
+			args = append(args, "--cwd", request.WorkingDir)
+		}
+		args = append(args, grokPermissionArgs(request)...)
+		if request.Session != "" {
+			args = append(args, "--resume", request.Session)
+		}
+		if request.Model != "" {
+			args = append(args, "--model", request.Model)
+		}
+		if request.ReasoningEffort != "" {
+			args = append(args, "--effort", request.ReasoningEffort)
+		}
+		if request.Budget.MaxTurns > 0 {
+			args = append(args, "--max-turns", strconv.Itoa(request.Budget.MaxTurns))
+		}
+		return args
 	}
 	// With no servers granted the configuration is empty, and strict keeps
 	// every other place Claude Code finds servers out. Given the user's own
@@ -1452,6 +1508,57 @@ func antigravitySettings(request RunRequest) string {
 	return string(encoded)
 }
 
+// grokPermissionArgs turns the step's permission and approved commands into
+// grok --allow, --deny, and --disallowed-tools flags under --permission-mode
+// dontAsk. Built-in read-only tools and shell commands (including bare mkdir
+// and touch) auto-approve under dontAsk unless explicitly denied, and
+// --disallowed-tools cannot remove read tools on Grok's unified daemon route,
+// so NoTools denies Read(*) and Grep(*) directly.
+func grokPermissionArgs(request RunRequest) []string {
+	if request.NoTools {
+		return []string{
+			"--disallowed-tools", "write,search_replace,run_terminal_cmd,Delete",
+			"--deny", "Read(*)", "--deny", "Grep(*)", "--deny", "Edit(*)", "--deny", "Write(*)", "--deny", "Bash(*)",
+		}
+	}
+	var args []string
+	args = append(args, "--allow", "Read", "--allow", "Grep")
+	commands := allowedCommands(request)
+	var allowedBash []string
+	for _, command := range commands {
+		if strings.ContainsAny(command, "()\r\n") {
+			continue
+		}
+		allowedBash = append(allowedBash, "Bash("+command+")")
+	}
+	if request.Permission != domain.PermissionWorktree {
+		disallowed := "write,search_replace,Delete"
+		if len(allowedBash) == 0 {
+			disallowed += ",run_terminal_cmd"
+		}
+		args = append(args, "--disallowed-tools", disallowed, "--deny", "Edit(*)", "--deny", "Write(*)")
+		if len(allowedBash) == 0 {
+			args = append(args, "--deny", "Bash(*)")
+		} else {
+			for _, rule := range allowedBash {
+				args = append(args, "--allow", rule)
+			}
+			// Bare mkdir and touch are on Grok's built-in read-only shell list.
+			args = append(args, "--deny", "Bash(mkdir*)", "--deny", "Bash(touch*)")
+		}
+		return args
+	}
+	args = append(args, "--allow", "Edit(./**)", "--allow", "Write(./**)")
+	if len(allowedBash) == 0 {
+		args = append(args, "--deny", "Bash(*)")
+	} else {
+		for _, rule := range allowedBash {
+			args = append(args, "--allow", rule)
+		}
+	}
+	return args
+}
+
 func copilotPrompt(request RunRequest) string {
 	prompt := string(request.Prompt)
 	if len(request.Schema) == 0 {
@@ -1470,7 +1577,7 @@ var baselineEnvironment = map[string]bool{
 	"TMPDIR": true, "TMP": true, "TEMP": true, "LANG": true, "LANGUAGE": true,
 	"SSL_CERT_FILE": true, "SSL_CERT_DIR": true, "HTTP_PROXY": true, "HTTPS_PROXY": true, "NO_PROXY": true, "http_proxy": true, "https_proxy": true, "no_proxy": true,
 	"APPDATA": true, "LOCALAPPDATA": true, "USERPROFILE": true, "SYSTEMROOT": true, "SystemRoot": true, "PROGRAMDATA": true, "COMSPEC": true, "PATHEXT": true, "HOMEDRIVE": true, "HOMEPATH": true,
-	"CLAUDE_CONFIG_DIR": true, "CODEX_HOME": true, "COPILOT_HOME": true, "GH_CONFIG_DIR": true,
+	"CLAUDE_CONFIG_DIR": true, "CODEX_HOME": true, "COPILOT_HOME": true, "GH_CONFIG_DIR": true, "GROK_HOME": true,
 }
 
 var baselinePrefixes = []string{"LC_", "XDG_"}
@@ -1508,6 +1615,11 @@ func (runtime *commandRuntime) environment(request RunRequest) []string {
 		// The repository's CLAUDE.md comes from the working directory added
 		// with --add-dir, since the project setting source stays off.
 		environment = append(environment, "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1")
+	}
+	if runtime.spec.effectivePreset() == domain.RuntimeGrok {
+		// Suppress update checks at the process level in addition to
+		// --no-auto-update so a run never updates the CLI under Inkuna.
+		environment = append(environment, "GROK_DISABLE_AUTOUPDATER=1")
 	}
 	if runtime.spec.effectivePreset() != domain.RuntimeCopilot {
 		return environment
@@ -1684,6 +1796,29 @@ func (runtime *commandRuntime) scan(request RunRequest, reader io.Reader, events
 				result, _ := payload["result"].(map[string]any)
 				denied, _ := result["denied_actions"].([]any)
 				state.refused = len(denied) > 0
+			}
+			if runtime.kind == domain.RuntimeGrok {
+				switch payload["type"] {
+				case "text":
+					if data, _ := payload["data"].(string); data != "" {
+						if state.grokNeedBreak {
+							state.grokText.WriteByte('\n')
+							state.grokNeedBreak = false
+						}
+						state.grokText.WriteString(data)
+					}
+				case "tool_call":
+					if state.grokText.Len() > 0 {
+						state.grokNeedBreak = true
+					}
+				case "end":
+					state.gotResult = true
+					if stopReason, _ := payload["stopReason"].(string); strings.TrimSpace(stopReason) == "end_turn" {
+						if output, ok := lastJSONObject(state.grokText.String()); ok {
+							state.output = output
+						}
+					}
+				}
 			}
 			if output, ok := ExtractOutput(runtime.kind, payload); ok {
 				state.output = output
@@ -1882,6 +2017,10 @@ func classify(runtime domain.Runtime, payload map[string]any) classified {
 		if result, ok := classifyAntigravity(payload); ok {
 			return result
 		}
+	case domain.RuntimeGrok:
+		if result, ok := classifyGrok(payload); ok {
+			return result
+		}
 	}
 	rawType, _ := payload["type"].(string)
 	value := strings.ToLower(rawType)
@@ -2067,6 +2206,138 @@ func antigravityToolError(raw any) string {
 	return ""
 }
 
+func classifyGrok(payload map[string]any) (classified, bool) {
+	rawType, _ := payload["type"].(string)
+	switch rawType {
+	case "available_commands":
+		summary := "Grok session ready"
+		if tools, ok := payload["tools"].([]any); ok && len(tools) > 0 {
+			summary = fmt.Sprintf("Grok session ready (%d tools)", len(tools))
+		}
+		return classified{kind: domain.EventLifecycle, summary: summary}, true
+	case "thought":
+		if text, _ := payload["data"].(string); strings.TrimSpace(text) != "" {
+			return classified{kind: domain.EventMessage, summary: truncate(redact(strings.TrimSpace(text)), 500)}, true
+		}
+		return classified{kind: domain.EventMessage, summary: "grok thinking"}, true
+	case "text":
+		if text, _ := payload["data"].(string); strings.TrimSpace(text) != "" {
+			return classified{kind: domain.EventMessage, summary: truncate(redact(strings.TrimSpace(text)), 500)}, true
+		}
+		return classified{kind: domain.EventMessage, summary: "grok response"}, true
+	case "tool_call":
+		name := redact(firstNonEmptyText(stringField(payload, "toolName"), stringField(payload, "title")))
+		kind := domain.EventTool
+		switch name {
+		case "write", "search_replace", "hashline_edit", "Delete":
+			kind = domain.EventFile
+		}
+		detail := redact(grokToolDetail(payload["rawInput"]))
+		summary := "Grok tool"
+		if name != "" {
+			summary += ": " + name
+		}
+		if detail != "" {
+			summary += " — " + detail
+		}
+		return classified{kind: kind, summary: truncate(summary, 500), tool: name}, true
+	case "tool_call_update":
+		status := stringField(payload, "status")
+		detail := redact(grokToolUpdateDetail(payload))
+		if status == "failed" {
+			code := inkevent.CodeToolFailed
+			if grokUpdateRejected(payload, detail) {
+				code = inkevent.CodePermissionDenied
+			}
+			summary := "Grok tool failed"
+			if detail != "" {
+				summary += ": " + detail
+			}
+			return classified{kind: domain.EventWarning, summary: truncate(summary, 500), code: code}, true
+		}
+		if status == "completed" {
+			summary := "Grok tool result"
+			if detail != "" {
+				summary += ": " + detail
+			}
+			return classified{kind: domain.EventTool, summary: truncate(summary, 500)}, true
+		}
+		summary := "Grok tool update"
+		if detail != "" {
+			summary += ": " + detail
+		}
+		return classified{kind: domain.EventTool, summary: truncate(summary, 500)}, true
+	case "usage":
+		return classified{kind: domain.EventUsage, summary: "grok usage update"}, true
+	case "end":
+		stopReason := strings.TrimSpace(stringField(payload, "stopReason"))
+		if stopReason != "end_turn" {
+			detail := redact(stringField(payload, "error"))
+			if detail == "" {
+				if stopReason != "" {
+					detail = "grok finished with " + stopReason
+				} else {
+					detail = "grok error"
+				}
+			}
+			return classified{kind: domain.EventError, summary: truncate(detail, 500), code: inkevent.CodeRuntimeError}, true
+		}
+		return classified{kind: domain.EventComplete, summary: "grok result"}, true
+	case "error":
+		detail := redact(stringField(payload, "message"))
+		if detail == "" {
+			detail = "grok error"
+		}
+		return classified{kind: domain.EventError, summary: truncate(detail, 500), code: inkevent.CodeRuntimeError}, true
+	}
+	return classified{}, false
+}
+
+func grokToolDetail(raw any) string {
+	input, _ := raw.(map[string]any)
+	for _, key := range []string{"command", "target_file", "file_path", "path", "tool_name", "query", "pattern", "directory"} {
+		if value, _ := input[key].(string); strings.TrimSpace(value) != "" {
+			return strings.TrimSpace(value)
+		}
+	}
+	return ""
+}
+
+func grokToolUpdateDetail(payload map[string]any) string {
+	if content, ok := payload["content"].([]any); ok {
+		for _, entry := range content {
+			block, _ := entry.(map[string]any)
+			if inner, ok := block["content"].(map[string]any); ok {
+				if text := stringField(inner, "text"); text != "" {
+					return text
+				}
+			}
+			if path := stringField(block, "path"); path != "" {
+				return path
+			}
+		}
+	}
+	if locations, ok := payload["locations"].([]any); ok {
+		for _, entry := range locations {
+			loc, _ := entry.(map[string]any)
+			if path := stringField(loc, "path"); path != "" {
+				return path
+			}
+		}
+	}
+	return ""
+}
+
+func grokUpdateRejected(payload map[string]any, detail string) bool {
+	if rawOut, ok := payload["rawOutput"].(map[string]any); ok {
+		if rejected, _ := rawOut["rejected"].(bool); rejected {
+			return true
+		}
+	}
+	lower := strings.ToLower(detail)
+	return strings.Contains(lower, "denied by permission policy") || strings.Contains(lower, "no one can approve this action")
+}
+
 func claudeResultDetail(raw any) string {
 	switch value := raw.(type) {
 	case string:
@@ -2130,7 +2401,7 @@ func usageOnly(payload map[string]any) map[string]any {
 			}
 		}
 	}
-	pick(payload, kept, "type", "event", "conversation_id", "usage", "total_cost_usd", "num_turns", "session_id")
+	pick(payload, kept, "type", "event", "conversation_id", "usage", "total_cost_usd", "total_cost_usd_ticks", "cost_is_partial", "usage_is_incomplete", "num_turns", "session_id", "sessionId", "requestId", "stopReason", "modelUsage", "messageId")
 	for _, nested := range []struct {
 		key  string
 		keys []string

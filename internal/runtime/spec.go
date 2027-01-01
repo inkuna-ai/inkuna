@@ -18,6 +18,7 @@ const (
 	OutputCodex       = "codex-json"
 	OutputCopilot     = "copilot-json"
 	OutputAntigravity = "antigravity-stream-json"
+	OutputGrok        = "grok-streaming-json"
 	OutputText        = "text"
 )
 
@@ -29,8 +30,8 @@ const (
 )
 
 // Spec declares one headless CLI. A preset names a built-in adapter
-// (codex, claude, copilot, antigravity) whose arguments Inkuna builds itself;
-// without one the argument templates below are used.
+// (codex, claude, copilot, antigravity, grok) whose arguments Inkuna builds
+// itself; without one the argument templates below are used.
 type Spec struct {
 	Name   domain.Runtime
 	Label  string
@@ -70,7 +71,7 @@ func ValidName(name domain.Runtime) bool { return domain.ValidRuntimeName(name) 
 
 // IsPreset reports whether name is one of the built-in adapters.
 func IsPreset(name domain.Runtime) bool {
-	return name == domain.RuntimeCodex || name == domain.RuntimeClaude || name == domain.RuntimeCopilot || name == domain.RuntimeAntigravity
+	return name == domain.RuntimeCodex || name == domain.RuntimeClaude || name == domain.RuntimeCopilot || name == domain.RuntimeAntigravity || name == domain.RuntimeGrok
 }
 
 // DefaultBinary is the executable a built-in adapter runs when inkuna.yaml
@@ -99,7 +100,7 @@ var placeholders = map[string]bool{
 // (CheckCommand). Matching ignores case and a trailing =value.
 var bypassArguments = []string{
 	"--dangerously-skip-permissions", "--dangerously-bypass-approvals-and-sandbox", "--allow-dangerously-skip-permissions",
-	"--yolo", "--full-auto", "--allow-all", "--allow-all-tools", "--allow-all-paths", "--allow-all-urls", "--no-sandbox", "--trust-all-tools",
+	"--always-approve", "--yolo", "--full-auto", "--allow-all", "--allow-all-tools", "--allow-all-paths", "--allow-all-urls", "--no-sandbox", "--trust-all-tools",
 	"bypasspermissions", "danger-full-access",
 }
 
@@ -113,7 +114,7 @@ func (spec Spec) Validate() error {
 		return fmt.Errorf("runtime name %q is reserved for remote A2A agents", spec.Name)
 	}
 	if spec.Preset != "" && !IsPreset(spec.Preset) {
-		return fmt.Errorf("runtime %q: preset %q is not codex, claude, copilot, or antigravity", spec.Name, spec.Preset)
+		return fmt.Errorf("runtime %q: preset %q is not codex, claude, copilot, antigravity, or grok", spec.Name, spec.Preset)
 	}
 	if IsPreset(spec.Name) && spec.Preset != "" && spec.Preset != spec.Name {
 		return fmt.Errorf("runtime %q is built in and cannot use the %s preset", spec.Name, spec.Preset)
@@ -138,6 +139,9 @@ func (spec Spec) Validate() error {
 		if spec.effectivePreset() == domain.RuntimeAntigravity && spec.UserConfig {
 			return fmt.Errorf("runtime %q: userConfig is not supported on the antigravity adapter: agy would also start every MCP server in your own setup, and has no switch against it", spec.Name)
 		}
+		if spec.effectivePreset() == domain.RuntimeGrok && len(spec.UserMCP) > 0 {
+			return fmt.Errorf("runtime %q: userMcp is not supported on the grok adapter yet", spec.Name)
+		}
 		return validateUserMCP(spec.Name, spec.UserMCP)
 	}
 	if spec.UserConfig {
@@ -150,9 +154,9 @@ func (spec Spec) Validate() error {
 		return fmt.Errorf("runtime %q needs a binary", spec.Name)
 	}
 	switch spec.Output {
-	case OutputClaude, OutputCodex, OutputCopilot, OutputAntigravity, OutputText:
+	case OutputClaude, OutputCodex, OutputCopilot, OutputAntigravity, OutputGrok, OutputText:
 	default:
-		return fmt.Errorf("runtime %q: output must be %s, %s, %s, %s, or %s", spec.Name, OutputClaude, OutputCodex, OutputCopilot, OutputAntigravity, OutputText)
+		return fmt.Errorf("runtime %q: output must be %s, %s, %s, %s, %s, or %s", spec.Name, OutputClaude, OutputCodex, OutputCopilot, OutputAntigravity, OutputGrok, OutputText)
 	}
 	switch spec.Stdin {
 	case StdinPrompt, StdinNone:
@@ -238,6 +242,8 @@ func (spec Spec) Format() domain.Runtime {
 		return domain.RuntimeCopilot
 	case OutputAntigravity:
 		return domain.RuntimeAntigravity
+	case OutputGrok:
+		return domain.RuntimeGrok
 	default:
 		return ""
 	}

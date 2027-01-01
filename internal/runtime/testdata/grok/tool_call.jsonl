@@ -1,0 +1,11 @@
+{"type":"available_commands","tools":["run_terminal_command","read_file","search_replace","list_dir","grep","todo_write","search_tool","use_tool","send_feedback","write","exit_plan_mode","ask_user_question","Delete","glob"],"commands":["compact"]}
+{"type":"thought","data":"The user wants me to read sample.txt and reply with its exact contents as JSON."}
+{"type":"text","data":"I'll read `sample.txt`."}
+{"type":"usage","usage":{"input_tokens":0,"output_tokens":0,"cache_read_input_tokens":0,"cache_creation_input_tokens":0,"reasoning_tokens":0}}
+{"type":"tool_call","toolCallId":"call-e6c6f6ce-3fa0-44ca-9d98-1cdd8a0bf932-0","title":"read_file","kind":"read","status":"pending","toolName":"read_file","rawInput":{"target_file":"/work/sample.txt"},"content":[],"locations":[]}
+{"type":"tool_call_update","toolCallId":"call-e6c6f6ce-3fa0-44ca-9d98-1cdd8a0bf932-0","status":null,"content":[],"rawOutput":null,"locations":[{"path":"/work/sample.txt"}]}
+{"type":"tool_call_update","toolCallId":"call-e6c6f6ce-3fa0-44ca-9d98-1cdd8a0bf932-0","status":"completed","content":[{"type":"content","content":{"type":"text","text":"1→alpha-bravo-charlie\n"}}],"rawOutput":{"type":"ReadFile","FileContent":{"content":"1→alpha-bravo-charlie\n","content_concise":"1→alpha-bravo-charlie\n","absolute_path":"/work/sample.txt","offset":null,"raw_output":"alpha-bravo-charlie\n","total_lines":1}},"locations":[{"path":"/work/sample.txt"}]}
+{"type":"thought","data":"The file contains alpha-bravo-charlie."}
+{"type":"text","data":"{\"content\":\"alpha-bravo-charlie\"}"}
+{"type":"usage","usage":{"input_tokens":12278,"output_tokens":126,"cache_read_input_tokens":15104,"cache_creation_input_tokens":0,"reasoning_tokens":52}}
+{"type":"end","stopReason":"end_turn","sessionId":"dadefa31-fcb5-4c3b-af70-23d987fdbc2a","requestId":"8baa6edd-7fc4-449c-bf0b-c40c69c29599","cwd":"/work","usage":{"input_tokens":12278,"cache_read_input_tokens":15104,"cache_creation_input_tokens":0,"output_tokens":126,"reasoning_tokens":52,"total_tokens":27508},"num_turns":2,"modelUsage":{"grok-4.6":{"inputTokens":12278,"outputTokens":126,"cacheReadInputTokens":15104,"cacheCreationInputTokens":0,"modelCalls":2}}}

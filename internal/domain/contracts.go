@@ -60,6 +60,7 @@ const (
 	RuntimeClaude      Runtime = "claude"
 	RuntimeCopilot     Runtime = "copilot"
 	RuntimeAntigravity Runtime = "antigravity"
+	RuntimeGrok        Runtime = "grok"
 	// RuntimeRemote is the reserved runtime of a step staffed by a remote A2A
 	// agent: no CLI runs, and the agent picks its own model. It cannot be
 	// declared in configuration.

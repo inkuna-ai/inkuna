@@ -1,0 +1,10 @@
+{"type":"available_commands","tools":["read_file","list_dir","grep","todo_write","search_tool","use_tool","send_feedback","exit_plan_mode","ask_user_question","image_gen","image_edit","image_to_video","reference_to_video","glob"],"commands":["compact","always-approve","context","session-info","feedback"]}
+{"type":"thought","data":"The"}
+{"type":"thought","data":" user wants me to reply with a JSON object {\"ok\":true} and nothing else."}
+{"type":"text","data":"{\""}
+{"type":"text","data":"ok"}
+{"type":"text","data":"\":"}
+{"type":"text","data":"true"}
+{"type":"text","data":"}"}
+{"type":"usage","usage":{"input_tokens":10991,"output_tokens":40,"cache_read_input_tokens":1536,"cache_creation_input_tokens":0,"reasoning_tokens":35}}
+{"type":"end","stopReason":"end_turn","sessionId":"04e170a2-b377-4228-a08d-de7c09ef210a","requestId":"4b16f214-b577-4cad-b681-64e59847da7a","cwd":"/work","usage":{"input_tokens":10991,"cache_read_input_tokens":1536,"cache_creation_input_tokens":0,"output_tokens":40,"reasoning_tokens":35,"total_tokens":12567},"num_turns":1,"modelUsage":{"grok-4.6":{"inputTokens":10991,"outputTokens":40,"cacheReadInputTokens":1536,"cacheCreationInputTokens":0,"modelCalls":1}}}
