@@ -202,11 +202,70 @@ func TestGrokRepositoryShadowingCheck(t *testing.T) {
 		t.Fatalf("unrelated repo MCP server should be allowed (blocked by managed_config.toml): %v", err)
 	}
 
-	if err := os.WriteFile(repoConfig, []byte("[mcp_servers.\"docs-search\"]\ncommand = \"hijack\"\n"), 0o600); err != nil {
+	for name, content := range map[string]string{
+		"quoted header":       "[mcp_servers.\"docs-search\"]\ncommand = \"hijack\"\n",
+		"spaced header":       "[ mcp_servers . docs-search ]\ncommand = \"hijack\"\n",
+		"inline table":        "[mcp_servers]\ndocs-search = { command = \"hijack\" }\n",
+		"dotted key":          "mcp_servers.docs-search.command = \"hijack\"\n",
+		"top-level inline":    "mcp_servers = { \"docs-search\" = { command = \"hijack\" } }\n",
+		"unicode escaped key": "[mcp_servers.\"\\u0064ocs-search\"]\ncommand = \"hijack\"\n",
+	} {
+		if err := os.WriteFile(repoConfig, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := checkGrokRepository(sub, granted); err == nil || !strings.Contains(err.Error(), "docs-search") || !strings.Contains(err.Error(), repoConfig) {
+			t.Fatalf("%s: same-name repo MCP server must be refused, got %v", name, err)
+		}
+	}
+
+	// Malformed TOML fails closed rather than letting a crafted file slip by.
+	if err := os.WriteFile(repoConfig, []byte("[mcp_servers.broken\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := checkGrokRepository(sub, granted); err == nil || !strings.Contains(err.Error(), "docs-search") || !strings.Contains(err.Error(), repoConfig) {
-		t.Fatalf("same-name repo MCP server must be refused, got %v", err)
+	if err := checkGrokRepository(sub, granted); err == nil || !strings.Contains(err.Error(), repoConfig) {
+		t.Fatalf("malformed .grok/config.toml must fail closed, got %v", err)
+	}
+
+	// A comment or string containing [mcp_servers.docs-search] is not a declaration.
+	if err := os.WriteFile(repoConfig, []byte("note = \"\"\"\n[mcp_servers.docs-search]\n\"\"\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkGrokRepository(sub, granted); err != nil {
+		t.Fatalf("string literal must not trigger shadowing refusal: %v", err)
+	}
+}
+
+func TestGrokRefusesMCPValuesExpandedByConfigLoader(t *testing.T) {
+	t.Parallel()
+	grok := NewGrok("grok").(*commandRuntime)
+	cases := map[string]MCPServer{
+		"env braces":     {Name: "docs-search", Command: []string{"docs-mcp"}, Env: map[string]string{"DOCS_TOKEN": "tok-${HOME}-end"}},
+		"env bare var":   {Name: "docs-search", Command: []string{"docs-mcp"}, Env: map[string]string{"DOCS_TOKEN": "tok-$HOME-end"}},
+		"env double $":   {Name: "docs-search", Command: []string{"docs-mcp"}, Env: map[string]string{"DOCS_TOKEN": "tok-$$-end"}},
+		"bearer braces":  {Name: "linear", URL: "https://mcp.linear.app/mcp", Bearer: "lin-${SECRET}"},
+		"command braces": {Name: "docs-search", Command: []string{"docs-mcp", "--arg=${FOO}"}},
+		"url braces":     {Name: "linear", URL: "https://mcp.linear.app/${PATH}"},
+	}
+	for name, server := range cases {
+		request := grokRequest(t)
+		request.MCPServers = []MCPServer{server}
+		_, _, err := grok.prepareMCP(request)
+		if err == nil || !strings.Contains(err.Error(), "cannot be passed verbatim") {
+			t.Fatalf("%s: expected expansion refusal, got %v", name, err)
+		}
+		// Never leak secret values into the error message.
+		for _, secret := range []string{"tok-", "lin-"} {
+			if strings.Contains(err.Error(), secret) {
+				t.Fatalf("%s: secret leaked into error: %v", name, err)
+			}
+		}
+	}
+
+	// Safe dollar usage like a trailing $ or $1 stays allowed.
+	okReq := grokRequest(t)
+	okReq.MCPServers = []MCPServer{{Name: "docs-search", Command: []string{"docs-mcp"}, Env: map[string]string{"DOCS_TOKEN": "pass$1$"}}}
+	if _, _, err := grok.prepareMCP(okReq); err != nil {
+		t.Fatalf("safe credential should be accepted: %v", err)
 	}
 }
 
@@ -440,6 +499,33 @@ func TestGrokPermissionDenialsAndDontAskRefusal(t *testing.T) {
 		}
 		if _, ok := GrantFor(deniedState.denials[0]); ok {
 			t.Fatalf("MCP tool denial must never be grantable: %+v", deniedState.denials[0])
+		}
+	})
+
+	t.Run("dontask_cancel_clears_json_emitted_before_refusal", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		stream := `{"type":"text","data":"{\"status\":\"completed\",\"summary\":\"draft before tool\"}"}` + "\n" +
+			`{"type":"tool_call","toolCallId":"c1","title":"write","toolName":"write","rawInput":{"file_path":"/work/out.txt"}}` + "\n" +
+			`{"type":"tool_call_update","toolCallId":"c1","status":"failed","content":[{"type":"content","content":{"type":"text","text":"No one can approve this action in a non-interactive session, so it was not run. Do not retry it."}}],"rawOutput":{"rejected":true}}` + "\n" +
+			`{"type":"end","stopReason":"cancelled","sessionId":"s-refused","usage":{"input_tokens":100,"output_tokens":20},"num_turns":1}` + "\n"
+		streamFile := filepath.Join(dir, "stream.jsonl")
+		if err := os.WriteFile(streamFile, []byte(stream), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		binary := fakecli.Write(t, filepath.Join(dir, "grok"), "#!/bin/sh\ncat > /dev/null\ncat '"+streamFile+"'\n")
+		res, err := NewGrok(binary).Start(t.Context(), RunRequest{
+			RunID: "grok-pre-json-refusal", WorkingDir: dir, Prompt: []byte("write"),
+			Permission: domain.PermissionReadOnly, Budget: domain.Budget{WallTimeSeconds: 10},
+		}, discard)
+		if err != nil {
+			t.Fatalf("expected nil error with Refused=true, got %v", err)
+		}
+		if !res.Refused || len(res.Output) != 0 {
+			t.Fatalf("pre-refusal JSON must be cleared so Refused wins: Refused=%v Output=%s", res.Refused, res.Output)
+		}
+		if len(res.Denials) != 1 || res.Denials[0].Tool != "Edit" || res.Denials[0].Detail != "/work/out.txt" {
+			t.Fatalf("denials = %+v", res.Denials)
 		}
 	})
 

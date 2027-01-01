@@ -1877,8 +1877,10 @@ func (runtime *commandRuntime) scan(request RunRequest, reader io.Reader, events
 						}
 					} else if stopReason == "cancelled" && state.grokRejected && len(state.denials) > 0 {
 						// dontAsk cancels the turn when an action has no allow
-						// rule. Surface Refused + Denials like Antigravity so
-						// execution can ask for approval or report the denial.
+						// rule. Drop any JSON text streamed before the refusal so
+						// Start reports Refused + Denials instead of completing
+						// the unfinished turn.
+						state.output = nil
 						state.refused = true
 						grokRefusedEnd = true
 					}

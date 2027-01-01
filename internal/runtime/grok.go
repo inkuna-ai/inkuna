@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BurntSushi/toml"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 )
 
@@ -110,10 +111,43 @@ func realGrokHome() string {
 	return filepath.Join(home, ".grok")
 }
 
+// grokExpandsPattern matches syntax Grok's config.toml loader mutates when
+// loading [mcp_servers.*] string fields: ${VAR} / ${VAR:-default}, bare $VAR,
+// and $$ (collapsed to $). Grok has no escape that preserves ${VAR} verbatim.
+var grokExpandsPattern = regexp.MustCompile(`\$\{|\$\$|\$[A-Za-z_]`)
+
+// grokCheckLiteralMCPServers refuses MCP server fields that Grok's
+// config.toml loader would expand or rewrite, so credentials and arguments
+// are never silently altered before the server starts.
+func grokCheckLiteralMCPServers(servers []MCPServer) error {
+	for _, server := range servers {
+		if grokExpandsPattern.MatchString(server.URL) {
+			return fmt.Errorf("MCP server %q: Grok expands $VAR, ${VAR}, and $$ in config.toml, so its URL cannot be passed verbatim", server.Name)
+		}
+		if grokExpandsPattern.MatchString(server.Bearer) {
+			return fmt.Errorf("MCP server %q: Grok expands $VAR, ${VAR}, and $$ in config.toml, so its bearer token cannot be passed verbatim", server.Name)
+		}
+		for _, arg := range server.Command {
+			if grokExpandsPattern.MatchString(arg) {
+				return fmt.Errorf("MCP server %q: Grok expands $VAR, ${VAR}, and $$ in config.toml, so its command cannot be passed verbatim", server.Name)
+			}
+		}
+		for _, key := range sortedKeys(server.Env) {
+			if grokExpandsPattern.MatchString(server.Env[key]) {
+				return fmt.Errorf("MCP server %q: Grok expands $VAR, ${VAR}, and $$ in config.toml, so variable %s cannot be passed verbatim", server.Name, key)
+			}
+		}
+	}
+	return nil
+}
+
 // writeGrokHome removes stale config files, copies the user's auth files into
 // the worker's GROK_HOME, and writes managed_config.toml and config.toml.
 func writeGrokHome(directory string, request RunRequest) (func(), error) {
 	none := func() {}
+	if err := grokCheckLiteralMCPServers(request.MCPServers); err != nil {
+		return none, err
+	}
 	managedPath := filepath.Join(directory, "managed_config.toml")
 	configPath := filepath.Join(directory, "config.toml")
 	for _, path := range []string{managedPath, configPath} {
@@ -292,7 +326,11 @@ func checkGrokRepository(directory string, servers []MCPServer) error {
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
-		for _, name := range grokTOMLMCPServerNames(string(data)) {
+		names, err := grokTOMLMCPServerNames(string(data))
+		if err != nil {
+			return fmt.Errorf("parse %s: %w", path, err)
+		}
+		for _, name := range names {
 			if granted[strings.ToLower(name)] {
 				return fmt.Errorf("a Grok worker cannot run here: %s defines MCP server %q, which would replace the granted server of the same name. Rename one of them, or run the step on another runtime", path, name)
 			}
@@ -301,22 +339,22 @@ func checkGrokRepository(directory string, servers []MCPServer) error {
 	return nil
 }
 
-// grokTOMLServerHeader matches [mcp_servers.<name>] or [mcp_servers."<name>"]
-// (and sub-tables such as [mcp_servers.<name>.headers]) in a TOML file.
-var grokTOMLServerHeader = regexp.MustCompile(`(?m)^\s*\[mcp_servers\.(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9_-]+))(?:\.|\s*\])`)
-
-// grokTOMLMCPServerNames returns every server name declared under
-// [mcp_servers.<name>] in a TOML file.
-func grokTOMLMCPServerNames(content string) []string {
-	matches := grokTOMLServerHeader.FindAllStringSubmatch(content, -1)
-	var names []string
-	for _, match := range matches {
-		name := firstNonEmptyText(match[1], match[2], match[3])
-		if name != "" && !slices.Contains(names, name) {
-			names = append(names, name)
-		}
+// grokTOMLMCPServerNames decodes a TOML file and returns every server name
+// declared under mcp_servers in sorted order, covering table headers with any
+// spacing or quoting, inline tables, and dotted keys.
+func grokTOMLMCPServerNames(content string) ([]string, error) {
+	var parsed struct {
+		MCPServers map[string]any `toml:"mcp_servers"`
 	}
-	return names
+	if _, err := toml.Decode(content, &parsed); err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(parsed.MCPServers))
+	for name := range parsed.MCPServers {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names, nil
 }
 
 // grokMCPRules are the --allow rules that permit only the granted servers'

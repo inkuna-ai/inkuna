@@ -122,6 +122,11 @@ func (runtime *commandRuntime) prepareMCP(request RunRequest) (RunRequest, func(
 			}
 			request.Grants = slices.DeleteFunc(slices.Clone(request.Grants), func(grant domain.PermissionGrant) bool { return grant.Command != "" })
 		}
+		if preset == domain.RuntimeGrok {
+			if err := grokCheckLiteralMCPServers(request.MCPServers); err != nil {
+				return request, func() {}, err
+			}
+		}
 		// prepareAntigravity / prepareGrok writes the servers into the call's
 		// isolated directory.
 		return request, func() {}, nil
