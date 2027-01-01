@@ -895,7 +895,8 @@ func (service *Service) binaryFor(name domain.Runtime) string {
 }
 
 var builtInRuntimeLabels = map[domain.Runtime]string{
-	domain.RuntimeCodex: "Codex", domain.RuntimeClaude: "Claude Code", domain.RuntimeCopilot: "GitHub Copilot", domain.RuntimeAntigravity: "Antigravity",
+	domain.RuntimeCodex: "Codex", domain.RuntimeClaude: "Claude Code", domain.RuntimeCopilot: "GitHub Copilot",
+	domain.RuntimeAntigravity: "Antigravity", domain.RuntimeGrok: "Grok Build",
 }
 
 // runtimeLabel is the name the app shows for a runtime.

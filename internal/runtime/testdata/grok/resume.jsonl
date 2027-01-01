@@ -1,0 +1,7 @@
+{"type":"available_commands","tools":["run_terminal_command","read_file","search_replace","list_dir","grep","todo_write","search_tool","use_tool","write","Delete","glob"],"commands":["compact"]}
+{"type":"thought","data":"The user wants the exact text from sample.txt that I just read."}
+{"type":"text","data":"{\"content\":\""}
+{"type":"text","data":"alpha-bravo-charlie"}
+{"type":"text","data":"\"}"}
+{"type":"usage","usage":{"input_tokens":149,"output_tokens":34,"cache_read_input_tokens":13696,"cache_creation_input_tokens":0,"reasoning_tokens":29}}
+{"type":"end","stopReason":"end_turn","sessionId":"dadefa31-fcb5-4c3b-af70-23d987fdbc2a","requestId":"4f82d8bf-1cde-4157-8fb7-e637c66eab7c","cwd":"/work","usage":{"input_tokens":149,"cache_read_input_tokens":13696,"cache_creation_input_tokens":0,"output_tokens":34,"reasoning_tokens":29,"total_tokens":13879},"num_turns":1,"modelUsage":{"grok-4.6":{"inputTokens":149,"outputTokens":34,"cacheReadInputTokens":13696,"cacheCreationInputTokens":0,"modelCalls":1}}}

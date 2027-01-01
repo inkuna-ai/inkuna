@@ -1,6 +1,6 @@
 ---
 title: Configuration
-lastUpdated: 2026-12-31
+lastUpdated: 2027-01-01
 author: Brandon Manning
 tags: [config]
 status: current
@@ -29,7 +29,7 @@ Saving a different `dataDir` in Settings follows the same layout: the configurat
 version: 1
 dataDir: ""                      # optional override of the data directory
 orchestrator:
-  runtime: claude                # codex | claude | copilot | antigravity; left out = automatic
+  runtime: claude                # codex | claude | copilot | antigravity | grok; left out = automatic
   model: ""                      # explicit model; blank uses the routing policy
   reasoningEffort: ""            # low | medium | high | xhigh (runtime-specific)
   maxTurns: 0                    # 0 or absent = unlimited within the planning timeout
@@ -54,6 +54,9 @@ runtimes:
   antigravity:
     binary: agy
     secrets: []
+  grok:
+    binary: grok
+    secrets: []
   claude-work:                   # another copy of a built-in CLI
     preset: claude
     binary: /opt/claude-work/bin/claude
@@ -61,7 +64,7 @@ runtimes:
     label: Gemini CLI
     binary: gemini
     stdin: none                  # prompt | none
-    output: text                 # claude-stream-json | codex-json | copilot-json | antigravity-stream-json | text
+    output: text                 # claude-stream-json | codex-json | copilot-json | antigravity-stream-json | grok-streaming-json | text
     args: ["--prompt", "{prompt}", "--model", "{model}"]
     readOnlyArgs: ["--approval-mode", "plan"]
     writeArgs: []                # empty = this runtime only runs read-only steps
@@ -192,10 +195,10 @@ outbox:                          # optional; bounds what is kept for an embeddin
 | `orchestrator.jev.disabled` | `false` | Never ask Jev, TypeSafe's judgment model, even with a key. Without a key Jev never runs anyway. Settings → Orchestrator's **Use Jev when a TypeSafe key is available** checkbox sets it ([agents.md](agents.md#jev-staffs-first)). |
 | `orchestrator.jev.model` | `jev-1.14.0` | The Jev model asked. The default is a pinned version, not the moving `jev-latest`, so staffing doesn't change when TypeSafe releases a model. |
 | `orchestrator.jev.minConfidence` | `0.7` | Between 0 and 1. A stage whose agent answer is less sure than this goes to the orchestrator; `0` sends none. [jev.md](jev.md#confidence-floor) explains the default. |
-| `runtimes.<name>.binary` | `codex`, `claude`, `copilot`, `agy` | Executable name or absolute path. Required for a template. |
+| `runtimes.<name>.binary` | `codex`, `claude`, `copilot`, `agy`, `grok` | Executable name or absolute path. Required for a template. |
 | `runtimes.<name>.secrets` | empty | Secret names exported into that runtime's worker processes. Each name must appear in `secrets`. |
 | `runtimes.<name>.label` | the name | Shown in the app. |
-| `runtimes.<name>.preset` | | `codex`, `claude`, `copilot`, or `antigravity`: run this entry through that built-in adapter. See [Declaring runtimes](#declaring-runtimes). |
+| `runtimes.<name>.preset` | | `codex`, `claude`, `copilot`, `antigravity`, or `grok`: run this entry through that built-in adapter. See [Declaring runtimes](#declaring-runtimes). |
 | `runtimes.<name>.userConfig` | `false` | Built-in adapters only: workers load the user's own CLI setup instead of starting without it. See [What a worker's CLI loads](#what-a-workers-cli-loads). Refused on a template and on `antigravity`. |
 | `runtimes.<name>.userMcp` | empty | Built-in adapters only: the user's own MCP servers, by the names the CLI lists them under, that every step on this runtime is given with all their tools. See [Your own MCP servers](#your-own-mcp-servers). Refused on a template, twice in one list, or under a name `mcpServers` declares. |
 | `runtimes.<name>.args`, `readOnlyArgs`, `writeArgs`, `stdin`, `output`, `versionArgs` | | The argument template of a runtime without a preset. |
@@ -258,7 +261,7 @@ The Model prices panel in Settings lists the built-in prices with their source, 
 
 ## Declaring runtimes
 
-A runtime is a headless CLI that agents run on. `codex`, `claude`, `copilot`, and `antigravity` are built in: they exist whether or not `runtimes:` lists them, and their entries only adjust the binary, the exported secrets, `userConfig`, and `userMcp`. Any other name (lowercase letters, digits, and dashes, 32 at most) adds a runtime, in one of two forms.
+A runtime is a headless CLI that agents run on. `codex`, `claude`, `copilot`, `antigravity`, and `grok` are built in: they exist whether or not `runtimes:` lists them, and their entries only adjust the binary, the exported secrets, `userConfig`, and `userMcp`. Any other name (lowercase letters, digits, and dashes, 32 at most) adds a runtime, in one of two forms.
 
 **A preset copy** sets `preset` to a built-in name. Inkuna builds the arguments itself, exactly as it does for that built-in, including the CLI's sandbox and tool limits for read-only and worktree-write steps. Use it for a second installation or a wrapper that accepts the same flags. It takes no template fields.
 
@@ -270,7 +273,7 @@ A runtime is a headless CLI that agents run on. `codex`, `claude`, `copilot`, an
 | `readOnlyArgs` | Appended for read-only steps: the flags that keep the CLI from changing files. Required: without them a read-only step would run the CLI in whatever mode it defaults to, so a template that leaves them out is refused. |
 | `writeArgs` | Appended for worktree-write steps. Left empty, the runtime is read-only: plans and runs that give it a step that writes are refused. |
 | `stdin` | `prompt` writes the prompt to standard input; `none` expects `{prompt}` in the arguments. One of the two must deliver the prompt for read-only steps and, when `writeArgs` are declared, for steps that write. |
-| `output` | How stdout is read: one of the built-in event streams (`claude-stream-json`, `codex-json`, `copilot-json`, `antigravity-stream-json`), or `text`, where every line is a message and the last JSON object in the output is the step's structured result. |
+| `output` | How stdout is read: one of the built-in event streams (`claude-stream-json`, `codex-json`, `copilot-json`, `antigravity-stream-json`, `grok-streaming-json`), or `text`, where every line is a message and the last JSON object in the output is the step's structured result. |
 | `versionArgs` | The health probe, `--version` by default. |
 
 Templates accept a fixed set of placeholders, each replaced inside a single argument: `{prompt}`, `{model}`, `{reasoning_effort}`, `{schema}` (the output JSON schema as text), and `{schema_path}` (a temporary file holding it). An argument whose placeholder has no value is dropped, together with the flag before it when the argument is only the placeholder, so `--model {model}` disappears when routing leaves the model to the CLI.
@@ -371,7 +374,7 @@ Inkuna resolves bare executable names (`gh`, `claude`, `codex`, `copilot`, `git`
 
 | Tool | `inkuna.yaml` | Environment variable |
 |---|---|---|
-| `codex`, `claude`, `copilot`, `antigravity` | `runtimes.<name>.binary` | `INKUNA_CODEX_BINARY`, `INKUNA_CLAUDE_BINARY`, `INKUNA_COPILOT_BINARY`, `INKUNA_ANTIGRAVITY_BINARY` |
+| `codex`, `claude`, `copilot`, `antigravity`, `grok` | `runtimes.<name>.binary` | `INKUNA_CODEX_BINARY`, `INKUNA_CLAUDE_BINARY`, `INKUNA_COPILOT_BINARY`, `INKUNA_ANTIGRAVITY_BINARY`, `INKUNA_GROK_BINARY` |
 | `gh` | `github.binary` | `INKUNA_GITHUB_BINARY` |
 | `git`, `go`, `node`, `npm` | not configurable in the file | `INKUNA_GIT_BINARY`, `INKUNA_GO_BINARY`, `INKUNA_NODE_BINARY`, `INKUNA_NPM_BINARY` |
 
@@ -410,6 +413,7 @@ Every variable is optional and wins over the file.
 | `INKUNA_CLAUDE_BINARY` | `runtimes.claude.binary` |
 | `INKUNA_COPILOT_BINARY` | `runtimes.copilot.binary` |
 | `INKUNA_ANTIGRAVITY_BINARY` | `runtimes.antigravity.binary` |
+| `INKUNA_GROK_BINARY` | `runtimes.grok.binary` |
 | `INKUNA_GIT_BINARY` | Git executable |
 | `INKUNA_GITHUB_BINARY` | `github.binary` |
 | `INKUNA_GITHUB_HOST` | `github.host` |

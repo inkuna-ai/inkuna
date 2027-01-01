@@ -24,6 +24,8 @@ func ExtractReads(kind domain.Runtime, payload map[string]any) []domain.FileRead
 		return copilotReads(payload)
 	case domain.RuntimeAntigravity:
 		return antigravityReads(payload)
+	case domain.RuntimeGrok:
+		return grokReads(payload)
 	}
 	return nil
 }
@@ -145,6 +147,34 @@ func antigravityReads(payload map[string]any) []domain.FileRead {
 			command = stringField(parameters, "command")
 		}
 		return shellReads(command, stringField(parameters, "Cwd"))
+	}
+	return nil
+}
+
+func grokReads(payload map[string]any) []domain.FileRead {
+	if payload["type"] != "tool_call" {
+		return nil
+	}
+	name := stringField(payload, "toolName")
+	if name == "" {
+		name = stringField(payload, "title")
+	}
+	input, _ := payload["rawInput"].(map[string]any)
+	switch name {
+	case "read_file", "hashline_read":
+		for _, key := range []string{"target_file", "file_path", "path"} {
+			if target := stringField(input, key); target != "" {
+				return appendRead(nil, name, target)
+			}
+		}
+	case "grep", "hashline_grep", "list_dir", "glob":
+		for _, key := range []string{"path", "directory", "dir_path", "target_directory"} {
+			if target := stringField(input, key); target != "" {
+				return appendRead(nil, name, target)
+			}
+		}
+	case "run_terminal_command", "run_terminal_cmd":
+		return shellReads(stringField(input, "command"), "")
 	}
 	return nil
 }

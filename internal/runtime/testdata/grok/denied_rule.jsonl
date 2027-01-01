@@ -1,0 +1,11 @@
+{"type":"available_commands","tools":["run_terminal_command","read_file","search_replace","list_dir","grep","todo_write","search_tool","use_tool","write","Delete","glob"],"commands":["compact"]}
+{"type":"thought","data":"The user wants me to create created2.txt and run echo hi."}
+{"type":"text","data":"I'll attempt both tools."}
+{"type":"usage","usage":{"input_tokens":0,"output_tokens":0,"cache_read_input_tokens":0,"cache_creation_input_tokens":0,"reasoning_tokens":0}}
+{"type":"tool_call","toolCallId":"call-e66f2d11-0","title":"write","kind":"write","status":"pending","toolName":"write","rawInput":{"file_path":"/work/created2.txt","content":"hello"},"content":[],"locations":[]}
+{"type":"tool_call_update","toolCallId":"call-e66f2d11-0","status":"failed","content":[{"type":"content","content":{"type":"text","text":"Write permission denied: /work/created2.txt: Denied by permission policy: deny rule on edit"}}],"rawOutput":null,"locations":[]}
+{"type":"tool_call","toolCallId":"call-e66f2d11-1","title":"run_terminal_command","kind":"execute","status":"pending","toolName":"run_terminal_command","rawInput":{"command":"echo hi","description":"Print hi to stdout"},"content":[],"locations":[]}
+{"type":"tool_call_update","toolCallId":"call-e66f2d11-1","status":"failed","content":[{"type":"content","content":{"type":"text","text":"Denied by permission policy: deny rule on bash"}}],"rawOutput":{"rejected":true},"locations":[]}
+{"type":"text","data":"Both tools were denied by permission policy."}
+{"type":"usage","usage":{"input_tokens":389,"output_tokens":222,"cache_read_input_tokens":27136,"cache_creation_input_tokens":0,"reasoning_tokens":60}}
+{"type":"end","stopReason":"end_turn","sessionId":"74560cf2-fbb9-425d-9bfe-55f40fef6af7","requestId":"1aea9f0b-ced0-4874-98cf-414f9af6ed30","cwd":"/work","usage":{"input_tokens":389,"cache_read_input_tokens":27136,"cache_creation_input_tokens":0,"output_tokens":222,"reasoning_tokens":60,"total_tokens":27747},"num_turns":2,"modelUsage":{"grok-4.6":{"inputTokens":389,"outputTokens":222,"cacheReadInputTokens":27136,"cacheCreationInputTokens":0,"modelCalls":2}}}

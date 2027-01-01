@@ -379,6 +379,7 @@ func TestEveryFileFieldRoundTrips(t *testing.T) {
 			domain.RuntimeClaude:      {Binary: "/opt/claude", UserMCP: []string{"linear-server", "claude.ai Gmail"}},
 			domain.RuntimeCopilot:     {Binary: "/opt/copilot", Secrets: []string{"NPM_TOKEN"}},
 			domain.RuntimeAntigravity: {Binary: "/opt/agy", Secrets: []string{"NPM_TOKEN"}},
+			domain.RuntimeGrok:        {Binary: "/opt/grok", Secrets: []string{"NPM_TOKEN"}},
 			"claude-work":             {Label: "Claude (work)", Preset: domain.RuntimeClaude, Binary: "/opt/claude-work"},
 			"gemini": {
 				Label: "Gemini CLI", Binary: "gemini", Stdin: "none", Output: "text", Secrets: []string{"NPM_TOKEN"},

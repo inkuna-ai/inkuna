@@ -465,7 +465,9 @@ func exclude(values, removed []string) []string {
 // approval may change a step's runtime, so it is checked again at start.
 func CheckRuntimes(workflow domain.WorkflowSpec, runtimes map[domain.Runtime]bool) error {
 	if runtimes == nil {
-		runtimes = map[domain.Runtime]bool{domain.RuntimeCodex: true, domain.RuntimeClaude: true, domain.RuntimeCopilot: true, domain.RuntimeAntigravity: true}
+		runtimes = map[domain.Runtime]bool{
+			domain.RuntimeCodex: true, domain.RuntimeClaude: true, domain.RuntimeCopilot: true, domain.RuntimeAntigravity: true, domain.RuntimeGrok: true,
+		}
 	}
 	for _, step := range workflow.Steps {
 		if step.Kind != domain.StepAgent {

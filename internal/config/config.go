@@ -38,6 +38,7 @@ const (
 	EnvClaudeBinary          = "INKUNA_CLAUDE_BINARY"
 	EnvCopilotBinary         = "INKUNA_COPILOT_BINARY"
 	EnvAntigravityBinary     = "INKUNA_ANTIGRAVITY_BINARY"
+	EnvGrokBinary            = "INKUNA_GROK_BINARY"
 	EnvGitBinary             = "INKUNA_GIT_BINARY"
 	EnvGitHubBinary          = "INKUNA_GITHUB_BINARY"
 	EnvGitHubHost            = "INKUNA_GITHUB_HOST"
@@ -63,6 +64,7 @@ type Binaries struct {
 	Claude      string
 	Copilot     string
 	Antigravity string
+	Grok        string
 	Git         string
 	GitHub      string
 	Go          string
@@ -215,6 +217,7 @@ func FromFileIn(getenv func(string) string, dataDir, path string, exists bool, f
 			Claude:      envOrDefault(getenv, EnvClaudeBinary, firstNonEmpty(file.Runtimes[domain.RuntimeClaude].Binary, defaults.Runtimes[domain.RuntimeClaude].Binary)),
 			Copilot:     envOrDefault(getenv, EnvCopilotBinary, firstNonEmpty(file.Runtimes[domain.RuntimeCopilot].Binary, defaults.Runtimes[domain.RuntimeCopilot].Binary)),
 			Antigravity: envOrDefault(getenv, EnvAntigravityBinary, firstNonEmpty(file.Runtimes[domain.RuntimeAntigravity].Binary, defaults.Runtimes[domain.RuntimeAntigravity].Binary)),
+			Grok:        envOrDefault(getenv, EnvGrokBinary, firstNonEmpty(file.Runtimes[domain.RuntimeGrok].Binary, defaults.Runtimes[domain.RuntimeGrok].Binary)),
 			Git:         envOrDefault(getenv, EnvGitBinary, "git"),
 			GitHub:      envOrDefault(getenv, EnvGitHubBinary, firstNonEmpty(file.GitHub.Binary, "gh")),
 			Go:          envOrDefault(getenv, EnvGoBinary, "go"),
@@ -230,6 +233,7 @@ func FromFileIn(getenv func(string) string, dataDir, path string, exists bool, f
 	builtInBinaries := map[domain.Runtime]string{
 		domain.RuntimeCodex: configuration.Binaries.Codex, domain.RuntimeClaude: configuration.Binaries.Claude,
 		domain.RuntimeCopilot: configuration.Binaries.Copilot, domain.RuntimeAntigravity: configuration.Binaries.Antigravity,
+		domain.RuntimeGrok: configuration.Binaries.Grok,
 	}
 	for _, name := range file.RuntimeNames() {
 		entry := file.Runtimes[name]

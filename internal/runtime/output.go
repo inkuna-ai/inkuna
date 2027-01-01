@@ -3,6 +3,8 @@ package runtime
 import (
 	"encoding/json"
 	"fmt"
+	"math"
+	"sort"
 	"strings"
 	"time"
 
@@ -21,6 +23,9 @@ import (
 //   - Antigravity (--output-format stream-json --json-schema) emits a final
 //     {"event":"result","result":{...}} event carrying "structured_output",
 //     or "response" text.
+//   - Grok Build (--output-format streaming-json) streams assistant text in
+//     {"type":"text","data":"..."} chunks; single-chunk JSON objects are read
+//     here and multi-chunk replies are assembled by scan before end.
 //
 // The returned bytes are a compact JSON object. Later matches replace earlier
 // ones so callers keep the final answer.
@@ -74,6 +79,14 @@ func ExtractOutput(kind domain.Runtime, payload map[string]any) (json.RawMessage
 			}
 		}
 		if text, _ := result["response"].(string); text != "" {
+			return parseJSONText(text)
+		}
+		return nil, false
+	case domain.RuntimeGrok:
+		if rawType != "text" {
+			return nil, false
+		}
+		if text, _ := payload["data"].(string); text != "" {
 			return parseJSONText(text)
 		}
 		return nil, false
@@ -204,6 +217,29 @@ func ExtractUsage(kind domain.Runtime, payload map[string]any) (domain.Usage, bo
 		}
 		usage.Turns = intValue(result["num_turns"])
 		return usage, true
+	case domain.RuntimeGrok:
+		if rawType != "end" {
+			return usage, false
+		}
+		if incomplete, _ := payload["usage_is_incomplete"].(bool); incomplete {
+			return usage, false
+		}
+		raw, ok := payload["usage"].(map[string]any)
+		if !ok {
+			return usage, false
+		}
+		usage = grokTokens(raw)
+		if partial, _ := payload["cost_is_partial"].(bool); !partial {
+			if ticks := int64Value(payload["total_cost_usd_ticks"]); ticks > 0 {
+				// Grok reports exact integer ticks where 1 USD = 10^10 ticks
+				// and Inkuna stores micro-USD (1 USD = 10^6 micros).
+				usage.ReportedMicros = (ticks + 5000) / 10000
+			} else if cost, ok := payload["total_cost_usd"].(float64); ok && cost > 0 {
+				usage.ReportedMicros = domain.MicrosOfUSD(cost)
+			}
+		}
+		usage.Turns = intValue(payload["num_turns"])
+		return usage, true
 	}
 	return usage, false
 }
@@ -245,6 +281,23 @@ func antigravityTokens(raw map[string]any) domain.Usage {
 	if _, ok := raw["thinking_tokens"]; ok {
 		thinking := intValue(raw["thinking_tokens"])
 		usage.ReasoningTokens = &thinking
+	}
+	return usage
+}
+
+// grokTokens reads a Grok Build headless usage object. Its input_tokens are
+// already uncached (total_tokens == input_tokens + cache_read_input_tokens +
+// cache_creation_input_tokens + output_tokens).
+func grokTokens(raw map[string]any) domain.Usage {
+	usage := domain.Usage{
+		InputTokens:      intValue(raw["input_tokens"]),
+		CacheReadTokens:  intValue(raw["cache_read_input_tokens"]),
+		CacheWriteTokens: intValue(raw["cache_creation_input_tokens"]),
+		OutputTokens:     intValue(raw["output_tokens"]),
+	}
+	if _, ok := raw["reasoning_tokens"]; ok {
+		reasoning := intValue(raw["reasoning_tokens"])
+		usage.ReasoningTokens = &reasoning
 	}
 	return usage
 }
@@ -338,9 +391,38 @@ func ExtractModel(kind domain.Runtime, payload map[string]any) (string, bool) {
 			initData, _ := payload["init"].(map[string]any)
 			model, _ = initData["model"].(string)
 		}
+	case kind == domain.RuntimeGrok && rawType == "end":
+		model = grokModelFromUsage(payload["modelUsage"])
 	}
 	model = strings.TrimSpace(model)
 	return model, model != ""
+}
+
+// grokModelFromUsage picks the primary model from Grok's modelUsage map on
+// the end event, preferring the entry with the most model calls and breaking
+// ties alphabetically so the result is deterministic.
+func grokModelFromUsage(raw any) string {
+	usageMap, _ := raw.(map[string]any)
+	if len(usageMap) == 0 {
+		return ""
+	}
+	names := make([]string, 0, len(usageMap))
+	for name := range usageMap {
+		if trimmed := strings.TrimSpace(name); trimmed != "" {
+			names = append(names, trimmed)
+		}
+	}
+	sort.Strings(names)
+	best := ""
+	bestCalls := -1
+	for _, name := range names {
+		entry, _ := usageMap[name].(map[string]any)
+		calls := intValue(entry["modelCalls"])
+		if best == "" || calls > bestCalls {
+			best, bestCalls = name, calls
+		}
+	}
+	return best
 }
 
 // ExtractAuthMode reads how the runtime was signed in, which only Claude
@@ -410,6 +492,20 @@ func ExtractMessageUsage(kind domain.Runtime, payload map[string]any) (string, d
 			id = fmt.Sprintf("step-%d", intValue(update["step_index"]))
 		}
 		return id, usage, true
+	case kind == domain.RuntimeGrok && rawType == "usage":
+		raw, ok := payload["usage"].(map[string]any)
+		if !ok {
+			return "", usage, false
+		}
+		usage = grokTokens(raw)
+		// On the unified daemon route, intermediate tool-call rounds emit
+		// all-zero usage placeholders before the turn finishes.
+		if usage.InputTokens == 0 && usage.OutputTokens == 0 && usage.CacheReadTokens == 0 && usage.CacheWriteTokens == 0 {
+			return "", domain.Usage{}, false
+		}
+		usage.Turns = 1
+		id := strings.TrimSpace(stringField(payload, "messageId"))
+		return id, usage, true
 	}
 	return "", usage, false
 }
@@ -448,6 +544,8 @@ func ExtractSession(kind domain.Runtime, payload map[string]any) (string, bool) 
 	case kind == domain.RuntimeCodex && rawType == "thread.started":
 		key = "thread_id"
 	case kind == domain.RuntimeCopilot && rawType == "result":
+		key = "sessionId"
+	case kind == domain.RuntimeGrok && rawType == "end":
 		key = "sessionId"
 	}
 	session, _ := payload[key].(string)
@@ -508,6 +606,8 @@ func ExtractActivity(kind domain.Runtime, payload map[string]any) bool {
 		update, _ := payload["step_update"].(map[string]any)
 		stepType, _ := update["step_type"].(string)
 		return stepType == "agent_response" || stepType == "tool"
+	case domain.RuntimeGrok:
+		return rawType == "text" || rawType == "thought" || rawType == "tool_call" || rawType == "tool_call_update"
 	}
 	return false
 }
@@ -589,6 +689,26 @@ func extractFailure(kind domain.Runtime, payload map[string]any) (string, bool) 
 		default:
 			return "antigravity reported an error", true
 		}
+	case domain.RuntimeGrok:
+		switch rawType {
+		case "error":
+			if message := strings.TrimSpace(stringField(payload, "message")); message != "" {
+				return message, true
+			}
+			return "grok reported an error", true
+		case "end":
+			stopReason := strings.TrimSpace(stringField(payload, "stopReason"))
+			if stopReason == "end_turn" {
+				return "", false
+			}
+			if message := strings.TrimSpace(stringField(payload, "error")); message != "" {
+				return message, true
+			}
+			if stopReason != "" {
+				return "grok finished with " + stopReason, true
+			}
+			return "grok reported an error", true
+		}
 	}
 	return "", false
 }
@@ -664,6 +784,22 @@ func intValue(raw any) int {
 	case json.Number:
 		parsed, _ := value.Int64()
 		return int(parsed)
+	default:
+		return 0
+	}
+}
+
+func int64Value(raw any) int64 {
+	switch value := raw.(type) {
+	case float64:
+		return int64(math.Round(value))
+	case int:
+		return int64(value)
+	case int64:
+		return value
+	case json.Number:
+		parsed, _ := value.Int64()
+		return parsed
 	default:
 		return 0
 	}
