@@ -575,7 +575,7 @@ func CheckServers(workflow domain.WorkflowSpec, mcpRuntimes map[domain.Runtime]b
 // takesServers reports whether a runtime can be given MCP servers.
 func takesServers(mcpRuntimes map[domain.Runtime]bool, runtime domain.Runtime) bool {
 	if mcpRuntimes == nil {
-		return runtime == domain.RuntimeCodex || runtime == domain.RuntimeClaude || runtime == domain.RuntimeCopilot || runtime == domain.RuntimeAntigravity
+		return runtime == domain.RuntimeCodex || runtime == domain.RuntimeClaude || runtime == domain.RuntimeCopilot || runtime == domain.RuntimeAntigravity || runtime == domain.RuntimeGrok
 	}
 	return mcpRuntimes[runtime]
 }

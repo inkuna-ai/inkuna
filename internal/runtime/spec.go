@@ -140,7 +140,10 @@ func (spec Spec) Validate() error {
 			return fmt.Errorf("runtime %q: userConfig is not supported on the antigravity adapter: agy would also start every MCP server in your own setup, and has no switch against it", spec.Name)
 		}
 		if spec.effectivePreset() == domain.RuntimeGrok && len(spec.UserMCP) > 0 {
-			return fmt.Errorf("runtime %q: userMcp is not supported on the grok adapter yet", spec.Name)
+			return fmt.Errorf("runtime %q: userMcp is not supported on the grok adapter: declare the server under mcpServers and grant it to the steps that need it", spec.Name)
+		}
+		if spec.effectivePreset() == domain.RuntimeGrok && spec.UserConfig {
+			return fmt.Errorf("runtime %q: userConfig is not supported on the grok adapter: grok would also load hooks, plugins, and MCP servers from your own setup, and has no switch against them", spec.Name)
 		}
 		return validateUserMCP(spec.Name, spec.UserMCP)
 	}

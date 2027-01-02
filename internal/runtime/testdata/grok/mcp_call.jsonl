@@ -1,0 +1,8 @@
+{"type":"available_commands","tools":["read_file","list_dir","grep","todo_write","search_tool","use_tool","glob"],"commands":["compact"]}
+{"type":"tool_call","toolCallId":"call-mcp-0","title":"search_tool","kind":"search_tool","status":"pending","toolName":"search_tool","rawInput":{"query":"demo__ping"},"content":[],"locations":[]}
+{"type":"tool_call_update","toolCallId":"call-mcp-0","status":"completed","content":[],"rawOutput":{"type":"SearchTool","result_count":1,"content":"{\"results\":[{\"server\":\"demo\",\"tools\":[{\"tool_name\":\"ping\"}]}]}"},"locations":[]}
+{"type":"tool_call","toolCallId":"call-mcp-1","title":"use_tool","kind":"use_tool","status":"pending","toolName":"use_tool","rawInput":{"tool_name":"demo__ping","tool_input":{}},"content":[],"locations":[]}
+{"type":"tool_call_update","toolCallId":"call-mcp-1","status":"completed","content":[],"rawOutput":{"type":"MCP","tool_name":"ping","server_name":"demo","output":{"OkayOutput":"ping:secret_ok=True"}},"locations":[]}
+{"type":"text","data":"{\"result\":\"ping:secret_ok=True\"}"}
+{"type":"usage","usage":{"input_tokens":11969,"output_tokens":42,"cache_read_input_tokens":26624,"cache_creation_input_tokens":0,"reasoning_tokens":18}}
+{"type":"end","stopReason":"end_turn","sessionId":"8a4efab2-491b-4248-a4fa-981920910a7b","requestId":"dddcdcfb-4d7b-4b0a-93bf-6f6a37ba26ea","cwd":"/work","usage":{"input_tokens":11969,"cache_read_input_tokens":26624,"cache_creation_input_tokens":0,"output_tokens":42,"reasoning_tokens":18,"total_tokens":38635},"num_turns":2,"modelUsage":{"grok-4.6":{"inputTokens":11969,"outputTokens":42,"cacheReadInputTokens":26624,"cacheCreationInputTokens":0,"modelCalls":2}}}

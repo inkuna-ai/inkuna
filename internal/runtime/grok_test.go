@@ -175,8 +175,11 @@ func TestGrokCapturedFixtures(t *testing.T) {
 	t.Run("denied_dontask", func(t *testing.T) {
 		t.Parallel()
 		state, events, _ := loadGrokFixture(t, "denied_dontask.jsonl")
-		if !state.gotResult || state.failure != "grok finished with cancelled" || len(state.output) != 0 {
-			t.Fatalf("state = gotResult:%v failure:%q output:%s", state.gotResult, state.failure, state.output)
+		if !state.gotResult || !state.refused || state.failure != "" || len(state.output) != 0 {
+			t.Fatalf("state = gotResult:%v refused:%v failure:%q output:%s", state.gotResult, state.refused, state.failure, state.output)
+		}
+		if len(state.denials) != 1 || state.denials[0].Tool != "Edit" || state.denials[0].Detail != "/work/created.txt" {
+			t.Fatalf("denials = %+v", state.denials)
 		}
 		var sawDenied bool
 		for _, ev := range events {
@@ -305,7 +308,7 @@ func TestGrokArgumentsAndCapabilities(t *testing.T) {
 		t.Fatalf("default binary = %q, want grok", rt.binary)
 	}
 	caps := rt.Capabilities()
-	if caps.Runtime != domain.RuntimeGrok || !caps.ReadOnly || !caps.WorktreeWrite || !caps.StructuredOutput || !caps.Resume || caps.MCPDisabled || caps.MCPServers {
+	if caps.Runtime != domain.RuntimeGrok || !caps.ReadOnly || !caps.WorktreeWrite || !caps.StructuredOutput || !caps.Resume || !caps.MCPDisabled || !caps.MCPServers || !caps.ServerSecretsNeedNoCommands {
 		t.Fatalf("unexpected capabilities: %+v", caps)
 	}
 	if !rt.promptOnStdin() {
@@ -403,6 +406,7 @@ func TestGrokStartEndToEndWithFakeCLI(t *testing.T) {
 		binary := fakecli.Write(t, filepath.Join(dir, "grok"), script)
 
 		rt := NewGrok(binary)
+		stateDir := t.TempDir()
 		var events []domain.RunEvent
 		res, err := rt.Start(context.Background(), RunRequest{
 			RunID:           "grok-1",
@@ -412,6 +416,8 @@ func TestGrokStartEndToEndWithFakeCLI(t *testing.T) {
 			Permission:      domain.PermissionReadOnly,
 			Model:           "grok-4.6",
 			ReasoningEffort: "low",
+			Resumable:       true,
+			StateDir:        stateDir,
 			Budget:          domain.Budget{WallTimeSeconds: 10, MaxTurns: 4},
 		}, func(ev domain.RunEvent) error {
 			events = append(events, ev)
@@ -440,6 +446,8 @@ func TestGrokStartEndToEndWithFakeCLI(t *testing.T) {
 			WorkingDir:   dir,
 			Prompt:       []byte("Repeat the file contents"),
 			Permission:   domain.PermissionReadOnly,
+			Resumable:    true,
+			StateDir:     stateDir,
 			Session:      res.Session,
 			SessionUsage: res.SessionUsage,
 			Budget:       domain.Budget{WallTimeSeconds: 10},
@@ -577,7 +585,10 @@ func TestGrokStartEndToEndWithFakeCLI(t *testing.T) {
 func TestGrokSpecValidation(t *testing.T) {
 	t.Parallel()
 	if err := (Spec{Name: domain.RuntimeGrok, UserMCP: []string{"linear"}}).Validate(); err == nil || !strings.Contains(err.Error(), "userMcp") {
-		t.Fatalf("grok with userMcp must be refused for now: %v", err)
+		t.Fatalf("grok with userMcp must be refused: %v", err)
+	}
+	if err := (Spec{Name: domain.RuntimeGrok, UserConfig: true}).Validate(); err == nil || !strings.Contains(err.Error(), "userConfig") {
+		t.Fatalf("grok with userConfig must be refused: %v", err)
 	}
 	if err := (Spec{
 		Name:         "bad-template",

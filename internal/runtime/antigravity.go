@@ -382,11 +382,11 @@ func antigravityDeniedTool(name string) string {
 }
 
 // mergeDenials adds the refused calls one event reported to those before it.
-// Claude Code's one list replaces what came before. Antigravity reports one
-// at a time, and a denial that names no target is dropped when one of the
-// same tool does.
+// Claude Code's one list replaces what came before. Antigravity and Grok
+// report one at a time, and a denial that names no target is dropped when one
+// of the same tool does.
 func mergeDenials(kind domain.Runtime, before, reported []domain.PermissionDenial) []domain.PermissionDenial {
-	if kind != domain.RuntimeAntigravity {
+	if kind != domain.RuntimeAntigravity && kind != domain.RuntimeGrok {
 		return reported
 	}
 	for _, denial := range reported {

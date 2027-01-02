@@ -98,12 +98,15 @@ type RunRequest struct {
 	// StateDir is where a CLI that Inkuna gives a home of its own keeps the
 	// sessions of the calls made with it: an absolute directory outside every
 	// working directory, the same for each call that resumes another's
-	// session. Only Antigravity uses it; a call that is neither Resumable nor
-	// resuming needs none.
+	// session. Antigravity and Grok use it; a call that is neither Resumable
+	// nor resuming needs none.
 	StateDir string
 	// geminiDir is the directory Start gave an Antigravity call in place of
 	// the user's ~/.gemini (prepareAntigravity).
 	geminiDir string
+	// grokHome is the directory Start gave a Grok Build call in place of the
+	// user's ~/.grok (prepareGrok).
+	grokHome string
 	// mcpFile is the file Start wrote there for this call.
 	mcpFile string
 	// claudeSettingsFile is where Start wrote a Claude Code call's settings
@@ -268,9 +271,13 @@ type runState struct {
 	// grokText accumulates Grok's streamed text chunks across the run so
 	// structured JSON split over token deltas can be parsed when the turn
 	// finishes. grokNeedBreak inserts a separator after a tool call so prose
-	// before and after a tool call stays separated.
+	// before and after a tool call stays separated. grokCalls tracks pending
+	// tool calls by toolCallId so failed tool_call_update events report what
+	// was denied, and grokRejected records that dontAsk cancelled the turn.
 	grokText      strings.Builder
 	grokNeedBreak bool
+	grokCalls     map[string]grokPendingCall
+	grokRejected  bool
 }
 
 // callUsage is what this call used: the runtime's totals less what the
@@ -500,7 +507,7 @@ func (runtime *commandRuntime) Capabilities() Capabilities {
 	preset := runtime.spec.effectivePreset()
 	return Capabilities{
 		Runtime: runtime.spec.Name, ReadOnly: true, WorktreeWrite: runtime.spec.CanWrite(), StructuredOutput: true, MCPDisabled: runtime.mcpDisabled(),
-		Resume: preset != "", MCPServers: preset != "" && preset != domain.RuntimeGrok, ServerSecretsNeedNoCommands: preset == domain.RuntimeAntigravity, UserMCP: append([]string(nil), runtime.spec.UserMCP...),
+		Resume: preset != "", MCPServers: preset != "", ServerSecretsNeedNoCommands: preset == domain.RuntimeAntigravity || preset == domain.RuntimeGrok, UserMCP: append([]string(nil), runtime.spec.UserMCP...),
 	}
 }
 
@@ -510,12 +517,12 @@ func (runtime *commandRuntime) Capabilities() Capabilities {
 // told to disable each server it lists, whether or not the user's setup is
 // loaded, so each starts none of the user's servers unless userMcp names
 // them. Antigravity is given a directory of its own in place of the user's and
-// refuses a repository that declares servers (prepareAntigravity). Grok's
-// isolation and MCP lockdown are tracked separately, and nothing is known
-// about a template.
+// refuses a repository that declares servers (prepareAntigravity). Grok is
+// given an isolated GROK_HOME whose managed_config.toml locks MCP servers to
+// only those granted (prepareGrok). Nothing is known about a template.
 func (runtime *commandRuntime) mcpDisabled() bool {
 	preset := runtime.spec.effectivePreset()
-	if preset == "" || preset == domain.RuntimeGrok {
+	if preset == "" {
 		return false
 	}
 	return len(runtime.spec.UserMCP) == 0
@@ -630,6 +637,14 @@ func (runtime *commandRuntime) Start(parent context.Context, request RunRequest,
 	defer removeMCP()
 	if runtime.spec.effectivePreset() == domain.RuntimeAntigravity {
 		prepared, removeState, err := prepareAntigravity(request)
+		if err != nil {
+			return RunResult{}, err
+		}
+		defer removeState()
+		request = prepared
+	}
+	if runtime.spec.effectivePreset() == domain.RuntimeGrok {
+		prepared, removeState, err := prepareGrok(request)
 		if err != nil {
 			return RunResult{}, err
 		}
@@ -1508,21 +1523,31 @@ func antigravitySettings(request RunRequest) string {
 	return string(encoded)
 }
 
-// grokPermissionArgs turns the step's permission and approved commands into
-// grok --allow, --deny, and --disallowed-tools flags under --permission-mode
-// dontAsk. Built-in read-only tools and shell commands (including bare mkdir
-// and touch) auto-approve under dontAsk unless explicitly denied, and
-// --disallowed-tools cannot remove read tools on Grok's unified daemon route,
-// so NoTools denies Read(*) and Grep(*) directly.
+// grokPermissionArgs turns the step's permission, approved commands, and
+// granted MCP servers into grok --allow, --deny, and --disallowed-tools flags
+// under --permission-mode dontAsk. Built-in read-only tools and shell
+// commands (including bare mkdir and touch) auto-approve under dontAsk unless
+// explicitly denied, and --disallowed-tools cannot remove read tools on
+// Grok's unified daemon route, so NoTools denies Read(*) and Grep(*) directly.
 func grokPermissionArgs(request RunRequest) []string {
-	if request.NoTools {
-		return []string{
-			"--disallowed-tools", "write,search_replace,run_terminal_cmd,Delete",
-			"--deny", "Read(*)", "--deny", "Grep(*)", "--deny", "Edit(*)", "--deny", "Write(*)", "--deny", "Bash(*)",
-		}
-	}
 	var args []string
+	for _, rule := range grokHomeDenyRules(request.grokHome) {
+		args = append(args, "--deny", rule)
+	}
+	if request.NoTools {
+		return append(args,
+			"--disallowed-tools", "write,search_replace,run_terminal_cmd,Delete",
+			"--deny", "Read(*)", "--deny", "Grep(*)", "--deny", "Edit(*)", "--deny", "Write(*)", "--deny", "Bash(*)", "--deny", "MCPTool(*)",
+		)
+	}
 	args = append(args, "--allow", "Read", "--allow", "Grep")
+	if mcpRules := grokMCPRules(request.MCPServers); len(mcpRules) > 0 {
+		for _, rule := range mcpRules {
+			args = append(args, "--allow", rule)
+		}
+	} else {
+		args = append(args, "--deny", "MCPTool(*)")
+	}
 	commands := allowedCommands(request)
 	var allowedBash []string
 	for _, command := range commands {
@@ -1550,7 +1575,7 @@ func grokPermissionArgs(request RunRequest) []string {
 	}
 	args = append(args, "--allow", "Edit(./**)", "--allow", "Write(./**)")
 	if len(allowedBash) == 0 {
-		args = append(args, "--deny", "Bash(*)")
+		args = append(args, "--disallowed-tools", "run_terminal_cmd", "--deny", "Bash(*)")
 	} else {
 		for _, rule := range allowedBash {
 			args = append(args, "--allow", rule)
@@ -1617,9 +1642,18 @@ func (runtime *commandRuntime) environment(request RunRequest) []string {
 		environment = append(environment, "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1")
 	}
 	if runtime.spec.effectivePreset() == domain.RuntimeGrok {
-		// Suppress update checks at the process level in addition to
-		// --no-auto-update so a run never updates the CLI under Inkuna.
-		environment = append(environment, "GROK_DISABLE_AUTOUPDATER=1")
+		if request.grokHome != "" {
+			environment = replaceEnv(environment, "GROK_HOME", request.grokHome)
+		}
+		if real := realGrokHome(); real != "" && !hasEnvVar(environment, "GROK_AGENT_HOST_RUNTIME_DIR") {
+			if runtimeDir := filepath.Join(real, "runtime"); dirExists(runtimeDir) {
+				environment = append(environment, "GROK_AGENT_HOST_RUNTIME_DIR="+runtimeDir)
+			}
+		}
+		// Suppress update checks, remote managed MCP gateways, and Claude /
+		// Cursor compat discovery at the process level in addition to
+		// config.toml and CLI flags.
+		environment = append(environment, grokCompatDisableEnv...)
 	}
 	if runtime.spec.effectivePreset() != domain.RuntimeCopilot {
 		return environment
@@ -1770,6 +1804,7 @@ func (runtime *commandRuntime) scan(request RunRequest, reader io.Reader, events
 		return
 	}
 	over := false
+	scrub := secretScrubber(request.MCPServers, request.Environment)
 	emit := func(entry domain.RunEvent) {
 		if !over {
 			events <- entry
@@ -1797,6 +1832,7 @@ func (runtime *commandRuntime) scan(request RunRequest, reader io.Reader, events
 				denied, _ := result["denied_actions"].([]any)
 				state.refused = len(denied) > 0
 			}
+			grokRefusedEnd := false
 			if runtime.kind == domain.RuntimeGrok {
 				switch payload["type"] {
 				case "text":
@@ -1811,12 +1847,43 @@ func (runtime *commandRuntime) scan(request RunRequest, reader io.Reader, events
 					if state.grokText.Len() > 0 {
 						state.grokNeedBreak = true
 					}
+					if callID := stringField(payload, "toolCallId"); callID != "" {
+						if state.grokCalls == nil {
+							state.grokCalls = map[string]grokPendingCall{}
+						}
+						input, _ := payload["rawInput"].(map[string]any)
+						state.grokCalls[callID] = grokPendingCall{
+							tool:  firstNonEmptyText(stringField(payload, "toolName"), stringField(payload, "title")),
+							input: input,
+						}
+					}
+				case "tool_call_update":
+					if denial, dontAskCancel, ok := grokDenialFromUpdate(state.grokCalls, payload, scrub); ok {
+						if serversHaveSecrets(request.MCPServers) {
+							// Approving the command would change nothing
+							// (prepareMCP), so nobody is asked to.
+							denial.Command = ""
+						}
+						state.denials = mergeDenials(domain.RuntimeGrok, state.denials, []domain.PermissionDenial{denial})
+						if dontAskCancel {
+							state.grokRejected = true
+						}
+					}
 				case "end":
 					state.gotResult = true
-					if stopReason, _ := payload["stopReason"].(string); strings.TrimSpace(stopReason) == "end_turn" {
+					stopReason := strings.TrimSpace(stringField(payload, "stopReason"))
+					if stopReason == "end_turn" {
 						if output, ok := lastJSONObject(state.grokText.String()); ok {
 							state.output = output
 						}
+					} else if stopReason == "cancelled" && state.grokRejected && len(state.denials) > 0 {
+						// dontAsk cancels the turn when an action has no allow
+						// rule. Drop any JSON text streamed before the refusal so
+						// Start reports Refused + Denials instead of completing
+						// the unfinished turn.
+						state.output = nil
+						state.refused = true
+						grokRefusedEnd = true
 					}
 				}
 			}
@@ -1824,8 +1891,10 @@ func (runtime *commandRuntime) scan(request RunRequest, reader io.Reader, events
 				state.output = output
 			}
 			carried = state.observeUsage(runtime.kind, payload)
-			if failure, ok := ExtractFailure(runtime.kind, payload); ok {
-				state.failure = failure
+			if !grokRefusedEnd {
+				if failure, ok := ExtractFailure(runtime.kind, payload); ok {
+					state.failure = failure
+				}
 			}
 			// A step granted a server that did not start would work without
 			// it, so the call stops before the model spends anything.
@@ -1851,10 +1920,14 @@ func (runtime *commandRuntime) scan(request RunRequest, reader io.Reader, events
 				emit(coded(event(request.RunID, 0, domain.EventWarning, userServerProblems(runtime.kind, payload, state.given)[name], nil), inkevent.CodeMCPServer))
 			}
 			if denials := ExtractDenials(runtime.kind, payload); len(denials) > 0 {
-				if runtime.kind == domain.RuntimeAntigravity && serversHaveSecrets(request.MCPServers) {
-					// Approving the command would change nothing
-					// (prepareMCP), so nobody is asked to.
-					for index := range denials {
+				for index := range denials {
+					denials[index].Detail = scrub(denials[index].Detail)
+					if denials[index].Command != "" && scrub(denials[index].Command) != denials[index].Command {
+						denials[index].Command = ""
+					}
+					if runtime.kind == domain.RuntimeAntigravity && serversHaveSecrets(request.MCPServers) {
+						// Approving the command would change nothing
+						// (prepareMCP), so nobody is asked to.
 						denials[index].Command = ""
 					}
 				}
@@ -2334,8 +2407,28 @@ func grokUpdateRejected(payload map[string]any, detail string) bool {
 			return true
 		}
 	}
-	lower := strings.ToLower(detail)
-	return strings.Contains(lower, "denied by permission policy") || strings.Contains(lower, "no one can approve this action")
+	lower := strings.ToLower(strings.TrimSpace(detail))
+	return lower == "permission denied" ||
+		strings.Contains(lower, "permission denied:") ||
+		strings.Contains(lower, "denied by permission policy") ||
+		strings.Contains(lower, "no one can approve this action")
+}
+
+func replaceEnv(entries []string, name, value string) []string {
+	prefix := name + "="
+	filtered := make([]string, 0, len(entries)+1)
+	for _, entry := range entries {
+		if strings.HasPrefix(entry, prefix) {
+			continue
+		}
+		filtered = append(filtered, entry)
+	}
+	return append(filtered, prefix+value)
+}
+
+func dirExists(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }
 
 func claudeResultDetail(raw any) string {

@@ -188,16 +188,24 @@ func TestASecretAServerUsesIsNotRemovedFromUnderIt(t *testing.T) {
 // approval screen.
 func TestAServersSecretBesideCommandsIsRefusedAtApprovalOnAntigravity(t *testing.T) {
 	t.Parallel()
-	service := mcpTestService(t, &fakeruntime.Runtime{})
-	service.runtimes[domain.RuntimeAntigravity] = agentruntime.NewAntigravity("agy")
-	spec := mcpTestSpec(t, service)
-	spec.Steps[0].Runtime = domain.RuntimeAntigravity
-	if _, err := service.reviseApproval(context.Background(), spec); err != nil && strings.Contains(err.Error(), "could read it") {
-		t.Fatalf("a step with no commands may have the server: %v", err)
-	}
-	spec.Steps[0].Commands = [][]string{{"go", "test", "./..."}}
-	if _, err := service.reviseApproval(context.Background(), spec); err == nil || !strings.Contains(err.Error(), "could read it") {
-		t.Fatalf("approval must refuse the server's secret beside commands: %v", err)
+	for _, tc := range []struct {
+		name    domain.Runtime
+		adapter agentruntime.AgentRuntime
+	}{
+		{domain.RuntimeAntigravity, agentruntime.NewAntigravity("agy")},
+		{domain.RuntimeGrok, agentruntime.NewGrok("grok")},
+	} {
+		service := mcpTestService(t, &fakeruntime.Runtime{})
+		service.runtimes[tc.name] = tc.adapter
+		spec := mcpTestSpec(t, service)
+		spec.Steps[0].Runtime = tc.name
+		if _, err := service.reviseApproval(context.Background(), spec); err != nil && strings.Contains(err.Error(), "could read it") {
+			t.Fatalf("%s: a step with no commands may have the server: %v", tc.name, err)
+		}
+		spec.Steps[0].Commands = [][]string{{"go", "test", "./..."}}
+		if _, err := service.reviseApproval(context.Background(), spec); err == nil || !strings.Contains(err.Error(), "could read it") {
+			t.Fatalf("%s: approval must refuse the server's secret beside commands: %v", tc.name, err)
+		}
 	}
 }
 

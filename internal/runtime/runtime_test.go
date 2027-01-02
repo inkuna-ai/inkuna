@@ -468,7 +468,7 @@ func TestCapabilitiesSayWhetherAnyMCPServerStarts(t *testing.T) {
 		{Spec{Name: domain.RuntimeCopilot, UserConfig: true}, true},
 		{Spec{Name: domain.RuntimeCopilot, UserMCP: []string{"notes"}}, false},
 		{Spec{Name: domain.RuntimeAntigravity}, true},
-		{Spec{Name: domain.RuntimeGrok}, false},
+		{Spec{Name: domain.RuntimeGrok}, true},
 		{customSpec(), false},
 	} {
 		if got := adapter(t, check.spec).Capabilities().MCPDisabled; got != check.want {
@@ -593,7 +593,7 @@ func TestWorkerEnvironmentExcludesAmbientSecrets(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "ambient")
 	t.Setenv("LC_ALL", "C.UTF-8")
 	t.Setenv("CLAUDE_CONFIG_DIR", "/tmp/claude-config")
-	for _, factory := range []func(string) AgentRuntime{NewClaude, NewCodex, NewCopilot, NewAntigravity} {
+	for _, factory := range []func(string) AgentRuntime{NewClaude, NewCodex, NewCopilot, NewAntigravity, NewGrok} {
 		environment := factory("fake").(*commandRuntime).environment(RunRequest{Environment: []string{"ANTHROPIC_API_KEY=declared"}})
 		for _, entry := range environment {
 			name, _, _ := strings.Cut(entry, "=")
@@ -622,7 +622,7 @@ func TestNoOpenTelemetryVariableReachesAWorker(t *testing.T) {
 	for _, name := range []string{"OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_HEADERS", "OTEL_EXPORTER_OTLP_TRACES_HEADERS", "OTEL_SERVICE_NAME", "OTEL_RESOURCE_ATTRIBUTES"} {
 		t.Setenv(name, "authorization=Bearer otel-token")
 	}
-	for _, factory := range []func(string) AgentRuntime{NewClaude, NewCodex, NewCopilot, NewAntigravity} {
+	for _, factory := range []func(string) AgentRuntime{NewClaude, NewCodex, NewCopilot, NewAntigravity, NewGrok} {
 		environment := factory("fake").(*commandRuntime).environment(RunRequest{})
 		for _, entry := range append(environment, BaselineEnvironment()...) {
 			if strings.HasPrefix(entry, "OTEL_") || strings.Contains(entry, "otel-token") {

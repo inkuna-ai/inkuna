@@ -149,9 +149,11 @@ func TestCheckServersRefusesServersWhereNoneCanGo(t *testing.T) {
 			t.Fatalf("%s: a step that cannot be given servers must be refused", name)
 		}
 	}
-	ok := domain.WorkflowStep{ID: "work", Kind: domain.StepAgent, Runtime: domain.RuntimeCopilot, MCPServers: []string{"docs-search"}}
-	if err := CheckServers(domain.WorkflowSpec{Steps: []domain.WorkflowStep{ok}}, nil, declared); err != nil {
-		t.Fatalf("a built-in runtime takes declared servers: %v", err)
+	for _, builtIn := range []domain.Runtime{domain.RuntimeCopilot, domain.RuntimeGrok} {
+		ok := domain.WorkflowStep{ID: "work", Kind: domain.StepAgent, Runtime: builtIn, MCPServers: []string{"docs-search"}}
+		if err := CheckServers(domain.WorkflowSpec{Steps: []domain.WorkflowStep{ok}}, nil, declared); err != nil {
+			t.Fatalf("%s: a built-in runtime takes declared servers: %v", builtIn, err)
+		}
 	}
 }
 
