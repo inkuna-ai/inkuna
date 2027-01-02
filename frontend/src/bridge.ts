@@ -98,6 +98,7 @@ import {
   AuthenticateAntigravity,
   AuthenticateClaude,
   AuthenticateGitHub,
+  AuthenticateGrok,
   AuthenticateLinear,
   AuthenticationStatus as GetAuthenticationStatus,
   CancelWorkflowRun,
@@ -386,6 +387,7 @@ declare global {
           AuthenticationStatus?(): Promise<AuthenticationStatus>;
           AuthenticateClaude?(): Promise<ProviderAuthentication>;
           AuthenticateAntigravity?(): Promise<ProviderAuthentication>;
+          AuthenticateGrok?(): Promise<ProviderAuthentication>;
           AuthenticateGitHub?(): Promise<ProviderAuthentication>;
           AuthenticateLinear?(apiKey: string): Promise<ProviderAuthentication>;
           ForgetLinearAuthentication?(): Promise<ProviderAuthentication>;
@@ -577,6 +579,11 @@ const unavailableAuthentication: AuthenticationStatus = {
     authenticated: false,
     detail: "Authentication is available in the Inkuna desktop app",
   },
+  grok: {
+    provider: "grok",
+    authenticated: false,
+    detail: "Authentication is available in the Inkuna desktop app",
+  },
   linear: {
     provider: "linear",
     authenticated: false,
@@ -611,6 +618,14 @@ export async function authenticateAntigravity(): Promise<ProviderAuthentication>
       "Antigravity authentication is available in the Inkuna desktop app",
     );
   return AuthenticateAntigravity() as Promise<ProviderAuthentication>;
+}
+
+export async function authenticateGrok(): Promise<ProviderAuthentication> {
+  if (!desktop()?.AuthenticateGrok)
+    throw new Error(
+      "Grok Build authentication is available in the Inkuna desktop app",
+    );
+  return AuthenticateGrok() as Promise<ProviderAuthentication>;
 }
 
 export async function authenticateLinear(

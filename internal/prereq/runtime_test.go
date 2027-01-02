@@ -17,13 +17,14 @@ func TestTheRuntimeIsTheFirstSignedInCLI(t *testing.T) {
 	}{
 		"all":                        {want: domain.RuntimeClaude},
 		"Claude signed out":          {signedOut: []string{"claude"}, want: domain.RuntimeCodex},
-		"only Codex":                 {missing: []string{"claude", "copilot", "agy"}, want: domain.RuntimeCodex},
-		"Antigravity before Copilot": {missing: []string{"claude"}, signedOut: []string{"codex"}, want: domain.RuntimeAntigravity},
-		"only Copilot":               {missing: []string{"claude", "codex", "agy"}, want: domain.RuntimeCopilot},
-		"none signed in": {missing: []string{"copilot", "agy"}, signedOut: []string{"claude", "codex"},
+		"only Codex":                 {missing: []string{"claude", "copilot", "agy", "grok"}, want: domain.RuntimeCodex},
+		"Antigravity before Copilot": {missing: []string{"claude", "grok"}, signedOut: []string{"codex"}, want: domain.RuntimeAntigravity},
+		"Grok before Copilot":        {missing: []string{"claude", "agy"}, signedOut: []string{"codex"}, want: domain.RuntimeGrok},
+		"only Copilot":               {missing: []string{"claude", "codex", "agy", "grok"}, want: domain.RuntimeCopilot},
+		"none signed in": {missing: []string{"copilot", "agy", "grok"}, signedOut: []string{"claude", "codex"},
 			help: []string{"No provider CLI is signed in.", "Claude Code: sign in with claude auth login", "Codex CLI: sign in with codex login"}},
-		"none installed": {missing: []string{"claude", "codex", "copilot", "agy"},
-			help: []string{"No provider CLI is installed.", "Claude Code, Codex CLI, Antigravity CLI, or GitHub Copilot CLI"}},
+		"none installed": {missing: []string{"claude", "codex", "copilot", "agy", "grok"},
+			help: []string{"No provider CLI is installed.", "Claude Code, Codex CLI, Antigravity CLI, Grok Build, or GitHub Copilot CLI"}},
 	} {
 		fake := everything("linux")
 		for _, program := range test.missing {

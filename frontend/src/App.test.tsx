@@ -67,6 +67,11 @@ const authentication: AuthenticationStatus = {
     authenticated: false,
     detail: "Not authenticated through agy",
   },
+  grok: {
+    provider: "grok",
+    authenticated: false,
+    detail: "Not authenticated through grok 2.0.31",
+  },
   linear: {
     provider: "linear",
     authenticated: false,
@@ -3881,6 +3886,7 @@ describe("Inkuna desktop flows", () => {
         detail: "Not authenticated through Claude Code",
       },
       antigravity: authentication.antigravity,
+      grok: authentication.grok,
       linear: {
         provider: "linear",
         authenticated: false,

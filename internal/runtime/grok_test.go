@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/inkuna-ai/inkuna/internal/domain"
+	"github.com/inkuna-ai/inkuna/internal/grok"
 	"github.com/inkuna-ai/inkuna/internal/testutil/fakecli"
 	inkevent "github.com/inkuna-ai/inkuna/pkg/event"
 )
@@ -399,6 +400,7 @@ func TestGrokStartEndToEndWithFakeCLI(t *testing.T) {
 			t.Fatal(err)
 		}
 		script := "#!/bin/sh\n" +
+			"if [ \"$1\" = whoami ]; then printf '%s\\n' '{\"status\":\"authenticated\",\"isAuthenticated\":true}'; exit 0; fi\n" +
 			"printf '%s\\n' \"$@\" > '" + argsFile + "'\n" +
 			"cat > '" + stdinFile + "'\n" +
 			"for arg in \"$@\"; do if [ \"$arg\" = \"--resume\" ]; then cat '" + secondFile + "'; exit 0; fi; done\n" +
@@ -478,7 +480,7 @@ func TestGrokStartEndToEndWithFakeCLI(t *testing.T) {
 		if err := os.WriteFile(outFile, fixture, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		binary := fakecli.Write(t, filepath.Join(dir, "grok"), "#!/bin/sh\ncat > /dev/null\ncat '"+outFile+"'\nexit 1\n")
+		binary := fakecli.Write(t, filepath.Join(dir, "grok"), "#!/bin/sh\nif [ \"$1\" = whoami ]; then printf '%s\\n' '{\"status\":\"authenticated\",\"isAuthenticated\":true}'; exit 0; fi\ncat > /dev/null\ncat '"+outFile+"'\nexit 1\n")
 		rt := NewGrok(binary)
 		_, err = rt.Start(context.Background(), RunRequest{
 			RunID:      "grok-err",
@@ -495,7 +497,7 @@ func TestGrokStartEndToEndWithFakeCLI(t *testing.T) {
 	t.Run("exit_zero_without_end_event_fails", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
-		binary := fakecli.Write(t, filepath.Join(dir, "grok"), "#!/bin/sh\ncat > /dev/null\nprintf '%s\\n' '{\"type\":\"text\",\"data\":\"partial\"}'\nexit 0\n")
+		binary := fakecli.Write(t, filepath.Join(dir, "grok"), "#!/bin/sh\nif [ \"$1\" = whoami ]; then printf '%s\\n' '{\"status\":\"authenticated\",\"isAuthenticated\":true}'; exit 0; fi\ncat > /dev/null\nprintf '%s\\n' '{\"type\":\"text\",\"data\":\"partial\"}'\nexit 0\n")
 		rt := NewGrok(binary)
 		_, err := rt.Start(context.Background(), RunRequest{
 			RunID:      "grok-no-end",
@@ -512,7 +514,7 @@ func TestGrokStartEndToEndWithFakeCLI(t *testing.T) {
 	t.Run("exit_zero_with_non_success_stop_reason_fails", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
-		binary := fakecli.Write(t, filepath.Join(dir, "grok"), "#!/bin/sh\ncat > /dev/null\nprintf '%s\\n' '{\"type\":\"end\",\"stopReason\":\"max_turn_requests\",\"sessionId\":\"s1\"}'\nexit 0\n")
+		binary := fakecli.Write(t, filepath.Join(dir, "grok"), "#!/bin/sh\nif [ \"$1\" = whoami ]; then printf '%s\\n' '{\"status\":\"authenticated\",\"isAuthenticated\":true}'; exit 0; fi\ncat > /dev/null\nprintf '%s\\n' '{\"type\":\"end\",\"stopReason\":\"max_turn_requests\",\"sessionId\":\"s1\"}'\nexit 0\n")
 		rt := NewGrok(binary)
 		_, err := rt.Start(context.Background(), RunRequest{
 			RunID:      "grok-max-turns",
@@ -529,7 +531,7 @@ func TestGrokStartEndToEndWithFakeCLI(t *testing.T) {
 	t.Run("timeout_without_end_event_says_so", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
-		binary := fakecli.Write(t, filepath.Join(dir, "grok"), "#!/bin/sh\ncat > /dev/null\nprintf '%s\\n' '{\"type\":\"text\",\"data\":\"still thinking\"}'\nsleep 10\n")
+		binary := fakecli.Write(t, filepath.Join(dir, "grok"), "#!/bin/sh\nif [ \"$1\" = whoami ]; then printf '%s\\n' '{\"status\":\"authenticated\",\"isAuthenticated\":true}'; exit 0; fi\ncat > /dev/null\nprintf '%s\\n' '{\"type\":\"text\",\"data\":\"still thinking\"}'\nsleep 10\n")
 		rt := NewGrok(binary)
 		_, err := rt.Start(context.Background(), RunRequest{
 			RunID:      "grok-timeout",
@@ -598,5 +600,64 @@ func TestGrokSpecValidation(t *testing.T) {
 		ReadOnlyArgs: []string{"--always-approve"},
 	}).Validate(); err == nil || !strings.Contains(err.Error(), "permission checks off") {
 		t.Fatalf("--always-approve must be refused in custom templates: %v", err)
+	}
+}
+
+func TestGrokCallSignedOutStopsBeforeTheWorkerStarts(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "started")
+	binary := fakecli.Write(t, filepath.Join(dir, "fake-grok"), "#!/bin/sh\n"+
+		"if [ \"$1\" = whoami ]; then printf '%s\\n' '{\"status\":\"unauthenticated\",\"isAuthenticated\":false,\"message\":\"Not logged in\"}'; exit 0; fi\n"+
+		"touch '"+marker+"'\n")
+	_, err := NewGrok(binary).Start(t.Context(), RunRequest{
+		RunID: "grok-signed-out", WorkingDir: dir, Prompt: []byte("hi"), Permission: domain.PermissionReadOnly,
+		Budget: domain.Budget{WallTimeSeconds: 10},
+	}, func(domain.RunEvent) error { return nil })
+	if err == nil {
+		t.Fatal("a signed-out call started")
+	}
+	for _, want := range []string{"not signed in", "Connections", "grok login", "--device-auth", "XAI_API_KEY"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not say %q", err, want)
+		}
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("the worker was started")
+	}
+
+	// With XAI_API_KEY in the worker's environment, whoami reporting
+	// unauthenticated still lets the worker start.
+	okBinary := fakecli.Write(t, filepath.Join(dir, "fake-grok-key"), "#!/bin/sh\n"+
+		"if [ \"$1\" = whoami ]; then printf '%s\\n' '{\"status\":\"unauthenticated\",\"isAuthenticated\":false,\"message\":\"Not logged in\"}'; exit 0; fi\n"+
+		"cat > /dev/null\n"+
+		grokSucceeds)
+	res, err := NewGrok(okBinary).Start(t.Context(), RunRequest{
+		RunID: "grok-api-key", WorkingDir: dir, Prompt: []byte("hi"), Permission: domain.PermissionReadOnly,
+		Environment: []string{"XAI_API_KEY=xai-declared"}, Budget: domain.Budget{WallTimeSeconds: 10},
+	}, func(domain.RunEvent) error { return nil })
+	if err != nil || string(res.Output) != `{"status":"completed"}` {
+		t.Fatalf("XAI_API_KEY call = %+v, %v", res, err)
+	}
+}
+
+func TestGrokCallOnUnsupportedPlatformStopsBeforeStarting(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "invoked")
+	binary := fakecli.Write(t, filepath.Join(dir, "fake-grok"), "#!/bin/sh\ntouch '"+marker+"'\nexit 0\n")
+	rt := NewGrok(binary).(*commandRuntime)
+	rt.grokPlatformCheck = func() error {
+		return grok.UnsupportedPlatformError{Reason: "Grok Build does not support Linux with musl libc (such as Alpine); it requires glibc 2.28 or later"}
+	}
+	_, err := rt.Start(t.Context(), RunRequest{
+		RunID: "grok-musl", WorkingDir: dir, Prompt: []byte("hi"), Permission: domain.PermissionReadOnly,
+		Budget: domain.Budget{WallTimeSeconds: 10},
+	}, func(domain.RunEvent) error { return nil })
+	if err == nil || !strings.Contains(err.Error(), "musl libc") || !strings.Contains(err.Error(), "glibc 2.28") {
+		t.Fatalf("unsupported platform err = %v", err)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("grok binary must never be invoked on an unsupported platform")
 	}
 }

@@ -1,10 +1,13 @@
 package prereq
 
 import (
+	"context"
+	"runtime"
 	"strings"
 
 	"github.com/inkuna-ai/inkuna/internal/antigravity"
 	"github.com/inkuna-ai/inkuna/internal/config"
+	"github.com/inkuna-ai/inkuna/internal/grok"
 )
 
 // Minimum versions. GoMinimum follows the go directive in go.mod, which a
@@ -38,6 +41,9 @@ type platform struct {
 	// ARM default prefix"), so its commands run with arch -arm64. The Intel
 	// Homebrew in /usr/local runs under Rosetta and is left as it is.
 	armHomebrew bool
+	// grokUnsupported holds why Grok Build cannot run on this platform, when
+	// it cannot (such as Linux with musl or glibc older than 2.28).
+	grokUnsupported string
 }
 
 // armHomebrewPrefix is where the Apple silicon Homebrew lives.
@@ -47,11 +53,25 @@ const armHomebrewPrefix = "/opt/homebrew/"
 // that name the packages instead of commands.
 var linuxPackageManagers = []string{"apt-get", "dnf", "pacman"}
 
-func detectPlatform(probe Probe, goos string, translated bool) platform {
+func detectPlatform(ctx context.Context, probe Probe, goos string, translated bool) platform {
 	detected := platform{os: goos}
 	if goos == "darwin" && translated {
 		brew, err := probe.LookPath("brew")
 		detected.armHomebrew = err == nil && strings.HasPrefix(brew, armHomebrewPrefix)
+	}
+	var hasMusl func() bool
+	if goos == runtime.GOOS {
+		if _, isSystem := underlyingProbe(probe).(System); isSystem {
+			hasMusl = grok.HasMuslLoader
+		}
+	}
+	if err := grok.CheckPlatformWith(
+		goos,
+		probe.LookPath,
+		func(path string, args ...string) ([]byte, error) { return probe.Output(ctx, path, args...) },
+		hasMusl,
+	); err != nil {
+		detected.grokUnsupported = err.Error()
 	}
 	if goos != "linux" {
 		return detected
@@ -63,6 +83,13 @@ func detectPlatform(probe Probe, goos string, translated bool) platform {
 		}
 	}
 	return detected
+}
+
+func underlyingProbe(probe Probe) Probe {
+	if limited, ok := probe.(limitedProbe); ok {
+		return limited.Probe
+	}
+	return probe
 }
 
 // OSName is how a GOOS value is shown to people.
@@ -83,6 +110,9 @@ func catalog(on platform, binaries config.Binaries, versionArgs map[string][]str
 	providerVersion := func(id string) []string {
 		if args := versionArgs[id]; len(args) > 0 {
 			return args
+		}
+		if id == "grok" {
+			return []string{"version"}
 		}
 		return []string{"--version"}
 	}
@@ -125,8 +155,26 @@ func catalog(on platform, binaries config.Binaries, versionArgs map[string][]str
 			detect: tool(binaries.Antigravity, providerVersion("antigravity")...), install: antigravityInstall(on),
 			signedIn: antigravitySignedIn(binaries.Antigravity), signIn: []string{binaries.Antigravity, "login"},
 			signInFixes: antigravity.SignInFixes},
+		grokRequirement(on, binaries, providerVersion),
 	)
 	return requirements
+}
+
+func grokRequirement(on platform, binaries config.Binaries, providerVersion func(string) []string) requirement {
+	item := requirement{id: "grok", name: "Grok Build", group: GroupProvider}
+	if on.grokUnsupported != "" {
+		reason := on.grokUnsupported
+		item.detect = func(context.Context, Probe) detection {
+			return detection{found: true, broken: true, detail: reason}
+		}
+		return item
+	}
+	item.detect = tool(binaries.Grok, providerVersion("grok")...)
+	item.install = grokInstall(on)
+	item.signedIn = grokSignedIn(binaries.Grok)
+	item.signIn = []string{binaries.Grok, "login"}
+	item.signInFixes = grok.SignInFixes
+	return item
 }
 
 // desktop is what the Wails desktop build needs on each platform.
@@ -234,6 +282,12 @@ func antigravityInstall(on platform) []Step {
 		return []Step{{Note: "Install Antigravity CLI by running its installer in PowerShell yourself: irm https://antigravity.google/cli/install.ps1 | iex"}}
 	}
 	return []Step{{Note: "Install Antigravity CLI by running its installer yourself: curl -fsSL https://antigravity.google/cli/install.sh | bash. It puts agy in ~/.local/bin, which must be on PATH."}}
+}
+
+// grokInstall names xAI's installer script. It is piped into a shell, so
+// Inkuna shows it and never runs it.
+func grokInstall(on platform) []Step {
+	return []Step{{Note: grok.InstallNote(on.os)}}
 }
 
 // linuxPackages is the install command for the package manager found, or a

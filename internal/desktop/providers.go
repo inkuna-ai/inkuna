@@ -72,6 +72,16 @@ func (app *App) AuthenticateAntigravity() (engine.ProviderAuthentication, error)
 	return signed, forView(err)
 }
 
+// AuthenticateGrok signs in to Grok Build through grok.
+func (app *App) AuthenticateGrok() (engine.ProviderAuthentication, error) {
+	local, ctx, err := app.engine()
+	if err != nil {
+		return engine.ProviderAuthentication{}, err
+	}
+	signed, err := local.AuthenticateGrok(ctx)
+	return signed, forView(err)
+}
+
 // AuthenticateGitHub signs in to GitHub through the GitHub CLI.
 func (app *App) AuthenticateGitHub() (engine.ProviderAuthentication, error) {
 	local, ctx, err := app.engine()

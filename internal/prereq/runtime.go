@@ -9,7 +9,7 @@ import (
 
 // runtimeOrder is the order Runtime looks in. Copilot is last because its
 // CLI cannot report whether it is signed in, so any that can goes first.
-var runtimeOrder = []domain.Runtime{domain.RuntimeClaude, domain.RuntimeCodex, domain.RuntimeAntigravity, domain.RuntimeCopilot}
+var runtimeOrder = []domain.Runtime{domain.RuntimeClaude, domain.RuntimeCodex, domain.RuntimeAntigravity, domain.RuntimeGrok, domain.RuntimeCopilot}
 
 // Runtime is the runtime a new project takes when none was chosen: the
 // first provider CLI, in a fixed order, that is installed and signed in. It

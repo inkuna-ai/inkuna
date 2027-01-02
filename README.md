@@ -40,7 +40,7 @@ git clone https://github.com/inkuna-ai/inkuna.git && cd inkuna && go run ./cmd/i
 
 The wizard says what each step does and asks first:
 
-1. **Prerequisites.** It checks Git, Go 1.26+, Node 22+ with npm, Task, the platform's desktop libraries (GTK 3 and WebKitGTK 4.1 on Linux, the WebView2 runtime on Windows), a signed-in GitHub CLI, and at least one signed-in provider CLI: Codex CLI, Claude Code, GitHub Copilot CLI, or Antigravity CLI. It gives your platform's install command for anything missing, runs a user-level install such as `brew`, `winget`, or `npm -g` only when you agree, and shows `sudo` commands for you to run.
+1. **Prerequisites.** It checks Git, Go 1.26+, Node 22+ with npm, Task, the platform's desktop libraries (GTK 3 and WebKitGTK 4.1 on Linux, the WebView2 runtime on Windows), a signed-in GitHub CLI, and at least one signed-in provider CLI: Codex CLI, Claude Code, GitHub Copilot CLI, Antigravity CLI, or Grok Build. It gives your platform's install command for anything missing, runs a user-level install such as `brew`, `winget`, or `npm -g` only when you agree, and shows `sudo` commands for you to run.
 2. **Configuration.** When there is no `inkuna.yaml`, it runs the setup wizard (below). An existing one is left as it is.
 3. **Build.** It builds the app and `inkunactl` from the clone you ran it in, or from a checkout it keeps in the data directory, with `task deps`, `task package`, and `task build`.
 4. **Put in place.** The app goes in `/Applications` on macOS, `~/.local/bin` with a desktop entry on Linux, and `%LOCALAPPDATA%\Programs\Inkuna` with a Start menu shortcut on Windows. `inkunactl` goes in `~/.local/bin`, or beside the app on Windows, and that folder is added to `PATH`. The build it replaces is kept as `*.previous`.
@@ -70,7 +70,7 @@ The same file can be edited in the desktop **Settings** screen. When the wizard 
 | `INKUNA_DESKTOP_NOTIFICATIONS` | Native notifications for input requests and completion | `true` |
 | `LINEAR_API_KEY` | Linear credential for importing issues and the tracker writes a repository's `.inkuna/tracker.yaml` allows (also resolvable from the keychain) | unset |
 | `INKUNA_PLANNING_TIMEOUT`, `INKUNA_WORKER_TIMEOUT`, `INKUNA_VERIFIER_TIMEOUT`, `INKUNA_APPROVAL_TIMEOUT` | Budgets | `5m`, `30m`, `15m`, `15m` |
-| `INKUNA_CODEX_BINARY`, `INKUNA_CLAUDE_BINARY`, `INKUNA_COPILOT_BINARY`, `INKUNA_ANTIGRAVITY_BINARY` | Runtime executables | `codex`, `claude`, `copilot`, `agy` |
+| `INKUNA_CODEX_BINARY`, `INKUNA_CLAUDE_BINARY`, `INKUNA_COPILOT_BINARY`, `INKUNA_ANTIGRAVITY_BINARY`, `INKUNA_GROK_BINARY` | Runtime executables | `codex`, `claude`, `copilot`, `agy`, `grok` |
 | `INKUNA_GITHUB_HOST`, `INKUNA_GITHUB_GIT_PROTOCOL` | GitHub host and transport | `github.com`, `https` |
 
 Model routing lives in the versioned [`policy.v2.json`](internal/routing/policy.v2.json) artifact; `routing.bands` in `inkuna.yaml` (or Settings → Model routing) can replace a runtime's bands. The effective policy is sent to the React view so the UI never keeps a second model table.
@@ -84,7 +84,7 @@ task dev          # desktop app with frontend live reload
 task package      # build/bin/Inkuna.app on macOS; inkunactl install puts it in place
 ```
 
-GitHub synchronization needs an authenticated GitHub CLI (`gh auth login -h github.com`). The **Connections** screen starts the `gh`, Claude Code, and Antigravity browser flows and accepts a Linear personal API key for the session. The request composer accepts a Linear issue key such as `ENG-123` or a full `linear.app` issue URL; import is read-only. Connections also says whether the Linear key and gh's token can make the tracker writes a repository's `.inkuna/tracker.yaml` allows ([docs/mcp-and-trackers.md](docs/mcp-and-trackers.md#trackers)).
+GitHub synchronization needs an authenticated GitHub CLI (`gh auth login -h github.com`). The **Connections** screen starts the `gh`, Claude Code, Antigravity, and Grok Build browser flows and accepts a Linear personal API key for the session. The request composer accepts a Linear issue key such as `ENG-123` or a full `linear.app` issue URL; import is read-only. Connections also says whether the Linear key and gh's token can make the tracker writes a repository's `.inkuna/tracker.yaml` allows ([docs/mcp-and-trackers.md](docs/mcp-and-trackers.md#trackers)).
 
 ## How a task flows
 

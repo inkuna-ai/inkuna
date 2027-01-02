@@ -38,6 +38,10 @@ export function AuthenticateGitHub() {
   return window['go']['desktop']['App']['AuthenticateGitHub']();
 }
 
+export function AuthenticateGrok() {
+  return window['go']['desktop']['App']['AuthenticateGrok']();
+}
+
 export function AuthenticateLinear(arg1) {
   return window['go']['desktop']['App']['AuthenticateLinear'](arg1);
 }

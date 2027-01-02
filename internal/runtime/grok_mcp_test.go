@@ -13,6 +13,8 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/testutil/fakecli"
 )
 
+const grokWhoamiOK = `if [ "$1" = whoami ]; then printf '%s\n' '{"status":"authenticated","isAuthenticated":true}'; exit 0; fi` + "\n"
+
 const grokSucceeds = `echo '{"type":"text","data":"{\"status\":\"completed\"}"}'` + "\n" +
 	`echo '{"type":"end","stopReason":"end_turn","sessionId":"grok-sess-1","usage":{"input_tokens":10,"output_tokens":5},"num_turns":1}'` + "\n"
 
@@ -31,6 +33,7 @@ func TestGrokStartsWithOnlyTheGrantedServers(t *testing.T) {
 	seen := t.TempDir()
 	record := func(name string) string { return filepath.Join(seen, name) }
 	script := "#!/bin/sh\n" +
+		grokWhoamiOK +
 		"cat > /dev/null\n" +
 		"printf '%s\\n' \"$@\" > '" + record("args") + "'\n" +
 		"env > '" + record("env") + "'\n" +
@@ -139,6 +142,7 @@ func TestGrokIsolationWithoutMCPServersLocksOutAllSources(t *testing.T) {
 	seen := t.TempDir()
 	record := func(name string) string { return filepath.Join(seen, name) }
 	script := "#!/bin/sh\n" +
+		grokWhoamiOK +
 		"cat > /dev/null\n" +
 		"printf '%s\\n' \"$@\" > '" + record("args") + "'\n" +
 		"cp \"$GROK_HOME/managed_config.toml\" '" + record("managed") + "'\n" +
@@ -307,7 +311,7 @@ func TestGrokNeverGivesACallBothSecretsAndCommands(t *testing.T) {
 	if err := os.WriteFile(streamFile, []byte(stream), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	binary := fakecli.Write(t, filepath.Join(t.TempDir(), "fake-grok"), "#!/bin/sh\ncat > /dev/null\ncat '"+streamFile+"'\n")
+	binary := fakecli.Write(t, filepath.Join(t.TempDir(), "fake-grok"), "#!/bin/sh\n"+grokWhoamiOK+"cat > /dev/null\ncat '"+streamFile+"'\n")
 	result, err := NewGrok(binary).Start(t.Context(), request, discard)
 	if err != nil {
 		t.Fatal(err)
@@ -435,7 +439,7 @@ func TestGrokPermissionDenialsAndDontAskRefusal(t *testing.T) {
 		if err := os.WriteFile(streamFile, fixture, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		binary := fakecli.Write(t, filepath.Join(dir, "grok"), "#!/bin/sh\ncat > /dev/null\ncat '"+streamFile+"'\n")
+		binary := fakecli.Write(t, filepath.Join(dir, "grok"), "#!/bin/sh\n"+grokWhoamiOK+"cat > /dev/null\ncat '"+streamFile+"'\n")
 		res, err := NewGrok(binary).Start(t.Context(), RunRequest{
 			RunID: "grok-dontask", WorkingDir: dir, Prompt: []byte("write"),
 			Permission: domain.PermissionReadOnly, Budget: domain.Budget{WallTimeSeconds: 10},
@@ -513,7 +517,7 @@ func TestGrokPermissionDenialsAndDontAskRefusal(t *testing.T) {
 		if err := os.WriteFile(streamFile, []byte(stream), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		binary := fakecli.Write(t, filepath.Join(dir, "grok"), "#!/bin/sh\ncat > /dev/null\ncat '"+streamFile+"'\n")
+		binary := fakecli.Write(t, filepath.Join(dir, "grok"), "#!/bin/sh\n"+grokWhoamiOK+"cat > /dev/null\ncat '"+streamFile+"'\n")
 		res, err := NewGrok(binary).Start(t.Context(), RunRequest{
 			RunID: "grok-pre-json-refusal", WorkingDir: dir, Prompt: []byte("write"),
 			Permission: domain.PermissionReadOnly, Budget: domain.Budget{WallTimeSeconds: 10},
@@ -533,7 +537,7 @@ func TestGrokPermissionDenialsAndDontAskRefusal(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
 		binary := fakecli.Write(t, filepath.Join(dir, "grok"),
-			"#!/bin/sh\ncat > /dev/null\nprintf '%s\\n' '{\"type\":\"end\",\"stopReason\":\"cancelled\",\"sessionId\":\"s1\"}'\n")
+			"#!/bin/sh\n"+grokWhoamiOK+"cat > /dev/null\nprintf '%s\\n' '{\"type\":\"end\",\"stopReason\":\"cancelled\",\"sessionId\":\"s1\"}'\n")
 		_, err := NewGrok(binary).Start(t.Context(), RunRequest{
 			RunID: "grok-cancel", WorkingDir: dir, Prompt: []byte("hi"),
 			Permission: domain.PermissionReadOnly, Budget: domain.Budget{WallTimeSeconds: 10},
@@ -569,7 +573,7 @@ func TestGrokPermissionDenialsAndDontAskRefusal(t *testing.T) {
 		if err := os.WriteFile(streamFile, []byte(stream), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		binary := fakecli.Write(t, filepath.Join(dir, "grok"), "#!/bin/sh\ncat > /dev/null\ncat '"+streamFile+"'\n")
+		binary := fakecli.Write(t, filepath.Join(dir, "grok"), "#!/bin/sh\n"+grokWhoamiOK+"cat > /dev/null\ncat '"+streamFile+"'\n")
 
 		// Case 1: MCP server secret echoed in denied command.
 		mcpReq := grokRequest(t)
