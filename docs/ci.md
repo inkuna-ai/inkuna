@@ -240,7 +240,9 @@ Starting the run writes the branching settings its plan proposes to `.inkuna/bra
 - **Use a key of its own,** with a spending limit at the provider. `limits.run.cost` stops a run by its [estimated cost](budgets.md), which is not the provider's bill.
 - **Pin actions and CLIs** in a job that holds a key: an action to its commit, and the npm package to a version.
 
-Inkuna gives a declared secret only to the runtimes that list it, and replaces its value in what the CLI prints ([Secret redaction](cli.md#secret-redaction)). The agent itself can read the key, so what it may run matters: review your rules as you review code.
+Inkuna gives a worker the declared secrets that its runtime lists in `inkuna.yaml`, and those its agent lists under [`secrets`](agents.md#file-format). An agent can come from the repository, so a file in `.inkuna/agents/` can ask for any secret `inkuna.yaml` declares, on whatever runtime its steps use. It cannot get one that is not declared, so declare only what the job needs.
+
+A worker can read the secrets it is given, so what it may run matters: review `.inkuna/`, both rules and agents, as you review code. Inkuna replaces their values in what the CLI prints ([Secret redaction](cli.md#secret-redaction)).
 
 ## What to do with each exit code
 
