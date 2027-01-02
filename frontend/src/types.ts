@@ -329,7 +329,7 @@ export const emptyDefaults: AppDefaults = {
   approvalSeconds: 0,
   routingPolicy: {
     version: 0,
-    bands: { codex: [], claude: [], copilot: [], antigravity: [] },
+    bands: { codex: [], claude: [], copilot: [], antigravity: [], grok: [] },
   },
 };
 export interface ComplexityAssessment {

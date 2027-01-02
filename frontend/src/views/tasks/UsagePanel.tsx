@@ -74,6 +74,10 @@ export function UsagePanel({ run }: { run: WorkflowRun }) {
     (call) =>
       call.cost?.source === "reported" && call.authMode === "subscription",
   );
+  const estimatedSubscription = usage.calls.some(
+    (call) =>
+      call.cost?.source === "estimated" && call.authMode === "subscription",
+  );
   const estimated = usage.calls.some(
     (call) => call.cost?.source === "estimated",
   );
@@ -166,12 +170,14 @@ export function UsagePanel({ run }: { run: WorkflowRun }) {
           </tfoot>
         </table>
       </TableScroll>
-      {(estimated || subscription) && (
+      {(estimated || subscription || estimatedSubscription) && (
         <p className="m-0 text-[11px] leading-relaxed text-muted">
           {estimated &&
             "≈ marks a cost estimated from the call's tokens, or its Copilot premium requests, with the prices in Settings. "}
           {subscription &&
-            "Claude Code was signed in to a subscription: its reported cost is what the call would cost through the API, not what the subscription bills."}
+            "Claude Code was signed in to a subscription: its reported cost is what the call would cost through the API, not what the subscription bills. "}
+          {estimatedSubscription &&
+            "Signed in to a subscription: its estimated cost is what the call would cost through the API, not what the subscription bills."}
         </p>
       )}
     </section>

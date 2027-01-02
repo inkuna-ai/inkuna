@@ -115,3 +115,21 @@ func TestCostTotalsShowOnlyWhatIsKnown(t *testing.T) {
 		}
 	}
 }
+
+func TestUsageNotesEstimatedSubscriptionCalls(t *testing.T) {
+	t.Parallel()
+	var output bytes.Buffer
+	err := writeUsage(&output, []domain.UsageRecord{{
+		StepID: "implement", Turn: 1, Kind: domain.CallWorker, Agent: "implementer",
+		Runtime: domain.RuntimeGrok, Model: "grok-4.6", ModelUsed: "grok-4.6",
+		AuthMode: domain.AuthSubscription, Outcome: domain.OutcomeCompleted,
+		Usage: domain.Usage{InputTokens: 12278, CacheReadTokens: 15104, OutputTokens: 126},
+		Cost:  domain.Cost{Micros: 32864, Source: domain.CostEstimated, EstimatedMicros: 32864, PricingVersion: 2},
+	}}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output.String(), "Estimated costs from a subscription login are what the calls would cost through the API") {
+		t.Fatalf("missing estimated subscription note:\n%s", output.String())
+	}
+}

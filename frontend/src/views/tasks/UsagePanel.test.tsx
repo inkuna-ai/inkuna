@@ -214,4 +214,41 @@ describe("UsagePanel", () => {
       "6",
     );
   });
+
+  it("explains when a Grok Build subscription call's cost is an API estimate", async () => {
+    getRunUsage.mockResolvedValue({
+      calls: [
+        call({
+          id: 1,
+          runtime: "grok",
+          model: "grok-4.6",
+          modelUsed: "grok-4.6",
+          authMode: "subscription",
+          usage: {
+            inputTokens: 12278,
+            cacheReadTokens: 15104,
+            outputTokens: 126,
+          },
+          cost: { cents: 3.2864, source: "estimated", pricingVersion: 2 },
+        }),
+      ],
+      total: {
+        inputTokens: 12278,
+        cacheReadTokens: 15104,
+        outputTokens: 126,
+      },
+      cost: { reportedCents: 0, estimatedCents: 3.2864, unknownCalls: 0 },
+    });
+    render(<UsagePanel run={run} />);
+    const panel = await screen.findByLabelText("Token usage");
+    expect(panel).toHaveTextContent(/grok · grok-4\.6/);
+    const rows = within(panel).getAllByRole("row");
+    expect(within(rows[1]).getByText("≈$0.03")).toHaveAttribute(
+      "title",
+      expect.stringContaining("signed in to a subscription"),
+    );
+    expect(panel).toHaveTextContent(
+      /Signed in to a subscription: its estimated cost is what the call would cost through the API/,
+    );
+  });
 });

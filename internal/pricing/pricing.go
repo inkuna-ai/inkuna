@@ -74,19 +74,33 @@ func Default() Table {
 // claude-haiku-4-5-20251001, which names a snapshot priced like its model.
 var dated = regexp.MustCompile(`-\d{8}$`)
 
-// agyEffort is the reasoning effort that ends the ids agy lists, such as
-// gemini-4-neon-high, which names the model run at that effort.
-var agyEffort = regexp.MustCompile(`-(none|low|medium|high|xhigh|max)$`)
+// effortSuffix is the reasoning effort that ends the ids Antigravity and Grok
+// Build list, such as gemini-4-neon-high or grok-4.7-xhigh, which name the
+// model run at that effort.
+var effortSuffix = regexp.MustCompile(`-(none|low|medium|high|xhigh|max)$`)
 
-// priceFor finds the price of a model as a runtime names it. Only
-// Antigravity's ids lose an effort: elsewhere the ending is part of the
-// model's name. An id with a price of its own keeps it.
+// priceFor finds the price of a model as a runtime names it. Antigravity and
+// Grok Build ids lose a trailing reasoning effort (and Grok Build's unified
+// cursor- prefix, such as cursor-grok-4.6-medium); elsewhere the ending is
+// part of the model's name. An id with a price of its own keeps it.
 func (table Table) priceFor(kind domain.Runtime, model string) (Price, bool) {
 	price, ok := table.Price(model)
-	if !ok && kind == domain.RuntimeAntigravity {
-		return table.Price(agyEffort.ReplaceAllString(strings.ToLower(strings.TrimSpace(model)), ""))
+	if ok {
+		return price, true
 	}
-	return price, ok
+	if kind != domain.RuntimeAntigravity && kind != domain.RuntimeGrok {
+		return Price{}, false
+	}
+	normalized := effortSuffix.ReplaceAllString(strings.ToLower(strings.TrimSpace(model)), "")
+	if price, ok := table.Price(normalized); ok {
+		return price, true
+	}
+	if kind == domain.RuntimeGrok {
+		if trimmed, hasPrefix := strings.CutPrefix(normalized, "cursor-"); hasPrefix {
+			return table.Price(trimmed)
+		}
+	}
+	return Price{}, false
 }
 
 // Price finds a model's price. Ids are matched without regard to case, and a

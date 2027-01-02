@@ -100,6 +100,16 @@ describe("usage formatting", () => {
       }),
     ).toBe("Estimated with pricing table v1");
     expect(
+      costSource({
+        ...base,
+        runtime: "grok",
+        authMode: "subscription",
+        cost: { cents: 3.2864, source: "estimated", pricingVersion: 2 },
+      }),
+    ).toBe(
+      "Estimated with pricing table v2; signed in to a subscription, so this is what the call would cost through the API, not a bill",
+    );
+    expect(
       costSource({ ...base, cost: { cents: 0, source: "unknown" } }),
     ).toMatch(/^Nothing priced this call/);
   });

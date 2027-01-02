@@ -21,7 +21,13 @@ func replayService(t *testing.T, kind domain.Runtime, script string) (*Service, 
 	t.Helper()
 	binary := fakecli.Write(t, filepath.Join(t.TempDir(), string(kind)), script)
 	service := workflowTestService(t, t.TempDir(), &fakeruntime.Runtime{})
-	adapters := map[domain.Runtime]func(string) agentruntime.AgentRuntime{domain.RuntimeClaude: agentruntime.NewClaude, domain.RuntimeCodex: agentruntime.NewCodex, domain.RuntimeCopilot: agentruntime.NewCopilot, domain.RuntimeAntigravity: agentruntime.NewAntigravity}
+	adapters := map[domain.Runtime]func(string) agentruntime.AgentRuntime{
+		domain.RuntimeClaude:      agentruntime.NewClaude,
+		domain.RuntimeCodex:       agentruntime.NewCodex,
+		domain.RuntimeCopilot:     agentruntime.NewCopilot,
+		domain.RuntimeAntigravity: agentruntime.NewAntigravity,
+		domain.RuntimeGrok:        agentruntime.NewGrok,
+	}
 	service.runtimes[kind] = adapters[kind](binary)
 	spec := workflowTestSpec(t, service)
 	for index := range spec.Steps {
@@ -63,22 +69,26 @@ func workerCalls(t *testing.T, service *Service, runID string) []domain.UsageRec
 // and add up exactly; storing a row again stores nothing.
 func TestRecordedStreamsAreStoredExactlyOnce(t *testing.T) {
 	t.Parallel()
-	reasoning, thinking := 0, 271
+	reasoning, thinking, grokReasoning := 0, 271, 52
 	for kind, want := range map[domain.Runtime]struct {
 		usage   domain.Usage
 		sources int
 		// micros is the call's cost, checked when it is not zero.
-		micros int64
+		micros   int64
+		authMode string
 	}{
 		// The result's totals replace its messages, one of them repeated as
 		// Claude Code repeats a message for each of its content blocks.
-		domain.RuntimeClaude: {domain.Usage{InputTokens: 8, CacheWriteTokens: 28325, LongCacheWriteTokens: 28325, CacheReadTokens: 27913, OutputTokens: 192, ReportedMicros: 6041, Turns: 3}, 1, 6041},
-		domain.RuntimeCodex:  {domain.Usage{InputTokens: 315, CacheReadTokens: 24448, OutputTokens: 122, ReasoningTokens: &reasoning}, 1, 0},
+		domain.RuntimeClaude: {domain.Usage{InputTokens: 8, CacheWriteTokens: 28325, LongCacheWriteTokens: 28325, CacheReadTokens: 27913, OutputTokens: 192, ReportedMicros: 6041, Turns: 3}, 1, 6041, domain.AuthSubscription},
+		domain.RuntimeCodex:  {domain.Usage{InputTokens: 315, CacheReadTokens: 24448, OutputTokens: 122, ReasoningTokens: &reasoning}, 1, 0, ""},
 		// Copilot's three messages and the premium requests of its result.
-		domain.RuntimeCopilot: {domain.Usage{OutputTokens: 381, PremiumMilli: 330, Turns: 3}, 4, 0},
+		domain.RuntimeCopilot: {domain.Usage{OutputTokens: 381, PremiumMilli: 330, Turns: 3}, 4, 0, ""},
 		// gemini-4-neon-medium, whose thinking is part of its output:
 		// 15,871 x $3 + 11,238 x $0.15 + 364 x $15 per million.
-		domain.RuntimeAntigravity: {domain.Usage{InputTokens: 15871, CacheReadTokens: 11238, OutputTokens: 364, ReasoningTokens: &thinking, Turns: 1}, 1, 54_759},
+		domain.RuntimeAntigravity: {domain.Usage{InputTokens: 15871, CacheReadTokens: 11238, OutputTokens: 364, ReasoningTokens: &thinking, Turns: 1}, 1, 54_759, ""},
+		// grok-4.6, whose reasoning is part of its output:
+		// 12,278 x $2 + 15,104 x $0.50 + 126 x $6 per million.
+		domain.RuntimeGrok: {domain.Usage{InputTokens: 12278, CacheReadTokens: 15104, OutputTokens: 126, ReasoningTokens: &grokReasoning, Turns: 2}, 1, 32_864, domain.AuthSubscription},
 	} {
 		t.Run(string(kind), func(t *testing.T) {
 			t.Parallel()
@@ -89,8 +99,9 @@ func TestRecordedStreamsAreStoredExactlyOnce(t *testing.T) {
 			}
 			stream := writeStream(t, lines...)
 			// Copilot lists its MCP servers first, so the worker starts none.
-			// Antigravity is asked whether it is signed in, and is.
-			script := "#!/bin/sh\ncase \"$*\" in *'login --status') exit 0;; esac\nif [ \"$1\" = mcp ]; then echo '{\"mcpServers\":{}}'; exit 0; fi\ncat >/dev/null\ncat '" + stream + "'\n"
+			// Antigravity and Grok Build are asked whether they are signed in,
+			// and are.
+			script := "#!/bin/sh\ncase \"$*\" in *'login --status') exit 0;; esac\nif [ \"$1\" = whoami ]; then printf '%s\\n' '{\"status\":\"authenticated\",\"isAuthenticated\":true}'; exit 0; fi\nif [ \"$1\" = mcp ]; then echo '{\"mcpServers\":{}}'; exit 0; fi\ncat >/dev/null\ncat '" + stream + "'\n"
 			service, spec := replayService(t, kind, script)
 			run := startSpec(t, service, spec)
 			waitForWorkflowRun(t, service, run.ID, "completed")
@@ -104,6 +115,9 @@ func TestRecordedStreamsAreStoredExactlyOnce(t *testing.T) {
 			}
 			if want.micros != 0 && call.Cost.Micros != want.micros {
 				t.Fatalf("%s cost = %+v, want %d", kind, call.Cost, want.micros)
+			}
+			if want.authMode != "" && call.AuthMode != want.authMode {
+				t.Fatalf("%s authMode = %q, want %q", kind, call.AuthMode, want.authMode)
 			}
 			// Stored again, as a recovery that found it stored would, it is
 			// still one row, and the totals do not move.
@@ -199,5 +213,64 @@ func TestAResumedSessionIsStoredDerivedAndAddsUpExactly(t *testing.T) {
 	}
 	if peers[0].Runtime == domain.RuntimeClaude && (peers[0].Usage.ReportedMicros != 2_000 || peers[0].Confidence != domain.ConfidenceExact) {
 		t.Fatalf("the peer = %+v", peers[0])
+	}
+}
+
+// A resumed Grok Build session reports each invocation's own tokens and ticks
+// rather than cumulative session totals, so both turns stay exact and add up
+// cleanly with an API-key reported cost alongside the table's estimate.
+func TestGrokAPIKeyAndResumedUsageAddUpExactly(t *testing.T) {
+	t.Parallel()
+	endLine := func(handoff domain.HandoffResult, input, cacheRead, output int, ticks int64) []string {
+		text, err := json.Marshal(string(handoffJSON(t, handoff)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return []string{
+			`{"type":"text","data":` + string(text) + `}`,
+			`{"type":"end","stopReason":"end_turn","sessionId":"grok-sess-1","num_turns":1,"total_cost_usd_ticks":` + strconv.FormatInt(ticks, 10) +
+				`,"usage":{"input_tokens":` + strconv.Itoa(input) + `,"cache_read_input_tokens":` + strconv.Itoa(cacheRead) + `,"cache_creation_input_tokens":0,"output_tokens":` + strconv.Itoa(output) + `},"modelUsage":{"grok-4.7":{"modelCalls":1}}}`,
+		}
+	}
+	first := writeStream(t, endLine(domain.HandoffResult{Status: HandoffWaitingPeers, Summary: "Need a review", Messages: []domain.PeerMessage{{To: "reviewer", Content: "Is this sound?"}}}, 1000, 2000, 100, 36_000_000)...)
+	peer := writeStream(t, endLine(domain.HandoffResult{Status: domain.HandoffCompleted, Summary: "Sound"}, 500, 0, 50, 13_000_000)...)
+	second := writeStream(t, endLine(domain.HandoffResult{Status: domain.HandoffCompleted, Summary: "Finished after review"}, 200, 3000, 150, 28_000_000)...)
+	script := "#!/bin/sh\n" +
+		"if [ \"$1\" = whoami ]; then printf '%s\\n' '{\"status\":\"authenticated\",\"isAuthenticated\":true}'; exit 0; fi\n" +
+		"prompt=$(cat)\nresume=\nprevious=\nfor argument; do [ \"$previous\" = --resume ] && resume=$argument; previous=$argument; done\n" +
+		"case \"$prompt\" in *'# Agent: reviewer'*) cat '" + peer + "'; exit 0;; esac\n" +
+		"if [ -n \"$resume\" ]; then cat '" + second + "'; else cat '" + first + "'; fi\n"
+	service, spec := replayService(t, domain.RuntimeGrok, script)
+	run := startSpec(t, service, spec)
+	waitForWorkflowRun(t, service, run.ID, "completed")
+
+	var turns []domain.UsageRecord
+	var peers []domain.UsageRecord
+	for _, call := range workerCalls(t, service, run.ID) {
+		switch call.Kind {
+		case domain.CallWorker:
+			turns = append(turns, call)
+		case domain.CallPeer:
+			peers = append(peers, call)
+		}
+	}
+	if len(turns) != 2 || len(peers) != 1 {
+		t.Fatalf("turns %+v, peers %+v", turns, peers)
+	}
+	// Turn 1: 1000*$2 + 2000*$0.50 + 100*$6 = 3,600 µUSD reported & estimated.
+	if turns[0].Confidence != domain.ConfidenceExact || turns[0].AuthMode != domain.AuthAPIKey || turns[0].Cost.Source != domain.CostReported || turns[0].Cost.Micros != 3_600 || turns[0].Cost.EstimatedMicros != 3_600 {
+		t.Fatalf("first grok turn = %+v", turns[0])
+	}
+	// Turn 2: 200*$2 + 3000*$0.50 + 150*$6 = 2,800 µUSD, still exact (not derived).
+	if turns[1].Confidence != domain.ConfidenceExact || turns[1].AuthMode != domain.AuthAPIKey || turns[1].Cost.Source != domain.CostReported || turns[1].Cost.Micros != 2_800 || turns[1].Cost.EstimatedMicros != 2_800 {
+		t.Fatalf("second grok turn = %+v", turns[1])
+	}
+	spent := turns[0].Cost.Micros + turns[1].Cost.Micros + peers[0].Cost.Micros
+	cost, err := TaskCostOf(context.Background(), service, spec.TaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cost.Total.BestMicros != spent || cost.Total.Calls != 3 || cost.Total.Confidence.Exact != 3 {
+		t.Fatalf("grok task cost = %+v, want %d µUSD over 3 exact calls", cost.Total, spent)
 	}
 }

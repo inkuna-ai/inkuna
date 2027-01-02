@@ -182,3 +182,50 @@ func TestAntigravityBandsNameEffortsTheModelsHave(t *testing.T) {
 		}
 	}
 }
+
+// grok refuses a model at an effort it does not have (grok-4.5 stops at high),
+// so each band must name a valid effort and a priced model, while explicit
+// step overrides stay intact.
+func TestGrokBandsNameEffortsTheModelsHave(t *testing.T) {
+	t.Parallel()
+	efforts := map[string][]string{
+		"grok-4.5": {"low", "medium", "high"},
+		"grok-4.6": {"low", "medium", "high", "xhigh"},
+		"grok-4.7": {"low", "medium", "high", "xhigh"},
+	}
+	want := []string{
+		"grok-4.5 low", "grok-4.5 medium", "grok-4.5 high",
+		"grok-4.6 low", "grok-4.6 medium", "grok-4.6 high", "grok-4.6 xhigh",
+		"grok-4.7 medium", "grok-4.7 high", "grok-4.7 xhigh",
+	}
+	for index, model := range want {
+		score := index + 1
+		workflow := domain.WorkflowSpec{Version: 1, ID: "workflow", TaskID: "task", DefaultRuntime: domain.RuntimeGrok, MaxConcurrency: 1, Steps: []domain.WorkflowStep{{
+			ID: "step", Title: "Step", Kind: domain.StepAgent, Permission: domain.PermissionReadOnly, Complexity: &domain.ComplexityAssessment{Score: score, Rationale: "scored"},
+		}}}
+		if err := DefaultPolicy().Apply(&workflow); err != nil {
+			t.Fatal(err)
+		}
+		selected := workflow.Steps[0].ModelSelection
+		if got := selected.Model + " " + selected.ReasoningEffort; got != model {
+			t.Errorf("score %d routes to %s, want %s", score, got, model)
+		}
+		if !slices.Contains(efforts[selected.Model], selected.ReasoningEffort) {
+			t.Errorf("score %d: %s has no %s effort", score, selected.Model, selected.ReasoningEffort)
+		}
+		if _, priced := pricing.Default().Price(selected.Model); !priced {
+			t.Errorf("score %d: %s has no price", score, selected.Model)
+		}
+	}
+	override := domain.WorkflowSpec{Version: 1, ID: "workflow", TaskID: "task", DefaultRuntime: domain.RuntimeGrok, MaxConcurrency: 1, Steps: []domain.WorkflowStep{{
+		ID: "step", Title: "Step", Kind: domain.StepAgent, Permission: domain.PermissionReadOnly,
+		Complexity:     &domain.ComplexityAssessment{Score: 2, Rationale: "small"},
+		ModelSelection: &domain.ModelSelection{Model: "grok-4.7", ReasoningEffort: "high", Source: "override", Rationale: "explicit"},
+	}}}
+	if err := DefaultPolicy().Apply(&override); err != nil {
+		t.Fatal(err)
+	}
+	if got := override.Steps[0].ModelSelection; got.Model != "grok-4.7" || got.ReasoningEffort != "high" || got.Source != "override" {
+		t.Fatalf("explicit grok override was lost: %+v", got)
+	}
+}
