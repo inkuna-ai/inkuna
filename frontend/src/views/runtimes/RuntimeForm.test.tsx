@@ -116,4 +116,51 @@ describe("RuntimeForm", () => {
       "antigravity-stream-json",
     );
   });
+
+  it("offers Grok Build, and shows why Go refuses what it cannot take", async () => {
+    const onSave = renderForm({
+      name: "work",
+      isNew: true,
+      builtIn: false,
+      config: {},
+    });
+    fireEvent.change(screen.getByLabelText("Start from"), {
+      target: { value: "grok" },
+    });
+    expect(screen.getByLabelText("Runtime binary")).toHaveAttribute(
+      "placeholder",
+      "grok",
+    );
+    const own = screen.getByLabelText("Load my own CLI setup in workers");
+    fireEvent.click(own);
+    onSave.mockRejectedValueOnce(
+      new Error("userConfig is not supported on the grok adapter"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save runtime" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "userConfig is not supported on the grok adapter",
+    );
+    fireEvent.click(own);
+    fireEvent.click(screen.getByRole("button", { name: "Save runtime" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+    expect(onSave.mock.calls[1][0].config).toEqual({ preset: "grok" });
+  });
+
+  it("reads a template's output as Grok Build's events", async () => {
+    const onSave = renderForm({
+      name: "work",
+      isNew: true,
+      builtIn: false,
+      config: {
+        binary: "grok",
+        readOnlyArgs: ["--permission-mode", "dontAsk"],
+      },
+    });
+    fireEvent.change(screen.getByLabelText("Output format"), {
+      target: { value: "grok-streaming-json" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save runtime" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0][0].config.output).toBe("grok-streaming-json");
+  });
 });

@@ -150,11 +150,11 @@ type JevConfig struct {
 	MinConfidence *float64 `yaml:"minConfidence,omitempty" json:"minConfidence,omitempty"`
 }
 
-// RuntimesConfig declares headless CLIs by name. codex, claude, copilot, and
-// antigravity are built in: their entries only adjust the binary and exported
-// secrets, and they exist whether or not the file lists them. Any other name
-// is a runtime the user added, either a copy of a built-in (preset) or an
-// argument template.
+// RuntimesConfig declares headless CLIs by name. codex, claude, copilot,
+// antigravity, and grok are built in: their entries only adjust the binary and
+// exported secrets, and they exist whether or not the file lists them. Any
+// other name is a runtime the user added, either a copy of a built-in (preset)
+// or an argument template.
 type RuntimesConfig map[domain.Runtime]RuntimeConfig
 
 type RuntimeConfig struct {

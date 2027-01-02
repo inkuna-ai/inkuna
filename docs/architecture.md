@@ -8,7 +8,7 @@ status: current
 
 # Inkuna architecture
 
-Inkuna is a local desktop harness that turns a request into an approved workflow, staffs each stage with a specialized agent, and runs Codex CLI, Claude Code, GitHub Copilot CLI, or Antigravity CLI headlessly inside isolated git worktrees. Go owns every decision that matters for safety; the React view is a window onto Go state through Wails bindings.
+Inkuna is a local desktop harness that turns a request into an approved workflow, staffs each stage with a specialized agent, and runs Codex CLI, Claude Code, GitHub Copilot CLI, Antigravity CLI, or Grok Build headlessly inside isolated git worktrees. Go owns every decision that matters for safety; the React view is a window onto Go state through Wails bindings.
 
 This document describes the components, the flow of a task, and the trust boundaries. Companion documents: [A2A protocol](a2a.md), [configuration](configuration.md), [agents](agents.md), [rules](rules.md).
 
@@ -49,6 +49,7 @@ flowchart LR
         Claude["claude -p"]
         Copilot["copilot -p"]
         Antigravity["agy -p"]
+        Grok["grok -p"]
         Git["git"]
         GH["gh"]
         Linear["Linear API"]
@@ -85,6 +86,7 @@ flowchart LR
     Runtimes --> Claude
     Runtimes --> Copilot
     Runtimes --> Antigravity
+    Runtimes --> Grok
     Worktree --> Git
     Tracker -- "GitHub issues and Projects" --> GH
     Tracker --> Linear
@@ -106,7 +108,7 @@ flowchart LR
 | Orchestrator | `internal/orchestrator` | With a TypeSafe key, asks Jev, TypeSafe's judgment model, to staff every stage first ([agents.md](agents.md#jev-staffs-first)). Runs the configured headless runtime read-only, with no tools and a strict JSON schema, on a compact brief of the task, the stages Jev is unsure about (or all of them), agents, and skills, then validates the decision. A plan with the same inputs reuses a kept decision. Deterministic fallback when unavailable. |
 | Routing policy | `internal/routing` | Versioned mapping from a complexity score to a model and reasoning effort inside the selected runtime; `inkuna.yaml` may replace a runtime's bands. |
 | A2A bus | `internal/a2a` | In-process broker implementing the A2A 0.3 data model: cards, tasks, messages, parts, artifacts, streaming events. |
-| Runtime adapters | `internal/runtime` | One contract for every declared CLI: built-in adapters for `codex exec`, `claude -p`, `copilot -p`, and `agy -p`, which start each CLI without the user's personal setup, and argument templates for runtimes added in `inkuna.yaml`. Normalizes events, extracts structured output, redacts secrets, and refuses permission-bypass flags. |
+| Runtime adapters | `internal/runtime` | One contract for every declared CLI: built-in adapters for `codex exec`, `claude -p`, `copilot -p`, `agy -p`, and `grok -p`, which start each CLI without the user's personal setup, and argument templates for runtimes added in `inkuna.yaml`. Normalizes events, extracts structured output, redacts secrets, and refuses permission-bypass flags. |
 | Tracker writes | `internal/tracker`, `internal/linear`, `internal/github` | Reads `.inkuna/tracker.yaml`, lowers it by the repository's `inkuna.yaml` entry, picks the Linear or GitHub issues adapter for the tracker `branching.yaml` names, and makes every write through a `tracker.Guard` that refuses what the two files do not allow and records each write ([mcp-and-trackers.md](mcp-and-trackers.md#trackers)). |
 | Branching | `internal/branching` | Reads `.inkuna/branching.yaml`, names a run's branch, resolves where worktrees go, and validates proposed configuration ([branching.md](branching.md)). |
 | Worktree manager | `internal/worktree` | Creates each run's branch and worktree, commits per step, removes clean worktrees under the cleanup policy, and reads commits and diffs. |
@@ -501,7 +503,7 @@ A server the CLI's stream says did not start once the call is under way (Claude 
 
 A step is granted the MCP servers its stage and its agent name, from those `inkuna.yaml` declares ([configuration.md](configuration.md#mcp-servers)). Planning refuses a stage that names an undeclared server, leaves an agent's undeclared one out with a note, refuses a stage's servers on a remote advisor or an argument template, and leaves an agent's off a template with a note (`planner.Build`, `planner.DropUnsupportedServers`). The approval screen lists each step's servers and their tools, and warns on a read-only step that its servers reach beyond the worktree, a tracker's server included: its chip says "declared read tools", because which tools only read is the declaring person's word, not something Inkuna checked. Changing a step's agent there swaps that agent's servers for the new one's; the stage's stay, read back from the step's `stageMcp` metadata (`planner.Restaff`), and `StartWorkflow` refuses an approval whose servers differ from that derivation or that names a server no longer declared (`planner.CheckServers`). The plan keeps a digest of each declared server as the screen shows it (`mcpServerDigests`: name, description, command or URL, tools, tracker, and the names of the secrets its `env` and `bearer` give it, never their values, so rotating a credential needs no new plan), and approval refuses a step granted a server whose definition has changed since, even under the same name, so the run never starts a server the person was not shown; plan the task again to approve the new one. A peer consulted over A2A is given none.
 
-When the step starts, `mcpGrant` resolves each server's secrets from the run's configuration snapshot. A missing secret, or a server no longer declared, fails the step before its CLI starts. The envelope records the servers, without secrets, for the Context tab, and the prompt lists each with its description and tools. The runtime adapter then gives the CLI exactly those servers, as verified with stub servers on 2026-10-29 (Claude Code 2.1.312, Codex 0.164.0, Copilot 1.0.79) and, for Antigravity, on 2026-12-23 (`agy` 1.6.3):
+When the step starts, `mcpGrant` resolves each server's secrets from the run's configuration snapshot. A missing secret, or a server no longer declared, fails the step before its CLI starts. The envelope records the servers, without secrets, for the Context tab, and the prompt lists each with its description and tools. The runtime adapter then gives the CLI exactly those servers, as verified with stub servers on 2026-10-29 (Claude Code 2.1.312, Codex 0.164.0, Copilot 1.0.79), for Antigravity on 2026-12-23 (`agy` 1.6.3), and for Grok Build on 2027-01-01 (`grok` 2.0.31):
 
 | Runtime | Servers | Tools | Secrets |
 | --- | --- | --- | --- |
@@ -517,7 +519,7 @@ Copilot runs a command server inside its sandbox, which allows the working direc
 
 #### Antigravity: secrets or commands
 
-An Antigravity step can have a server that is given secrets, or commands, but not both. `agy` has a sandbox for commands (`--sandbox`), and inside it a command read neither the servers' configuration nor, with `ps`, their environment. But `agy` runs an allowed command outside the sandbox whenever the model asks, and denying `unsandboxed(*)` did not stop it on a personal account: the same command then read both. So the runtime starts no such call (`prepareMCP`), and planning finds the pair first (`planner.DropExposedServers`): an agent's server is left off the step with a note, and a stage's stops the plan, as it stops an approval that moves the step to Antigravity or adds the commands. In a call given secrets, a command the model tries is refused without asking anyone to approve it. A server with no secrets joins commands freely.
+An Antigravity step can have a server that is given secrets, or commands, but not both. `agy` has a sandbox for commands (`--sandbox`), and inside it a command read neither the servers' configuration nor, with `ps`, their environment. But `agy` runs an allowed command outside the sandbox whenever the model asks, and denying `unsandboxed(*)` did not stop it on a personal account: the same command then read both. So the runtime starts no such call (`prepareMCP`), and planning finds the pair first (`planner.DropExposedServers`): an agent's server is left off the step with a note, and a stage's stops the plan, as it stops an approval that moves the step to Antigravity or adds the commands. In a call given secrets, a command the model tries is refused without asking anyone to approve it. A server with no secrets joins commands freely. Grok Build enforces the same rule (`ServerSecretsNeedNoCommands`) so a shell command cannot read a granted server's secrets from `GROK_HOME/config.toml` or `ps`.
 
 ### The orchestrator's calls
 
@@ -560,8 +562,9 @@ A step can take its worker several turns: the worker stops to ask the user, to a
 | Codex | without `--ephemeral` | `codex exec resume <id>`, with the sandbox as `-c sandbox_mode=…`, since `resume` takes no `--sandbox` | `thread_id` on `thread.started` |
 | Copilot | always | `--resume=<id>` | `sessionId` on its result |
 | Antigravity | always, in the directory it is given ([above](#what-a-workers-cli-loads)) | `--conversation <id>` | its stream's conversation id |
+| Grok Build | when resumable, in its isolated `GROK_HOME` ([above](#what-a-workers-cli-loads)) | `--resume <id>` | `sessionId` on its `end` event |
 
-Each was checked against the CLI: a resumed call carries the earlier conversation, and takes its tools, permission, sandbox, model, and output schema from the new call, so a granted permission applies and nothing else carries over. A turn that resumes runs in the same working directory as the turn before, which Claude Code needs to find the session. Sessions are kept where each CLI keeps the user's own: Claude Code's under its projects directory, by the worktree's path; Codex's under `sessions` in `CODEX_HOME`; Copilot's under `session-state`; Antigravity's in the run's own directory. Inkuna does not delete them. Only a step's own worker keeps one; the orchestrator's calls and a peer's answer keep none. A resumed call that fails before the model acts, as one whose session is gone does, runs again from the whole prompt with the digest; one that times out, is cancelled, or fails after the model wrote a message or called a tool is not run again, so no work is done twice. The runtime decides what counts as acting from its CLI's stream (`RunResult.Acted`): a CLI's startup and bookkeeping events, such as Claude Code's init event, Codex's thread and turn events, Copilot's session events and turn markers, and the message Claude Code makes up for an API error, do not.
+Each was checked against the CLI: a resumed call carries the earlier conversation, and takes its tools, permission, sandbox, model, and output schema from the new call, so a granted permission applies and nothing else carries over. A turn that resumes runs in the same working directory as the turn before, which Claude Code needs to find the session. Sessions are kept where each CLI keeps the user's own: Claude Code's under its projects directory, by the worktree's path; Codex's under `sessions` in `CODEX_HOME`; Copilot's under `session-state`; Antigravity's and Grok Build's in the run's own directory. Inkuna does not delete them. Only a step's own worker keeps one; the orchestrator's calls and a peer's answer keep none. A resumed call that fails before the model acts, as one whose session is gone does, runs again from the whole prompt with the digest; one that times out, is cancelled, or fails after the model wrote a message or called a tool is not run again, so no work is done twice. The runtime decides what counts as acting from its CLI's stream (`RunResult.Acted`): a CLI's startup and bookkeeping events, such as Claude Code's init event, Codex's thread and turn events, Copilot's session events and turn markers, and the message Claude Code makes up for an API error, do not.
 
 A feedback round resumes a session too. After each turn, the step run's row keeps the session its worker ran in (`runs.session`), the runtime that keeps it, when its cache expires, and the totals the runtime reported for it, which a resumed call's own usage is counted from. A round's target looks up the session its last run of the step left, and resumes it when that run was on the same runtime, in the same working directory, and its cache still has the 30-second margin left; the session then holds the target's own earlier work and nothing of any other agent's, and the round sends only its feedback ([feedback-loop.md](feedback-loop.md#what-the-target-receives)). The row outlives the process, and the CLIs keep sessions on disk, so this works after a restart too. Otherwise the round starts a new session with a digest of that run, and the step's timeline says why.
 
@@ -585,6 +588,7 @@ A resumed turn is cheap because it reads the session from the provider's prompt 
 - **Codex** reports nothing. OpenAI keeps a prefix for five to ten minutes of inactivity, so Inkuna counts five.
 - **Copilot** bills each request rather than its tokens, so its sessions are always resumed.
 - **Antigravity** reports nothing, and Inkuna assumes no lifetime, so its sessions are always resumed.
+- **Grok Build** reports no cache lifetime, and Inkuna assumes none, so its sessions are always resumed.
 
 A turn that would start within 30 seconds of its session's cache expiring counts as expired, since the CLI takes a moment to start and send its request.
 

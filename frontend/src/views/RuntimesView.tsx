@@ -182,9 +182,10 @@ export function RuntimesView() {
         <>
           <p className="mt-0 mb-4 max-w-[760px] text-sm leading-relaxed text-muted">
             A runtime is a headless CLI that agents run on. Claude Code, Codex,
-            Copilot, and Antigravity are built in. Add another copy of one, or
-            describe a different CLI with an argument template. Inkuna starts it
-            without a shell and with only the secrets ticked for it.
+            Copilot, Antigravity, and Grok Build are built in. Add another copy
+            of one, or describe a different CLI with an argument template.
+            Inkuna starts it without a shell and with only the secrets ticked
+            for it.
           </p>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-3 max-[900px]:grid-cols-1">
             {runtimes.map((runtime) => {

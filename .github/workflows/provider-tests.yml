@@ -87,3 +87,39 @@ jobs:
           mkdir -p ~/.gemini/antigravity-cli
           echo '{"modelProvider":"gemini"}' > ~/.gemini/antigravity-cli/settings.json
           task test:provider:antigravity
+
+  grok:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: go-task/setup-task@v2
+        with:
+          version: 3.52.0
+          repo-token: ${{ github.token }}
+      # The current release, because a change in it is what this looks for.
+      # It runs before the step that has the key.
+      - name: Install the Grok Build CLI
+        run: |
+          curl -fsSL https://x.ai/cli/install.sh -o "$RUNNER_TEMP/install-grok.sh"
+          bash "$RUNNER_TEMP/install-grok.sh"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/grok" version
+      # Nobody can sign in with a browser here, so grok uses an xAI API key.
+      # Inkuna writes preferred_method = "api_key" into the worker's isolated
+      # GROK_HOME/config.toml when no account login is present.
+      - name: Run a step through the Grok Build CLI
+        env:
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+        run: |
+          if [ -z "$XAI_API_KEY" ]; then
+            echo "::error::Add the XAI_API_KEY repository secret to run the Grok Build test."
+            exit 1
+          fi
+          task test:provider:grok

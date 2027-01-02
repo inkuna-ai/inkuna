@@ -66,7 +66,7 @@ func runSetup(stdin io.Reader, stdout io.Writer, store secrets.Store, probe prer
 	if current == "" {
 		current = automaticRuntime
 	}
-	runtime, err := ask("Orchestrator runtime (codex, claude, copilot, antigravity, or automatic: each project's own)", current)
+	runtime, err := ask("Orchestrator runtime (codex, claude, copilot, antigravity, grok, or automatic: each project's own)", current)
 	if err != nil {
 		return err
 	}

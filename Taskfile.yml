@@ -157,6 +157,7 @@ tasks:
     cmds:
       - task: test:provider:jev
       - task: test:provider:antigravity
+      - task: test:provider:grok
 
   test:provider:jev:
     desc: Run the Jev eval against TypeSafe's API (TYPESAFE_API_KEY from the environment or the keychain)
@@ -171,6 +172,11 @@ tasks:
     desc: Run one small step through the installed, signed-in Antigravity CLI (or GEMINI_API_KEY, docs/configuration.md)
     cmds:
       - INKUNA_AGY_LIVE=1 go test -count=1 -v -run '^TestAntigravityLive$' -timeout 5m ./internal/runtime/
+
+  test:provider:grok:
+    desc: Run one small step through the installed, signed-in Grok Build CLI (or XAI_API_KEY, docs/configuration.md)
+    cmds:
+      - INKUNA_GROK_LIVE=1 go test -count=1 -v -run '^TestGrokLive$' -timeout 5m ./internal/runtime/
 
   baseline:
     desc: Measure coverage, benchmarks, and the build on CI's pinned Go, and write baseline/ (docs/baseline.md)
