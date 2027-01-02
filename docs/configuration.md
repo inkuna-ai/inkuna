@@ -199,8 +199,8 @@ outbox:                          # optional; bounds what is kept for an embeddin
 | `runtimes.<name>.secrets` | empty | Secret names exported into that runtime's worker processes. Each name must appear in `secrets`. |
 | `runtimes.<name>.label` | the name | Shown in the app. |
 | `runtimes.<name>.preset` | | `codex`, `claude`, `copilot`, `antigravity`, or `grok`: run this entry through that built-in adapter. See [Declaring runtimes](#declaring-runtimes). |
-| `runtimes.<name>.userConfig` | `false` | Built-in adapters only: workers load the user's own CLI setup instead of starting without it. See [What a worker's CLI loads](#what-a-workers-cli-loads). Refused on a template and on `antigravity`. |
-| `runtimes.<name>.userMcp` | empty | Built-in adapters only: the user's own MCP servers, by the names the CLI lists them under, that every step on this runtime is given with all their tools. See [Your own MCP servers](#your-own-mcp-servers). Refused on a template, twice in one list, or under a name `mcpServers` declares. |
+| `runtimes.<name>.userConfig` | `false` | Built-in adapters only: workers load the user's own CLI setup instead of starting without it. See [What a worker's CLI loads](#what-a-workers-cli-loads). Refused on a template, `antigravity`, and `grok`. |
+| `runtimes.<name>.userMcp` | empty | Built-in adapters only: the user's own MCP servers, by the names the CLI lists them under, that every step on this runtime is given with all their tools. See [Your own MCP servers](#your-own-mcp-servers). Refused on a template, `antigravity`, `grok`, twice in one list, or under a name `mcpServers` declares. |
 | `runtimes.<name>.args`, `readOnlyArgs`, `writeArgs`, `stdin`, `output`, `versionArgs` | | The argument template of a runtime without a preset. |
 | `concurrency.maxTasks` | `3` | Runs beyond this wait in the `queued` state. |
 | `concurrency.maxWorkers` | `2` | Parallel steps within a run (also capped at 2 by the scheduler). |
@@ -344,6 +344,37 @@ What differs from the other runtimes, on every platform:
 - **Costs are estimates.** `agy` reports tokens and no cost, so a cost is worked out from [Model prices](#model-prices), and is what the Gemini API would charge, whatever your plan bills.
 - **Gemini Carbon has no `xhigh` effort,** so routing stops at `high` for the highest score.
 - **Business and enterprise accounts are not checked.** Their administrators can change what `agy` allows.
+
+### Grok Build on each platform
+
+Grok Build is in beta. [install.md](install.md#install-commands) has the install command for each platform. Grok Build is then a built-in runtime with nothing to declare: choose it for a project, an agent, or a step, or add another copy of it in the Runtimes view. An entry in `inkuna.yaml` is needed only for another binary or for secrets:
+
+```yaml
+runtimes:
+  grok:
+    binary: /opt/grok/grok         # grok on PATH when left out
+    secrets: [XAI_API_KEY]         # only to sign in with an API key
+```
+
+Grok Build works with The X Subscription (Plus, Premium, Super, Ultra, or Team plans) via `grok login` or `grok login --device-auth`, or with an `XAI_API_KEY` API key ([Signing in to Grok Build](#signing-in-to-grok-build)).
+
+| Platform | Checked with the real `grok` |
+| --- | --- |
+| macOS | Yes, on 2.0.31 with The X Subscription (Premium): read-only and writable steps, commands, resumed sessions, MCP isolation, sign-in, efforts, and `TestGrokLive`. |
+| Linux | No live run against the real `grok`; Inkuna's tests pass there with a stand-in CLI. Needs glibc 2.28 or later; musl distributions such as Alpine are refused before `grok` starts. |
+| Windows | No. Inkuna's tests pass there with a stand-in CLI, and nobody has run the real one. Grok Build has no OS sandbox for shell commands on Windows. |
+
+What differs from the other runtimes, on every platform:
+
+- **Grok Build is in beta.** Flags, streaming events, and available models may change between CLI releases; `task test:provider:grok` runs one small live step to catch regressions.
+- **Commands or a server's secrets, not both.** A step cannot have both shell commands and an MCP server that is given a secret, because a command could read the server's configuration or environment; planning drops an agent's server with a note and refuses a stage's pair, matching Antigravity ([architecture.md](architecture.md#antigravity-secrets-or-commands)).
+- **No `userConfig` and no `userMcp`.** Every worker runs in an isolated `GROK_HOME` with Claude, Codex, and Cursor compatibility discovery, `.envrc`, remote managed MCP gateways, and saved approvals switched off. Declare MCP servers under `mcpServers` instead.
+- **Repository `.grok/config.toml` shadowing is refused.** A worker does not start if a repository's `.grok/config.toml` defines an MCP server with the same name as a granted server, since Grok gives a project file priority over `GROK_HOME/config.toml`.
+- **MCP server fields cannot contain `$VAR`, `${VAR}`, or `$$`.** Grok expands environment variable syntax inside `config.toml` `env` and `headers` values; Inkuna refuses granted server values containing those sequences rather than letting Grok alter credentials.
+- **Structured output is asked in the prompt.** Grok's `--json-schema` flag is rejected on OAuth and subscription logins, so Inkuna sends the handoff and orchestrator schemas in the prompt and parses the final JSON object, like Copilot.
+- **A refused call cancels the turn.** Under `--permission-mode dontAsk`, a tool call or command outside the step's allowlist cancels the turn and clears any earlier partial JSON; if you grant the permission, the step continues in the next turn.
+- **`grok-4.5` has no `xhigh` effort,** so routing stops at `high` for score 3 and moves to `grok-4.6` at score 4.
+- **Subscription costs are estimates.** API-key runs record the cost `grok` reports; subscription runs omit per-token cost, so Inkuna estimates API-equivalent cost from [Model prices](#model-prices) and notes that it is not what your subscription bills.
 
 ### Your own MCP servers
 
@@ -521,7 +552,8 @@ A project's default runtime runs every step that names none, and plans the proje
 1. Claude Code
 2. Codex CLI
 3. Antigravity CLI
-4. GitHub Copilot CLI, last because it cannot report whether it is signed in, so being installed is enough
+4. Grok Build
+5. GitHub Copilot CLI, last because it cannot report whether it is signed in, so being installed is enough
 
 The checks are the ones `inkunactl doctor` runs (`prereq.CheckProviders`), and they run when a project is connected, not each time the configuration is read. The project keeps what was chosen in the database. **Add project** and `inkunactl setup` also write it to the entry as `defaultRuntime`; an entry added by hand is left as written, so the same file on another machine is chosen a runtime there.
 

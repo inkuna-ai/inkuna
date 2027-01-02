@@ -299,6 +299,9 @@ export function RuntimeForm({
                   <option value="antigravity-stream-json">
                     Antigravity stream-json events
                   </option>
+                  <option value="grok-streaming-json">
+                    Grok Build streaming-json events
+                  </option>
                 </select>
               </Field>
               <ArgumentsField

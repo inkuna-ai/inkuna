@@ -37,7 +37,7 @@ export interface ExtensionView {
   glyph?: string;
   render(): ReactNode;
 }
-/** A runtime's name. codex, claude, copilot, and antigravity are built in; inkuna.yaml adds others. */
+/** A runtime's name. codex, claude, copilot, antigravity, and grok are built in; inkuna.yaml adds others. */
 export type Runtime = string;
 /** One runtimes: entry. A preset builds its own arguments; otherwise the templates apply. */
 export interface RuntimeConfig {
@@ -86,6 +86,7 @@ export const builtInRuntimes: RuntimeInfo[] = [
   { name: "codex", label: "Codex" },
   { name: "copilot", label: "GitHub Copilot" },
   { name: "antigravity", label: "Antigravity", binary: "agy" },
+  { name: "grok", label: "Grok Build" },
 ].map((runtime) => ({
   binary: runtime.name,
   ...runtime,
@@ -1832,6 +1833,7 @@ export const emptyConfigFile: ConfigFile = {
     claude: { binary: "claude" },
     copilot: { binary: "copilot" },
     antigravity: { binary: "agy" },
+    grok: { binary: "grok" },
   },
   concurrency: { maxTasks: 3, maxWorkers: 2 },
   timeouts: {},

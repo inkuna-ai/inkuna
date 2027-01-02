@@ -44,9 +44,10 @@ Wall time, turns, output, cost, and context are the five budgets. A cell names t
 | Worker turn, Claude Code | **Hard**, per call: `timeouts.worker` | **Hard**: `--max-turns` from the agent's `maxTurns`, unlimited when unset | **Reported**: events stop being kept past 4 MiB | **Estimated**: `--max-budget-usd`, only when `MaxCostCents` is set, which planning never does. Otherwise **Reported** after the call | **Hard**: envelope budgets, and the 128 KiB argument limit for CLIs that take the prompt as an argument |
 | Worker turn, Codex | **Hard**, per call | **None**: `maxTurns` is not passed | **Reported** | **Reported** after the call | **Hard**, as above |
 | Worker turn, Copilot | **Hard**, per call | **None** | **Reported** | **Reported** after the call | **Hard**, as above |
+| Worker turn, Grok Build | **Hard**, per call | **Hard**: `--max-turns` from the agent's `maxTurns`, unlimited when unset | **Reported** | **Reported** after the call | **Hard**, as above |
 | Worker turn, declared template | **Hard**, per call | **None**: no placeholder carries it | **Reported** | **Reported** when its output format carries usage | **Hard**, as above |
-| Peer answer | **Hard**: 600 seconds | **Hard** on Claude Code when the peer agent sets `maxTurns`, **None** elsewhere | **Reported** past 2 MiB | **Reported** after the call | **Hard**, as above |
-| Planning: staffing, title, branching | **Hard**: the whole of planning gets `timeouts.planning`, and so does each call in it, but a title, which has a fallback, gets at most a minute and half of what is left | **Hard** on Claude Code when `orchestrator.maxTurns` is set | **Reported** past 4 MiB, 64 KiB, and 1 MiB | **Reported** after the call | **None**: the request is not budgeted |
+| Peer answer | **Hard**: 600 seconds | **Hard** on Claude Code and Grok Build when the peer agent sets `maxTurns`, **None** elsewhere | **Reported** past 2 MiB | **Reported** after the call | **Hard**, as above |
+| Planning: staffing, title, branching | **Hard**: the whole of planning gets `timeouts.planning`, and so does each call in it, but a title, which has a fallback, gets at most a minute and half of what is left | **Hard** on Claude Code and Grok Build when `orchestrator.maxTurns` is set | **Reported** past 4 MiB, 64 KiB, and 1 MiB | **Reported** after the call | **None**: the request is not budgeted |
 | Planning: Jev | **Hard**: 30 seconds an attempt, three attempts, inside `timeouts.planning` | **None** (one request) | **Hard**: a response is read up to 4 MiB | **Reported**: the tokens Jev reports are stored after the call | **None** |
 | Remote A2A advisor | **Hard**: the step's wall time ends the exchange and cancels the remote task | **None** | **Hard**: past 4 MiB read for one task, the task fails | **None**: remote usage is not ingested | **None**: the handoff sent is purpose-built, not budgeted |
 | Evaluation command | **Not enforced**: `timeouts.verifier` is stored on the step, and a command runs until it exits or the run is cancelled | n/a | **Reported**: the kept log is cut at `checks.logBytes` (1 MiB) and the command goes on | n/a | n/a |
@@ -64,7 +65,7 @@ Steps that are not model calls are not held to theirs. `executeEvaluationStep`, 
 
 ### Model turns
 
-`MaxTurns` reaches only Claude Code, as `--max-turns`. Claude Code ends a call that reaches it with an `error_max_turns` result, which fails the step like any error result. Codex and Copilot have no such flag, and a declared template has no placeholder for one, so on those runtimes an agent's `maxTurns` is silently dropped and the call's wall time is the only bound. Turns of a step (calls, as above) are never capped.
+`MaxTurns` reaches Claude Code and Grok Build, as `--max-turns`. Claude Code ends a call that reaches it with an `error_max_turns` result, and Grok Build with a max-turns error, failing the step like any error result. Codex, Copilot, and Antigravity have no such flag, and a declared template has no placeholder for one, so on those runtimes an agent's `maxTurns` is silently dropped and the call's wall time is the only bound. Turns of a step (calls, as above) are never capped.
 
 ### Output
 
@@ -100,7 +101,7 @@ These are what the tables mark **Not enforced** or **None** where a limit is exp
 
 - Evaluation commands, the profile step, human input, and the review pause ignore the wall time `timeouts.verifier`, `timeouts.planning`, and `timeouts.approval` put on them. A hung check holds its run until someone cancels it, or until `inkunactl`'s `--timeout` does for a run it follows ([cli.md](cli.md#time-limits)).
 - A step has no limit as a whole: only each call has a wall time, and the turns of a step are uncapped. A run's limits ([Run limits](#run-limits)) bound the steps of a run together, but only once a person sets them: every limit is unset unless `inkuna.yaml` or the environment configures it.
-- An agent's `maxTurns` does nothing on Codex, Copilot, or a declared template.
+- An agent's `maxTurns` does nothing on Codex, Copilot, Antigravity, or a declared template.
 - No cost is reserved before a call: `MaxCostCents` reaches only Claude Code, as its own estimate, and nothing sets it, and a run's `cost` limit is checked against what calls that ended cost, so calls running together can pass it. ADR-005 is to reserve it. A call whose runtime reports no cost and whose model has no price, as on Copilot without a premium request price, is not held to a cost limit at all.
 - No check counts a prompt's tokens against the model's context window.
 
