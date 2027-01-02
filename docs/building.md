@@ -115,7 +115,7 @@ go run ./cmd/pathcheck build/bin/Inkuna bin/inkunactl
 | Workflow | When it runs | What it does |
 | --- | --- | --- |
 | `ci.yml` | Every pull request push and every push to `main`, unless the change touches only `docs/`, root Markdown, or `NOTICE` | `task deps` and `task ci` on Ubuntu, and on macOS and Windows with the `ci: all platforms` label or on `main`; a run summary of Go packages that failed with no failed test, skipped and flaky tests, and coverage (`.github/scripts/test-summary.sh`); the reports as an artifact; then `inkunactl install`, `update`, and `update --rollback` into a temporary home. |
-| `docs.yml` | A change to `docs/`, root Markdown, or `NOTICE` | The docs' frontmatter and links (`go test ./internal/docs/`) and their Mermaid diagrams. On `main` it then rebuilds docs.inkuna.ai. |
+| `docs.yml` | A change to `docs/`, root Markdown, or `NOTICE` | The docs' frontmatter and links (`go test ./internal/docs/`), the sample in [ci.md](ci.md), and their Mermaid diagrams. On `main` it then rebuilds docs.inkuna.ai. |
 | `release.yml` | A `vX.Y.Z` tag on `main`, or a pull request that changes how downloads are made | Checks the tag, packages the app and `inkunactl` on each platform, checks that neither contains the runner's paths ([below](#paths-in-binaries)), and on a tag publishes them with `SHA256SUMS` and build attestations ([install.md](install.md#downloading-a-release)). |
 | `provider-tests.yml` | By hand, from the Actions tab | The Jev eval, with the `TYPESAFE_API_KEY` repository secret, the Antigravity step on the current `agy` release, with `GEMINI_API_KEY`, and the Grok Build step on the current `grok` release, with `XAI_API_KEY`: a job each, so one runs without another's secret. |
 

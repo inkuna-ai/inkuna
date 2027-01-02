@@ -2,7 +2,7 @@ name: Docs
 
 # The checks that read the documentation, for the changes ci.yml skips. A
 # change that also touches anything else runs ci.yml, whose task ci includes
-# both of these. Keep the paths the same as the paths-ignore lists in ci.yml.
+# all of these. Keep the paths the same as the paths-ignore lists in ci.yml.
 # On main, docs.inkuna.ai is then rebuilt from the docs that passed.
 on:
   push:
@@ -46,6 +46,9 @@ jobs:
       # Every doc carries the frontmatter contract and its links resolve.
       - name: Check the docs contract
         run: go test ./internal/docs/
+      # The jobs docs/ci.md gives people to copy still run.
+      - name: Run the CI guide's sample
+        run: go test ./cmd/inkunactl/ -run TestTheCIGuide
       - run: npm ci --prefix frontend
       # Every Mermaid diagram in docs/ parses.
       - name: Check the diagrams
