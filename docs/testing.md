@@ -1,6 +1,6 @@
 ---
 title: Testing offline
-lastUpdated: 2026-12-12
+lastUpdated: 2027-01-01
 author: Brandon Manning
 tags: [build, ci, engine, runtime]
 status: current
@@ -131,3 +131,17 @@ Tests that use the fixture live outside package `app`, which it imports. The sce
 | `TestAnOrchestratedFixtureScriptsPlanningsCalls` | With the orchestrator on, planning's calls are scripted by name, the task takes the scripted title, and a failed staffing call leaves the fallback to staff the plan. |
 
 Most tests in `internal/app` still build their service directly (`workflowTestService`), on a store and a fake runtime without the startup. Those that restart use `restarted`, which shares the store and skips startup. A test of what startup recovers belongs on the fixture.
+
+## Recorded CLI output
+
+`TestEveryCommandsOutputIsRecorded` (`cmd/inkunactl/recorded_output_test.go`) runs every `inkunactl workflow` command on the fixture, as a script would, and compares all it prints with `cmd/inkunactl/testdata/cli`. It fails when a command has no recording, when a status has none, and when a recording is of nothing. `TestTheOtherJSONOutputIsRecorded` does the same for `sinks`, `version`, and `run manifest` in `testdata/other`.
+
+What differs between two runs is replaced first: IDs and hashes are numbered as they appear, and times, paths, models, versions, and the user's name become placeholders. A plan's `document` is left out, since `pkg/engine` records its keys.
+
+A failure means scripts would read something else. Check [Compatibility](cli.md#compatibility) for whether the change raises `schemaVersion`, then record it and review the difference:
+
+```sh
+go test ./cmd/inkunactl -run OutputIsRecorded -update-contract-golden
+```
+
+For a new command, add a script to `recordedScripts`.

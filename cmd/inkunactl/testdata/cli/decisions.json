@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "command": "workflow decisions",
+  "status": "ok",
+  "exitCode": 0,
+  "result": [
+    {
+      "schemaVersion": 1,
+      "id": "<input-1>",
+      "run": "<run-1>",
+      "stage": "approval",
+      "round": 1,
+      "kind": "review",
+      "state": "pending",
+      "askedBy": "rule:default",
+      "question": "Review changes, round 1: approve the run, or reply with what implement should change.",
+      "target": "implement"
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "command": "sinks",
+  "status": "ok",
+  "exitCode": 0,
+  "result": {
+    "installation": "<id-1>",
+    "sinks": [
+      {
+        "name": "example/audit",
+        "kind": "audit",
+        "deliveredThrough": 1,
+        "failures": 0,
+        "backlog": 2,
+        "kinds": [
+          "approval"
+        ],
+        "registered": true,
+        "deadLetters": 1,
+        "discarded": 0,
+        "newest": {
+          "id": "<id-1>/audit/1",
+          "sink": "example/audit",
+          "record": 1,
+          "kind": "audit",
+          "reason": "permanent",
+          "error": "rejected by the archive after a long wait, with the key [REDACTED]",
+          "failures": 1,
+          "deadAt": "<time>",
+          "redeliver": false
+        }
+      },
+      {
+        "name": "example/old",
+        "kind": "audit",
+        "deliveredThrough": 0,
+        "failures": 0,
+        "backlog": 3,
+        "registered": false,
+        "deadLetters": 1,
+        "discarded": 0,
+        "newest": {
+          "id": "<id-1>/audit/2",
+          "sink": "example/old",
+          "record": 2,
+          "kind": "audit",
+          "reason": "refused",
+          "error": "offline",
+          "failures": 40,
+          "deadAt": "<time>",
+          "redeliver": false
+        }
+      }
+    ]
+  }
+}

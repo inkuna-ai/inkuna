@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "command": "workflow run",
+  "status": "invalid",
+  "exitCode": 2,
+  "error": {
+    "code": "policy",
+    "message": "policy \"require-tests/policy\": the plan has no tests",
+    "policy": "require-tests/policy"
+  }
+}

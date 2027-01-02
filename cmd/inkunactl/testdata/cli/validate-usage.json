@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "command": "workflow validate",
+  "status": "invalid",
+  "exitCode": 2,
+  "error": {
+    "code": "usage",
+    "message": "usage: inkunactl workflow validate [--json] [--non-interactive] FILE"
+  }
+}

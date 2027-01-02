@@ -56,18 +56,30 @@ func resolveRedactor(load redactorProvider) *outputRedactor {
 	return load()
 }
 
-// workflowUsage lists the workflow subcommands.
-var workflowUsage = strings.Join([]string{
-	workflowValidateUsage,
-	workflowPlanUsage,
-	workflowApproveUsage,
-	workflowRunUsage,
-	workflowResumeUsage,
-	workflowCancelUsage,
-	workflowStatusUsage,
-	workflowEventsUsage,
-	workflowDecisionsUsage,
-}, "\n")
+// workflowSubcommand is one inkunactl workflow command.
+type workflowSubcommand struct {
+	name, usage string
+	run         func(args []string) error
+}
+
+// subcommands are the workflow commands. The usage text and the dispatch
+// both come from it, and so does the test that each has its output recorded
+// (TestEveryCommandsOutputIsRecorded).
+func (cmd workflowCommand) subcommands() []workflowSubcommand {
+	return []workflowSubcommand{
+		{"validate", workflowValidateUsage, func(args []string) error {
+			return runWorkflowValidate(args, cmd.stdin, cmd.stdout, cmd.stderr, cmd.loadRedactor)
+		}},
+		{"plan", workflowPlanUsage, cmd.runWorkflowPlan},
+		{"approve", workflowApproveUsage, cmd.runWorkflowApprove},
+		{"run", workflowRunUsage, cmd.runWorkflowRun},
+		{"resume", workflowResumeUsage, cmd.runWorkflowResume},
+		{"cancel", workflowCancelUsage, cmd.runWorkflowCancel},
+		{"status", workflowStatusUsage, cmd.runWorkflowStatus},
+		{"events", workflowEventsUsage, cmd.runWorkflowEvents},
+		{"decisions", workflowDecisionsUsage, cmd.runWorkflowDecisions},
+	}
+}
 
 // workflowCommand is what the workflow subcommands run with. main builds it
 // from the process; a test builds its own, with a data directory of its own,
@@ -105,33 +117,21 @@ func runWorkflow(args []string, stdin io.Reader, stdout, stderr io.Writer, loadR
 
 // run dispatches one workflow subcommand.
 func (cmd workflowCommand) run(args []string) error {
+	subcommands := cmd.subcommands()
+	usages := make([]string, 0, len(subcommands))
+	for _, subcommand := range subcommands {
+		if len(args) > 0 && args[0] == subcommand.name {
+			return subcommand.run(args[1:])
+		}
+		usages = append(usages, subcommand.usage)
+	}
+	usage := strings.Join(usages, "\n")
 	if len(args) == 0 {
 		streams := newWorkflowStreams(outputHuman, cmd.stdout, cmd.stderr, nil)
-		return streams.fail("workflow", usageError{err: errors.New(workflowUsage)})
+		return streams.fail("workflow", usageError{err: errors.New(usage)})
 	}
-	switch args[0] {
-	case "validate":
-		return runWorkflowValidate(args[1:], cmd.stdin, cmd.stdout, cmd.stderr, cmd.loadRedactor)
-	case "plan":
-		return cmd.runWorkflowPlan(args[1:])
-	case "approve":
-		return cmd.runWorkflowApprove(args[1:])
-	case "run":
-		return cmd.runWorkflowRun(args[1:])
-	case "resume":
-		return cmd.runWorkflowResume(args[1:])
-	case "cancel":
-		return cmd.runWorkflowCancel(args[1:])
-	case "status":
-		return cmd.runWorkflowStatus(args[1:])
-	case "events":
-		return cmd.runWorkflowEvents(args[1:])
-	case "decisions":
-		return cmd.runWorkflowDecisions(args[1:])
-	default:
-		streams := newWorkflowStreams(outputHuman, cmd.stdout, cmd.stderr, resolveRedactor(cmd.loadRedactor))
-		return streams.fail("workflow", usageError{err: fmt.Errorf("unknown workflow command %q\n%s", args[0], workflowUsage)})
-	}
+	streams := newWorkflowStreams(outputHuman, cmd.stdout, cmd.stderr, resolveRedactor(cmd.loadRedactor))
+	return streams.fail("workflow", usageError{err: fmt.Errorf("unknown workflow command %q\n%s", args[0], usage)})
 }
 
 // parse parses a subcommand's flags, which may come before or after its

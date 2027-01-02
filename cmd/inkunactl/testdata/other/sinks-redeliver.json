@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "command": "sinks redeliver",
+  "status": "ok",
+  "exitCode": 0,
+  "result": {
+    "sink": "example/audit",
+    "queued": 1
+  }
+}

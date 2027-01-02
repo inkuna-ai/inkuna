@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "command": "sinks dead",
+  "status": "invalid",
+  "exitCode": 2,
+  "error": {
+    "code": "not_found",
+    "message": "not found: this data directory has had no sink \"example/nothing\"; `inkunactl sinks` lists them"
+  }
+}

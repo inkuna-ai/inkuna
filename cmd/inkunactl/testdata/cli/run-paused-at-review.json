@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "command": "workflow run",
+  "status": "paused",
+  "exitCode": 4,
+  "awaiting": "decision",
+  "result": {
+    "schemaVersion": 1,
+    "id": "<run-1>",
+    "plan": "<workflow-task-1>",
+    "digest": "<sha256-1>",
+    "configurationHash": "<sha256-2>",
+    "project": "<project-1>",
+    "task": "<task-1>",
+    "title": "Add a flag",
+    "state": "reviewing",
+    "round": 1,
+    "waiting": [
+      "<input-1>"
+    ],
+    "branch": "feature/add-a-flag",
+    "startedAt": "<time>",
+    "cost": {
+      "inputTokens": 0,
+      "cacheWriteTokens": 0,
+      "cacheReadTokens": 0,
+      "outputTokens": 0,
+      "turns": 0
+    },
+    "elapsedMs": "<ms>",
+    "activeMs": "<ms>",
+    "used": {
+      "calls": 1,
+      "costMicros": 0,
+      "unpriced": 1
+    },
+    "lastEvent": "12"
+  },
+  "pending": [
+    {
+      "schemaVersion": 1,
+      "id": "<input-1>",
+      "run": "<run-1>",
+      "stage": "approval",
+      "round": 1,
+      "kind": "review",
+      "state": "pending",
+      "askedBy": "rule:default",
+      "question": "Review changes, round 1: approve the run, or reply with what implement should change.",
+      "target": "implement"
+    }
+  ]
+}

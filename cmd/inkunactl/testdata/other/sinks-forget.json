@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "command": "sinks forget",
+  "status": "ok",
+  "exitCode": 0,
+  "result": {
+    "sink": "example/old",
+    "forgotten": true
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "command": "workflow plan",
+  "status": "ok",
+  "exitCode": 0,
+  "result": {
+    "schemaVersion": 1,
+    "id": "<workflow-task-1>",
+    "digest": "<sha256-1>",
+    "project": "<project-1>",
+    "task": "<task-1>",
+    "title": "Add a flag",
+    "rule": "default",
+    "stages": [
+      {
+        "id": "implement",
+        "title": "Implement",
+        "kind": "agent",
+        "agent": "implementer",
+        "runtime": "codex",
+        "model": "<model>",
+        "permission": "worktree-write"
+      },
+      {
+        "id": "approval",
+        "title": "Review changes",
+        "kind": "approval",
+        "permission": "read-only",
+        "dependsOn": [
+          "implement"
+        ]
+      }
+    ],
+    "configurationHash": "<sha256-2>",
+    "cost": {
+      "inputTokens": 0,
+      "cacheWriteTokens": 0,
+      "cacheReadTokens": 0,
+      "outputTokens": 0,
+      "turns": 0
+    },
+    "document": "<plan document>"
+  }
+}
