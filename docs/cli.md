@@ -8,7 +8,7 @@ status: draft
 
 # CLI workflow output, exit codes, and noninteractive mode
 
-`inkunactl workflow` drives Inkuna's headless engine (`pkg/engine`) from a terminal or a CI job without the desktop app. This document specifies the machine-readable output contract (`--json` and `--jsonl`), stdout and stderr separation, process exit codes, noninteractive approval inputs, and secret redaction that `cmd/inkunactl` enforces. [ADR-002](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/002-foreground-cli-runs.md) decides foreground run ownership and checkpoints, [ADR-011](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/011-approvals.md) decides how approvals bind to plans and decisions, and [ADR-017](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/017-cli-output-exit-codes-noninteractive.md) records the contract decisions below.
+`inkunactl workflow` drives Inkuna's headless engine (`pkg/engine`) from a terminal or a CI job without the desktop app. [ci.md](ci.md) has jobs to copy. This document specifies the machine-readable output contract (`--json` and `--jsonl`), stdout and stderr separation, process exit codes, noninteractive approval inputs, and secret redaction that `cmd/inkunactl` enforces. [ADR-002](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/002-foreground-cli-runs.md) decides foreground run ownership and checkpoints, [ADR-011](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/011-approvals.md) decides how approvals bind to plans and decisions, and [ADR-017](https://github.com/inkuna-ai/inkuna/blob/main/docs/adr/017-cli-output-exit-codes-noninteractive.md) records the contract decisions below.
 
 ## Commands
 
