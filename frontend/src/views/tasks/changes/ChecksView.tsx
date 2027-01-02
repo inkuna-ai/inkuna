@@ -59,7 +59,14 @@ function byStepRun(checks: Check[]): StepRun[] {
  * each with its status, exit code, and duration, and its log a click away.
  * A failed or running check starts open.
  */
-export function ChecksView({ runID }: { runID: string }) {
+export function ChecksView({
+  runID,
+  nothingChecked = [],
+}: {
+  runID: string;
+  /** The stages that completed without a command to run. */
+  nothingChecked?: string[];
+}) {
   const [checks, setChecks] = useState<Check[] | null>(null);
   const [error, setError] = useState("");
   const load = useCallback(() => {
@@ -106,6 +113,12 @@ export function ChecksView({ runID }: { runID: string }) {
     );
   if (checks === null)
     return <p className="m-0 text-xs text-muted">Loading checks…</p>;
+  if (checks.length === 0 && nothingChecked.length > 0)
+    return (
+      <p className="m-0 text-xs text-warn wrap-anywhere">
+        Nothing was checked: {nothingChecked.join(", ")} had no commands to run.
+      </p>
+    );
   if (checks.length === 0)
     return (
       <p className="m-0 text-xs text-muted">

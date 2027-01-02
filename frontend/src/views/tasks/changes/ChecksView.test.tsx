@@ -95,6 +95,14 @@ describe("ChecksView", () => {
     expect(bridge.getCheckLog).toHaveBeenCalledWith("run-verify-0", -1);
   });
 
+  it("says when nothing was checked, rather than that checks are coming", async () => {
+    bridge.getRunChecks.mockResolvedValue([]);
+    render(<ChecksView runID="run-1" nothingChecked={["Verify"]} />);
+    expect(
+      await screen.findByText(/Nothing was checked: Verify had no commands/),
+    ).toBeInTheDocument();
+  });
+
   it("searches a log and jumps to its first error", async () => {
     bridge.getRunChecks.mockResolvedValue([
       check(0, { status: "failed", exitCode: 2 }),

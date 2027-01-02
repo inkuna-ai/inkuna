@@ -121,6 +121,11 @@ func runOf(ctx context.Context, store *storage.Store, execution storage.Executio
 		if run.Digest, err = plandoc.Digest(task, plan); err != nil {
 			return Run{}, err
 		}
+		for _, step := range plan.Steps {
+			if step.ChecksNothing() {
+				run.NothingChecked = append(run.NothingChecked, step.ID)
+			}
+		}
 	}
 	if run.ConfigurationHash, err = store.RunConfigurationHash(ctx, execution.ID); err != nil {
 		return Run{}, err

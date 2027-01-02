@@ -554,6 +554,9 @@ func stagesOf(workflow domain.WorkflowSpec) []Stage {
 		if step.ModelSelection != nil {
 			stage.Model = step.ModelSelection.Model
 		}
+		if step.Kind == domain.StepEvaluation {
+			stage.Commands = step.Commands
+		}
 		stages = append(stages, stage)
 	}
 	return stages

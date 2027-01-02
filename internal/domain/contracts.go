@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"slices"
 	"strings"
 	"time"
 )
@@ -191,6 +192,12 @@ type WorkflowStep struct {
 	// Jev is how sure Jev was: of its own pick, or, on a step the
 	// orchestrator staffed, of the pick it was too unsure of.
 	Jev *JevPick `json:"jev,omitempty"`
+}
+
+// ChecksNothing reports whether the step is there to check the work and has
+// no command to do it with. It completes, and says nothing of the work.
+func (step WorkflowStep) ChecksNothing() bool {
+	return step.Kind == StepEvaluation && !slices.ContainsFunc(step.Commands, func(command []string) bool { return len(command) > 0 })
 }
 
 // StaffedBy is what chose an agent step's agent.

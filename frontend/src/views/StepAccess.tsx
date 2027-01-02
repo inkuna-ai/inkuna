@@ -226,6 +226,13 @@ export function StepChecks({
           onCommit={(commands) => onEdit({ commands })}
         />
       </label>
+      {!step.commands?.length && (
+        <p className="m-0 text-xs text-warn">
+          No command was found for this repository, so nothing will be checked.
+          Add one here for this run, or in the repository&apos;s rules for every
+          run.
+        </p>
+      )}
       <AccessNotes edits={step.accessEdits} />
     </div>
   );

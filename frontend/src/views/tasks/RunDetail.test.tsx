@@ -183,6 +183,34 @@ describe("RunDetail", () => {
     expect(onCancel).toHaveBeenCalled();
   });
 
+  it("does not show a verify step that ran nothing as completed", async () => {
+    const verify = {
+      id: "verify",
+      title: "Verify",
+      kind: "evaluation",
+      nothingChecked: true,
+    };
+    const shown = (state: string) => (
+      <RunDetail
+        run={{ ...polled(1), steps: [{ ...verify, state }] }}
+        tab="timeline"
+        onTab={() => {}}
+        onCancel={() => {}}
+        onRemoveWorktree={async () => {}}
+      />
+    );
+    const view = render(shown("pending"));
+    const table = await screen.findByRole("table", { name: "Workflow steps" });
+    expect(within(table).getByText("pending")).toBeInTheDocument();
+    expect(screen.queryByText("nothing checked")).toBeNull();
+
+    view.rerender(shown("completed"));
+    expect(within(table).getByText("nothing checked")).toBeInTheDocument();
+    expect(within(table).queryByText("completed")).toBeNull();
+    // In the table and in the run's header.
+    expect(screen.getAllByText("nothing checked")).toHaveLength(2);
+  });
+
   it("marks a step planned from a shared definition, as the approved plan recorded it", async () => {
     const run: WorkflowRun = {
       ...polled(1),

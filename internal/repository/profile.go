@@ -45,7 +45,7 @@ func Inspect(ctx context.Context, directory string) (Profile, error) {
 		if walkErr != nil {
 			return walkErr
 		}
-		if entry.IsDir() && (entry.Name() == ".git" || entry.Name() == "node_modules" || entry.Name() == "vendor") {
+		if entry.IsDir() && (entry.Name() == ".git" || entry.Name() == "node_modules" || entry.Name() == "vendor" || entry.Name() == ".venv") {
 			return filepath.SkipDir
 		}
 		if entry.IsDir() {

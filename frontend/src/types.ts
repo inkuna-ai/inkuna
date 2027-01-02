@@ -595,6 +595,9 @@ export interface StepRun {
   runtime?: Runtime;
   model?: string;
   state: string;
+  /** The step is there to check the work and has no command, so that it
+   * completed says nothing of the work. */
+  nothingChecked?: boolean;
   a2aTaskId?: string;
   summary?: string;
   startedAt?: string;

@@ -22,6 +22,7 @@ import type {
 import { Button, Code, Empty, inputClass, TabPanel, Tabs } from "../../common";
 import { InlineAlert, Summary, TabBody } from "../shared";
 import { ChangeView } from "./ChangeView";
+import { nothingCheckedBy } from "../checks";
 import { ChecksView } from "./ChecksView";
 import { CommentsContext, useComments } from "./commenting";
 import { OtherThreads } from "./CommentThreads";
@@ -431,7 +432,7 @@ export function ChangesTab({
         {notice && <InlineAlert>{notice}</InlineAlert>}
         <TabPanel idPrefix="changes" tab={view}>
           {view === "checks" ? (
-            <ChecksView runID={run.id} />
+            <ChecksView runID={run.id} nothingChecked={nothingCheckedBy(run)} />
           ) : !started ? (
             nothingYet
           ) : view === "commits" ? (

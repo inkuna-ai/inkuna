@@ -163,6 +163,10 @@ type Stage struct {
 	Model      string   `json:"model,omitempty"`
 	Permission string   `json:"permission,omitempty"`
 	DependsOn  []string `json:"dependsOn,omitempty"`
+	// Commands are the argv of each check an evaluation stage runs, in
+	// order: its rule's, or those found in the repository. One without any
+	// checks nothing.
+	Commands [][]string `json:"commands,omitempty"`
 }
 
 // ReviseRequest replaces a plan's document with an edited one.
@@ -255,6 +259,9 @@ type Run struct {
 	Title             string    `json:"title"`
 	State             RunState  `json:"state"`
 	Round             int       `json:"round"`
+	// NothingChecked are the evaluation stages of the run's plan that have
+	// no commands. They complete, and say nothing of the work.
+	NothingChecked []string `json:"nothingChecked,omitempty"`
 	// Waiting are the decisions the run waits on.
 	Waiting    []DecisionID `json:"waiting,omitempty"`
 	Branch     string       `json:"branch,omitempty"`

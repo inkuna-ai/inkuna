@@ -2350,6 +2350,7 @@ export namespace engine {
 	    title: string;
 	    state: string;
 	    round: number;
+	    nothingChecked?: string[];
 	    waiting?: string[];
 	    branch?: string;
 	    // Go type: time
@@ -2380,6 +2381,7 @@ export namespace engine {
 	        this.title = source["title"];
 	        this.state = source["state"];
 	        this.round = source["round"];
+	        this.nothingChecked = source["nothingChecked"];
 	        this.waiting = source["waiting"];
 	        this.branch = source["branch"];
 	        this.startedAt = this.convertValues(source["startedAt"], null);

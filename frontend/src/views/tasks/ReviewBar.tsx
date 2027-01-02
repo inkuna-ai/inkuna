@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { approveReview, getRunReview, requestChanges } from "../../bridge";
 import type { RunReview, WorkflowRun } from "../../types";
 import { Button, inputClass } from "../common";
+import { nothingCheckedBy } from "./checks";
 import { GateLinks } from "../messages/GateLinks";
 import { InlineAlert } from "./shared";
 import { TrackerChanges } from "./TrackerChanges";
@@ -69,6 +70,7 @@ export function ReviewBar({
     };
   }, [run.id, key, checks, commentsVersion]);
   const review = loaded?.key === key ? loaded.review : null;
+  const unchecked = nothingCheckedBy(run);
 
   const [open, setOpen] = useState(false);
   // Rows keep their own keys, so removing one never moves another's text.
@@ -170,6 +172,11 @@ export function ReviewBar({
           </Button>
         )}
       </div>
+      {reviewing && unchecked.length > 0 && (
+        <p className="m-0 text-warn wrap-anywhere">
+          Nothing was checked: {unchecked.join(", ")} had no commands to run.
+        </p>
+      )}
       {/* What each paused gate follows, so nothing is approved unread. */}
       {reviewing &&
         (run.steps ?? [])

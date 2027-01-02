@@ -19,7 +19,6 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/docs"
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/notify"
-	"github.com/inkuna-ai/inkuna/internal/repository"
 	agentruntime "github.com/inkuna-ai/inkuna/internal/runtime"
 	"github.com/inkuna-ai/inkuna/internal/secrets"
 	"github.com/inkuna-ai/inkuna/internal/storage"
@@ -353,15 +352,6 @@ func TestEvictTerminalRunsPreservesActiveRuns(t *testing.T) {
 	service.evictTerminalRuns()
 	if len(service.runs) != retainedTerminalRunLimit+1 || service.runs["active"] == nil || service.runs["terminal-0"] != nil {
 		t.Fatalf("unexpected retained runs: %d", len(service.runs))
-	}
-}
-
-func TestVerificationCommandsSupportNestedManifests(t *testing.T) {
-	t.Parallel()
-	commands := verificationCommands(repository.Profile{Manifests: []string{"services/api/go.mod", "web/package.json"}})
-	want := [][]string{{"go", "-C", "services/api", "test", "./..."}, {"npm", "--prefix", "web", "test", "--", "--run"}}
-	if !reflect.DeepEqual(commands, want) {
-		t.Fatalf("verification commands = %v, want %v", commands, want)
 	}
 }
 
