@@ -667,10 +667,13 @@ func (runtime *commandRuntime) Start(parent context.Context, request RunRequest,
 			return RunResult{}, err
 		}
 	}
+	var initialAuthMode string
 	if runtime.spec.effectivePreset() == domain.RuntimeGrok {
-		if err := runtime.checkGrokSignIn(ctx, request, environment); err != nil {
+		mode, err := runtime.checkGrokSignIn(ctx, request, environment)
+		if err != nil {
 			return RunResult{}, err
 		}
+		initialAuthMode = mode
 	}
 	granted := grantedServers(request)
 	scrub := secretScrubber(request.MCPServers, request.Environment)
@@ -760,7 +763,7 @@ func (runtime *commandRuntime) Start(parent context.Context, request RunRequest,
 	_ = sink(event(request.RunID, 0, domain.EventLifecycle, "worker started", nil))
 	streamEvents := make(chan domain.RunEvent, 32)
 	scanResults := make(chan error, 2)
-	state := &runState{requested: time.Now(), sent: time.Now(), granted: granted, given: userServerNames(request), stop: func() { _ = proc.Terminate(command.Cmd) }}
+	state := &runState{requested: time.Now(), sent: time.Now(), authMode: initialAuthMode, granted: granted, given: userServerNames(request), stop: func() { _ = proc.Terminate(command.Cmd) }}
 	if request.Session != "" {
 		state.before = request.SessionUsage
 	}

@@ -425,11 +425,22 @@ func grokModelFromUsage(raw any) string {
 	return best
 }
 
-// ExtractAuthMode reads how the runtime was signed in, which only Claude
-// Code's init event says: an apiKeySource of "none" is a subscription login,
-// and any other source is an API key.
+// ExtractAuthMode reads how the runtime was signed in from its event stream:
+// Claude Code's init event reports apiKeySource ("none" for a subscription
+// login, any other value for an API key), and Grok Build stamps total_cost_usd
+// or total_cost_usd_ticks on end events only for API-key billing.
 func ExtractAuthMode(kind domain.Runtime, payload map[string]any) (string, bool) {
-	if rawType, _ := payload["type"].(string); kind != domain.RuntimeClaude || rawType != "system" {
+	rawType, _ := payload["type"].(string)
+	if kind == domain.RuntimeGrok && rawType == "end" {
+		if int64Value(payload["total_cost_usd_ticks"]) > 0 {
+			return domain.AuthAPIKey, true
+		}
+		if cost, ok := payload["total_cost_usd"].(float64); ok && cost > 0 {
+			return domain.AuthAPIKey, true
+		}
+		return "", false
+	}
+	if kind != domain.RuntimeClaude || rawType != "system" {
 		return "", false
 	}
 	if subtype, _ := payload["subtype"].(string); subtype != "init" {

@@ -66,8 +66,8 @@ func (runtime *commandRuntime) checkGrokPlatform() error {
 // checkGrokSignIn stops a call grok could not make before starting the worker.
 // It runs with the call's isolated GROK_HOME and environment, so both copied
 // account credentials and a declared XAI_API_KEY are checked as the worker
-// will see them.
-func (runtime *commandRuntime) checkGrokSignIn(ctx context.Context, request RunRequest, environment []string) error {
+// will see them, and returns how the worker is billed (subscription vs api-key).
+func (runtime *commandRuntime) checkGrokSignIn(ctx context.Context, request RunRequest, environment []string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, grokSignInTimeout)
 	defer cancel()
 	status, err := grok.AuthenticationStatus(ctx, grok.CLI{
@@ -75,13 +75,15 @@ func (runtime *commandRuntime) checkGrokSignIn(ctx context.Context, request RunR
 	})
 	switch {
 	case err != nil:
-		return fmt.Errorf("check the %s sign-in: %w", runtime.spec.Name, err)
+		return "", fmt.Errorf("check the %s sign-in: %w", runtime.spec.Name, err)
+	case status.APIKey:
+		return domain.AuthAPIKey, nil
 	case status.Authenticated:
-		return nil
+		return domain.AuthSubscription, nil
 	case status.SignedOut():
-		return fmt.Errorf("%s is not signed in: sign in to Grok Build from Connections, run grok login (or grok login --device-auth without a browser), or set %s in secrets", runtime.spec.Name, grok.APIKeyEnv)
+		return "", fmt.Errorf("%s is not signed in: sign in to Grok Build from Connections, run grok login (or grok login --device-auth without a browser), or set %s in secrets", runtime.spec.Name, grok.APIKeyEnv)
 	}
-	return fmt.Errorf("%s cannot sign in: %s", runtime.spec.Name, redact(status.Detail))
+	return "", fmt.Errorf("%s cannot sign in: %s", runtime.spec.Name, redact(status.Detail))
 }
 
 // prepareGrok gives a Grok Build call an isolated GROK_HOME directory holding

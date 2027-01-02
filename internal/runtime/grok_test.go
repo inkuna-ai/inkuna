@@ -431,7 +431,7 @@ func TestGrokStartEndToEndWithFakeCLI(t *testing.T) {
 		if string(res.Output) != `{"content":"alpha-bravo-charlie"}` {
 			t.Fatalf("Output = %s", res.Output)
 		}
-		if res.Session != "dadefa31-fcb5-4c3b-af70-23d987fdbc2a" || res.Model != "grok-4.6" || !res.Acted {
+		if res.Session != "dadefa31-fcb5-4c3b-af70-23d987fdbc2a" || res.Model != "grok-4.6" || !res.Acted || res.AuthMode != domain.AuthSubscription {
 			t.Fatalf("unexpected result metadata: %+v", res)
 		}
 		stdinBytes, err := os.ReadFile(stdinFile)
@@ -636,7 +636,7 @@ func TestGrokCallSignedOutStopsBeforeTheWorkerStarts(t *testing.T) {
 		RunID: "grok-api-key", WorkingDir: dir, Prompt: []byte("hi"), Permission: domain.PermissionReadOnly,
 		Environment: []string{"XAI_API_KEY=xai-declared"}, Budget: domain.Budget{WallTimeSeconds: 10},
 	}, func(domain.RunEvent) error { return nil })
-	if err != nil || string(res.Output) != `{"status":"completed"}` {
+	if err != nil || string(res.Output) != `{"status":"completed"}` || res.AuthMode != domain.AuthAPIKey {
 		t.Fatalf("XAI_API_KEY call = %+v, %v", res, err)
 	}
 }

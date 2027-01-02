@@ -80,10 +80,15 @@ export function costSource(call: UsageRecord): string {
         );
       return parts.join("; ");
     }
-    case "estimated":
-      if (call.usage.premiumRequests)
-        return `Estimated from ${call.usage.premiumRequests} premium requests at the price in Settings`;
-      return `Estimated with pricing table v${cost.pricingVersion ?? 0}`;
+    case "estimated": {
+      const base = call.usage.premiumRequests
+        ? `Estimated from ${call.usage.premiumRequests} premium requests at the price in Settings`
+        : `Estimated with pricing table v${cost.pricingVersion ?? 0}`;
+      if (call.authMode === "subscription") {
+        return `${base}; signed in to a subscription, so this is what the call would cost through the API, not a bill`;
+      }
+      return base;
+    }
     default:
       return "Nothing priced this call: add the model's price, or a Copilot premium request price, under Model prices in Settings";
   }

@@ -254,3 +254,33 @@ func TestAntigravityModelsArePricedWithOrWithoutTheirEffort(t *testing.T) {
 		t.Errorf("the configured price was not used: %+v", cost)
 	}
 }
+
+func TestGrokModelsArePricedWithOrWithoutEffortAndPrefix(t *testing.T) {
+	t.Parallel()
+	usage := domain.Usage{InputTokens: 1_000_000, CacheReadTokens: 1_000_000, OutputTokens: 1_000_000}
+	for model, micros := range map[string]int64{
+		"grok-4.7": 8_500_000, "grok-4.7-low": 8_500_000, "grok-4.7-xhigh": 8_500_000,
+		"grok-4.6": 8_500_000, "grok-4.6-medium": 8_500_000, "cursor-grok-4.6-high": 8_500_000,
+		"grok-4.5": 8_300_000, "Grok-4.5-High": 8_300_000,
+	} {
+		cost := Default().Cost(domain.RuntimeGrok, model, usage)
+		if cost.Source != domain.CostEstimated || cost.Micros != micros {
+			t.Errorf("%s cost = %+v, want %d estimated", model, cost, micros)
+		}
+	}
+	// Fast-mode and default aliases have no published standard rate and stay
+	// unknown unless configured.
+	for _, model := range []string{"default", "grok-4.7-high-fast", "cursor-grok-4.6-low-fast", ""} {
+		if cost := Default().Cost(domain.RuntimeGrok, model, usage); cost != (domain.Cost{Source: domain.CostUnknown}) {
+			t.Errorf("%q cost = %+v, want unknown", model, cost)
+		}
+	}
+	// When grok reports exact API-key spend, ReportedMicros wins while keeping
+	// the pricing table's estimate alongside it.
+	billed := usage
+	billed.ReportedMicros = 9_100_000
+	cost := Default().Cost(domain.RuntimeGrok, "grok-4.7", billed)
+	if cost.Source != domain.CostReported || cost.Micros != 9_100_000 || cost.EstimatedMicros != 8_500_000 {
+		t.Fatalf("reported grok cost = %+v", cost)
+	}
+}

@@ -55,10 +55,11 @@ func runUsage(args []string, stdout io.Writer) error {
 func writeUsage(stdout io.Writer, calls []domain.UsageRecord, sections bool) error {
 	table := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintln(table, "STEP\tTURN\tKIND\tAGENT\tRUNTIME\tMODEL\tOUTCOME\tINPUT\tCACHE WRITE\tCACHE READ\tOUTPUT\tCOST\tPROMPT BYTES\t")
-	promptBytes, subscription := 0, false
+	promptBytes, subscription, estimatedSubscription := 0, false, false
 	for _, call := range calls {
 		promptBytes += call.PromptBytes
 		subscription = subscription || (call.Cost.Source == domain.CostReported && call.AuthMode == domain.AuthSubscription)
+		estimatedSubscription = estimatedSubscription || (call.Cost.Source == domain.CostEstimated && call.AuthMode == domain.AuthSubscription)
 		_, _ = fmt.Fprintf(table, "%s\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t\n", call.StepID, call.Turn, call.Kind, call.Agent, call.Runtime, modelName(call), call.Outcome,
 			tokenColumns(call.Usage), costLabel(call.Cost), strconv.Itoa(call.PromptBytes))
 	}
@@ -76,6 +77,11 @@ func writeUsage(stdout io.Writer, calls []domain.UsageRecord, sections bool) err
 	}
 	if subscription {
 		if _, err := fmt.Fprintln(stdout, "Reported costs from a subscription login are what the calls would cost through the API, not what the subscription bills."); err != nil {
+			return err
+		}
+	}
+	if estimatedSubscription {
+		if _, err := fmt.Fprintln(stdout, "Estimated costs from a subscription login are what the calls would cost through the API, not what the subscription bills."); err != nil {
 			return err
 		}
 	}
