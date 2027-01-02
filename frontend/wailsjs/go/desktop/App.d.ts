@@ -22,6 +22,8 @@ export function AuthenticateClaude():Promise<engine.ProviderAuthentication>;
 
 export function AuthenticateGitHub():Promise<engine.ProviderAuthentication>;
 
+export function AuthenticateGrok():Promise<engine.ProviderAuthentication>;
+
 export function AuthenticateLinear(arg1:string):Promise<engine.ProviderAuthentication>;
 
 export function AuthenticationStatus():Promise<engine.Authentication>;

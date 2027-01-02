@@ -486,6 +486,9 @@ type commandRuntime struct {
 	running sync.WaitGroup
 	closing context.Context
 	close   context.CancelFunc
+	// grokPlatformCheck overrides grok.CheckPlatform in tests so platform
+	// refusals can be tested in parallel on any host OS.
+	grokPlatformCheck func() error
 }
 
 func NewCodex(binary string) AgentRuntime       { return newPreset(domain.RuntimeCodex, binary) }
@@ -644,6 +647,9 @@ func (runtime *commandRuntime) Start(parent context.Context, request RunRequest,
 		request = prepared
 	}
 	if runtime.spec.effectivePreset() == domain.RuntimeGrok {
+		if err := runtime.checkGrokPlatform(); err != nil {
+			return RunResult{}, err
+		}
 		prepared, removeState, err := prepareGrok(request)
 		if err != nil {
 			return RunResult{}, err
@@ -658,6 +664,11 @@ func (runtime *commandRuntime) Start(parent context.Context, request RunRequest,
 	environment := runtime.environment(request)
 	if runtime.spec.effectivePreset() == domain.RuntimeAntigravity {
 		if err := runtime.checkAntigravitySignIn(ctx, request, environment); err != nil {
+			return RunResult{}, err
+		}
+	}
+	if runtime.spec.effectivePreset() == domain.RuntimeGrok {
+		if err := runtime.checkGrokSignIn(ctx, request, environment); err != nil {
 			return RunResult{}, err
 		}
 	}

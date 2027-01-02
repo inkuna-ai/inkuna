@@ -308,6 +308,14 @@ A Gemini API key works in place of an account, for a machine where nobody can si
 
 `agy` checks only that a key is there, so a wrong one shows as signed in and fails on the first call, with Google's reason.
 
+### Signing in to Grok Build
+
+Connections shows whether `grok` is installed, its version (`grok version`), and whether it is signed in (`grok whoami --format json`), and signs in with `grok login`, which opens the browser. On a machine with no browser, run `grok login --device-auth` in a terminal. Grok Build works with The X Subscription (Plus, Premium, Super, Ultra, or Team plans) or an `XAI_API_KEY` API key.
+
+An `XAI_API_KEY` works in place of an account login when declared in `secrets` and listed under `runtimes.grok.secrets`; a key set only in your shell does not reach a worker. Because `grok whoami` ignores `XAI_API_KEY`, Inkuna treats a configured `XAI_API_KEY` as signed in and configures the worker's isolated `GROK_HOME/config.toml` to use it when no account sign-in is present; an invalid key fails on the first API call.
+
+Inkuna checks the platform and sign-in before each Grok Build worker starts. Linux requires glibc 2.28 or later (musl distributions such as Alpine are not supported); on an unsupported platform, Doctor, Connections, and worker startup refuse before running `grok`.
+
 ### Antigravity on each platform
 
 [install.md](install.md#install-commands) has the install command for each platform. Antigravity is then a built-in runtime with nothing to declare: choose it for a project, an agent, or a step, or add another copy of it in the Runtimes view. An entry in `inkuna.yaml` is needed only for another binary or for secrets:

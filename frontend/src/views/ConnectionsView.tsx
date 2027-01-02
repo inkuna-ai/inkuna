@@ -3,6 +3,7 @@ import {
   authenticateAntigravity,
   authenticateClaude,
   authenticateGitHub,
+  authenticateGrok,
   authenticateLinear,
   forgetLinearAuthentication,
   getAuthenticationStatus,
@@ -23,6 +24,11 @@ const emptyAuthentication: AuthenticationStatus = {
   claude: { provider: "claude", authenticated: false, detail: "Checking…" },
   antigravity: {
     provider: "antigravity",
+    authenticated: false,
+    detail: "Checking…",
+  },
+  grok: {
+    provider: "grok",
     authenticated: false,
     detail: "Checking…",
   },
@@ -119,7 +125,7 @@ export function ConnectionsView({
   const [status, setStatus] = useState(emptyAuthentication);
   const [linearKey, setLinearKey] = useState("");
   const [busy, setBusy] = useState<
-    "status" | "github" | "claude" | "antigravity" | "linear" | ""
+    "status" | "github" | "claude" | "antigravity" | "grok" | "linear" | ""
   >("status");
   const [error, setError] = useState("");
 
@@ -166,6 +172,20 @@ export function ConnectionsView({
     try {
       const antigravity = await authenticateAntigravity();
       setStatus((current) => ({ ...current, antigravity }));
+      await onAuthenticationChange();
+    } catch (reason) {
+      setError(String(reason));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function connectGrok() {
+    setBusy("grok");
+    setError("");
+    try {
+      const grok = await authenticateGrok();
+      setStatus((current) => ({ ...current, grok }));
       await onAuthenticationChange();
     } catch (reason) {
       setError(String(reason));
@@ -280,6 +300,34 @@ export function ConnectionsView({
             {busy === "antigravity"
               ? "Complete sign-in in browser…"
               : "Connect Antigravity"}
+          </Button>
+        </AuthCard>
+
+        <AuthCard
+          eyebrow="Grok Build CLI"
+          title="Grok Build"
+          authenticated={status.grok.authenticated}
+          detail={status.grok.detail}
+          account={status.grok.account}
+          footnote={
+            <>
+              Inkuna opens grok&apos;s browser login (or run{" "}
+              <code>grok login --device-auth</code> where no browser opens).
+              Requires The X Subscription (Plus, Premium, Super, Ultra, or Team)
+              or an <code>XAI_API_KEY</code> secret under{" "}
+              <code>runtimes.grok.secrets</code>. Authentication remains in Grok
+              Build&apos;s credential store.
+            </>
+          }
+        >
+          <Button
+            variant="primary"
+            disabled={busy !== "" || status.grok.authenticated}
+            onClick={() => void connectGrok()}
+          >
+            {busy === "grok"
+              ? "Complete sign-in in browser…"
+              : "Connect Grok Build"}
           </Button>
         </AuthCard>
 

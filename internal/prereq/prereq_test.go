@@ -29,11 +29,19 @@ type fakeProbe struct {
 	// hangs are how many more times a command line gives no answer until
 	// its context ends, as a program does while Rosetta 2 translates it.
 	hangs map[string]int
+	env   map[string]string
 	ran   []string
 }
 
 func newFake() *fakeProbe {
-	return &fakeProbe{programs: map[string]bool{}, paths: map[string]string{}, outputs: map[string]string{}, failures: map[string]string{}, hangs: map[string]int{}}
+	return &fakeProbe{programs: map[string]bool{}, paths: map[string]string{}, outputs: map[string]string{}, failures: map[string]string{}, hangs: map[string]int{}, env: map[string]string{}}
+}
+
+func (fake *fakeProbe) LookupEnv(_, name string) (string, bool) {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	value, ok := fake.env[name]
+	return value, ok
 }
 
 func (fake *fakeProbe) LookPath(name string) (string, error) {
@@ -76,6 +84,8 @@ func (fake *fakeProbe) install(program string, outputs map[string]string) *fakeP
 }
 
 const signedInClaude = `{"loggedIn": true, "authMethod": "claude.ai"}`
+const signedInGrok = `{"status":"authenticated","isAuthenticated":true,"userInfo":{"email":"ada@example.com"}}`
+const signedOutGrok = `{"status":"unauthenticated","isAuthenticated":false,"message":"Not logged in"}`
 
 // everything is a machine with every prerequisite of goos, new enough and
 // signed in.
@@ -90,7 +100,8 @@ func everything(goos string) *fakeProbe {
 		install("codex", map[string]string{"codex --version": "codex-cli 0.46.0", "codex login status": "Logged in using ChatGPT"}).
 		install("claude", map[string]string{"claude --version": "2.0.14 (Claude Code)", "claude auth status": signedInClaude}).
 		install("copilot", map[string]string{"copilot --version": "GitHub Copilot CLI 1.0.105."}).
-		install("agy", map[string]string{"agy --version": "1.6.2", "agy login --status": "Signed in as ada@example.com (Google OAuth)."})
+		install("agy", map[string]string{"agy --version": "1.6.2", "agy login --status": "Signed in as ada@example.com (Google OAuth)."}).
+		install("grok", map[string]string{"grok version": "grok 2.0.31 (6601fc1d2a9d, public 1.0.122) [unified]", "grok whoami --format json": signedInGrok})
 	switch goos {
 	case "darwin":
 		fake.install("brew", nil).install("xcode-select", map[string]string{"xcode-select -p": "/Library/Developer/CommandLineTools"})
@@ -145,7 +156,7 @@ func ids(report Report) []string {
 
 func TestEveryPlatformListsItsOwnDesktopDependencies(t *testing.T) {
 	common := []string{"git", "go", "node", "npm", "task"}
-	tail := []string{"gh", "codex", "claude", "copilot", "antigravity"}
+	tail := []string{"gh", "codex", "claude", "copilot", "antigravity", "grok"}
 	for goos, desktop := range map[string][]string{
 		"darwin":  {"xcode"},
 		"linux":   {"cc", "gtk", "webkitgtk"},
@@ -171,7 +182,7 @@ func TestAMachineWithEverythingIsReady(t *testing.T) {
 		}
 	}
 	report := check(everything("windows"), "windows")
-	for id, version := range map[string]string{"go": "1.26.5", "node": "22.11.0", "task": "3.40.0", "gh": "2.62.0", "claude": "2.0.14", "copilot": "1.0.105", "antigravity": "1.6.2", "webview2": "131.0.2903.70"} {
+	for id, version := range map[string]string{"go": "1.26.5", "node": "22.11.0", "task": "3.40.0", "gh": "2.62.0", "claude": "2.0.14", "copilot": "1.0.105", "antigravity": "1.6.2", "grok": "2.0.31", "webview2": "131.0.2903.70"} {
 		if got := byID(t, report, id).Version; got != version {
 			t.Errorf("%s version = %q, want %q", id, got, version)
 		}
@@ -226,7 +237,7 @@ func TestMissingItemsShowThePlatformsInstallCommand(t *testing.T) {
 		}
 	}
 	missing := reports["darwin"].Missing()
-	if want := "a signed-in provider CLI: Codex CLI, Claude Code, GitHub Copilot CLI, or Antigravity CLI"; missing[len(missing)-1] != want {
+	if want := "a signed-in provider CLI: Codex CLI, Claude Code, GitHub Copilot CLI, Antigravity CLI, or Grok Build"; missing[len(missing)-1] != want {
 		t.Errorf("last missing = %q, want %q", missing[len(missing)-1], want)
 	}
 }
@@ -334,8 +345,9 @@ func TestSignedOutCLIsOfferTheirSignIn(t *testing.T) {
 	fake.failures["gh auth status"] = "You are not logged into any GitHub hosts."
 	delete(fake.outputs, "codex login status")
 	fake.outputs["claude auth status"] = `{"loggedIn": false}`
+	fake.outputs["grok whoami --format json"] = signedOutGrok
 	report := check(antigravityProbe{fake, "Error: not signed in; run 'agy login' to sign in"}, "linux")
-	for id, signIn := range map[string][]string{"gh": {"gh", "auth", "login"}, "codex": {"codex", "login"}, "claude": {"claude", "auth", "login"}, "antigravity": {"agy", "login"}} {
+	for id, signIn := range map[string][]string{"gh": {"gh", "auth", "login"}, "codex": {"codex", "login"}, "claude": {"claude", "auth", "login"}, "antigravity": {"agy", "login"}, "grok": {"grok", "login"}} {
 		item := byID(t, report, id)
 		if item.Status != SignedOut || !reflect.DeepEqual(item.SignIn, signIn) {
 			t.Errorf("%s = %+v, want signed out with %v", id, item, signIn)
@@ -362,12 +374,13 @@ func TestAProviderMustBeInstalledAndSignedIn(t *testing.T) {
 	fake.programs["copilot"] = false
 	fake.programs["codex"] = false
 	fake.programs["agy"] = false
+	fake.programs["grok"] = false
 	fake.outputs["claude auth status"] = `{"loggedIn": false}`
 	report := check(fake, "darwin")
 	if report.Ready() || report.ProviderUsable() {
 		t.Fatalf("a signed-out Claude Code alone must not be enough: %v", report.Missing())
 	}
-	if got := report.Missing(); !reflect.DeepEqual(got, []string{"a signed-in provider CLI: Codex CLI, Claude Code, GitHub Copilot CLI, or Antigravity CLI"}) {
+	if got := report.Missing(); !reflect.DeepEqual(got, []string{"a signed-in provider CLI: Codex CLI, Claude Code, GitHub Copilot CLI, Antigravity CLI, or Grok Build"}) {
 		t.Fatalf("missing = %v", got)
 	}
 	fake.outputs["claude auth status"] = signedInClaude
@@ -651,6 +664,49 @@ func TestAntigravityReportsEachState(t *testing.T) {
 		item := byID(t, check(nothing(goos), goos), "antigravity")
 		if item.Status != Missing || len(item.Install) != 1 || item.Install[0].Runnable() || !strings.Contains(item.Install[0].Note, "https://antigravity.google/cli/install.") {
 			t.Errorf("%s missing = %+v", goos, item)
+		}
+	}
+}
+
+func TestGrokReportsEachState(t *testing.T) {
+	t.Parallel()
+	signedOut := everything("darwin")
+	signedOut.outputs["grok whoami --format json"] = signedOutGrok
+	if item := byID(t, check(signedOut, "darwin"), "grok"); item.Status != SignedOut || item.Detail != "not signed in" || item.Remedy() != "sign in with grok login" {
+		t.Errorf("signed out = %+v, remedy %q", item, item.Remedy())
+	}
+	// XAI_API_KEY authenticates grok even though whoami reports unauthenticated.
+	signedOut.env["XAI_API_KEY"] = "xai-key"
+	if item := byID(t, check(signedOut, "darwin"), "grok"); item.Status != Present || item.Version != "2.0.31" || item.Detail != "2.0.31, signed in" {
+		t.Errorf("api key = %+v", item)
+	}
+	if item := byID(t, check(everything("linux"), "linux"), "grok"); item.Status != Present || item.Version != "2.0.31" || item.Detail != "2.0.31, signed in" {
+		t.Errorf("signed in = %+v", item)
+	}
+	// The official installer is a script piped into a shell on every platform,
+	// so Inkuna shows it and never runs it.
+	for goos, script := range map[string]string{
+		"darwin":  "https://x.ai/cli/install.sh",
+		"linux":   "https://x.ai/cli/install.sh",
+		"windows": "https://x.ai/cli/install.ps1",
+	} {
+		item := byID(t, check(nothing(goos), goos), "grok")
+		if item.Status != Missing || len(item.Install) != 1 || item.Install[0].Runnable() || !strings.Contains(item.Install[0].Note, script) {
+			t.Errorf("%s missing = %+v", goos, item)
+		}
+	}
+	// Linux with musl or glibc older than 2.28 reports an error with no
+	// install or sign-in command.
+	for name, lddOut := range map[string]string{
+		"musl":      "musl libc (x86_64)\nVersion 1.2.5\n",
+		"old glibc": "ldd (GNU libc) 2.27\n",
+	} {
+		fake := everything("linux")
+		fake.install("ldd", nil)
+		fake.failures["ldd --version"] = lddOut
+		item := byID(t, check(fake, "linux"), "grok")
+		if item.Status != Broken || len(item.Install) != 0 || len(item.SignIn) != 0 || item.Remedy() != "" || !strings.Contains(item.Detail, "glibc 2.28") {
+			t.Errorf("%s unsupported = %+v, remedy %q", name, item, item.Remedy())
 		}
 	}
 }

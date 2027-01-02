@@ -20,6 +20,11 @@ const status: AuthenticationStatus = {
     authenticated: false,
     detail: "Not authenticated through agy",
   },
+  grok: {
+    provider: "grok",
+    authenticated: false,
+    detail: "Not authenticated through grok 2.0.31",
+  },
   linear: {
     provider: "linear",
     authenticated: true,
@@ -35,8 +40,10 @@ const status: AuthenticationStatus = {
 
 const getAuthenticationStatus = vi.fn(() => Promise.resolve(status));
 const authenticateAntigravity = vi.fn<() => Promise<ProviderAuthentication>>();
+const authenticateGrok = vi.fn<() => Promise<ProviderAuthentication>>();
 vi.mock("../bridge", () => ({
   authenticateAntigravity: () => authenticateAntigravity(),
+  authenticateGrok: () => authenticateGrok(),
   getAuthenticationStatus: () => getAuthenticationStatus(),
   authenticateClaude: vi.fn(),
   authenticateGitHub: vi.fn(),
@@ -76,6 +83,33 @@ describe("ConnectionsView", () => {
     });
     fireEvent.click(connect);
     expect(await screen.findByText("ada@example.com")).toBeInTheDocument();
+    expect(changed).toHaveBeenCalledOnce();
+    expect(connect).toBeDisabled();
+  });
+
+  it("signs in to Grok Build, lists supported subscriptions, and shows why when it cannot", async () => {
+    const changed = vi.fn(() => Promise.resolve());
+    authenticateGrok.mockRejectedValueOnce(new Error("login cancelled"));
+    render(<ConnectionsView onAuthenticationChange={changed} />);
+    await screen.findByText("Not authenticated through grok 2.0.31");
+    expect(screen.getByText(/The X Subscription/)).toBeInTheDocument();
+    expect(screen.getByText("grok login --device-auth")).toBeInTheDocument();
+    const connect = screen.getByRole("button", { name: "Connect Grok Build" });
+    fireEvent.click(connect);
+    expect(await screen.findByText(/login cancelled/)).toBeInTheDocument();
+    expect(changed).not.toHaveBeenCalled();
+
+    authenticateGrok.mockResolvedValueOnce({
+      provider: "grok",
+      authenticated: true,
+      account: "ada@example.com",
+      detail: "Authenticated through grok 2.0.31",
+    });
+    fireEvent.click(connect);
+    expect(await screen.findByText("ada@example.com")).toBeInTheDocument();
+    expect(
+      screen.getByText("Authenticated through grok 2.0.31"),
+    ).toBeInTheDocument();
     expect(changed).toHaveBeenCalledOnce();
     expect(connect).toBeDisabled();
   });

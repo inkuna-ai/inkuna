@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -27,6 +28,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/domain"
 	"github.com/inkuna-ai/inkuna/internal/filelock"
 	inkunagithub "github.com/inkuna-ai/inkuna/internal/github"
+	"github.com/inkuna-ai/inkuna/internal/grok"
 	"github.com/inkuna-ai/inkuna/internal/linear"
 	"github.com/inkuna-ai/inkuna/internal/notify"
 	"github.com/inkuna-ai/inkuna/internal/prereq"
@@ -118,7 +120,9 @@ type Service struct {
 	github      inkunagithub.Runner
 	http        *http.Client
 	secretStore secrets.Store
-	secrets     secrets.Resolver
+	// grokPlatformCheck overrides grok.CheckPlatform in tests.
+	grokPlatformCheck func() error
+	secrets           secrets.Resolver
 	// environ is the environment secrets and inkuna.yaml's overrides are
 	// read from when New was given one (WithEnvironment); nil is the
 	// process's.
@@ -252,7 +256,7 @@ const (
 
 // connectedPrerequisites are the prerequisites whose sign-in the
 // Connections screen makes.
-var connectedPrerequisites = map[string]bool{"gh": true, "claude": true, "antigravity": true}
+var connectedPrerequisites = map[string]bool{"gh": true, "claude": true, "antigravity": true, "grok": true}
 
 type Dashboard struct {
 	Projects []ProjectView `json:"projects"`
@@ -324,6 +328,7 @@ type AuthenticationView struct {
 	GitHub      ProviderAuthenticationView `json:"github"`
 	Claude      ProviderAuthenticationView `json:"claude"`
 	Antigravity ProviderAuthenticationView `json:"antigravity"`
+	Grok        ProviderAuthenticationView `json:"grok"`
 	Linear      ProviderAuthenticationView `json:"linear"`
 }
 
@@ -796,30 +801,36 @@ func Doctor(service *Service) []HealthCheck {
 	return append(result, service.sinkHealth()...)
 }
 
-// prerequisiteProbe is this machine, with agy asked as a worker would run it.
+// prerequisiteProbe is this machine, with Antigravity and Grok Build asked as
+// their workers would run them.
 func (service *Service) prerequisiteProbe() prereq.Probe {
 	if service.probe != nil {
 		return service.probe
 	}
-	path, err := exec.LookPath(service.binaryFor(domain.RuntimeAntigravity))
-	if err != nil {
+	environments := map[string][]string{}
+	for _, name := range []domain.Runtime{domain.RuntimeAntigravity, domain.RuntimeGrok} {
+		if path, err := exec.LookPath(service.binaryFor(name)); err == nil {
+			environments[path] = service.runtimeEnvironment(name)
+		}
+	}
+	if len(environments) == 0 {
 		return prereq.System{}
 	}
-	return prereq.System{Environment: map[string][]string{path: service.antigravityEnvironment()}}
+	return prereq.System{Environment: environments}
 }
 
-// antigravityEnvironment is what an Antigravity worker is given: no variable
-// of the user's shell, but the secrets the runtime declares, since agy can
-// use a Gemini API key. One that is not set is left out, and agy says so.
-func (service *Service) antigravityEnvironment() []string {
+// runtimeEnvironment is what a runtime's worker is given: no variable of the
+// user's shell, but the secrets the runtime declares (such as GEMINI_API_KEY
+// or XAI_API_KEY). One that is not set is left out.
+func (service *Service) runtimeEnvironment(name domain.Runtime) []string {
 	environment := agentruntime.BaselineEnvironment()
 	declared := service.config.SecretNames()
-	for _, name := range service.config.RuntimeSecrets[domain.RuntimeAntigravity] {
-		if !slices.Contains(declared, name) {
+	for _, secretName := range service.config.RuntimeSecrets[name] {
+		if !slices.Contains(declared, secretName) {
 			continue
 		}
-		if value, _, err := service.secrets.Resolve(name); err == nil && value != "" {
-			environment = append(environment, name+"="+value)
+		if value, _, err := service.secrets.Resolve(secretName); err == nil && value != "" {
+			environment = append(environment, secretName+"="+value)
 		}
 	}
 	return environment
@@ -837,6 +848,7 @@ var binaryOverrides = map[string]string{
 	"claude":      "runtimes.claude.binary in inkuna.yaml",
 	"copilot":     "runtimes.copilot.binary in inkuna.yaml",
 	"antigravity": "runtimes.antigravity.binary in inkuna.yaml",
+	"grok":        "runtimes.grok.binary in inkuna.yaml",
 }
 
 // prerequisiteHealth shows one prerequisite as a health row. Signed out
@@ -953,6 +965,7 @@ func AuthenticationStatusOf(_ context.Context, service *Service) AuthenticationV
 		GitHub:      service.githubAuthenticationStatus(),
 		Claude:      service.claudeAuthenticationStatus(),
 		Antigravity: service.antigravityAuthenticationStatus(),
+		Grok:        service.grokAuthenticationStatus(),
 		Linear:      service.linearAuthenticationStatus(),
 	}
 }
@@ -980,6 +993,24 @@ func AuthenticateAntigravityOf(ctx context.Context, service *Service) (ProviderA
 		return ProviderAuthenticationView{}, err
 	}
 	return antigravityAuthenticationView(status, nil), nil
+}
+
+// AuthenticateGrokOf signs in to Grok Build with grok's own sign-in.
+func AuthenticateGrokOf(ctx context.Context, service *Service) (ProviderAuthenticationView, error) {
+	if err := service.checkGrokPlatform(); err != nil {
+		return ProviderAuthenticationView{}, err
+	}
+	ctx, stop := service.bound(ctx)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, service.config.AuthTimeout)
+	defer cancel()
+	runner := service.grokRunner()
+	status, err := grok.Authenticate(ctx, runner)
+	if err != nil {
+		return ProviderAuthenticationView{}, err
+	}
+	version, _ := grok.Version(ctx, runner)
+	return grokAuthenticationView(status, version, nil), nil
 }
 
 func AuthenticateGitHubOf(ctx context.Context, service *Service) (ProviderAuthenticationView, error) {
@@ -1058,7 +1089,7 @@ func (service *Service) claudeAuthenticationStatus() ProviderAuthenticationView 
 }
 
 func (service *Service) antigravityRunner() antigravity.Runner {
-	return antigravity.CLI{Binary: service.binaryFor(domain.RuntimeAntigravity), Environment: service.antigravityEnvironment()}
+	return antigravity.CLI{Binary: service.binaryFor(domain.RuntimeAntigravity), Environment: service.runtimeEnvironment(domain.RuntimeAntigravity)}
 }
 
 func (service *Service) antigravityAuthenticationStatus() ProviderAuthenticationView {
@@ -1066,6 +1097,58 @@ func (service *Service) antigravityAuthenticationStatus() ProviderAuthentication
 	defer cancel()
 	status, err := antigravity.AuthenticationStatus(ctx, service.antigravityRunner())
 	return antigravityAuthenticationView(status, err)
+}
+
+func (service *Service) checkGrokPlatform() error {
+	if service.grokPlatformCheck != nil {
+		return service.grokPlatformCheck()
+	}
+	return grok.CheckPlatform()
+}
+
+func (service *Service) grokRunner() grok.Runner {
+	return grok.CLI{Binary: service.binaryFor(domain.RuntimeGrok), Environment: service.runtimeEnvironment(domain.RuntimeGrok)}
+}
+
+func (service *Service) grokAuthenticationStatus() ProviderAuthenticationView {
+	if err := service.checkGrokPlatform(); err != nil {
+		return ProviderAuthenticationView{Provider: "grok", Detail: err.Error()}
+	}
+	ctx, cancel := context.WithTimeout(service.context(), service.config.HealthTimeout)
+	defer cancel()
+	runner := service.grokRunner()
+	version, versionErr := grok.Version(ctx, runner)
+	if errors.Is(versionErr, grok.ErrNotInstalled) {
+		return ProviderAuthenticationView{
+			Provider: "grok",
+			Detail:   "Grok Build is not installed. " + grok.InstallNote(runtime.GOOS),
+		}
+	}
+	status, err := grok.AuthenticationStatus(ctx, runner)
+	return grokAuthenticationView(status, version, err)
+}
+
+func grokAuthenticationView(status grok.AuthStatus, version string, err error) ProviderAuthenticationView {
+	view := ProviderAuthenticationView{Provider: "grok", Authenticated: status.Authenticated, Account: status.Account}
+	label := "grok"
+	if version != "" {
+		label = "grok " + version
+	}
+	switch {
+	case errors.Is(err, grok.ErrNotInstalled):
+		view.Detail = "Grok Build is not installed. " + grok.InstallNote(runtime.GOOS)
+	case err != nil:
+		view.Detail = "Grok Build authentication is unavailable: " + err.Error()
+	case status.APIKey:
+		view.Detail = "Using " + grok.APIKeyEnv + " through " + label
+	case status.Authenticated:
+		view.Detail = "Authenticated through " + label
+	case status.SignedOut():
+		view.Detail = "Not authenticated through " + label
+	default:
+		view.Detail = "Grok Build cannot sign in: " + status.Detail
+	}
+	return view
 }
 
 func antigravityAuthenticationView(status antigravity.AuthStatus, err error) ProviderAuthenticationView {

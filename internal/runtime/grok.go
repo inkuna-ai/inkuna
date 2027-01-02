@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -8,9 +9,11 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/BurntSushi/toml"
 	"github.com/inkuna-ai/inkuna/internal/domain"
+	"github.com/inkuna-ai/inkuna/internal/grok"
 )
 
 // grokAuthFiles are the sign-in files copied from the user's Grok home into
@@ -43,6 +46,42 @@ var grokCompatDisableEnv = []string{
 type grokPendingCall struct {
 	tool  string
 	input map[string]any
+}
+
+// grokSignInTimeout bounds the check before a call. grok answers in well under
+// a second.
+const grokSignInTimeout = 15 * time.Second
+
+func (runtime *commandRuntime) checkGrokPlatform() error {
+	check := runtime.grokPlatformCheck
+	if check == nil {
+		check = grok.CheckPlatform
+	}
+	if err := check(); err != nil {
+		return fmt.Errorf("%s cannot run on this platform: %w", runtime.spec.Name, err)
+	}
+	return nil
+}
+
+// checkGrokSignIn stops a call grok could not make before starting the worker.
+// It runs with the call's isolated GROK_HOME and environment, so both copied
+// account credentials and a declared XAI_API_KEY are checked as the worker
+// will see them.
+func (runtime *commandRuntime) checkGrokSignIn(ctx context.Context, request RunRequest, environment []string) error {
+	ctx, cancel := context.WithTimeout(ctx, grokSignInTimeout)
+	defer cancel()
+	status, err := grok.AuthenticationStatus(ctx, grok.CLI{
+		Binary: runtime.binary, Directory: request.WorkingDir, Environment: environment,
+	})
+	switch {
+	case err != nil:
+		return fmt.Errorf("check the %s sign-in: %w", runtime.spec.Name, err)
+	case status.Authenticated:
+		return nil
+	case status.SignedOut():
+		return fmt.Errorf("%s is not signed in: sign in to Grok Build from Connections, run grok login (or grok login --device-auth without a browser), or set %s in secrets", runtime.spec.Name, grok.APIKeyEnv)
+	}
+	return fmt.Errorf("%s cannot sign in: %s", runtime.spec.Name, redact(status.Detail))
 }
 
 // prepareGrok gives a Grok Build call an isolated GROK_HOME directory holding

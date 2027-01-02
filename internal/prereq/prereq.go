@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"regexp"
 	"runtime"
@@ -22,6 +23,7 @@ import (
 	"github.com/inkuna-ai/inkuna/internal/antigravity"
 	inkunaclaude "github.com/inkuna-ai/inkuna/internal/claude"
 	"github.com/inkuna-ai/inkuna/internal/config"
+	"github.com/inkuna-ai/inkuna/internal/grok"
 	"github.com/inkuna-ai/inkuna/internal/proc"
 )
 
@@ -245,6 +247,27 @@ func (system System) Output(ctx context.Context, path string, args ...string) ([
 	return command.CombinedOutput()
 }
 
+// LookupEnv reads name from the environment configured for path, or from
+// Inkuna's own environment when none was set.
+func (system System) LookupEnv(path, name string) (string, bool) {
+	if entries, ok := system.Environment[path]; ok {
+		prefix := name + "="
+		found := false
+		value := ""
+		for _, entry := range entries {
+			if rest, matched := strings.CutPrefix(entry, prefix); matched {
+				value, found = rest, true
+			}
+		}
+		return value, found
+	}
+	return os.LookupEnv(name)
+}
+
+type envProbe interface {
+	LookupEnv(path, name string) (string, bool)
+}
+
 // Options are the inputs a check takes besides the machine itself.
 type Options struct {
 	// OS is a GOOS value; empty means the running one.
@@ -254,9 +277,9 @@ type Options struct {
 	Binaries config.Binaries
 	// Timeout bounds each command; zero is DefaultTimeout.
 	Timeout time.Duration
-	// VersionArgs replace a provider CLI's --version, keyed by its ID
-	// (codex, claude, copilot, antigravity), for a configured binary that is a wrapper
-	// with its own version command.
+	// VersionArgs replace a provider CLI's default version command, keyed by its
+	// ID (codex, claude, copilot, antigravity, grok), for a configured binary
+	// that is a wrapper with its own version command.
 	VersionArgs map[string][]string
 	// GoMinimum is the Go the source to be built needs, from the go
 	// directive of its go.mod (GoDirective). inkunactl update sets it from
@@ -323,7 +346,7 @@ func checkWhere(ctx context.Context, probe Probe, options Options, wanted func(r
 		options.Timeout = DefaultTimeout
 	}
 	options.Binaries = withDefaults(options.Binaries)
-	platform := detectPlatform(probe, options.OS, options.Translated)
+	platform := detectPlatform(ctx, limitedProbe{Probe: probe, timeout: options.Timeout}, options.OS, options.Translated)
 	requirements := slices.DeleteFunc(catalog(platform, options.Binaries, options.VersionArgs, options.goMinimum()), func(found requirement) bool { return !wanted(found) })
 	items := make([]Item, len(requirements))
 	var wait sync.WaitGroup
@@ -353,6 +376,7 @@ func withDefaults(binaries config.Binaries) config.Binaries {
 	fill(&binaries.Claude, "claude")
 	fill(&binaries.Copilot, "copilot")
 	fill(&binaries.Antigravity, "agy")
+	fill(&binaries.Grok, "grok")
 	return binaries
 }
 
@@ -470,6 +494,13 @@ func (probe limitedProbe) Output(ctx context.Context, path string, args ...strin
 		}
 	}
 	return output, err
+}
+
+func (probe limitedProbe) LookupEnv(path, name string) (string, bool) {
+	if lookup, ok := probe.Probe.(envProbe); ok {
+		return lookup.LookupEnv(path, name)
+	}
+	return "", false
 }
 
 func (probe limitedProbe) once(ctx context.Context, path string, args ...string) ([]byte, error) {
@@ -638,6 +669,21 @@ func antigravitySignedIn(binary string) func(context.Context, Probe) (bool, stri
 	}
 }
 
+// grokSignedIn reads grok's sign-in as the app's connection does.
+func grokSignedIn(binary string) func(context.Context, Probe) (bool, string) {
+	return func(ctx context.Context, probe Probe) (bool, string) {
+		path, err := probe.LookPath(binary)
+		if err != nil {
+			return false, binary + " was not found in PATH"
+		}
+		status, err := grok.AuthenticationStatus(ctx, probeRunner{probe: probe, path: path})
+		if err != nil {
+			return false, "could not read the sign-in: " + err.Error()
+		}
+		return status.Authenticated, status.Detail
+	}
+}
+
 type probeRunner struct {
 	probe Probe
 	path  string
@@ -649,6 +695,13 @@ func (runner probeRunner) Run(ctx context.Context, args ...string) ([]byte, erro
 		return output, fmt.Errorf("%s: %w", CommandLine(args), err)
 	}
 	return output, nil
+}
+
+func (runner probeRunner) LookupEnv(name string) (string, bool) {
+	if lookup, ok := runner.probe.(envProbe); ok {
+		return lookup.LookupEnv(runner.path, name)
+	}
+	return "", false
 }
 
 var versionPattern = regexp.MustCompile(`\d+(?:\.\d+)+`)

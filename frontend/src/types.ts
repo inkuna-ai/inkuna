@@ -2413,7 +2413,7 @@ export interface WriteAccess {
 }
 
 export interface ProviderAuthentication {
-  provider: "github" | "claude" | "antigravity" | "linear";
+  provider: "github" | "claude" | "antigravity" | "grok" | "linear";
   authenticated: boolean;
   account?: string;
   detail: string;
@@ -2424,5 +2424,6 @@ export interface AuthenticationStatus {
   github: ProviderAuthentication;
   claude: ProviderAuthentication;
   antigravity: ProviderAuthentication;
+  grok: ProviderAuthentication;
   linear: ProviderAuthentication;
 }
