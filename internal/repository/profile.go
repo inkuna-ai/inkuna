@@ -49,6 +49,12 @@ func Inspect(ctx context.Context, directory string) (Profile, error) {
 			return filepath.SkipDir
 		}
 		if entry.IsDir() {
+			// Where cargo builds, which can hold copies of the crate.
+			if entry.Name() == "target" {
+				if _, err := os.Stat(filepath.Join(filepath.Dir(path), "Cargo.toml")); err == nil {
+					return filepath.SkipDir
+				}
+			}
 			return nil
 		}
 		relative, _ := filepath.Rel(root, path)

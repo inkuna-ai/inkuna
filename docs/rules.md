@@ -426,7 +426,12 @@ An `evaluation` stage that names no `commands` gets them from what the repositor
 | `Cargo.toml` | `cargo test --workspace` |
 | `Makefile` with a `test` target, when none of the above gave a command | `make test` |
 
-One in a subdirectory runs there. For Python, Rust, and Make only the outermost counts, since a workspace's root tests its members. `node_modules`, `vendor`, and `.venv` are not searched.
+One in a subdirectory runs there. One inside another of its kind is handled by what the outer one covers:
+
+- **Python and Make.** The outer one's command is the only one. An outer `pyproject.toml` that gets no command, such as one that only configures a linter, does not count.
+- **Rust.** A workspace tests its members. A crate it excludes, and one inside a package that is not a workspace, gets a command of its own. A crate inside a workspace that neither lists nor excludes it gets none, since `cargo` refuses to work in it. Nor does one in a folder named `tests`, `testdata`, or `fixtures`.
+
+`node_modules`, `vendor`, `.venv`, and a crate's `target` are not searched.
 
 The commands run in the run's worktree, which has only what Git tracks. A project whose dependencies are installed in an ignored folder, such as `node_modules`, needs a command that installs them first, unless an agent did.
 
