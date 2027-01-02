@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "command": "workflow resume",
+  "status": "invalid",
+  "exitCode": 2,
+  "error": {
+    "code": "state",
+    "message": "this run completed, so nothing is left to resume; send it back for changes to run more of it"
+  }
+}

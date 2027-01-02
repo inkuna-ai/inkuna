@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "command": "workflow status",
+  "status": "invalid",
+  "exitCode": 2,
+  "error": {
+    "code": "not_found",
+    "message": "not found: run run-missing"
+  }
+}

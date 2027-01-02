@@ -1,0 +1,261 @@
+{
+  "schemaVersion": 1,
+  "run": "<run-1>",
+  "task": "<task-1>",
+  "plan": {
+    "id": "<workflow-task-1>",
+    "digest": "<sha256-1>",
+    "revised": false
+  },
+  "final": false,
+  "state": "reviewing",
+  "inkunaVersion": "<version>",
+  "configuration": {
+    "hash": "<sha256-2>",
+    "parts": {
+      "agents": "<sha256-3>",
+      "budgets": "<sha256-4>",
+      "checks": "<sha256-5>",
+      "concurrency": "<sha256-6>",
+      "defaultRuntime": "<sha256-7>",
+      "limits": "<sha256-8>",
+      "mcpServers": "<sha256-9>",
+      "orchestrator": "<sha256-10>",
+      "policies": "<sha256-11>",
+      "pricing": "<sha256-12>",
+      "remoteAgents": "<sha256-11>",
+      "routing": "<sha256-13>",
+      "rules": "<sha256-14>",
+      "runtimes": "<sha256-15>",
+      "skills": "<sha256-16>",
+      "timeouts": "<sha256-17>",
+      "tracker": "<sha256-18>"
+    },
+    "rounds": [
+      {
+        "round": 1,
+        "inkunaVersion": "<version>",
+        "hash": "<sha256-2>",
+        "parts": {
+          "agents": "<sha256-3>",
+          "budgets": "<sha256-4>",
+          "checks": "<sha256-5>",
+          "concurrency": "<sha256-6>",
+          "defaultRuntime": "<sha256-7>",
+          "limits": "<sha256-8>",
+          "mcpServers": "<sha256-9>",
+          "orchestrator": "<sha256-10>",
+          "policies": "<sha256-11>",
+          "pricing": "<sha256-12>",
+          "remoteAgents": "<sha256-11>",
+          "routing": "<sha256-13>",
+          "rules": "<sha256-14>",
+          "runtimes": "<sha256-15>",
+          "skills": "<sha256-16>",
+          "timeouts": "<sha256-17>",
+          "tracker": "<sha256-18>"
+        },
+        "runtimes": [
+          {
+            "name": "codex",
+            "version": null
+          }
+        ]
+      }
+    ]
+  },
+  "routingPolicyVersion": "<version>",
+  "pricingVersion": "<version>",
+  "runtimes": [
+    {
+      "name": "codex",
+      "version": null
+    }
+  ],
+  "time": {
+    "totalMs": "<ms>",
+    "elapsedMs": "<ms>",
+    "activeMs": "<ms>",
+    "parts": {
+      "planningMs": "<ms>",
+      "planApprovalMs": "<ms>",
+      "queueMs": "<ms>",
+      "executionMs": "<ms>",
+      "checkMs": "<ms>",
+      "remediationMs": "<ms>",
+      "retryMs": "<ms>",
+      "waitingMs": "<ms>",
+      "stoppedMs": "<ms>",
+      "otherMs": "<ms>"
+    }
+  },
+  "limited": null,
+  "rounds": [
+    {
+      "round": 1,
+      "cause": "start"
+    }
+  ],
+  "stages": [
+    {
+      "id": "implement",
+      "kind": "agent",
+      "agent": "implementer",
+      "runtime": "codex",
+      "model": "<model>",
+      "effort": "high",
+      "models": [
+        "<model>"
+      ],
+      "attempts": [
+        {
+          "id": "<run-1>-implement",
+          "round": 1,
+          "outcome": "succeeded",
+          "error": null,
+          "queuedMs": "<ms>",
+          "durationMs": "<ms>",
+          "waitingMs": "<ms>"
+        }
+      ]
+    },
+    {
+      "id": "approval",
+      "kind": "approval",
+      "agent": null,
+      "runtime": null,
+      "model": null,
+      "effort": null,
+      "models": [],
+      "attempts": [
+        {
+          "id": "<run-1>-approval",
+          "round": 1,
+          "outcome": null,
+          "error": null,
+          "queuedMs": "<ms>",
+          "durationMs": "<ms>",
+          "waitingMs": "<ms>"
+        }
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "id": "<input-1>",
+      "kind": "review",
+      "stage": "approval",
+      "round": 1,
+      "state": "pending",
+      "verdict": null
+    }
+  ],
+  "usage": {
+    "total": {
+      "calls": 1,
+      "inputTokens": null,
+      "cacheWriteTokens": null,
+      "cacheReadTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "inputUnreported": 1,
+      "outputUnreported": 1,
+      "reasoningUnreported": 1,
+      "costMicros": null,
+      "reportedMicros": null,
+      "estimatedMicros": null,
+      "unpriced": 1,
+      "premiumMilli": 0,
+      "confidence": {
+        "exact": 0,
+        "derived": 0,
+        "partial": 0,
+        "none": 1,
+        "legacy": 0
+      }
+    },
+    "run": {
+      "calls": 1,
+      "inputTokens": null,
+      "cacheWriteTokens": null,
+      "cacheReadTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "inputUnreported": 1,
+      "outputUnreported": 1,
+      "reasoningUnreported": 1,
+      "costMicros": null,
+      "reportedMicros": null,
+      "estimatedMicros": null,
+      "unpriced": 1,
+      "premiumMilli": 0,
+      "confidence": {
+        "exact": 0,
+        "derived": 0,
+        "partial": 0,
+        "none": 1,
+        "legacy": 0
+      }
+    },
+    "planning": {
+      "calls": 0,
+      "inputTokens": 0,
+      "cacheWriteTokens": 0,
+      "cacheReadTokens": 0,
+      "outputTokens": 0,
+      "reasoningTokens": 0,
+      "inputUnreported": 0,
+      "outputUnreported": 0,
+      "reasoningUnreported": 0,
+      "costMicros": 0,
+      "reportedMicros": 0,
+      "estimatedMicros": 0,
+      "unpriced": 0,
+      "premiumMilli": 0,
+      "confidence": {
+        "exact": 0,
+        "derived": 0,
+        "partial": 0,
+        "none": 0,
+        "legacy": 0
+      }
+    }
+  },
+  "patch": {
+    "base": "<commit-1>",
+    "head": "<commit-2>",
+    "tree": "<commit-3>",
+    "sha256": "<sha256-19>",
+    "uncommitted": false
+  },
+  "record": {
+    "experiment_id": null,
+    "task_id": null,
+    "arm_id": null,
+    "repetition": null,
+    "seed": null,
+    "repo_sha": "<commit-1>",
+    "config_hash": "<sha256-2>",
+    "runtime_version": null,
+    "model_id": "<model>",
+    "started_at": "<time>",
+    "duration_ms": "<ms>",
+    "status": "reviewing",
+    "input_tokens": null,
+    "cached_tokens": null,
+    "output_tokens": null,
+    "reasoning_tokens": null,
+    "cost_usd": null,
+    "cost_source": "unknown",
+    "acceptance_pass": null,
+    "regression_pass": null,
+    "policy_pass": null,
+    "violation_count": null,
+    "grader_version": null,
+    "retry_count": 0,
+    "approval_count": 1,
+    "human_minutes": null,
+    "patch_hash": "<sha256-19>",
+    "log_path": null
+  }
+}

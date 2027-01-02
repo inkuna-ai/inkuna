@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "command": "sinks dead",
+  "status": "ok",
+  "exitCode": 0,
+  "result": {
+    "sink": {
+      "name": "example/audit",
+      "kind": "audit",
+      "deliveredThrough": 1,
+      "failures": 0,
+      "backlog": 2,
+      "kinds": [
+        "approval"
+      ],
+      "registered": true,
+      "deadLetters": 1,
+      "discarded": 0,
+      "newest": {
+        "id": "<id-1>/audit/1",
+        "sink": "example/audit",
+        "record": 1,
+        "kind": "audit",
+        "reason": "permanent",
+        "error": "rejected by the archive after a long wait, with the key [REDACTED]",
+        "failures": 1,
+        "deadAt": "<time>",
+        "redeliver": false
+      }
+    },
+    "deadLetters": [
+      {
+        "id": "<id-1>/audit/1",
+        "sink": "example/audit",
+        "record": 1,
+        "kind": "audit",
+        "reason": "permanent",
+        "error": "rejected by the archive after a long wait, with the key [REDACTED]",
+        "failures": 1,
+        "deadAt": "<time>",
+        "redeliver": false
+      }
+    ]
+  }
+}

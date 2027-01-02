@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "command": "workflow plan",
+  "status": "failed",
+  "exitCode": 1,
+  "error": {
+    "code": "data_dir_in_use",
+    "message": "open the engine: another Inkuna is using this data directory (<data>): quit it first, or point this one at another directory with INKUNA_DATA_DIR"
+  }
+}

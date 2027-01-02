@@ -1068,6 +1068,6 @@ func assertGolden(t *testing.T, path string, got []byte) {
 		t.Fatalf("read golden fixture %s (run with -update-contract-golden to create): %v", path, err)
 	}
 	if !bytes.Equal(bytes.ReplaceAll(got, []byte("\r\n"), []byte("\n")), bytes.ReplaceAll(want, []byte("\r\n"), []byte("\n"))) {
-		t.Fatalf("output does not match golden fixture %s:\ngot:\n%s\nwant:\n%s", path, got, want)
+		t.Fatalf("output does not match golden fixture %s. Scripts read this output: if the change is meant, see Compatibility in docs/cli.md for whether it raises schemaVersion, then record it with -update-contract-golden.\ngot:\n%s\nwant:\n%s", path, got, want)
 	}
 }

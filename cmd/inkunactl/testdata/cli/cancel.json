@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "command": "workflow cancel",
+  "status": "ok",
+  "exitCode": 0,
+  "result": {
+    "schemaVersion": 1,
+    "id": "<run-1>",
+    "plan": "<workflow-task-1>",
+    "digest": "<sha256-1>",
+    "configurationHash": "<sha256-2>",
+    "project": "<project-1>",
+    "task": "<task-1>",
+    "title": "Add a flag",
+    "state": "cancelled",
+    "round": 1,
+    "branch": "feature/add-a-flag",
+    "startedAt": "<time>",
+    "finishedAt": "<time>",
+    "cost": {
+      "inputTokens": 0,
+      "cacheWriteTokens": 0,
+      "cacheReadTokens": 0,
+      "outputTokens": 0,
+      "turns": 0
+    },
+    "elapsedMs": "<ms>",
+    "activeMs": "<ms>",
+    "used": {
+      "calls": 1,
+      "costMicros": 0,
+      "unpriced": 1
+    },
+    "lastEvent": "15"
+  }
+}

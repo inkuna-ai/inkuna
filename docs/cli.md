@@ -201,6 +201,8 @@ Standard `error.code` values map directly from `pkg/engine` errors and CLI condi
 
 Adding an optional field or a new `error.code` keeps `schemaVersion: 1`. Removing or renaming a field, changing a field's type or meaning, or adding a value to a closed set (`status`, `awaiting`) increments `schemaVersion`. Callers should ignore unknown fields and unknown `error.code` values.
 
+The tests compare what every `workflow` command prints, in each status, with the recordings in `cmd/inkunactl/testdata/cli`, and the JSON of `sinks`, `version`, and `run manifest` with those in `testdata/other`. [testing.md](testing.md#recorded-cli-output) says how to record a change.
+
 ### Examples
 
 A completed run:

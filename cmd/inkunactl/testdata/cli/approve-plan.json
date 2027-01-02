@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "command": "workflow approve",
+  "status": "ok",
+  "exitCode": 0,
+  "result": {
+    "schemaVersion": 1,
+    "id": "<approval-1>",
+    "plan": "<workflow-task-1>",
+    "digest": "<sha256-1>",
+    "policyDigest": "<sha256-2>",
+    "approver": "<user>",
+    "approvedAt": "<time>",
+    "state": "pending"
+  }
+}
